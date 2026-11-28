@@ -42,7 +42,8 @@ void main() {
       expect(t.colorScheme.errorContainer, bp.errorTint);
       expect(t.colorScheme.onErrorContainer, bp.errorText);
     }
- 
+  });
+
   test('error as text stays readable where it is used (WCAG AA)', () {
     double contrast(Color a, Color b) {
       final la = a.computeLuminance(), lb = b.computeLuminance();
