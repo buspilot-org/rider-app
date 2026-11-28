@@ -42,5 +42,19 @@ void main() {
       expect(t.colorScheme.errorContainer, bp.errorTint);
       expect(t.colorScheme.onErrorContainer, bp.errorText);
     }
+ 
+  test('error as text stays readable where it is used (WCAG AA)', () {
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance(), lb = b.computeLuminance();
+      return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
+    }
+
+    for (final b in Brightness.values) {
+      final s = buildTheme(b).colorScheme;
+      // Holiday dates on the calendar's selected-day tint, cancelled stops on cards.
+      expect(contrast(s.error, s.primaryContainer), greaterThanOrEqualTo(4.5), reason: '$b');
+      expect(contrast(s.error, s.surface), greaterThanOrEqualTo(4.5), reason: '$b');
+      expect(contrast(s.onErrorContainer, s.errorContainer), greaterThanOrEqualTo(4.5), reason: '$b');
+    }
   });
 }
