@@ -96,7 +96,7 @@ select 'd0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-00000000
 -- Planned stops get an upcoming stop event each (trigger).
 insert into public.trip_instance (id, operator_id, service_date, kind, status, title, visible_until)
 select 'd0000000-0000-4000-8000-0000000009d1', 'd0000000-0000-4000-8000-000000000001', today, 'live', 'planned',
-       '{"en": "Museum tour", "ja": "博物館見学", "de": "Museumsausflug"}', now() + interval '6 hours'
+       '{"en": "Museum tour", "ja": "博物館見学"}', now() + interval '6 hours'
   from dev_now;
 insert into public.trip_instance_audience (operator_id, trip_instance_id, audience_id)
 values ('d0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-0000000009d1',

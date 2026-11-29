@@ -12,8 +12,9 @@ import '../push/push_alert.dart';
 import '../push/push_service.dart';
 import 'local_store.dart';
 
-/// Languages the app is translated into.
-const supportedLanguages = ['ja', 'en', 'de'];
+/// Languages the app is translated into: Japanese and English for the first
+/// release. The ARB setup stays, so more languages can come back later.
+const supportedLanguages = ['ja', 'en'];
 
 enum StartupState { loading, chooseLanguage, ready, offlineNoData }
 
@@ -78,13 +79,19 @@ class AppState extends ChangeNotifier {
   static String _systemLanguage() =>
       WidgetsBinding.instance.platformDispatcher.locale.languageCode;
 
-  /// The chosen language, or null to follow the phone.
-  String? get chosenLanguage => store.language;
+  /// The chosen language, or null to follow the phone. A stored language
+  /// that is no longer offered (a device may have chosen German, which is
+  /// gone) counts as none, everywhere: MaterialApp, settings, language
+  /// screen and the language sent to the engine.
+  String? get chosenLanguage {
+    final chosen = store.language;
+    return chosen != null && supportedLanguages.contains(chosen) ? chosen : null;
+  }
 
   /// The language in use: the chosen one, else the phone's if supported,
   /// else English.
   String get language {
-    final chosen = store.language;
+    final chosen = chosenLanguage;
     if (chosen != null) return chosen;
     final phone = _phoneLanguage();
     return supportedLanguages.contains(phone) ? phone : 'en';

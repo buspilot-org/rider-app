@@ -33,6 +33,7 @@ Future<AppState> pumpApp(
   Stream<Uri>? links,
   PushService? push,
   String mapStyleUrl = '',
+  String phoneLanguage = 'en',
 }) async {
   final s = store ?? await freshStore(onboarded: onboarded, language: language);
   var clock = now ?? mondayMorning;
@@ -40,7 +41,7 @@ Future<AppState> pumpApp(
     api: api,
     store: s,
     clock: () => clock,
-    phoneLanguage: () => 'en',
+    phoneLanguage: () => phoneLanguage,
     push: push ?? const NoPushService(),
     mapStyleUrl: mapStyleUrl,
   );

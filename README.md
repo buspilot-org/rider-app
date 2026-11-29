@@ -111,7 +111,7 @@ flutter test integration_test -d <device> --dart-define-from-file=config/local.j
 | `lib/src/data/` | Read models over the PostgREST JSON, the `BuspilotApi` interface and its Supabase implementation, next-arrival logic (`arrivals.dart`) |
 | `lib/src/state/` | `AppState` and the on-phone store (settings, offline cache) |
 | `lib/src/ui/` | Screens: language, join and QR scan, home, route and map, alert settings, news, calendar, settings |
-| `lib/src/l10n/` | Translations (ARB, ja/en/de) and the generated localisations |
+| `lib/src/l10n/` | Translations (ARB, ja/en) and the generated localisations |
 | `lib/src/push/` | Push: token registration, notification channels and alert messages (`PushAlert`); FCM on Android (`FcmPushService`), nothing elsewhere (`NoPushService`) |
 | `tool/` | Development scripts |
 

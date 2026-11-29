@@ -4,7 +4,7 @@ import '../state/app_state.dart';
 import 'widgets.dart';
 
 /// Language names in their own language, so everyone finds theirs.
-const _nativeNames = {'ja': '日本語', 'en': 'English', 'de': 'Deutsch'};
+const _nativeNames = {'ja': '日本語', 'en': 'English'};
 
 String languageName(BuildContext context, String? code) =>
     code == null ? context.l10n.languageFollowPhone : (_nativeNames[code] ?? code);

@@ -128,7 +128,7 @@ class StopCard extends StatelessWidget {
                     if (status != null) ...[
                       const SizedBox(width: 8),
                       ConstrainedBox(
-                        // Long labels (German, large text) ellipsize instead of overflowing.
+                        // Long labels (large text) ellipsize instead of overflowing.
                         constraints: const BoxConstraints(maxWidth: 180),
                         child: _StatusChip(
                           text: stopStatusText(context, status),

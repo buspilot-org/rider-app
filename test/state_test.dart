@@ -145,4 +145,17 @@ void main() {
     expect(none.routes, isEmpty);
     expect(none.calendars, isEmpty);
   });
+
+  testWidgets('a stored language that is no longer offered (German) follows the phone', (tester) async {
+    tester.platformDispatcher.localeTestValue = const Locale('ja');
+    tester.platformDispatcher.localesTestValue = const [Locale('ja')];
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    final state = await pumpApp(tester, api: FakeApi(), language: 'de', phoneLanguage: 'ja');
+    expect(supportedLanguages, ['ja', 'en']);
+    expect(state.chosenLanguage, isNull);
+    expect(state.language, 'ja');
+    // The UI follows the phone too: the Japanese app bar name.
+    expect(find.text('バスパイロット'), findsWidgets);
+  });
 }

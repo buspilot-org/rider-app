@@ -25,7 +25,7 @@ Json demoCatalog({List<Json> subscriptions = const [], bool member = true}) => {
       'id': opId,
       'name': {'en': 'Kitano Demo International School', 'ja': '北野デモ国際学校'},
       'timezone': 'Asia/Tokyo',
-      'languages': ['en', 'ja', 'de'],
+      'languages': ['en', 'ja'],
       'branding': {'color': '1E6FD9'},
       'default_visibility': 'invited_eta',
       'operator_link': [
