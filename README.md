@@ -86,7 +86,7 @@ The app also accepts, typed, scanned or opened:
 Try a link on Android with:
 
 ```bash
-adb shell am start -a android.intent.action.VIEW -d 'https://buspilot.org/join#code=DEMO-KOBE-2026' org.buspilot.buspilot_rider
+adb shell am start -a android.intent.action.VIEW -d 'https://buspilot.org/join#code=DEMO-KOBE-2026' org.buspilot.rider
 ```
 
 ## Tests
