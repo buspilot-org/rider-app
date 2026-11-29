@@ -57,6 +57,7 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
         ? scheme.primary
         : routeColors(route.color, route.textColor, scheme).background;
     final stops = trip.plannedStops;
+    final loop = isLoopRoute([for (final s in stops) s.stopId]);
     final lang = context.lang;
     final rows = <TimelineStop>[
       for (final s in stops)
@@ -103,7 +104,7 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
                 isNext: i == nextIndex,
                 isFirst: i == 0,
                 isLast: i == rows.length - 1,
-                loop: isLoopRoute([for (final s in stops) s.stopId]),
+                loop: loop,
                 highlighted: stops[i].sequence == widget.highlightSequence,
                 travelled: travelled,
                 busStale: busStale,

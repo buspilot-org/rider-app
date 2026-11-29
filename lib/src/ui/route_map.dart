@@ -136,14 +136,23 @@ List<MapStopMarker> mapStopMarkers({
   bool mine(int i) => followed.contains(sequences[i]);
   String endIcon(String name, bool mine) => 'assets/markers/$name${mine ? '-my-stop' : ''}$suffix.png';
 
+  // "My stop" on an end if any visit of that stop is followed (a route may
+  // pass its first or last stop in between too).
+  bool anyMine(String id) {
+    for (var i = 0; i < n; i++) {
+      if (stopIds[i] == id && mine(i)) return true;
+    }
+    return false;
+  }
+
   final ends = <MapStopMarker>[];
-  final startMine = mine(0) || (loop && mine(n - 1));
+  final startMine = anyMine(stopIds.first);
   if (loop) {
     ends.add((index: 0, icon: endIcon('loop', startMine), end: RouteEnd.loop, mine: startMine));
   } else {
     ends.add((index: 0, icon: endIcon('start', startMine), end: RouteEnd.start, mine: startMine));
     if (n > 1) {
-      final m = mine(n - 1);
+      final m = anyMine(stopIds.last);
       ends.add((index: n - 1, icon: endIcon('destination', m), end: RouteEnd.destination, mine: m));
     }
   }
@@ -202,6 +211,9 @@ class _RouteMapState extends State<RouteMap> {
 
   /// Painted bus markers already added to the current style.
   final Set<String> _images = {};
+
+  /// Icon offsets (dp) of the painted end markers, by image name.
+  final Map<String, List<double>> _offsets = {};
 
   /// The map style is dark (only with a dark style URL); else the light
   /// casing, stop marker and colours are used in both app themes.
@@ -362,9 +374,6 @@ class _RouteMapState extends State<RouteMap> {
   static const _srcStops = 'bp-stops';
   static const _srcBus = 'bp-bus';
 
-  /// The chevron, a one-colour (SDF) icon: the layers colour it.
-  static const _arrowIcon = 'assets/markers/route-arrow.png';
-
   static Map<String, dynamic> _collection(List<Map<String, dynamic>> features) => {
     'type': 'FeatureCollection',
     'features': features,
@@ -390,25 +399,45 @@ class _RouteMapState extends State<RouteMap> {
     },
   };
 
-  /// Adds a brand marker (the 3x PNG) to the style under its asset name;
-  /// [sdf] for a one-colour icon that the layer colours (the chevron).
-  Future<void> _addMarker(MapLibreMapController c, String asset, {bool sdf = false}) async {
+  /// Adds a brand marker (the 3x PNG) to the style under its asset name.
+  Future<void> _addMarker(MapLibreMapController c, String asset) async {
     if (!_images.add(asset)) return;
     try {
       final name = asset.split('/').last;
       final data = await rootBundle.load('assets/markers/3.0x/$name');
-      await c.addImage(asset, data.buffer.asUint8List(), sdf, 3);
+      await c.addImage(asset, data.buffer.asUint8List(), false, 3);
     } catch (e) {
       _images.remove(asset);
       rethrow;
     }
   }
 
+  /// The chevron in [color], once per style.
+  Future<String> _addChevron(MapLibreMapController c, Color color) async {
+    final name = 'arrow|${_hex(color)}';
+    if (_images.add(name)) {
+      try {
+        await c.addImage(name, await paintChevron(color), false, busMarkerPixelRatio);
+      } catch (_) {
+        _images.remove(name);
+        rethrow;
+      }
+    }
+    return name;
+  }
+
   /// The route as a line with sources for the travelled and remaining
-  /// part, stops and the bus, on GeoJSON layers above the basemap. Symbols
-  /// may overlap each other and the basemap labels: otherwise the map hides
-  /// stop markers where a street name is (#15).
-  Future<void> _addLayers(MapLibreMapController c, String hex, String casing, String onLine) async {
+  /// part, chevrons, stops and the bus, on GeoJSON layers above the basemap.
+  /// Stops and the bus always show, also over each other and the basemap
+  /// labels (otherwise the map hides stop markers where a street name is,
+  /// #15); stops push chevrons and basemap labels aside.
+  Future<void> _addLayers(
+    MapLibreMapController c,
+    String hex,
+    String casing, {
+    required String arrowAhead,
+    required String arrowDone,
+  }) async {
     // Idempotent: a setup that failed half-way is redone from scratch.
     for (final id in [
       'bp-bus',
@@ -452,13 +481,12 @@ class _RouteMapState extends State<RouteMap> {
     // markers (collision), so they are not drawn through a stop. On the
     // travelled part in onPrimary, as in the brand; on the light part still
     // ahead a white chevron would hardly show, so it takes the route colour.
-    for (final (src, id, color) in [(_srcRest, 'bp-arrows-rest', hex), (_srcDone, 'bp-arrows-done', onLine)]) {
+    for (final (src, id, icon) in [(_srcRest, 'bp-arrows-rest', arrowAhead), (_srcDone, 'bp-arrows-done', arrowDone)]) {
       await c.addSymbolLayer(
         src,
         id,
         SymbolLayerProperties(
-          iconImage: _arrowIcon,
-          iconColor: color,
+          iconImage: icon,
           symbolPlacement: 'line',
           symbolSpacing: 120,
           iconRotationAlignment: 'map',
@@ -473,6 +501,9 @@ class _RouteMapState extends State<RouteMap> {
       'bp-stops',
       const SymbolLayerProperties(
         iconImage: ['get', 'icon'],
+        // The end markers' labels are beside the marker: the image is moved
+        // so the marker stays on the stop.
+        iconOffset: ['get', 'offset'],
         iconAllowOverlap: true,
         iconIgnorePlacement: false,
         symbolSortKey: ['get', 'z'],
@@ -505,8 +536,9 @@ class _RouteMapState extends State<RouteMap> {
     final casing = _dark ? _hex(bp.background) : '#FFFFFF';
     final gen = _styleGen;
     if (!_layersAdded) {
-      await _addMarker(c, _arrowIcon, sdf: true);
-      await _addLayers(c, hex, casing, _hex(bp.onPrimary));
+      final ahead = await _addChevron(c, parseHexColor(widget.route.color) ?? bp.primary);
+      final done = await _addChevron(c, bp.onPrimary);
+      await _addLayers(c, hex, casing, arrowAhead: ahead, arrowDone: done);
       // The style changed meanwhile: the next draw sets up the new one.
       if (gen != _styleGen || !mounted) return;
       _layersAdded = true;
@@ -528,10 +560,12 @@ class _RouteMapState extends State<RouteMap> {
     for (final (z, m) in markers.indexed) {
       final p = positions[m.index];
       if (p == null) continue;
-      await _addMarker(c, m.icon);
       final end = m.end;
-      String icon = m.icon;
-      if (end != null) {
+      var icon = m.icon;
+      var offset = const [0.0, 0.0];
+      if (end == null) {
+        await _addMarker(c, m.icon);
+      } else {
         // The neighbouring stops with a known place.
         LngLat? near(int from, int step) {
           for (var i = from; i >= 0 && i < positions.length; i += step) {
@@ -546,9 +580,10 @@ class _RouteMapState extends State<RouteMap> {
           if (end != RouteEnd.start) ?near(positions.length - 2, -1),
         ];
         icon = await _endIcon(c, m.icon, end, endLabelSide(p, neighbours), bp, l);
+        offset = _offsets[icon] ?? offset;
       }
       if (!mounted || gen != _styleGen) return;
-      stopFeatures.add(_pointFeature(p, {'icon': icon, 'z': z}));
+      stopFeatures.add(_pointFeature(p, {'icon': icon, 'z': z, 'offset': offset}));
     }
     await c.setGeoJsonSource(_srcStops, _collection(stopFeatures));
 
@@ -624,7 +659,8 @@ class _RouteMapState extends State<RouteMap> {
   }
 
   /// The first or last stop marker [base] with its label (「始発」/「終点」,
-  /// on a loop 「始発・終点」) painted below; [base] alone if painting fails.
+  /// on a loop 「始発・終点」) painted on [side], its icon offset in
+  /// [_offsets]; [base] alone if painting fails.
   Future<String> _endIcon(
     MapLibreMapController c,
     String base,
@@ -641,16 +677,18 @@ class _RouteMapState extends State<RouteMap> {
     final name = 'end|$base|$label|${side.name}';
     if (_images.add(name)) {
       try {
-        final bytes = await paintTerminalMarker(
+        final painted = await paintTerminalMarker(
           markerAsset: base,
           label: label,
           colors: bp,
           casing: _dark ? bp.background : const Color(0xFFFFFFFF),
           side: side,
         );
-        await c.addImage(name, bytes, false, busMarkerPixelRatio);
+        await c.addImage(name, painted.png, false, busMarkerPixelRatio);
+        _offsets[name] = [painted.offset.dx, painted.offset.dy];
       } catch (_) {
         _images.remove(name);
+        await _addMarker(c, base);
         return base;
       }
     }
@@ -778,6 +816,7 @@ class _RouteMapState extends State<RouteMap> {
         _styleGen++;
         _layersAdded = false;
         _images.clear();
+        _offsets.clear();
         _draw();
       },
     );

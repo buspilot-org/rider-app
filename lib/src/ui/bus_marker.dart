@@ -153,9 +153,11 @@ enum LabelSide { below, above, left, right }
 /// because it contains text (brand README, "First and last stop": labels
 /// next to the marker, never inside it). Text in the map's text colour with
 /// a halo in [casing] (white on light maps, the background on dark ones), as
-/// the casing of the markers. The image is symmetric around the stop, so the
-/// symbol's anchor (the centre) stays on the stop.
-Future<Uint8List> paintTerminalMarker({
+/// the casing of the markers. The image fits tightly around marker and label
+/// (no empty half that would push chevrons and basemap labels away);
+/// [offset] in dp moves the image so the marker's centre stays on the stop
+/// (the symbol's `icon-offset`).
+Future<({Uint8List png, Offset offset})> paintTerminalMarker({
   required String markerAsset,
   required String label,
   required BuspilotColors colors,
@@ -192,13 +194,14 @@ Future<Uint8List> paintTerminalMarker({
     };
     // Room for the halo around the text.
     final box = Rect.fromLTWH(at.dx, at.dy, tw, th).inflate(2);
-    final hx = math.max(w / 2, math.max(-box.left, box.right)).ceilToDouble();
-    final hy = math.max(h / 2, math.max(-box.top, box.bottom)).ceilToDouble();
+    final bounds = Rect.fromCenter(center: Offset.zero, width: w, height: h).expandToInclude(box);
+    final left = bounds.left.floorToDouble(), top = bounds.top.floorToDouble();
+    final width = bounds.right.ceilToDouble() - left, height = bounds.bottom.ceilToDouble() - top;
 
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)
       ..scale(busMarkerPixelRatio)
-      ..translate(hx, hy);
+      ..translate(-left, -top);
     canvas.drawImageRect(
       marker,
       Rect.fromLTWH(0, 0, marker.width.toDouble(), marker.height.toDouble()),
@@ -211,15 +214,46 @@ Future<Uint8List> paintTerminalMarker({
     halo.dispose();
 
     final picture = recorder.endRecording();
-    final image = await picture.toImage((2 * hx * busMarkerPixelRatio).round(), (2 * hy * busMarkerPixelRatio).round());
+    final image = await picture.toImage((width * busMarkerPixelRatio).round(), (height * busMarkerPixelRatio).round());
     picture.dispose();
     try {
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      return bytes!.buffer.asUint8List();
+      return (png: bytes!.buffer.asUint8List(), offset: Offset(width / 2 + left, height / 2 + top));
     } finally {
       image.dispose();
     }
   } finally {
     marker.dispose();
+  }
+}
+
+/// The direction chevron (brand `markers/route-arrow.svg`, 6 × 6 dp,
+/// pointing along +x) in [color], at [busMarkerPixelRatio]. Painted in code,
+/// so each colour gets a sharp image (an SDF made from the PNG would come out
+/// thin at this size).
+Future<Uint8List> paintChevron(Color color) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)..scale(busMarkerPixelRatio);
+  canvas.drawPath(
+    Path()
+      ..moveTo(1.75, 1.25)
+      ..lineTo(4.25, 3)
+      ..lineTo(1.75, 4.75),
+    Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round,
+  );
+  final picture = recorder.endRecording();
+  final size = (6 * busMarkerPixelRatio).round();
+  final image = await picture.toImage(size, size);
+  picture.dispose();
+  try {
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    return bytes!.buffer.asUint8List();
+  } finally {
+    image.dispose();
   }
 }

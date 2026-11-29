@@ -57,6 +57,13 @@ void main() {
       expect(loop.last.icon, 'assets/markers/loop-my-stop-dark.png');
     });
 
+    test('my stop on an end also when the end stop is followed in between', () {
+      final m = mapStopMarkers(stopIds: ['a', 'b', 'a', 'c'], sequences: seqs(4), followed: {3}, dark: false);
+      expect(m.firstWhere((x) => x.end == RouteEnd.start).icon, 'assets/markers/start-my-stop.png');
+      final loop = mapStopMarkers(stopIds: ['a', 'b', 'a', 'c', 'a'], sequences: seqs(5), followed: {3}, dark: false);
+      expect(loop.last.icon, 'assets/markers/loop-my-stop.png');
+    });
+
     test('a stop served twice: one marker, my stop if either visit is followed', () {
       final m = mapStopMarkers(
         stopIds: ['a', 'b', 'c', 'b', 'd'],
