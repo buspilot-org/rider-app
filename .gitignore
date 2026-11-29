@@ -50,3 +50,10 @@ app.*.map.json
 # Local build configuration (Supabase URL and key, map style)
 /config/*.json
 !/config/example.json
+
+# Release signing: the upload key and its settings never go into the repo
+# (README, "Release"). android/.gitignore also ignores the first three.
+key.properties
+*.jks
+*.keystore
+*.aab
