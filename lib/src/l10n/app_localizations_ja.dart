@@ -558,7 +558,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String statusLeftLast(String stop) {
-    return '$stopを出発しました';
+    return '$stopに到着しました';
   }
 
   @override
@@ -566,4 +566,67 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get mapStopFollowing => 'バスを追うのをやめる';
+
+  @override
+  String stopsHidden(int count) {
+    return '… 他$count停留所 …';
+  }
+
+  @override
+  String get listAllStops => 'すべての停留所';
+
+  @override
+  String get listNearBus => 'バスの近くだけ';
+
+  @override
+  String stopsHiddenShow(int count) {
+    return 'ほかの$count停留所を表示';
+  }
+
+  @override
+  String get mapBackToBus => 'バスの位置に戻る';
+
+  @override
+  String get stopArrived => '到着';
+
+  @override
+  String arrivalArrived(String time) {
+    return '$time 到着';
+  }
+
+  @override
+  String tripRunning(String trip) {
+    return '運行中: $trip';
+  }
+
+  @override
+  String tripNext(String trip) {
+    return '次の便: $trip';
+  }
+
+  @override
+  String tripFinished(String trip) {
+    return '運行終了: $trip';
+  }
+
+  @override
+  String tripCancelled(String trip) {
+    return '運休: $trip';
+  }
+
+  @override
+  String get otherTripsToday => '今日のほかの便';
+
+  @override
+  String tripNextOn(String day, String time) {
+    return '次の便: $day $time';
+  }
+
+  @override
+  String get dayTomorrow => '明日';
+
+  @override
+  String tripStarted(String trip) {
+    return '$trip発の便';
+  }
 }

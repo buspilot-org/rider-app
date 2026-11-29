@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../data/api.dart';
 import '../data/arrivals.dart';
@@ -44,6 +46,24 @@ const mapEtaMaxMinutes = 30;
 VehiclePosition? liveVehicle(TripInstance? instance) {
   final v = instance?.live?.vehicle;
   return v == null ? null : VehiclePosition(LngLat(v.lng, v.lat), v.recordedAt);
+}
+
+/// How long the last trip of the day stays shown as 「運行終了」 after it
+/// reached its last stop, before the line switches to the next trip.
+const finishedShownFor = Duration(minutes: 30);
+
+/// 「明日」, a weekday (「月曜」 / "Mon") within a week, else the date, for a
+/// trip at [t] on a later day than [now] (operator's time zone).
+String dayLabel(BuildContext context, DateTime t, DateTime now, Operator? op) {
+  final loc = locationOf(op);
+  final day = serviceDay(loc, t);
+  final today = serviceDay(loc, now);
+  final days = day.difference(today).inDays;
+  final lang = context.lang;
+  if (days == 1) return context.l10n.dayTomorrow;
+  final local = tz.TZDateTime.from(t, loc);
+  if (days < 7) return lang == 'ja' ? '${DateFormat.E('ja').format(local)}曜' : DateFormat.E(lang).format(local);
+  return DateFormat.MMMd(lang).format(local);
 }
 
 class RouteScreen extends StatefulWidget {
@@ -93,14 +113,70 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   /// The map fills the screen (until closed or back); not remembered.
   bool _fullscreen = false;
 
+  /// Follow mode, one switch for the map and the list (null: the default,
+  /// on without a visible map, so arrival-only riders get the compact
+  /// list; off with a map until the rider turns it on).
+  bool? _follow;
+
+  /// Stops the rider opened in the compact list (indices); they stay shown
+  /// while the bus moves on.
+  final Set<int> _expandedGaps = {};
+
+  void _setFollow(bool on) => setState(() {
+    _follow = on;
+    _expandedGaps.clear();
+  });
+
   /// Keeps the map (and its loaded style) when it moves between the fixed
   /// and the full-screen place.
   final _mapKey = GlobalKey();
 
   Future<void> _setMapHidden(AppState state, bool hidden) async {
-    setState(() => _fullscreen = false);
+    setState(() {
+      _fullscreen = false;
+      // The default follow mode depends on whether the map is visible.
+      _expandedGaps.clear();
+    });
     await state.store.setRouteMapHidden(hidden);
     if (mounted) setState(() {});
+  }
+
+  /// Today's trips, finished and cancelled ones too, to show another one.
+  Future<void> _pickTrip(
+    BuildContext context,
+    List<Visit> trips,
+    String? selectedKey,
+    String Function(Visit) label,
+  ) async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(context.l10n.otherTripsToday, style: Theme.of(context).textTheme.titleMedium),
+            ),
+            for (final v in trips)
+              ListTile(
+                key: ValueKey('trip-${_keyOf(v)}'),
+                title: Text(label(v)),
+                trailing: _keyOf(v) == selectedKey ? const Icon(Icons.check) : null,
+                selected: _keyOf(v) == selectedKey,
+                onTap: () => Navigator.of(context).pop(_keyOf(v)),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _tripKey = picked;
+        _expandedGaps.clear();
+      });
+    }
   }
 
   @override
@@ -138,13 +214,6 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             instances: state.instances,
             now: now,
           );
-    final current = currentVisitOfPattern(
-      catalog: catalog,
-      route: route,
-      pattern: pattern,
-      instances: state.instances,
-      now: now,
-    );
     // From a notification: that trip, while it is one of today's.
     String? fromAlert;
     for (final v in tripVisits) {
@@ -152,7 +221,52 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         fromAlert = _keyOf(v);
       }
     }
-    final selectedKey = _tripKey ?? fromAlert ?? (current == null ? null : _keyOf(current));
+
+    // Trips that are over: the bus is done at the last stop (or stands
+    // there: it has arrived, even if the driver has not ended the trip).
+    final doneKeys = stops.isEmpty
+        ? const <String?>{}
+        : {
+            for (final v in visitsAt(
+              catalog: catalog,
+              route: route,
+              pattern: pattern,
+              sequence: stops.last.sequence,
+              instances: state.instances,
+              now: now,
+            ))
+              if (v.kind == VisitKind.passed || v.kind == VisitKind.atStop) _keyOf(v),
+          };
+    // The trip to show by default: the running one, else the next one that
+    // is not cancelled, else the last one that is over, else the first.
+    Visit? current;
+    for (final v in tripVisits) {
+      if (v.instance?.status == TripStatus.active && !doneKeys.contains(_keyOf(v))) current ??= v;
+    }
+    current ??= tripVisits.where((v) => v.kind != VisitKind.cancelled && !doneKeys.contains(_keyOf(v))).firstOrNull;
+    current ??= tripVisits.where((v) => doneKeys.contains(_keyOf(v))).lastOrNull;
+    current ??= tripVisits.firstOrNull;
+    // A picked trip that is no longer today's (dropped, or after midnight)
+    // falls back to the default, so the trip line never disappears.
+    bool known(String? key) => key != null && tripVisits.any((v) => _keyOf(v) == key);
+    final selectedKey = known(_tripKey)
+        ? _tripKey
+        : known(fromAlert)
+        ? fromAlert
+        : (current == null ? null : _keyOf(current));
+    String tripName(Visit v) =>
+        v.scheduled == null ? (v.instance?.title.resolve(context.lang) ?? l.liveTrip) : formatTime(v.scheduled!, op);
+    String tripState(Visit v) {
+      final name = tripName(v);
+      if (v.kind == VisitKind.cancelled) return l.tripCancelled(name);
+      if (doneKeys.contains(_keyOf(v))) return l.tripFinished(name);
+      if (v.tripPhase == TripPhase.onTheWay) return l.tripRunning(name);
+      // Timetable only, its time has come: not "next" any more.
+      final start = v.scheduled ?? v.time;
+      if (start != null && !start.isAfter(now)) return l.tripStarted(name);
+      return l.tripNext(name);
+    }
+
 
     Visit? visitFor(int sequence) {
       for (final v in visitsAt(
@@ -180,6 +294,21 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final visits = [for (final r in rows) r.visit];
     final nextIndex = nextStopIndex(visits);
     final selectedVisit = rows.isEmpty ? null : rows.first.visit;
+    // Nothing left today (all over or cancelled, or no service): the next
+    // trip on a later day, from the timetable. The last finished one stays
+    // for a short while after it ended, as 「運行終了」.
+    final nothingLeft = tripVisits.every((v) => doneKeys.contains(_keyOf(v)) || v.kind == VisitKind.cancelled);
+    final nextDay = nothingLeft && _tripKey == null && fromAlert == null
+        ? nextTripAfterToday(catalog: catalog, route: route, pattern: pattern, now: now)
+        : null;
+    final lastEnd = tripVisits.isEmpty ? null : visitFor(stops.last.sequence)?.time;
+    final justEnded = selectedVisit != null &&
+        doneKeys.contains(_keyOf(selectedVisit)) &&
+        lastEnd != null &&
+        now.difference(lastEnd) < finishedShownFor;
+    final String? nextDayText = nextDay == null || justEnded
+        ? null
+        : l.tripNextOn(dayLabel(context, nextDay, now, op), formatTime(nextDay, op));
     final instance = selectedVisit?.instance;
     final active = instance?.status == TripStatus.active;
     final travelled = travelledPosition(rows, now);
@@ -196,6 +325,19 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final fullscreen = showMap && !mapHidden && _fullscreen;
     final scheme = Theme.of(context).colorScheme;
     final lineColor = routeColors(route.color, route.textColor, scheme).background;
+    final mapVisible = showMap && !mapHidden;
+    final follow = _follow ?? !mapVisible;
+    // Compact only while the bus is on its way and has stops ahead.
+    final compact = follow && active && nextIndex >= 0;
+    final listRows = compact
+        ? compactStops(
+            count: rows.length,
+            travelled: travelled,
+            next: nextIndex,
+            followed: {for (var i = 0; i < rows.length; i++) if (rows[i].followed) i},
+            revealed: _expandedGaps,
+          )
+        : [for (var i = 0; i < rows.length; i++) (stop: i, from: i, to: i)];
 
     final map = RouteMap(
       key: _mapKey,
@@ -215,6 +357,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
           if (rows[i].followed) stops[i].sequence,
       },
       travelled: travelled,
+      follow: follow,
+      onFollowChanged: _setFollow,
       // About to reach a stop the rider follows.
       arriving: active && rows.any((r) => r.visit?.event?.state == StopState.approaching && r.followed),
     );
@@ -283,6 +427,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                 onSelectionChanged: (s) => setState(() {
                   _patternId = s.first;
                   _tripKey = null;
+                  _expandedGaps.clear();
                 }),
               ),
             ),
@@ -290,50 +435,91 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             ListTile(
               leading: const Icon(Icons.event_busy),
               title: Text(l.arrivalNoBusToday),
+              // A day without service: when the next trip runs.
+              subtitle: nextDayText == null ? null : Text(nextDayText, key: const Key('trip-shown')),
             )
-          else
+          else if (selectedVisit != null)
+            // One trip: the running one, else the next, else the last of
+            // the day. The others are one tap away, so a shuttle with many
+            // trips does not fill the screen with chips.
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Wrap(
-                spacing: 8,
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+              child: Row(
                 children: [
-                  for (final v in tripVisits)
-                    ChoiceChip(
-                      label: Text(
-                        v.scheduled == null
-                            ? (v.instance?.title.resolve(lang) ?? l.liveTrip)
-                            : formatTime(v.scheduled!, op),
-                      ),
-                      avatar: v.kind == VisitKind.cancelled ? const Icon(Icons.cancel_outlined, size: 18) : null,
-                      selected: _keyOf(v) == selectedKey,
-                      onSelected: (_) => setState(() => _tripKey = _keyOf(v)),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          nextDayText ?? tripState(selectedVisit),
+                          key: const Key('trip-shown'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (tripVisits.length > 1)
+                    TextButton(
+                      key: const Key('other-trips'),
+                      onPressed: () => _pickTrip(context, tripVisits, selectedKey, tripState),
+                      child: Text(l.otherTripsToday),
                     ),
                 ],
               ),
             ),
-          for (var i = 0; i < rows.length; i++)
-            StopTimelineRow(
-              key: ValueKey('stop-${stops[i].sequence}'),
-              index: i,
-              stop: rows[i],
-              operator: op,
-              lineColor: lineColor,
-              isNext: i == nextIndex,
-              isFirst: i == 0,
-              isLast: i == rows.length - 1,
-              highlighted: stops[i].sequence == widget.highlightSequence,
-              travelled: travelled,
-              busStale: busStale,
-              now: now,
-              onOpen: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => AlertSettingsScreen(
-                    patternId: pattern.id,
-                    stopSequence: stops[i].sequence,
+          // The list has its own follow switch wherever the map's control
+          // is not there (no visible map, or no bus on it), so a compact
+          // list can always be opened.
+          if (active && nextIndex >= 0 && (!mapVisible || instance?.live?.vehicle == null))
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Semantics(
+                  toggled: follow,
+                  child: TextButton.icon(
+                    key: const Key('list-follow'),
+                    onPressed: () => _setFollow(!follow),
+                    icon: Icon(follow ? Icons.unfold_more : Icons.unfold_less),
+                    label: Text(follow ? l.listAllStops : l.listNearBus),
                   ),
                 ),
               ),
             ),
+          for (final r in listRows)
+            if (r.stop case final i?)
+              StopTimelineRow(
+                key: ValueKey('stop-${stops[i].sequence}'),
+                index: i,
+                stop: rows[i],
+                operator: op,
+                lineColor: lineColor,
+                isNext: i == nextIndex,
+                isFirst: i == 0,
+                isLast: i == rows.length - 1,
+                highlighted: stops[i].sequence == widget.highlightSequence,
+                travelled: travelled,
+                busStale: busStale,
+                now: now,
+                onOpen: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => AlertSettingsScreen(
+                      patternId: pattern.id,
+                      stopSequence: stops[i].sequence,
+                    ),
+                  ),
+                ),
+              )
+            else
+              StopGapRow(
+                key: ValueKey('gap-${r.from}'),
+                count: r.to - r.from + 1,
+                travelledPast: travelled >= r.to,
+                lineColor: lineColor,
+                onExpand: () => setState(() => _expandedGaps.addAll([for (var k = r.from; k <= r.to; k++) k])),
+              ),
           const SizedBox(height: 24),
         ],
       ),

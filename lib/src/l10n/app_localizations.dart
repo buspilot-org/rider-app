@@ -1031,7 +1031,7 @@ abstract class AppLocalizations {
   /// No description provided for @statusLeftLast.
   ///
   /// In en, this message translates to:
-  /// **'Left {stop}'**
+  /// **'Arrived at {stop}'**
   String statusLeftLast(String stop);
 
   /// No description provided for @mapFollowBus.
@@ -1045,6 +1045,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stop following the bus'**
   String get mapStopFollowing;
+
+  /// No description provided for @stopsHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{… 1 more stop …} other{… {count} more stops …}}'**
+  String stopsHidden(int count);
+
+  /// No description provided for @listAllStops.
+  ///
+  /// In en, this message translates to:
+  /// **'All stops'**
+  String get listAllStops;
+
+  /// No description provided for @listNearBus.
+  ///
+  /// In en, this message translates to:
+  /// **'Near the bus only'**
+  String get listNearBus;
+
+  /// No description provided for @stopsHiddenShow.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Show 1 more stop} other{Show {count} more stops}}'**
+  String stopsHiddenShow(int count);
+
+  /// No description provided for @mapBackToBus.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the bus'**
+  String get mapBackToBus;
+
+  /// No description provided for @stopArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrived'**
+  String get stopArrived;
+
+  /// No description provided for @arrivalArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrived {time}'**
+  String arrivalArrived(String time);
+
+  /// No description provided for @tripRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running: {trip}'**
+  String tripRunning(String trip);
+
+  /// No description provided for @tripNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {trip}'**
+  String tripNext(String trip);
+
+  /// No description provided for @tripFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished {trip}'**
+  String tripFinished(String trip);
+
+  /// No description provided for @tripCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled {trip}'**
+  String tripCancelled(String trip);
+
+  /// No description provided for @otherTripsToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Other trips today'**
+  String get otherTripsToday;
+
+  /// No description provided for @tripNextOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {day} {time}'**
+  String tripNextOn(String day, String time);
+
+  /// No description provided for @dayTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'tomorrow'**
+  String get dayTomorrow;
+
+  /// No description provided for @tripStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'{trip} trip'**
+  String tripStarted(String trip);
 }
 
 class _AppLocalizationsDelegate

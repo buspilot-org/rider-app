@@ -583,7 +583,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String statusLeftLast(String stop) {
-    return 'Left $stop';
+    return 'Arrived at $stop';
   }
 
   @override
@@ -591,4 +591,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapStopFollowing => 'Stop following the bus';
+
+  @override
+  String stopsHidden(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '… $count more stops …',
+      one: '… 1 more stop …',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get listAllStops => 'All stops';
+
+  @override
+  String get listNearBus => 'Near the bus only';
+
+  @override
+  String stopsHiddenShow(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Show $count more stops',
+      one: 'Show 1 more stop',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapBackToBus => 'Back to the bus';
+
+  @override
+  String get stopArrived => 'Arrived';
+
+  @override
+  String arrivalArrived(String time) {
+    return 'Arrived $time';
+  }
+
+  @override
+  String tripRunning(String trip) {
+    return 'Running: $trip';
+  }
+
+  @override
+  String tripNext(String trip) {
+    return 'Next: $trip';
+  }
+
+  @override
+  String tripFinished(String trip) {
+    return 'Finished $trip';
+  }
+
+  @override
+  String tripCancelled(String trip) {
+    return 'Cancelled $trip';
+  }
+
+  @override
+  String get otherTripsToday => 'Other trips today';
+
+  @override
+  String tripNextOn(String day, String time) {
+    return 'Next: $day $time';
+  }
+
+  @override
+  String get dayTomorrow => 'tomorrow';
+
+  @override
+  String tripStarted(String trip) {
+    return '$trip trip';
+  }
 }
