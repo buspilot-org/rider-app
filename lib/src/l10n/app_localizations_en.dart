@@ -585,4 +585,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String statusLeftLast(String stop) {
     return 'Left $stop';
   }
+
+  @override
+  String get mapFollowBus => 'Follow the bus';
+
+  @override
+  String get mapStopFollowing => 'Stop following the bus';
 }

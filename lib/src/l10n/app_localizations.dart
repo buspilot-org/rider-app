@@ -1033,6 +1033,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Left {stop}'**
   String statusLeftLast(String stop);
+
+  /// No description provided for @mapFollowBus.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow the bus'**
+  String get mapFollowBus;
+
+  /// No description provided for @mapStopFollowing.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop following the bus'**
+  String get mapStopFollowing;
 }
 
 class _AppLocalizationsDelegate

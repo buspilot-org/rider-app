@@ -560,4 +560,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String statusLeftLast(String stop) {
     return '$stopを出発しました';
   }
+
+  @override
+  String get mapFollowBus => 'バスを追って表示';
+
+  @override
+  String get mapStopFollowing => 'バスの追従をやめる';
 }

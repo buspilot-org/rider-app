@@ -234,28 +234,39 @@ class _RouteMapState extends State<RouteMap> {
   /// The map's size, to fit the route again when it changes (full screen).
   Size? _size;
 
+  /// Auto-follow: the camera keeps the bus in view at the rider's zoom. On
+  /// with the control, off with it or with any pan or zoom by hand.
+  bool _follow = false;
+
   static const _srcRoute = 'bp-route';
   static const _srcDone = 'bp-route-done';
   static const _srcRest = 'bp-route-rest';
   static const _srcStops = 'bp-stops';
   static const _srcBus = 'bp-bus';
 
-  static Map<String, dynamic> _collection(List<Map<String, dynamic>> features) =>
-      {'type': 'FeatureCollection', 'features': features};
+  static Map<String, dynamic> _collection(List<Map<String, dynamic>> features) => {
+    'type': 'FeatureCollection',
+    'features': features,
+  };
 
   static Map<String, dynamic> _lineFeature(List<LngLat> line) => {
     'type': 'Feature',
     'properties': <String, dynamic>{},
     'geometry': {
       'type': 'LineString',
-      'coordinates': [for (final p in line) [p.lng, p.lat]],
+      'coordinates': [
+        for (final p in line) [p.lng, p.lat],
+      ],
     },
   };
 
   static Map<String, dynamic> _pointFeature(LngLat p, Map<String, dynamic> props) => {
     'type': 'Feature',
     'properties': props,
-    'geometry': {'type': 'Point', 'coordinates': [p.lng, p.lat]},
+    'geometry': {
+      'type': 'Point',
+      'coordinates': [p.lng, p.lat],
+    },
   };
 
   /// Adds a brand marker (the 3x PNG) to the style under its asset name.
@@ -388,10 +399,32 @@ class _RouteMapState extends State<RouteMap> {
       await _addMarker(c, base);
       final icon = await _busIcon(c, base, bp, l);
       if (!mounted) return;
-      await c.setGeoJsonSource(_srcBus, _collection([_pointFeature(v.position, {'icon': icon, 'z': 2})]));
+      await c.setGeoJsonSource(
+        _srcBus,
+        _collection([
+          _pointFeature(v.position, {'icon': icon, 'z': 2}),
+        ]),
+      );
+      if (_follow && !fit) await _centerOnBus(c);
     } else {
       await c.setGeoJsonSource(_srcBus, _collection(const []));
     }
+  }
+
+  /// Moves the camera to the bus, keeping the zoom.
+  Future<void> _centerOnBus(MapLibreMapController c) async {
+    final v = _vehicle;
+    if (v == null) return;
+    await c.animateCamera(
+      CameraUpdate.newLatLng(LatLng(v.position.lat, v.position.lng)),
+      duration: const Duration(milliseconds: 600),
+    );
+  }
+
+  void _setFollow(bool on) {
+    setState(() => _follow = on);
+    final c = _controller;
+    if (on && c != null) unawaited(_centerOnBus(c).catchError((Object _) {}));
   }
 
   /// [base], or [base] with the ETA label and delay badge painted on. No
@@ -463,18 +496,49 @@ class _RouteMapState extends State<RouteMap> {
         ),
       );
     }
-    return LayoutBuilder(builder: (context, constraints) {
-      final size = constraints.biggest;
-      if (_size != null && _size != size) {
-        // Full screen or back: frame the route for the new size.
-        _fitted = false;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _draw();
-        });
-      }
-      _size = size;
-      return _map(context);
-    });
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        if (_size != null && _size != size) {
+          // Full screen or back: frame the route for the new size.
+          _fitted = false;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _draw();
+          });
+        }
+        _size = size;
+        // The bus is only there at map level (the engine sends no position
+        // otherwise), so the control is too.
+        // Always a Stack, so the map view is not rebuilt when the control
+        // comes and goes.
+        final showFollow = _vehicle != null && widget.tripInstanceId != null;
+        final l = context.l10n;
+        return Stack(
+          children: [
+            Positioned.fill(child: _map(context)),
+            if (showFollow)
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: _follow
+                    ? IconButton.filled(
+                        key: const Key('map-follow'),
+                        tooltip: l.mapStopFollowing,
+                        isSelected: true,
+                        icon: const Icon(Icons.navigation),
+                        onPressed: () => _setFollow(false),
+                      )
+                    : IconButton.filledTonal(
+                        key: const Key('map-follow'),
+                        tooltip: l.mapFollowBus,
+                        icon: const Icon(Icons.navigation_outlined),
+                        onPressed: () => _setFollow(true),
+                      ),
+              ),
+          ],
+        );
+      },
+    );
   }
 
   Widget _map(BuildContext context) {
@@ -489,6 +553,10 @@ class _RouteMapState extends State<RouteMap> {
       tiltGesturesEnabled: false,
       attributionButtonPosition: AttributionButtonPosition.bottomRight,
       onMapCreated: (c) => _controller = c,
+      // A pan or zoom by hand ends auto-follow, as in navigation apps.
+      onCameraMoveStarted: (reason) {
+        if (reason == CameraMoveReason.gesture && _follow) setState(() => _follow = false);
+      },
       onStyleLoadedCallback: () {
         _styleLoaded = true;
         _styleGen++;

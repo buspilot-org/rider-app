@@ -168,5 +168,7 @@
   "mapFullscreen": "地図を全画面で表示",
   "mapExitFullscreen": "全画面を閉じる",
   "statusScheduledNoLive": "時刻表では{time}発です。運行の情報はまだありません。",
-  "statusLeftLast": "{stop}を出発しました"
+  "statusLeftLast": "{stop}を出発しました",
+  "mapFollowBus": "バスを追って表示",
+  "mapStopFollowing": "バスの追従をやめる"
 }

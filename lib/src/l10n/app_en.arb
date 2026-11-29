@@ -208,5 +208,7 @@
   "statusScheduledNoLive": "Scheduled to leave at {time}. No live information yet.",
   "@statusScheduledNoLive": {"placeholders": {"time": {"type": "String"}}},
   "statusLeftLast": "Left {stop}",
-  "@statusLeftLast": {"placeholders": {"stop": {"type": "String"}}}
+  "@statusLeftLast": {"placeholders": {"stop": {"type": "String"}}},
+  "mapFollowBus": "Follow the bus",
+  "mapStopFollowing": "Stop following the bus"
 }
