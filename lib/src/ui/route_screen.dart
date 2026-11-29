@@ -5,10 +5,12 @@ import '../data/arrivals.dart';
 import '../data/ewkb.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
+import '../data/route_progress.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
 import 'home_screen.dart';
 import 'route_map.dart';
+import 'stop_timeline.dart';
 import 'stop_card.dart' show minutesUntil;
 import 'theme.dart';
 import 'widgets.dart';
@@ -86,6 +88,19 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
 
   static String? _keyOf(Visit v) => v.trip?.id ?? v.instance?.id;
 
+  /// The map fills the screen (until closed or back); not remembered.
+  bool _fullscreen = false;
+
+  /// Keeps the map (and its loaded style) when it moves between the fixed
+  /// and the full-screen place.
+  final _mapKey = GlobalKey();
+
+  Future<void> _setMapHidden(AppState state, bool hidden) async {
+    setState(() => _fullscreen = false);
+    await state.store.setRouteMapHidden(hidden);
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -151,292 +166,210 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
       return null;
     }
 
-    final rows = [for (final s in stops) (stop: s, visit: visitFor(s.sequence))];
-    final nextIndex = rows.indexWhere(
-      (r) =>
-          r.visit != null &&
-          r.visit!.kind != VisitKind.passed &&
-          r.visit!.kind != VisitKind.atStop,
-    );
+    final lang = context.lang;
+    final rows = <TimelineStop>[
+      for (final s in stops)
+        (
+          name: s.stopName.resolve(lang),
+          visit: visitFor(s.sequence),
+          followed: catalog.subscriptionFor(pattern.id, s.sequence) != null,
+        ),
+    ];
+    final visits = [for (final r in rows) r.visit];
+    final nextIndex = nextStopIndex(visits);
     final selectedVisit = rows.isEmpty ? null : rows.first.visit;
     final instance = selectedVisit?.instance;
     final active = instance?.status == TripStatus.active;
+    final travelled = travelledPosition(rows, now);
+    final busStale = (instance?.live?.stale ?? false) || instance?.offRouteSince != null;
     final labels = active
         ? mapBusLabels(
-            followed: [
-              for (final r in rows)
-                if (catalog.subscriptionFor(pattern.id, r.stop.sequence) != null) r.visit,
-            ],
+            followed: [for (final r in rows) if (r.followed) r.visit],
             next: nextIndex < 0 ? null : rows[nextIndex].visit,
             now: now,
           )
         : (eta: null, delay: null);
     final showMap = catalog.canSeeMap(route) && state.mapStyleUrl.isNotEmpty;
+    final mapHidden = state.store.routeMapHidden;
+    final fullscreen = showMap && !mapHidden && _fullscreen;
+    final scheme = Theme.of(context).colorScheme;
+    final lineColor = routeColors(route.color, route.textColor, scheme).background;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            RouteBadge(route: route),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(route.name.resolve(context.lang), overflow: TextOverflow.ellipsis),
+    final map = RouteMap(
+      key: _mapKey,
+      route: route,
+      pattern: pattern,
+      tripInstanceId: active ? instance?.id : null,
+      // From the engine when its live state is there; else the map polls
+      // Supabase (fallback).
+      engineLive: instance?.live != null,
+      vehicle: liveVehicle(instance),
+      // Keep the last position as "no signal" only at map level.
+      stale: (instance?.live?.stale ?? false) && (instance?.live?.mapAccess ?? false),
+      etaMinutes: labels.eta,
+      delayMinutes: labels.delay,
+      followedSequences: {
+        for (var i = 0; i < rows.length; i++)
+          if (rows[i].followed) stops[i].sequence,
+      },
+      travelled: travelled,
+      // About to reach a stop the rider follows.
+      arriving: active && rows.any((r) => r.visit?.event?.state == StopState.approaching && r.followed),
+    );
+    final mapControls = Positioned(
+      top: 8,
+      right: 8,
+      child: Column(
+        children: [
+          IconButton.filledTonal(
+            key: const Key('map-fullscreen'),
+            tooltip: fullscreen ? l.mapExitFullscreen : l.mapFullscreen,
+            icon: Icon(fullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+            onPressed: () => setState(() => _fullscreen = !fullscreen),
+          ),
+          if (!fullscreen)
+            IconButton.filledTonal(
+              key: const Key('map-hide'),
+              tooltip: l.mapHide,
+              icon: const Icon(Icons.expand_less),
+              onPressed: () => _setMapHidden(state, true),
             ),
-          ],
-        ),
-      ),
-      body: RefreshIndicator(
-        onRefresh: state.refresh,
-        child: ListView(
-          children: [
-            const UpdatedLine(),
-            if (showMap)
-              SizedBox(
-                height: 240,
-                child: RouteMap(
-                  key: ValueKey(pattern.id),
-                  route: route,
-                  pattern: pattern,
-                  tripInstanceId: active ? instance?.id : null,
-                  // From the engine when its live state is there; else the
-                  // map polls Supabase (fallback).
-                  engineLive: instance?.live != null,
-                  vehicle: liveVehicle(instance),
-                  // Keep the last position as "no signal" only at map level.
-                  stale: (instance?.live?.stale ?? false) && (instance?.live?.mapAccess ?? false),
-                  etaMinutes: labels.eta,
-                  delayMinutes: labels.delay,
-                  // About to reach a stop the rider follows.
-                  arriving: active &&
-                      rows.any(
-                        (r) =>
-                            r.visit?.event?.state == StopState.approaching &&
-                            catalog.subscriptionFor(pattern.id, r.stop.sequence) != null,
-                      ),
-                ),
-              ),
-            if (patterns.length > 1)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: SegmentedButton<String>(
-                  segments: [
-                    for (final p in patterns)
-                      ButtonSegment(value: p.id, label: Text(p.name)),
-                  ],
-                  selected: {pattern.id},
-                  onSelectionChanged: (s) => setState(() {
-                    _patternId = s.first;
-                    _tripKey = null;
-                  }),
-                ),
-              ),
-            if (tripVisits.isEmpty)
-              ListTile(
-                leading: const Icon(Icons.event_busy),
-                title: Text(l.arrivalNoBusToday),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final v in tripVisits)
-                      ChoiceChip(
-                        label: Text(
-                          v.scheduled == null
-                              ? (v.instance?.title.resolve(context.lang) ?? l.liveTrip)
-                              : formatTime(v.scheduled!, op),
-                        ),
-                        avatar: v.kind == VisitKind.cancelled
-                            ? const Icon(Icons.cancel_outlined, size: 18)
-                            : null,
-                        selected: _keyOf(v) == selectedKey,
-                        onSelected: (_) => setState(() => _tripKey = _keyOf(v)),
-                      ),
-                  ],
-                ),
-              ),
-            if (selectedVisit != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text(
-                  phaseText(context, selectedVisit.tripPhase),
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-            if (instance?.offRouteSince != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: Text(
-                  l.positionUnknownSince(formatTime(instance!.offRouteSince!, op)),
-                  style: TextStyle(color: context.brand.unknownText),
-                ),
-              ),
-            const SizedBox(height: 8),
-            for (var i = 0; i < rows.length; i++)
-              StopTimelineRow(
-                key: ValueKey('stop-${rows[i].stop.sequence}'),
-                stopName: rows[i].stop.stopName.resolve(context.lang),
-                operator: op,
-                lineColor: routeColors(route.color, route.textColor, Theme.of(context).colorScheme).background,
-                visit: rows[i].visit,
-                isNext: i == nextIndex,
-                isFirst: i == 0,
-                isLast: i == rows.length - 1,
-                highlighted: rows[i].stop.sequence == widget.highlightSequence,
-                followed: catalog.subscriptionFor(pattern.id, rows[i].stop.sequence) != null,
-                onOpen: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => AlertSettingsScreen(
-                      patternId: pattern.id,
-                      stopSequence: rows[i].stop.sequence,
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 24),
-          ],
-        ),
+        ],
       ),
     );
-  }
-}
+    Widget? mapArea;
+    if (showMap && mapHidden) {
+      // Folded away: a slim bar to bring it back.
+      mapArea = Material(
+        color: scheme.surfaceContainerLow,
+        child: InkWell(
+          key: const Key('map-show'),
+          onTap: () => _setMapHidden(state, false),
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              children: [
+                const SizedBox(width: 16),
+                Icon(Icons.map_outlined, color: scheme.primary),
+                const SizedBox(width: 12),
+                Expanded(child: Text(l.mapShow, style: Theme.of(context).textTheme.titleSmall)),
+                const Icon(Icons.expand_more),
+                const SizedBox(width: 16),
+              ],
+            ),
+          ),
+        ),
+      );
+    } else if (showMap) {
+      final stack = Stack(children: [Positioned.fill(child: map), mapControls]);
+      mapArea = fullscreen ? Expanded(child: stack) : SizedBox(height: 240, child: stack);
+    }
 
-/// One stop on a route or live trip: the line, the stop's state and time,
-/// and the bell to follow it. Tapping opens [onOpen] (alert settings).
-class StopTimelineRow extends StatelessWidget {
-  const StopTimelineRow({
-    super.key,
-    required this.stopName,
-    required this.operator,
-    required this.lineColor,
-    required this.visit,
-    required this.isNext,
-    required this.isFirst,
-    required this.isLast,
-    required this.highlighted,
-    required this.followed,
-    required this.onOpen,
-  });
+    final list = RefreshIndicator(
+      onRefresh: state.refresh,
+      child: ListView(
+        children: [
+          const UpdatedLine(),
+          if (patterns.length > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: SegmentedButton<String>(
+                segments: [
+                  for (final p in patterns) ButtonSegment(value: p.id, label: Text(p.name)),
+                ],
+                selected: {pattern.id},
+                onSelectionChanged: (s) => setState(() {
+                  _patternId = s.first;
+                  _tripKey = null;
+                }),
+              ),
+            ),
+          if (tripVisits.isEmpty)
+            ListTile(
+              leading: const Icon(Icons.event_busy),
+              title: Text(l.arrivalNoBusToday),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  for (final v in tripVisits)
+                    ChoiceChip(
+                      label: Text(
+                        v.scheduled == null
+                            ? (v.instance?.title.resolve(lang) ?? l.liveTrip)
+                            : formatTime(v.scheduled!, op),
+                      ),
+                      avatar: v.kind == VisitKind.cancelled ? const Icon(Icons.cancel_outlined, size: 18) : null,
+                      selected: _keyOf(v) == selectedKey,
+                      onSelected: (_) => setState(() => _tripKey = _keyOf(v)),
+                    ),
+                ],
+              ),
+            ),
+          for (var i = 0; i < rows.length; i++)
+            StopTimelineRow(
+              key: ValueKey('stop-${stops[i].sequence}'),
+              index: i,
+              stop: rows[i],
+              operator: op,
+              lineColor: lineColor,
+              isNext: i == nextIndex,
+              isFirst: i == 0,
+              isLast: i == rows.length - 1,
+              highlighted: stops[i].sequence == widget.highlightSequence,
+              travelled: travelled,
+              busStale: busStale,
+              now: now,
+              onOpen: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AlertSettingsScreen(
+                    patternId: pattern.id,
+                    stopSequence: stops[i].sequence,
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
 
-  final String stopName;
-  final Operator? operator;
-  final Color lineColor;
-  final Visit? visit;
-  final bool isNext;
-  final bool isFirst;
-  final bool isLast;
-  final bool highlighted;
-  final bool followed;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final op = operator;
-    final kind = visit?.kind;
-    final passed = kind == VisitKind.passed;
-
-    final String stateLabel = switch (kind) {
-      VisitKind.passed => l.stopPassed,
-      VisitKind.atStop => l.stopAtStop,
-      VisitKind.cancelled => l.phaseCancelled,
-      null => '',
-      _ => isNext ? l.stopNext : l.stopUpcoming,
-    };
-    final time = visit?.time ?? visit?.scheduled;
-    final timeText = time == null ? '' : formatTime(time, op);
-    final delayed = kind == VisitKind.delayed;
-
-    return Material(
-      color: highlighted ? scheme.primaryContainer.withValues(alpha: 0.4) : null,
-      child: InkWell(
-        onTap: onOpen,
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return PopScope(
+      // Back closes the full-screen map first.
+      canPop: !fullscreen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && fullscreen) setState(() => _fullscreen = false);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Row(
             children: [
-              const SizedBox(width: 16),
-              SizedBox(
-                width: 24,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Column(
-                      children: [
-                        Expanded(child: Container(width: 4, color: isFirst ? Colors.transparent : lineColor)),
-                        Expanded(child: Container(width: 4, color: isLast ? Colors.transparent : lineColor)),
-                      ],
-                    ),
-                    Container(
-                      width: isNext || kind == VisitKind.atStop ? 18 : 12,
-                      height: isNext || kind == VisitKind.atStop ? 18 : 12,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: passed ? scheme.surfaceContainerHighest : scheme.surface,
-                        border: Border.all(color: lineColor, width: 3),
-                      ),
-                      child: kind == VisitKind.atStop
-                          ? Icon(Icons.directions_bus, size: 10, color: lineColor)
-                          : null,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
+              RouteBadge(route: route),
+              const SizedBox(width: 8),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        stopName,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: passed ? scheme.onSurfaceVariant : null,
-                          fontWeight: isNext ? FontWeight.bold : null,
-                        ),
-                      ),
-                      if (stateLabel.isNotEmpty)
-                        Text(
-                          delayed
-                              ? '$stateLabel · ${l.delayedBy(visit!.delay.inMinutes)}'
-                              : stateLabel,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: kind == VisitKind.cancelled
-                                ? scheme.error
-                                : delayed
-                                ? context.brand.delayedText
-                                : scheme.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+                child: Text(route.name.resolve(lang), overflow: TextOverflow.ellipsis),
               ),
-              Center(
-                child: Text(
-                  timeText,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: passed ? scheme.onSurfaceVariant : (delayed ? context.brand.delayedText : null),
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: followed ? l.alertSettings : l.followStop,
-                icon: Icon(followed ? Icons.notifications_active : Icons.notifications_none),
-                color: followed ? scheme.primary : null,
-                onPressed: onOpen,
-              ),
-              const SizedBox(width: 4),
             ],
           ),
         ),
+        // The map stays at the top (fixed or full screen); only the list
+        // scrolls.
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ?mapArea,
+            if (selectedVisit != null) RouteStatusLine(stops: rows, operator: op, now: now),
+            if (!fullscreen) ...[
+              const Divider(height: 1),
+              Expanded(child: list),
+            ],
+          ],
+        ),
       ),
     );
   }
 }
+
