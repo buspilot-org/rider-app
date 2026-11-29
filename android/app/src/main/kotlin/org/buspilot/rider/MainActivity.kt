@@ -1,4 +1,4 @@
-package org.buspilot.buspilot_rider
+package org.buspilot.rider
 
 import android.app.NotificationChannel
 import android.app.NotificationManager

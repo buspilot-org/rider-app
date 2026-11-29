@@ -54,7 +54,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyCRLR-jxzXCiiyJy0VE4R27nchnFJbXfMY',
-    appId: '1:43542515684:android:888c7f7f502c6d6204c1f1',
+    appId: '1:43542515684:android:11e8062b3d72a05a04c1f1',
     messagingSenderId: '43542515684',
     projectId: 'buspilot-84a51',
     storageBucket: 'buspilot-84a51.firebasestorage.app',
