@@ -33,7 +33,8 @@ class _JoinScreenState extends State<JoinScreen> {
     final code = inviteCodeFrom(_controller.text);
     final l = context.l10n;
     if (code == null) {
-      setState(() => _error = l.joinInvalid);
+      // Not sent: say it is not a code, not that the server refused it.
+      setState(() => _error = l.joinNotACode);
       return;
     }
     setState(() {
@@ -69,11 +70,15 @@ class _JoinScreenState extends State<JoinScreen> {
           _error = l.joinRevoked;
         case RedeemStatus.rateLimited:
           _error = l.joinRateLimited;
+        case RedeemStatus.notChecked:
+          _error = l.joinNotChecked;
       }
     } on OfflineException {
       _error = l.offlineError;
-    } catch (_) {
-      _error = l.genericError;
+    } catch (e) {
+      // Not checked (server error, refused session): retryable.
+      debugPrint('Redeem failed: $e');
+      _error = l.joinNotChecked;
     }
     if (mounted) setState(() => _busy = false);
   }

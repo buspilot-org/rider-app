@@ -31,6 +31,7 @@ class RouteMap extends StatefulWidget {
     this.engineLive = false,
     this.vehicle,
     this.stale = false,
+    this.dataVersion,
     this.followedSequences = const {},
     this.travelled = -1,
     this.follow = false,
@@ -61,6 +62,12 @@ class RouteMap extends StatefulWidget {
 
   /// The engine has no fresh position: the last one stays as "no signal".
   final bool stale;
+
+  /// Changes whenever the app loaded fresh data (resume, pull to refresh,
+  /// polling). A map without geometry (not allowed yet, or failed) then
+  /// tries again, so a map permission given meanwhile shows without a
+  /// restart (#17).
+  final Object? dataVersion;
 
   /// Stops the rider follows (pattern stop sequences): the "my stop" marker.
   final Set<int> followedSequences;
@@ -158,6 +165,10 @@ class _RouteMapState extends State<RouteMap> {
       _fitted = false;
       _load();
       return;
+    }
+    if (old.dataVersion != widget.dataVersion && (_failed || (_data?.isEmpty ?? false))) {
+      if (_failed) setState(() => _failed = false);
+      _load();
     }
     if (old.tripInstanceId != widget.tripInstanceId ||
         old.engineLive != widget.engineLive ||

@@ -87,6 +87,13 @@ void main() {
       // The admin console host takes the fragment form only.
       expect(inviteCodeFrom('https://app.buspilot.org/join/DEMO-KOBE-2026'), isNull);
     });
+
+    test('full-width input from a Japanese keyboard counts as the code (#16)', () {
+      expect(inviteCodeFrom('ＤＥＭＯ－ＫＯＢＥ－２０２６'), 'DEMO-KOBE-2026');
+      expect(inviteCodeFrom('　demo‐kobe—2026　'), 'DEMO-KOBE-2026');
+      expect(inviteCodeFrom('DEMO\u200B-KOBE\u00AD-2026'), 'DEMO-KOBE-2026');
+      expect(inviteCodeFrom('DEMO\u00A0KOBE\uFE632026'), 'DEMO KOBE-2026');
+    });
   });
 
   group('branding images', () {

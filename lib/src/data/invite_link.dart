@@ -13,7 +13,7 @@ const _hosts = {inviteHost, 'www.$inviteHost', 'app.$inviteHost'};
 /// The invite code in a scanned or opened value: a join link or a bare code.
 /// Returns null for anything else (other URLs, empty text).
 String? inviteCodeFrom(String raw) {
-  final text = raw.trim();
+  final text = normalizeInviteInput(raw);
   if (text.isEmpty) return null;
   final uri = Uri.tryParse(text);
   if (uri != null && uri.hasScheme) {
@@ -50,3 +50,31 @@ String? _codeOrNull(String value, {bool decoded = false}) {
   if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9 \-]{3,40}$').hasMatch(v)) return null;
   return v.toUpperCase();
 }
+
+/// [raw] with full-width letters, digits and spaces (typed with a Japanese
+/// keyboard) as ASCII, dash look-alikes as '-', and trimmed. The server
+/// drops everything but A–Z and 0–9 before checking the code, so a
+/// full-width code would otherwise never match.
+String normalizeInviteInput(String raw) {
+  final out = StringBuffer();
+  for (final rune in raw.runes) {
+    if (rune >= 0xFF01 && rune <= 0xFF5E) {
+      out.writeCharCode(rune - 0xFEE0); // Full-width ASCII.
+    } else if (rune == 0x3000 || rune == 0x00A0) {
+      out.write(' '); // Ideographic and no-break space.
+    } else if (_invisible.contains(rune)) {
+      continue; // Pasted text: zero-width characters, soft hyphen.
+    } else if (_dashes.contains(rune)) {
+      out.write('-');
+    } else {
+      out.writeCharCode(rune);
+    }
+  }
+  return out.toString().trim();
+}
+
+/// Hyphens, dashes, the minus sign and the long-vowel marks.
+const _dashes = {0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2043, 0x2212, 0x30FC, 0xFE63, 0xFF70};
+
+/// Zero-width space, non-joiner, joiner, byte order mark, soft hyphen.
+const _invisible = {0x200B, 0x200C, 0x200D, 0xFEFF, 0x00AD};

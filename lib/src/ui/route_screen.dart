@@ -343,6 +343,9 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
       key: _mapKey,
       route: route,
       pattern: pattern,
+      // Fresh data: a map without geometry tries again (a map permission
+      // given meanwhile shows without a restart, #17).
+      dataVersion: state.fetchedAt,
       tripInstanceId: active ? instance?.id : null,
       // From the engine when its live state is there; else the map polls
       // Supabase (fallback).

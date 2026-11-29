@@ -57,7 +57,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       return (
         operatorId: found.$1.operatorId,
         route: found.$1,
-        subtitle: found.$2.name,
+        // The pattern name is plain text in one language (often English):
+        // only where the route has several patterns to tell apart (#17).
+        subtitle: found.$1.patterns.length > 1 ? found.$2.name : '',
         stopName: stop?.stopName.resolve(lang) ?? '',
         stopId: stop?.stopId,
       );
@@ -239,7 +241,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
             ListTile(
               leading: RouteBadge(route: target.route!),
               title: Text(target.route!.name.resolve(context.lang)),
-              subtitle: Text(target.subtitle),
+              subtitle: target.subtitle.isEmpty ? null : Text(target.subtitle),
             )
           else
             ListTile(

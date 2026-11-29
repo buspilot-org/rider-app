@@ -2,7 +2,17 @@ import 'ewkb.dart';
 import 'models.dart';
 
 /// Result of redeeming an invite code (public.redeem_invite_code).
-enum RedeemStatus { joined, alreadyMember, invalid, revoked, rateLimited }
+enum RedeemStatus {
+  joined,
+  alreadyMember,
+  invalid,
+  revoked,
+  rateLimited,
+
+  /// The server gave no answer the app understands (an empty result): the
+  /// code was not checked. Retryable; never shown as "invalid".
+  notChecked,
+}
 
 class RedeemResult {
   const RedeemResult(this.status, {this.operatorId});

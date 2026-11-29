@@ -67,6 +67,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get joinRateLimited => '試行回数が多すぎます。1時間後にもう一度お試しください。';
 
   @override
+  String get joinNotACode => '招待コードの形式ではありません。確認してもう一度お試しください。';
+
+  @override
+  String get joinNotChecked => 'コードを確認できませんでした。もう一度お試しください。';
+
+  @override
   String get offlineError => '接続できません。オンラインになってからもう一度お試しください。';
 
   @override
