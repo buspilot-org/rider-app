@@ -163,6 +163,74 @@ The engine's messages are described in buspilot-org/server
 bucket on the app's own Supabase host, so riders' phones never contact a host
 an operator picked.
 
+## Release (Android)
+
+The app is "Buspilot" (`org.buspilot.rider`) in Google Play, in the Karida
+developer account. Google keeps the app signing key (Play App Signing); we
+sign uploads with an **upload key**.
+
+**Upload key.** A PKCS12 keystore (alias `upload`, one password for store
+and key, valid until 2054). It lives outside the repository:
+
+- 1Password, vault "Private", item **"Buspilot rider upload key"**: the
+  password, the keystore file as an attachment and its certificate SHA-256;
+- the maintainer's machine: `~/.buspilot/keys/buspilot-rider-upload.jks`.
+
+The keystore and its password never go into the repository, chat or web
+forms. If the upload key is lost or leaked, the Play Console account owner
+asks Google for an upload key reset (Play Console, "App integrity").
+
+**Signing config.** `android/app/build.gradle.kts` reads, environment first:
+
+| Environment variable | `android/key.properties` | |
+|---|---|---|
+| `BUSPILOT_UPLOAD_STORE_FILE` | `storeFile` | absolute path to the keystore |
+| `BUSPILOT_UPLOAD_STORE_PASSWORD` | `storePassword` | keystore password |
+| `BUSPILOT_UPLOAD_KEY_ALIAS` | `keyAlias` | default `upload` |
+| `BUSPILOT_UPLOAD_KEY_PASSWORD` | `keyPassword` | default: the store password |
+
+`android/key.properties` is git-ignored. Put only the path in it and leave
+the password in 1Password:
+
+```properties
+storeFile=/Users/<you>/.buspilot/keys/buspilot-rider-upload.jks
+keyAlias=upload
+```
+
+Without a keystore and password, release builds are signed with the debug
+key (with a Gradle warning), so contributors can build; Play rejects such
+bundles. The environment variables are for CI later.
+
+**Version.** `version: x.y.z+N` in `pubspec.yaml`: `x.y.z` is the
+`versionName` riders see, `N` the `versionCode`. Every upload to Play, to any
+track, needs a higher `N` than all earlier uploads, so raise `N` by one for
+each upload, even a rebuild of the same `x.y.z`. Raise `x.y.z` (semver) when
+what riders get changes. Bump the version in its own commit on `main` before
+building, so each uploaded bundle matches a commit.
+
+**Build** (needs `config/demo.json`, git-ignored, from the maintainer, and
+the 1Password CLI signed in):
+
+```bash
+tool/build_android_release.sh config/demo.json
+```
+
+The script runs `flutter build appbundle --release` under `op run`, which
+passes the password from 1Password to Gradle only, and prints the upload
+certificate. The bundle is `build/app/outputs/bundle/release/app-release.aab`.
+Check it with `bundletool validate --bundle=<aab>` (`brew install bundletool`).
+
+**Upload.** The maintainer uploads the `.aab` by hand in Play Console
+(Testing → Internal testing → Create new release). Agents never upload.
+
+**Certificates.** Upload key SHA-256:
+`78:91:A7:3B:0C:CE:60:BD:AD:51:0F:14:7C:C9:6E:3C:8A:57:D2:CB:F4:5D:1B:83:C1:87:18:5C:58:42:B7:1E`.
+App Links (`https://buspilot.org/.well-known/assetlinks.json`) must list the
+**app signing key** SHA-256 that Google shows after the first upload (Play
+Console, "App integrity" → "App signing"), because that key signs what riders
+install; add it to the Firebase Android app as well if a Firebase feature
+needs it (rider-app#28, buspilot-org/website#9).
+
 ## Contributing
 
 Every pull request gets at least one thorough self-review before merge; see the [Buspilot agent policy](https://github.com/buspilot-org/.github/blob/main/docs/agent-policy.md).

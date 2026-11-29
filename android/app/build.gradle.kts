@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
@@ -5,6 +7,30 @@ plugins {
     // END: FlutterFire Configuration
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Release signing with the Play upload key (see README, "Release").
+// Values come from environment variables first, then from the git-ignored
+// android/key.properties. Without a keystore, release builds are signed with
+// the debug key, so contributors' builds keep working (Play rejects those).
+val keyProperties = Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingValue(env: String, property: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() }
+        ?: keyProperties.getProperty(property)?.takeIf { it.isNotBlank() }
+
+val uploadStoreFile = signingValue("BUSPILOT_UPLOAD_STORE_FILE", "storeFile")
+val uploadStorePassword = signingValue("BUSPILOT_UPLOAD_STORE_PASSWORD", "storePassword")
+val uploadKeyAlias = signingValue("BUSPILOT_UPLOAD_KEY_ALIAS", "keyAlias") ?: "upload"
+// PKCS12 keystores (keytool's default) have one password for store and key.
+val uploadKeyPassword = signingValue("BUSPILOT_UPLOAD_KEY_PASSWORD", "keyPassword") ?: uploadStorePassword
+val hasUploadKey = uploadStoreFile != null && uploadStorePassword != null
+
+if (hasUploadKey && !file(uploadStoreFile!!).exists()) {
+    throw GradleException("Upload keystore not found: $uploadStoreFile")
 }
 
 android {
@@ -18,7 +44,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "org.buspilot.rider"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -32,11 +57,25 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasUploadKey) {
+            create("upload") {
+                storeFile = file(uploadStoreFile!!)
+                storePassword = uploadStorePassword
+                keyAlias = uploadKeyAlias
+                keyPassword = uploadKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasUploadKey) {
+                signingConfigs.getByName("upload")
+            } else {
+                logger.warn("No upload key configured (android/key.properties or BUSPILOT_UPLOAD_*): release build is signed with the debug key and cannot be uploaded to Play.")
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
