@@ -1,4 +1,5 @@
 import 'package:buspilot_rider/src/app.dart';
+import 'package:buspilot_rider/src/data/live_api.dart';
 import 'package:buspilot_rider/src/push/push_service.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:buspilot_rider/src/state/local_store.dart';
@@ -34,6 +35,7 @@ Future<AppState> pumpApp(
   PushService? push,
   String mapStyleUrl = '',
   String phoneLanguage = 'en',
+  EngineLive? engine,
 }) async {
   final s = store ?? await freshStore(onboarded: onboarded, language: language);
   var clock = now ?? mondayMorning;
@@ -44,6 +46,7 @@ Future<AppState> pumpApp(
     phoneLanguage: () => phoneLanguage,
     push: push ?? const NoPushService(),
     mapStyleUrl: mapStyleUrl,
+    engine: engine,
   );
   await tester.pumpWidget(RiderApp(state: state, links: links));
   await tester.runAsync(state.start);

@@ -163,7 +163,7 @@ class UpdatedLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final fetchedAt = state.fetchedAt;
+    final fetchedAt = state.updatedAt;
     if (fetchedAt == null) return const SizedBox.shrink();
     final t = formatLocalTime(fetchedAt);
     final stale = state.offline || state.serverError;

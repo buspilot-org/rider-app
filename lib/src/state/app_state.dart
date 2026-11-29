@@ -6,10 +6,12 @@ import 'package:flutter/widgets.dart';
 import '../config.dart';
 import '../data/api.dart';
 import '../data/arrivals.dart';
+import '../data/live_api.dart';
 import '../data/models.dart';
 import '../l10n/app_localizations.dart';
 import '../push/push_alert.dart';
 import '../push/push_service.dart';
+import 'live_feed.dart';
 import 'local_store.dart';
 
 /// Languages the app is translated into: Japanese and English for the first
@@ -27,6 +29,7 @@ class AppState extends ChangeNotifier {
     required this.store,
     this.push = const NoPushService(),
     LiveSource? live,
+    this.engine,
     DateTime Function()? clock,
     String Function()? phoneLanguage,
     this.platform = 'android',
@@ -38,9 +41,14 @@ class AppState extends ChangeNotifier {
 
   final BuspilotApi api;
 
-  /// Trip progress, ETAs and bus positions (Supabase now, the engine's Live
-  /// API later).
+  /// Trip instances, stop events and bus positions from Supabase: which
+  /// trips exist, and the live state when the engine is not reachable.
   final LiveSource live;
+
+  /// The engine's Live API (null: not configured). Its live state is laid
+  /// over the trips from [live] on every refresh, and streamed while a route
+  /// or trip screen is open.
+  final EngineLive? engine;
   final LocalStore store;
   final PushService push;
   final DateTime Function() clock;
@@ -67,6 +75,20 @@ class AppState extends ChangeNotifier {
 
   /// When [catalog] and [instances] were fetched from the server.
   DateTime? fetchedAt;
+
+  /// When a Live API stream last delivered data (newer than [fetchedAt]
+  /// while a route screen is open).
+  DateTime? liveAt;
+
+  /// The engine answered the last refresh (false: Supabase data only).
+  bool engineReachable = false;
+
+  /// When the data on screen is from: the latest refresh or stream update.
+  DateTime? get updatedAt {
+    final f = fetchedAt, l = liveAt;
+    if (f == null || l == null) return f ?? l;
+    return l.isAfter(f) ? l : f;
+  }
 
   /// The last refresh failed for lack of network; data is from the cache.
   bool offline = false;
@@ -220,8 +242,77 @@ class AppState extends ChangeNotifier {
   /// The app came back to the foreground.
   Future<void> resumed() async {
     if (startup != StartupState.ready) return;
+    for (final f in _feeds.values) {
+      f.feed.start();
+    }
     await _touchDevice();
     await refresh();
+  }
+
+  /// The app went to the background: no open streams.
+  void paused() {
+    for (final f in _feeds.values) {
+      f.feed.pause();
+    }
+  }
+
+  final Map<LiveTarget, ({LiveFeed feed, int users})> _feeds = {};
+
+  /// Streams [target] from the engine while the returned watch is open
+  /// (a route or trip screen). Nothing without an engine.
+  LiveWatch watch(LiveTarget target) {
+    final engine = this.engine;
+    if (engine == null) return LiveWatch._(() {});
+    final entry = _feeds[target];
+    if (entry != null) {
+      _feeds[target] = (feed: entry.feed, users: entry.users + 1);
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused) entry.feed.start();
+    } else {
+      final feed = LiveFeed(
+        engine: engine,
+        target: target,
+        onData: applyLive,
+        onGone: (_) => unawaited(refresh()),
+      );
+      _feeds[target] = (feed: feed, users: 1);
+      feed.start();
+    }
+    var open = true;
+    return LiveWatch._(() {
+      if (!open) return;
+      open = false;
+      final e = _feeds[target];
+      if (e == null) return;
+      if (e.users <= 1) {
+        e.feed.stop();
+        _feeds.remove(target);
+      } else {
+        _feeds[target] = (feed: e.feed, users: e.users - 1);
+      }
+    });
+  }
+
+  /// Trip ids a stream reported that the app does not know yet (a trip
+  /// just started), already asked for with a refresh.
+  final Set<String> _unknownTrips = {};
+
+  /// Lays trip views from a stream over the known trips. An unknown trip
+  /// (just created) loads with one refresh.
+  @visibleForTesting
+  void applyLive(List<Json> views) {
+    if (views.isEmpty) return;
+    final now = clock();
+    final byId = {for (final v in views) if (v['id'] is String) v['id'] as String: v};
+    final known = {for (final i in instances) i.id};
+    final unknown = byId.keys.where((id) => !known.contains(id) && _unknownTrips.add(id)).toList();
+    instances = [
+      for (final i in instances)
+        if (byId[i.id] case final v?) TripInstance(overlayLiveTrip(i.json, v, receivedAt: now)) else i,
+    ];
+    liveAt = now;
+    engineReachable = true;
+    notifyListeners();
+    if (unknown.isNotEmpty) unawaited(refresh());
   }
 
   Future<void>? _inflight;
@@ -283,13 +374,14 @@ class AppState extends ChangeNotifier {
         for (final t in results[1])
           if (members.contains(t['operator_id']) || routeIds.contains(t['route_id'])) t,
       ].where((t) => seen.add(t['id'] as String)).toList();
+      final withLive = await _withEngine(next, instanceJson);
       if (generation != _generation) return;
       catalog = next;
-      instances = instanceJson.map(TripInstance.new).toList();
+      instances = withLive.map(TripInstance.new).toList();
       fetchedAt = clock();
       offline = false;
       serverError = false;
-      await store.writeCache(catalogJson, instanceJson, fetchedAt!);
+      await store.writeCache(catalogJson, withLive, fetchedAt!);
     } on OfflineException {
       offline = true;
       serverError = false;
@@ -301,6 +393,49 @@ class AppState extends ChangeNotifier {
       refreshing = false;
       notifyListeners();
     }
+  }
+
+  /// [rows] (trip instances from Supabase) with the engine's live state:
+  /// one request per route (`ETag`, so mostly `304`) and one per live trip
+  /// without a route pattern that is not over. A route or trip the engine
+  /// does not answer for keeps the Supabase data (fallback).
+  Future<List<Json>> _withEngine(Catalog next, List<Json> rows) async {
+    final engine = this.engine;
+    if (engine == null) return rows;
+    final views = <String, Json>{};
+    var answered = 0, asked = 0;
+    Future<void> ask(Future<void> Function() body) async {
+      asked++;
+      try {
+        await body();
+        answered++;
+      } on EngineUnavailable catch (e) {
+        debugPrint('Live API: $e');
+      } catch (e) {
+        debugPrint('Live API failed: $e');
+      }
+    }
+
+    await Future.wait([
+      for (final r in next.routes)
+        ask(() async {
+          for (final t in (await engine.route(r.id))?.trips ?? const <Json>[]) {
+            if (t['id'] is String) views[t['id'] as String] = t;
+          }
+        }),
+      for (final t in rows)
+        if (t['kind'] == 'live' && t['pattern_id'] == null && t['status'] != 'completed' && t['status'] != 'cancelled')
+          ask(() async {
+            final v = await engine.trip(t['id'] as String);
+            if (v != null) views[t['id'] as String] = v;
+          }),
+    ]);
+    engineReachable = asked == 0 || answered > 0;
+    final now = clock();
+    return [
+      for (final r in rows)
+        if (views[r['id']] case final v?) overlayLiveTrip(r, v, receivedAt: now) else r,
+    ];
   }
 
   /// Service days change rarely: reuse the last ones for the same range,
@@ -481,6 +616,10 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    for (final f in _feeds.values) {
+      f.feed.stop();
+    }
+    _feeds.clear();
     _tokenSub?.cancel();
     super.dispose();
   }
@@ -494,6 +633,13 @@ class AppState extends ChangeNotifier {
   final today = serviceDay(locationOf(null), now);
   final from = DateTime.utc(today.year, today.month);
   return (from, from.add(const Duration(days: 399)));
+}
+
+/// An open Live API stream ([AppState.watch]); [cancel] closes it.
+class LiveWatch {
+  LiveWatch._(this._cancel);
+  final void Function() _cancel;
+  void cancel() => _cancel();
 }
 
 /// Provides [AppState] to the widget tree.

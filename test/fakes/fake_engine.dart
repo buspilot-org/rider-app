@@ -1,0 +1,90 @@
+import 'dart:async';
+
+import 'package:buspilot_rider/src/data/live_api.dart';
+import 'package:buspilot_rider/src/data/models.dart';
+
+/// In-memory engine: route views per route id, and streams the test feeds.
+class FakeEngine implements EngineLive {
+  /// route id → trip views; a missing route answers 404 (null).
+  final Map<String, List<Json>> routes = {};
+
+  /// trip id → trip view.
+  final Map<String, Json> trips = {};
+
+  /// Thrown by every request (engine not reachable).
+  Object? error;
+
+  final calls = <String>[];
+
+  /// One controller per stream connection, newest last.
+  final streams = <StreamController<LiveStreamEvent>>[];
+
+  @override
+  Future<LiveRoute?> route(String routeId) async {
+    calls.add('route:$routeId');
+    if (error != null) throw error!;
+    final t = routes[routeId];
+    return t == null ? null : LiveRoute(access: 'eta', trips: t);
+  }
+
+  @override
+  Future<Json?> trip(String tripInstanceId) async {
+    calls.add('trip:$tripInstanceId');
+    if (error != null) throw error!;
+    return trips[tripInstanceId];
+  }
+
+  @override
+  Stream<LiveStreamEvent> stream(LiveTarget target) {
+    calls.add('stream:${target.path}');
+    final c = StreamController<LiveStreamEvent>();
+    streams.add(c);
+    if (error != null) {
+      scheduleMicrotask(() {
+        c.addError(error!);
+        c.close();
+      });
+    }
+    return c.stream;
+  }
+}
+
+/// A trip view of the Live API for [id] with stop states by sequence.
+Json tripView(
+  String id, {
+  String status = 'active',
+  Map<int, String> states = const {},
+  Map<int, String> etas = const {},
+  Map<int, String> departed = const {},
+  bool stale = false,
+  bool offRoute = false,
+  int? delayS,
+  Map<String, Object?>? vehicle,
+  String? lastSeenAt,
+  String access = 'eta',
+}) => {
+  'id': id,
+  'kind': 'scheduled',
+  'status': status,
+  'serviceDate': '2026-11-23',
+  'access': access,
+  'tracked': true,
+  'stale': stale,
+  'lastSeenAt': lastSeenAt,
+  'offRoute': offRoute,
+  'delayS': delayS,
+  'vehicle': vehicle,
+  'stops': [
+    for (var seq = 1; seq <= 6; seq++)
+      {
+        'sequence': seq,
+        'stop': {'id': 's$seq', 'name': {'ja': '停留所$seq'}, 'location': null},
+        'state': states[seq] ?? 'upcoming',
+        'scheduledArrival': null,
+        'eta': etas[seq],
+        'arrivedAt': null,
+        'departedAt': departed[seq],
+        'passedAt': null,
+      },
+  ],
+};

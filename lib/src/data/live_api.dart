@@ -1,0 +1,335 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+/// The engine's Live API (server `engine/README.md`, "Live API", format
+/// `v: 1`): trip states, ETAs and, at map level, the bus position, served
+/// from the engine's memory with the same access rules as the database.
+///
+/// Members send the Supabase access token of the anonymous device. The
+/// response has no trip or pattern ids, so the app keeps reading which trips
+/// exist from Supabase and lays the engine's live state over them
+/// ([overlayLiveTrip]). When the engine is not reachable, the Supabase data
+/// is used as it is (polling fallback).
+abstract class EngineLive {
+  /// `GET /v1/live/routes/:id`: today's and active trips of the route as
+  /// raw trip views, or null when the route is not (or no longer) visible.
+  Future<LiveRoute?> route(String routeId);
+
+  /// `GET /v1/live/trips/:id`: one trip view, or null when not visible.
+  Future<Json?> trip(String tripInstanceId);
+
+  /// `GET /v1/live/routes/:id/stream` (or `trips/:id/stream`) as events.
+  /// The stream ends after an [LiveStreamEnd] or with an error.
+  Stream<LiveStreamEvent> stream(LiveTarget target);
+}
+
+/// What a stream follows.
+class LiveTarget {
+  const LiveTarget.route(this.id) : isRoute = true;
+  const LiveTarget.trip(this.id) : isRoute = false;
+  final String id;
+  final bool isRoute;
+
+  String get path => isRoute ? '/v1/live/routes/$id' : '/v1/live/trips/$id';
+
+  @override
+  bool operator ==(Object other) => other is LiveTarget && other.id == id && other.isRoute == isRoute;
+
+  @override
+  int get hashCode => Object.hash(id, isRoute);
+}
+
+/// A route as the engine shows it to this device.
+class LiveRoute {
+  const LiveRoute({required this.access, required this.trips});
+
+  /// "eta" or "map".
+  final String access;
+
+  /// Raw trip views (`trips[]`).
+  final List<Json> trips;
+
+  factory LiveRoute.fromJson(Json json) => LiveRoute(
+    access: json['access'] as String? ?? 'eta',
+    trips: [for (final t in json['trips'] as List? ?? const []) (t as Map).cast<String, dynamic>()],
+  );
+}
+
+sealed class LiveStreamEvent {
+  const LiveStreamEvent();
+}
+
+/// New trip views: all trips of a route, or the one trip.
+class LiveStreamData extends LiveStreamEvent {
+  const LiveStreamData(this.trips);
+  final List<Json> trips;
+}
+
+/// `event: end` with its reason (`token_expired`, `not_found`,
+/// `trip_ended`, `unavailable`, `shutdown`).
+class LiveStreamEnd extends LiveStreamEvent {
+  const LiveStreamEnd(this.reason);
+  final String reason;
+}
+
+/// `retry:` from the server: the delay before reconnecting.
+class LiveStreamRetry extends LiveStreamEvent {
+  const LiveStreamRetry(this.delay);
+  final Duration delay;
+}
+
+/// The engine did not answer usefully (network, 401, 429, 5xx, bad JSON).
+class EngineUnavailable implements Exception {
+  const EngineUnavailable(this.reason, {this.retryAfter, this.unauthorized = false});
+  final String reason;
+  final Duration? retryAfter;
+
+  /// 401: the token was refused (expired); retry with a refreshed one.
+  final bool unauthorized;
+
+  @override
+  String toString() => 'EngineUnavailable($reason)';
+}
+
+/// [EngineLive] over HTTP.
+class HttpEngineLive implements EngineLive {
+  HttpEngineLive({required String baseUrl, required this.token, http.Client? client})
+    : _base = Uri.parse(baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl),
+      _client = client ?? http.Client();
+
+  final Uri _base;
+  final http.Client _client;
+
+  /// The current Supabase access token (refreshed when expired), or null
+  /// when not signed in.
+  final Future<String?> Function() token;
+
+  static const _timeout = Duration(seconds: 8);
+
+  /// Last body per URL, for `If-None-Match` (the engine answers 304 while
+  /// nothing changed).
+  final Map<Uri, ({String etag, String body})> _etags = {};
+
+  Uri _uri(String path) => _base.replace(path: '${_base.path}$path');
+
+  Future<Map<String, String>> _headers() async {
+    final t = await token();
+    if (t == null) throw const EngineUnavailable('not signed in', unauthorized: true);
+    return {'Authorization': 'Bearer $t', 'Accept': 'application/json'};
+  }
+
+  /// GET [path]: the JSON body, or null on 404.
+  Future<Json?> _get(String path) async {
+    final uri = _uri(path);
+    final headers = await _headers();
+    final cached = _etags[uri];
+    if (cached != null) headers['If-None-Match'] = cached.etag;
+    final http.Response res;
+    try {
+      res = await _client.get(uri, headers: headers).timeout(_timeout);
+    } on TimeoutException {
+      throw const EngineUnavailable('timeout');
+    } on SocketException catch (e) {
+      throw EngineUnavailable('network: ${e.message}');
+    } on http.ClientException catch (e) {
+      throw EngineUnavailable('network: ${e.message}');
+    }
+    final String body;
+    switch (res.statusCode) {
+      case 200:
+        body = utf8.decode(res.bodyBytes);
+        final etag = res.headers['etag'];
+        if (etag != null) {
+          _etags[uri] = (etag: etag, body: body);
+        } else {
+          _etags.remove(uri);
+        }
+      case 304 when cached != null:
+        body = cached.body;
+      case 404:
+        _etags.remove(uri);
+        return null;
+      default:
+        throw _failure(res.statusCode, res.headers);
+    }
+    try {
+      final json = jsonDecode(body);
+      if (json is! Map || json['v'] != 1) throw const FormatException('format');
+      return json.cast<String, dynamic>();
+    } on FormatException {
+      _etags.remove(uri);
+      throw const EngineUnavailable('unexpected response');
+    }
+  }
+
+  static EngineUnavailable _failure(int status, Map<String, String> headers) {
+    final seconds = int.tryParse(headers['retry-after'] ?? '');
+    return EngineUnavailable(
+      'HTTP $status',
+      retryAfter: seconds == null ? null : Duration(seconds: seconds),
+      unauthorized: status == 401,
+    );
+  }
+
+  @override
+  Future<LiveRoute?> route(String routeId) async {
+    final json = await _get(LiveTarget.route(routeId).path);
+    return json == null ? null : LiveRoute.fromJson(json);
+  }
+
+  @override
+  Future<Json?> trip(String tripInstanceId) async {
+    final json = await _get(LiveTarget.trip(tripInstanceId).path);
+    final trip = json?['trip'];
+    return trip is Map ? trip.cast<String, dynamic>() : null;
+  }
+
+  @override
+  Stream<LiveStreamEvent> stream(LiveTarget target) async* {
+    final request = http.Request('GET', _uri('${target.path}/stream'))
+      ..headers.addAll(await _headers())
+      ..headers['Accept'] = 'text/event-stream';
+    final http.StreamedResponse res;
+    try {
+      res = await _client.send(request).timeout(_timeout);
+    } on TimeoutException {
+      throw const EngineUnavailable('timeout');
+    } on SocketException catch (e) {
+      throw EngineUnavailable('network: ${e.message}');
+    } on http.ClientException catch (e) {
+      throw EngineUnavailable('network: ${e.message}');
+    }
+    if (res.statusCode == 404) {
+      unawaited(res.stream.drain<void>().catchError((_) {}));
+      yield const LiveStreamEnd('not_found');
+      return;
+    }
+    if (res.statusCode != 200) {
+      unawaited(res.stream.drain<void>().catchError((_) {}));
+      throw _failure(res.statusCode, res.headers);
+    }
+    // The engine pings every 20 s: silence for longer means a dead link.
+    final lines = res.stream
+        .timeout(const Duration(seconds: 45))
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+    try {
+      yield* parseServerSentEvents(lines);
+    } on TimeoutException {
+      throw const EngineUnavailable('stream silent');
+    } on SocketException catch (e) {
+      throw EngineUnavailable('network: ${e.message}');
+    } on http.ClientException catch (e) {
+      throw EngineUnavailable('network: ${e.message}');
+    }
+  }
+}
+
+/// Server-Sent Events from [lines] as [LiveStreamEvent]s: `event: route` /
+/// `event: trip` with the same JSON as polling, `event: end`, `retry:`.
+/// Comments (`: ping`) and unknown events are skipped.
+Stream<LiveStreamEvent> parseServerSentEvents(Stream<String> lines) async* {
+  String? event;
+  final data = StringBuffer();
+  await for (final line in lines) {
+    if (line.isEmpty) {
+      final name = event ?? 'message';
+      final text = data.toString();
+      event = null;
+      data.clear();
+      if (text.isEmpty) continue;
+      final Object? json;
+      try {
+        json = jsonDecode(text);
+      } on FormatException {
+        continue;
+      }
+      if (json is! Map) continue;
+      switch (name) {
+        case 'end':
+          yield LiveStreamEnd(json['reason'] as String? ?? 'unknown');
+          return;
+        case 'route' when json['v'] == 1:
+          yield LiveStreamData(LiveRoute.fromJson(json.cast<String, dynamic>()).trips);
+        case 'trip' when json['v'] == 1 && json['trip'] is Map:
+          yield LiveStreamData([(json['trip'] as Map).cast<String, dynamic>()]);
+      }
+      continue;
+    }
+    if (line.startsWith(':')) continue;
+    final colon = line.indexOf(':');
+    final field = colon < 0 ? line : line.substring(0, colon);
+    var value = colon < 0 ? '' : line.substring(colon + 1);
+    if (value.startsWith(' ')) value = value.substring(1);
+    switch (field) {
+      case 'event':
+        event = value;
+      case 'data':
+        if (data.isNotEmpty) data.write('\n');
+        data.write(value);
+      case 'retry':
+        final ms = int.tryParse(value);
+        if (ms != null) yield LiveStreamRetry(Duration(milliseconds: ms));
+    }
+  }
+}
+
+/// [instance] (Supabase JSON of a trip instance) with the engine's live
+/// state of the same trip ([view], a trip view of the Live API): status,
+/// stop states and times, off route, and under `live` what only the engine
+/// knows (stale, last seen, delay, the bus position at map level).
+Json overlayLiveTrip(Json instance, Json view, {required DateTime receivedAt}) {
+  final out = Map<String, dynamic>.of(instance);
+  final status = view['status'];
+  if (status is String && TripStatus.values.any((s) => s.name == status)) out['status'] = status;
+  final offRoute = view['offRoute'] == true;
+  out['off_route_since'] = offRoute
+      ? (instance['off_route_since'] ?? view['lastSeenAt'] ?? receivedAt.toUtc().toIso8601String())
+      : null;
+  final stops = view['stops'];
+  if (stops is List) {
+    out['stop_event'] = [
+      for (final s in stops)
+        if (s is Map && s['sequence'] is num)
+          {
+            'stop_sequence': s['sequence'],
+            'state': StopState.values.any((x) => x.name == s['state']) ? s['state'] : 'upcoming',
+            'eta': s['eta'],
+            'arrived_at': s['arrivedAt'],
+            'departed_at': s['departedAt'],
+            'passed_at': s['passedAt'],
+          },
+    ];
+  }
+  final vehicle = view['vehicle'];
+  out['live'] = {
+    'received_at': receivedAt.toUtc().toIso8601String(),
+    'access': view['access'],
+    'tracked': view['tracked'] == true,
+    'stale': view['stale'] == true,
+    'last_seen_at': view['lastSeenAt'],
+    'delay_s': view['delayS'],
+    'vehicle': vehicle is Map && vehicle['lon'] is num && vehicle['lat'] is num
+        ? {
+            'lon': vehicle['lon'],
+            'lat': vehicle['lat'],
+            'heading': vehicle['heading'],
+            'recorded_at': vehicle['recordedAt'],
+          }
+        : null,
+    // Stop locations where the engine shows them (map level, followed
+    // stops): sequence → [lon, lat].
+    'stop_locations': {
+      if (stops is List)
+        for (final s in stops)
+          if (s is Map && s['sequence'] is num && s['stop'] is Map && (s['stop'] as Map)['location'] is List)
+            '${s['sequence']}': (s['stop'] as Map)['location'],
+    },
+  };
+  return out;
+}

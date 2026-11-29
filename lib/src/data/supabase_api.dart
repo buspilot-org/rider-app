@@ -36,6 +36,24 @@ class SupabaseApi implements BuspilotApi {
     }
   }
 
+  /// The current access token for the engine's Live API, refreshed first
+  /// when it expires within a minute; null when not signed in.
+  Future<String?> accessToken() async {
+    final auth = client.auth;
+    var session = auth.currentSession;
+    if (session == null) return null;
+    final exp = session.expiresAt;
+    final soon = DateTime.now().add(const Duration(minutes: 1)).millisecondsSinceEpoch ~/ 1000;
+    if (exp != null && exp <= soon) {
+      try {
+        session = (await auth.refreshSession().timeout(_timeout)).session ?? session;
+      } catch (_) {
+        // The engine answers 401; the next attempt tries again.
+      }
+    }
+    return session?.accessToken;
+  }
+
   @override
   Future<String> ensureSignedIn() => _run(() async {
     final user = client.auth.currentUser;

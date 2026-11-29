@@ -70,6 +70,7 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.resumed) state.resumed();
+    if (s == AppLifecycleState.paused) state.paused();
   }
 
   void _onLink(Uri uri) {
