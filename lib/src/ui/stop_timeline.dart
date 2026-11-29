@@ -478,14 +478,16 @@ class StopGapRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final text = context.l10n.stopsHidden(count);
-    return InkWell(
+    // One node with a clean label (no ellipses read out) and the tap.
+    return Semantics(
+      button: true,
+      label: context.l10n.stopsHiddenShow(count),
+      excludeSemantics: true,
       onTap: onExpand,
-      child: Semantics(
-        button: true,
-        label: text,
-        excludeSemantics: true,
+      child: InkWell(
+        onTap: onExpand,
         child: SizedBox(
-          height: 44,
+          height: 48,
           child: Row(
             children: [
               const SizedBox(width: 12),

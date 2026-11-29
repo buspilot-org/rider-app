@@ -75,7 +75,13 @@ void main() {
       // A run of one stop is shown as the stop.
       expect(show(compactStops(count: 12, travelled: 4.3, next: 5, followed: {8})), '[0-3] 4 5 6 7 8 [9-10] 11');
       // Before the first stop; an opened gap.
-      expect(show(compactStops(count: 8, travelled: -1, next: 0, followed: {}, expanded: {2})), '0 1 2 3 4 5 6 7');
+      expect(show(compactStops(count: 8, travelled: -1, next: 0, followed: {}, revealed: {2, 3, 4, 5, 6})), '0 1 2 3 4 5 6 7');
+      // Opened stops stay open as the bus moves on.
+      expect(show(compactStops(count: 12, travelled: 2.5, next: 3, followed: {}, revealed: {6, 7, 8})), '[0-1] 2 3 4 5 6 7 8 [9-10] 11');
+      // A loop: the same stop twice is two indices; a followed stop behind the bus stays.
+      expect(show(compactStops(count: 10, travelled: 6.2, next: 7, followed: {1})), '0 1 [2-5] 6 7 8 9');
+      // Next is the terminal.
+      expect(show(compactStops(count: 6, travelled: 4.5, next: 5, followed: {})), '[0-3] 4 5');
       expect(show(compactStops(count: 8, travelled: -1, next: 0, followed: {})), '0 1 [2-6] 7');
     });
   });
@@ -247,6 +253,34 @@ void main() {
       // Still on the route, with the list again.
       expect(find.text('Shin-Kobe Station'), findsOneWidget);
       expect(find.byType(RouteMap), findsOneWidget);
+    });
+
+    testWidgets('map visible but no bus on it: the list has its own follow switch', (tester) async {
+      final api = FakeApi(
+        joined: true,
+        instances: [
+          instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'active', events: [
+            event(1, 'departed', arrived: kobe(7, 30), departed: kobe(7, 31)),
+            event(2, 'upcoming', eta: kobe(7, 46)),
+          ]),
+        ],
+      )..routeVisibility = 'public';
+      tester.view.physicalSize = const Size(1170, 3000);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await pumpApp(tester, api: api, mapStyleUrl: 'https://example.com/style.json');
+      await openRoute(tester);
+      // With a map, follow starts off: every stop.
+      expect(find.text('Motomachi'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('list-follow')));
+      await tester.pumpAndSettle();
+      // Compact: Motomachi and the second Kitano-zaka fold into one row.
+      expect(find.text('… 2 more stops …'), findsOneWidget);
+      expect(find.text('Motomachi'), findsNothing);
+      // And back.
+      await tester.tap(find.byKey(const Key('list-follow')));
+      await tester.pumpAndSettle();
+      expect(find.text('Motomachi'), findsOneWidget);
     });
 
     testWidgets('the map can be folded away and stays folded', (tester) async {

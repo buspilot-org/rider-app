@@ -214,5 +214,8 @@
   "stopsHidden": "{count, plural, =1{… 1 more stop …} other{… {count} more stops …}}",
   "@stopsHidden": {"placeholders": {"count": {"type": "int"}}},
   "listAllStops": "All stops",
-  "listNearBus": "Near the bus only"
+  "listNearBus": "Near the bus only",
+  "stopsHiddenShow": "{count, plural, =1{Show 1 more stop} other{Show {count} more stops}}",
+  "@stopsHiddenShow": {"placeholders": {"count": {"type": "int"}}},
+  "mapBackToBus": "Back to the bus"
 }

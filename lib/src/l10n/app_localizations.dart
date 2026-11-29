@@ -1063,6 +1063,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Near the bus only'**
   String get listNearBus;
+
+  /// No description provided for @stopsHiddenShow.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Show 1 more stop} other{Show {count} more stops}}'**
+  String stopsHiddenShow(int count);
+
+  /// No description provided for @mapBackToBus.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the bus'**
+  String get mapBackToBus;
 }
 
 class _AppLocalizationsDelegate

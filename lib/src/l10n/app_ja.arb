@@ -173,5 +173,7 @@
   "mapStopFollowing": "バスを追うのをやめる",
   "stopsHidden": "… 他{count}停留所 …",
   "listAllStops": "すべての停留所",
-  "listNearBus": "バスの近くだけ"
+  "listNearBus": "バスの近くだけ",
+  "stopsHiddenShow": "ほかの{count}停留所を表示",
+  "mapBackToBus": "バスの位置に戻る"
 }

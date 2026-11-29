@@ -577,4 +577,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get listNearBus => 'バスの近くだけ';
+
+  @override
+  String stopsHiddenShow(int count) {
+    return 'ほかの$count停留所を表示';
+  }
+
+  @override
+  String get mapBackToBus => 'バスの位置に戻る';
 }

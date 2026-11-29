@@ -98,8 +98,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   /// list; off with a map until the rider turns it on).
   bool? _follow;
 
-  /// Runs of hidden stops the rider opened in the compact list (first
-  /// index).
+  /// Stops the rider opened in the compact list (indices); they stay shown
+  /// while the bus moves on.
   final Set<int> _expandedGaps = {};
 
   void _setFollow(bool on) => setState(() {
@@ -112,7 +112,11 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   final _mapKey = GlobalKey();
 
   Future<void> _setMapHidden(AppState state, bool hidden) async {
-    setState(() => _fullscreen = false);
+    setState(() {
+      _fullscreen = false;
+      // The default follow mode depends on whether the map is visible.
+      _expandedGaps.clear();
+    });
     await state.store.setRouteMapHidden(hidden);
     if (mounted) setState(() {});
   }
@@ -220,7 +224,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             travelled: travelled,
             next: nextIndex,
             followed: {for (var i = 0; i < rows.length; i++) if (rows[i].followed) i},
-            expanded: _expandedGaps,
+            revealed: _expandedGaps,
           )
         : [for (var i = 0; i < rows.length; i++) (stop: i, from: i, to: i)];
 
@@ -344,17 +348,22 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                 ],
               ),
             ),
-          // Without a visible map the list has its own follow switch.
-          if (!mapVisible && active && nextIndex >= 0)
+          // The list has its own follow switch wherever the map's control
+          // is not there (no visible map, or no bus on it), so a compact
+          // list can always be opened.
+          if (active && nextIndex >= 0 && (!mapVisible || instance?.live?.vehicle == null))
             Align(
               alignment: Alignment.centerRight,
               child: Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: TextButton.icon(
-                  key: const Key('list-follow'),
-                  onPressed: () => _setFollow(!follow),
-                  icon: Icon(follow ? Icons.unfold_more : Icons.unfold_less),
-                  label: Text(follow ? l.listAllStops : l.listNearBus),
+                child: Semantics(
+                  toggled: follow,
+                  child: TextButton.icon(
+                    key: const Key('list-follow'),
+                    onPressed: () => _setFollow(!follow),
+                    icon: Icon(follow ? Icons.unfold_more : Icons.unfold_less),
+                    label: Text(follow ? l.listAllStops : l.listNearBus),
+                  ),
                 ),
               ),
             ),
@@ -388,7 +397,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                 count: r.to - r.from + 1,
                 travelledPast: travelled >= r.to,
                 lineColor: lineColor,
-                onExpand: () => setState(() => _expandedGaps.add(r.from)),
+                onExpand: () => setState(() => _expandedGaps.addAll([for (var k = r.from; k <= r.to; k++) k])),
               ),
           const SizedBox(height: 24),
         ],

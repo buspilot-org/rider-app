@@ -608,4 +608,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get listNearBus => 'Near the bus only';
+
+  @override
+  String stopsHiddenShow(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Show $count more stops',
+      one: 'Show 1 more stop',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapBackToBus => 'Back to the bus';
 }
