@@ -191,6 +191,7 @@ class StopTimelineRow extends StatelessWidget {
         label = switch (leftHow(visit!)) {
           LeftHow.departed => l.stopDeparted,
           LeftHow.passedBy => l.stopPassed,
+          LeftHow.arrived => l.stopArrived,
           LeftHow.unknown => null,
         };
       case VisitKind.atStop:

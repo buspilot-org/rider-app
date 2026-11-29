@@ -583,7 +583,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String statusLeftLast(String stop) {
-    return 'Left $stop';
+    return 'Arrived at $stop';
   }
 
   @override
@@ -622,4 +622,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapBackToBus => 'Back to the bus';
+
+  @override
+  String get stopArrived => 'Arrived';
+
+  @override
+  String arrivalArrived(String time) {
+    return 'Arrived $time';
+  }
+
+  @override
+  String finishedTrips(int count) {
+    return 'Finished ($count)';
+  }
+
+  @override
+  String get hideFinishedTrips => 'Hide finished';
 }

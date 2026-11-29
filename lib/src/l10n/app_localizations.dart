@@ -1031,7 +1031,7 @@ abstract class AppLocalizations {
   /// No description provided for @statusLeftLast.
   ///
   /// In en, this message translates to:
-  /// **'Left {stop}'**
+  /// **'Arrived at {stop}'**
   String statusLeftLast(String stop);
 
   /// No description provided for @mapFollowBus.
@@ -1075,6 +1075,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Back to the bus'**
   String get mapBackToBus;
+
+  /// No description provided for @stopArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrived'**
+  String get stopArrived;
+
+  /// No description provided for @arrivalArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrived {time}'**
+  String arrivalArrived(String time);
+
+  /// No description provided for @finishedTrips.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished ({count})'**
+  String finishedTrips(int count);
+
+  /// No description provided for @hideFinishedTrips.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide finished'**
+  String get hideFinishedTrips;
 }
 
 class _AppLocalizationsDelegate

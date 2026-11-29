@@ -168,12 +168,16 @@
   "mapFullscreen": "地図を全画面で表示",
   "mapExitFullscreen": "全画面を閉じる",
   "statusScheduledNoLive": "時刻表では{time}発です。運行の情報はまだありません。",
-  "statusLeftLast": "{stop}を出発しました",
+  "statusLeftLast": "{stop}に到着しました",
   "mapFollowBus": "バスを追って表示",
   "mapStopFollowing": "バスを追うのをやめる",
   "stopsHidden": "… 他{count}停留所 …",
   "listAllStops": "すべての停留所",
   "listNearBus": "バスの近くだけ",
   "stopsHiddenShow": "ほかの{count}停留所を表示",
-  "mapBackToBus": "バスの位置に戻る"
+  "mapBackToBus": "バスの位置に戻る",
+  "stopArrived": "到着",
+  "arrivalArrived": "{time} 到着",
+  "finishedTrips": "終了した便（{count}）",
+  "hideFinishedTrips": "終了した便を隠す"
 }

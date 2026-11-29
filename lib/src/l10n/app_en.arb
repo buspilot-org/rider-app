@@ -207,7 +207,7 @@
   "mapExitFullscreen": "Close full screen",
   "statusScheduledNoLive": "Scheduled to leave at {time}. No live information yet.",
   "@statusScheduledNoLive": {"placeholders": {"time": {"type": "String"}}},
-  "statusLeftLast": "Left {stop}",
+  "statusLeftLast": "Arrived at {stop}",
   "@statusLeftLast": {"placeholders": {"stop": {"type": "String"}}},
   "mapFollowBus": "Follow the bus",
   "mapStopFollowing": "Stop following the bus",
@@ -217,5 +217,11 @@
   "listNearBus": "Near the bus only",
   "stopsHiddenShow": "{count, plural, =1{Show 1 more stop} other{Show {count} more stops}}",
   "@stopsHiddenShow": {"placeholders": {"count": {"type": "int"}}},
-  "mapBackToBus": "Back to the bus"
+  "mapBackToBus": "Back to the bus",
+  "stopArrived": "Arrived",
+  "arrivalArrived": "Arrived {time}",
+  "@arrivalArrived": {"placeholders": {"time": {"type": "String"}}},
+  "finishedTrips": "Finished ({count})",
+  "@finishedTrips": {"placeholders": {"count": {"type": "int"}}},
+  "hideFinishedTrips": "Hide finished"
 }

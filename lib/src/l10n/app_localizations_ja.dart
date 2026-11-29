@@ -558,7 +558,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String statusLeftLast(String stop) {
-    return '$stopを出発しました';
+    return '$stopに到着しました';
   }
 
   @override
@@ -585,4 +585,20 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get mapBackToBus => 'バスの位置に戻る';
+
+  @override
+  String get stopArrived => '到着';
+
+  @override
+  String arrivalArrived(String time) {
+    return '$time 到着';
+  }
+
+  @override
+  String finishedTrips(int count) {
+    return '終了した便（$count）';
+  }
+
+  @override
+  String get hideFinishedTrips => '終了した便を隠す';
 }

@@ -35,9 +35,14 @@ class Visit {
     this.trip,
     this.instance,
     this.event,
+    this.terminal = false,
   });
 
   final VisitKind kind;
+
+  /// The trip's last stop: the bus arrives there and does not depart, so a
+  /// done visit says "arrived", never "departed".
+  final bool terminal;
 
   /// Scheduled arrival (null for live trips without a timetable).
   final DateTime? scheduled;
@@ -111,6 +116,7 @@ List<Visit> visitsAt({
   final dayKey = formatDate(day);
   final stop = pattern.stopAt(sequence);
   if (stop == null) return const [];
+  final terminal = pattern.stops.isNotEmpty && pattern.stops.last.sequence == sequence;
 
   final todays = instances
       .where((i) => i.serviceDate == dayKey && i.patternId == pattern.id)
@@ -128,12 +134,12 @@ List<Visit> visitsAt({
     if (!runs && instance == null) continue;
     if (instance != null) used.add(instance.id);
     final scheduled = atOffset(loc, day, trip.startTime + stop.arrivalOffset);
-    visits.add(_visit(scheduled, trip, instance, sequence, now));
+    visits.add(_visit(scheduled, trip, instance, sequence, now, terminal: terminal));
   }
   // Live trips started by a driver, without a timetable entry.
   for (final i in todays) {
     if (used.contains(i.id) || i.tripId != null) continue;
-    visits.add(_visit(null, null, i, sequence, now));
+    visits.add(_visit(null, null, i, sequence, now, terminal: terminal));
   }
   visits.sort((a, b) {
     final ta = a.scheduled ?? a.time;
@@ -149,8 +155,9 @@ Visit _visit(
   Trip? trip,
   TripInstance? instance,
   int sequence,
-  DateTime now,
-) {
+  DateTime now, {
+  bool terminal = false,
+}) {
   final event = instance?.eventAt(sequence);
   Visit v(VisitKind kind, DateTime? time) => Visit(
     kind: kind,
@@ -159,12 +166,21 @@ Visit _visit(
     trip: trip,
     instance: instance,
     event: event,
+    terminal: terminal,
   );
 
   if (instance?.status == TripStatus.cancelled) {
     return v(VisitKind.cancelled, scheduled);
   }
   final state = event?.state;
+  // At the last stop the bus arrives: done once it got there (the engine
+  // may still mark it departed), shown with the arrival time.
+  if (terminal &&
+      (state == StopState.departed ||
+          state == StopState.passed ||
+          (state == StopState.arrived && instance?.status == TripStatus.completed))) {
+    return v(VisitKind.passed, event!.arrivedAt ?? event.departedAt ?? event.passedAt ?? scheduled);
+  }
   if (state == StopState.departed || state == StopState.passed) {
     return v(
       VisitKind.passed,
@@ -230,7 +246,8 @@ NextArrival nextArrival({
 Visit? liveVisitAt(TripInstance trip, int sequence, DateTime now) {
   final stop = trip.plannedStopAt(sequence);
   if (stop == null) return null;
-  return _visit(stop.planned, null, trip, sequence, now);
+  final stops = trip.plannedStops;
+  return _visit(stop.planned, null, trip, sequence, now, terminal: stops.isNotEmpty && stops.last.sequence == sequence);
 }
 
 /// The next stop of a live trip that the bus has not reached yet, with its

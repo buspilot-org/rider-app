@@ -72,6 +72,10 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   /// The chosen trip of the day (trip id or, for live trips, instance id).
   String? _tripKey;
 
+  /// Finished trips of the day are folded behind the current ones until the
+  /// rider opens them.
+  bool _showFinished = false;
+
   /// The engine's stream of this route while the screen is open.
   late final LiveWatch _watch;
 
@@ -171,6 +175,31 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
       }
     }
     final selectedKey = _tripKey ?? fromAlert ?? (current == null ? null : _keyOf(current));
+
+    // Trips that are over (the bus is done at the last stop): behind the
+    // running and coming ones, folded unless opened or selected.
+    final doneKeys = stops.isEmpty
+        ? const <String?>{}
+        : {
+            for (final v in visitsAt(
+              catalog: catalog,
+              route: route,
+              pattern: pattern,
+              sequence: stops.last.sequence,
+              instances: state.instances,
+              now: now,
+            ))
+              if (v.kind == VisitKind.passed) _keyOf(v),
+          };
+    final openTrips = [for (final v in tripVisits) if (!doneKeys.contains(_keyOf(v))) v];
+    final doneTrips = [for (final v in tripVisits) if (doneKeys.contains(_keyOf(v))) v];
+    // Nothing left today: all of them, nothing to fold.
+    final foldDone = openTrips.isNotEmpty && !_showFinished;
+    final chipTrips = [
+      ...openTrips,
+      for (final v in doneTrips)
+        if (!foldDone || _keyOf(v) == selectedKey) v,
+    ];
 
     Visit? visitFor(int sequence) {
       for (final v in visitsAt(
@@ -331,7 +360,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
               child: Wrap(
                 spacing: 8,
                 children: [
-                  for (final v in tripVisits)
+                  for (final v in chipTrips)
                     ChoiceChip(
                       label: Text(
                         v.scheduled == null
@@ -344,6 +373,13 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                         _tripKey = _keyOf(v);
                         _expandedGaps.clear();
                       }),
+                    ),
+                  if (openTrips.isNotEmpty && doneTrips.isNotEmpty)
+                    ActionChip(
+                      key: const Key('finished-trips'),
+                      avatar: Icon(_showFinished ? Icons.expand_less : Icons.history, size: 18),
+                      label: Text(_showFinished ? l.hideFinishedTrips : l.finishedTrips(doneTrips.length)),
+                      onPressed: () => setState(() => _showFinished = !_showFinished),
                     ),
                 ],
               ),

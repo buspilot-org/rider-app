@@ -63,6 +63,15 @@ void main() {
       expect(leftHow(_v(VisitKind.passed, null, ev: event(1, 'passed'))), LeftHow.passedBy);
       expect(leftHow(_v(VisitKind.passed, null, ev: event(1, 'passed', arrived: kobe(7, 30)))), LeftHow.departed);
       expect(leftHow(_v(VisitKind.passed, null)), LeftHow.unknown);
+      // The last stop: arrived, also where the engine marked it departed.
+      final last = Visit(
+        kind: VisitKind.passed,
+        scheduled: null,
+        time: null,
+        event: StopEvent(event(6, 'departed', arrived: kobe(7, 55), departed: kobe(7, 56))),
+        terminal: true,
+      );
+      expect(leftHow(last), LeftHow.arrived);
     });
   });
 
@@ -322,6 +331,47 @@ void main() {
       await tester.tap(find.byKey(const Key('list-follow')));
       await tester.pumpAndSettle();
       expect(find.text('Motomachi'), findsOneWidget);
+    });
+
+    testWidgets('a finished trip: arrived at the last stop, folded behind the next trip', (tester) async {
+      tester.view.physicalSize = const Size(1170, 3000);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final api = FakeApi(
+        joined: true,
+        instances: [
+          instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'completed', events: [
+            for (var s = 1; s <= 6; s++) event(s, 'departed', arrived: kobe(7, 30 + s), departed: kobe(7, 31 + s)),
+          ]),
+        ],
+      );
+      api.subscriptions.add({
+        'id': 'sub-6',
+        'operator_id': opId,
+        'pattern_id': patternId,
+        'stop_sequence': 6,
+        'trigger': 'minutes',
+        'trigger_value': 5,
+        'notify_passed': false,
+        'muted_until': null,
+      });
+      await pumpApp(tester, api: api, now: kobe(7, 50));
+      await openRoute(tester);
+      // The 07:30 trip is over: folded behind the 08:10 one, which is shown.
+      expect(find.widgetWithText(ChoiceChip, '08:10'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, '07:30'), findsNothing);
+      await tester.tap(find.byKey(const Key('finished-trips')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, '07:30'));
+      await tester.pumpAndSettle();
+      expect(find.text('This trip has ended'), findsOneWidget);
+      // Never "departed" at the last stop.
+      expect(find.text('Departed'), findsNWidgets(5));
+      expect(find.text('Arrived'), findsOneWidget);
+      // Hide them again: the selected one stays.
+      await tester.tap(find.byKey(const Key('finished-trips')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ChoiceChip, '07:30'), findsOneWidget);
     });
 
     testWidgets('the map can be folded away and stays folded', (tester) async {
