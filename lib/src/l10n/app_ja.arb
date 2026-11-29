@@ -159,12 +159,14 @@
   "statusEtaTo": "{stop}まで あと約{minutes}分",
   "statusEtaDue": "まもなく{stop}に到着します",
   "statusLate": "約{minutes}分遅れています",
-  "statusNoPosition": "バスの位置が約{minutes}分届いていません。時刻は変わることがあります。",
+  "statusNoPosition": "バスの位置を確認しています（約{minutes}分前から）。時刻は変わることがあります。",
   "statusBeforeStart": "{time}に出発予定です",
   "statusFinished": "この便の運行は終了しました",
   "statusCancelled": "この便は運休です",
   "mapHide": "地図をたたむ",
   "mapShow": "地図を表示",
   "mapFullscreen": "地図を全画面で表示",
-  "mapExitFullscreen": "全画面を閉じる"
+  "mapExitFullscreen": "全画面を閉じる",
+  "statusScheduledNoLive": "時刻表では{time}発です。運行の情報はまだありません。",
+  "statusLeftLast": "{stop}を出発しました"
 }

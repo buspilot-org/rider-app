@@ -51,11 +51,11 @@ class LocalStore {
   bool get onboarded => _prefs.getBool(_onboarded) ?? false;
   Future<void> setOnboarded() => _prefs.setBool(_onboarded, true);
 
-  /// The user agreed to push notifications in the app's explanation.
   /// The rider folded the route map away (remembered on this device).
   bool get routeMapHidden => _prefs.getBool(_routeMapHidden) ?? false;
   Future<void> setRouteMapHidden(bool value) => _prefs.setBool(_routeMapHidden, value);
 
+  /// The user agreed to push notifications in the app's explanation.
   bool get pushOptedIn => _prefs.getBool(_pushOptedIn) ?? false;
   Future<void> setPushOptedIn() => _prefs.setBool(_pushOptedIn, true);
 

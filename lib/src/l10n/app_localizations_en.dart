@@ -550,7 +550,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String statusNoPosition(int minutes) {
-    return 'No position from the bus for about $minutes min. Times may change.';
+    return 'Checking the bus position (no update for about $minutes min). Times may change.';
   }
 
   @override
@@ -575,4 +575,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapExitFullscreen => 'Close full screen';
+
+  @override
+  String statusScheduledNoLive(String time) {
+    return 'Scheduled to leave at $time. No live information yet.';
+  }
+
+  @override
+  String statusLeftLast(String stop) {
+    return 'Left $stop';
+  }
 }

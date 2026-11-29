@@ -51,11 +51,23 @@ BusProgress? busProgress(List<Visit?> visits, DateTime now) {
   return BusProgress(reached + share.clamp(0.0, _maxShare), atStop: false);
 }
 
-/// The index of the next stop the bus has not reached (or is approaching);
-/// -1 when none (not started with no times, finished, cancelled).
-int nextStopIndex(List<Visit?> visits) => visits.indexWhere(
-  (v) => v != null && v.kind != VisitKind.passed && v.kind != VisitKind.atStop && v.kind != VisitKind.cancelled,
-);
+/// The index of the next stop the bus has not reached (or is approaching),
+/// after the last one it reached (a stop without an event behind the bus
+/// is not "next"); -1 when none (finished, cancelled).
+int nextStopIndex(List<Visit?> visits) {
+  var start = 0;
+  for (var i = 0; i < visits.length; i++) {
+    final kind = visits[i]?.kind;
+    if (kind == VisitKind.passed || kind == VisitKind.atStop) start = i + 1;
+  }
+  // Without any live state the timetable decides (passed by time).
+  if (visits.every((v) => v?.event == null)) start = 0;
+  for (var i = start; i < visits.length; i++) {
+    final v = visits[i];
+    if (v != null && v.kind != VisitKind.passed && v.kind != VisitKind.atStop && v.kind != VisitKind.cancelled) return i;
+  }
+  return -1;
+}
 
 /// How a stop the bus has left is labelled: it stood there (出発済み), it
 /// went past without stopping (通過), or unknown (no live data; the

@@ -108,11 +108,28 @@ class MeasuredLine {
         out.add(null);
         continue;
       }
-      final m = project(s, from: from);
+      // The first pass near the stop, not the nearest one: on a street
+      // the bus runs out and back, the stop may be a few metres closer to
+      // the return leg.
+      final m = _firstNear(s, from) ?? project(s, from: from);
       out.add(m);
       from = m;
     }
     return out;
+  }
+
+  /// Within this distance a stop counts as on the line.
+  static const _nearStopM = 30.0;
+
+  /// The distance of the first segment after [from] that passes within
+  /// [_nearStopM] of [p], at its nearest point; null when none does.
+  double? _firstNear(LngLat p, double from) {
+    for (var i = 0; i < points.length - 1; i++) {
+      if (_cum[i + 1] < from) continue;
+      final m = project(p, from: math.max(from, _cum[i]), to: _cum[i + 1]);
+      if (_dist(pointAt(m), p) <= _nearStopM) return m;
+    }
+    return null;
   }
 
   /// How far the bus has come: at its [vehicle] position (searched between
@@ -124,6 +141,8 @@ class MeasuredLine {
     LngLat? vehicle,
   }) {
     if (travelled < 0 && vehicle == null) return 0;
+    // On the way to the first stop (from the depot): nothing travelled yet.
+    if (travelled < 0) return 0;
     if (travelled >= stopMeasures.length) return length;
     final i = travelled.floor().clamp(0, stopMeasures.isEmpty ? 0 : stopMeasures.length - 1);
     final from = stopMeasures.isEmpty ? null : stopMeasures[i];

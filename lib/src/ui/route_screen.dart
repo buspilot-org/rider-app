@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api.dart';
@@ -260,14 +262,14 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
           ),
         ),
       );
-    } else if (showMap) {
-      final stack = Stack(children: [Positioned.fill(child: map), mapControls]);
-      mapArea = fullscreen ? Expanded(child: stack) : SizedBox(height: 240, child: stack);
     }
+    final mapStack = Stack(children: [Positioned.fill(child: map), mapControls]);
 
     final list = RefreshIndicator(
       onRefresh: state.refresh,
       child: ListView(
+        // Keeps the scroll position while the map is full screen.
+        key: const PageStorageKey('route-stops'),
         children: [
           const UpdatedLine(),
           if (patterns.length > 1)
@@ -357,16 +359,32 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         ),
         // The map stays at the top (fixed or full screen); only the list
         // scrolls.
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ?mapArea,
-            if (selectedVisit != null) RouteStatusLine(stops: rows, operator: op, now: now),
-            if (!fullscreen) ...[
-              const Divider(height: 1),
-              Expanded(child: list),
-            ],
-          ],
+        body: LayoutBuilder(
+          builder: (context, box) {
+            // Landscape or large text: a smaller map, a status line that
+            // scrolls on its own, and room left for the list.
+            final mapHeight = math.min(240.0, box.maxHeight * 0.35);
+            final status = selectedVisit == null
+                ? null
+                : ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: box.maxHeight * (fullscreen ? 0.4 : 0.3)),
+                    child: SingleChildScrollView(child: RouteStatusLine(stops: rows, operator: op, now: now)),
+                  );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showMap && !mapHidden)
+                  fullscreen ? Expanded(child: mapStack) : SizedBox(height: mapHeight, child: mapStack)
+                else
+                  ?mapArea,
+                ?status,
+                if (!fullscreen) ...[
+                  const Divider(height: 1),
+                  Expanded(child: list),
+                ],
+              ],
+            );
+          },
         ),
       ),
     );

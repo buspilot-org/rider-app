@@ -50,14 +50,22 @@ class RouteStatusLine extends StatelessWidget {
         headline = l.statusFinished;
       case TripPhase.notStarted:
         final start = first.scheduled ?? first.time;
-        headline = start == null ? l.phaseNotStarted : l.statusBeforeStart(formatTime(start, operator));
+        headline = start == null
+            ? l.phaseNotStarted
+            : !start.isAfter(now)
+            // The start time is over but no trip state came (timetable
+            // only): not "leaves at".
+            ? l.statusScheduledNoLive(formatTime(start, operator))
+            : l.statusBeforeStart(formatTime(start, operator));
       case TripPhase.onTheWay:
         final progress = busProgress(visits, now);
         if (progress == null) {
           final next = nextStopIndex(visits);
           headline = l.statusToFirst(stops[next < 0 ? 0 : next].name);
-        } else if (progress.atStop || progress.from >= stops.length - 1) {
+        } else if (progress.atStop) {
           headline = l.statusBusAtStop(stops[progress.from].name);
+        } else if (progress.from >= stops.length - 1) {
+          headline = l.statusLeftLast(stops[progress.from].name);
         } else {
           headline = l.statusBetween(stops[progress.from].name, stops[progress.from + 1].name);
         }
@@ -94,7 +102,6 @@ class RouteStatusLine extends StatelessWidget {
         }
     }
     return Semantics(
-      liveRegion: true,
       container: true,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -107,7 +114,7 @@ class RouteStatusLine extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
                   detail,
-                  style: theme.textTheme.bodyLarge?.copyWith(color: bp.primary, fontWeight: FontWeight.w700),
+                  style: theme.textTheme.bodyLarge?.copyWith(color: bp.primaryStrong, fontWeight: FontWeight.w700),
                 ),
               ),
             for (final (text, color) in notes)
@@ -198,7 +205,7 @@ class StopTimelineRow extends StatelessWidget {
         label = minutes <= 1 || visit!.event?.state == StopState.approaching
             ? l.stopNextDue(t)
             : l.stopNextIn(minutes, t);
-        labelColor = bp.primary;
+        labelColor = bp.primaryStrong;
       default:
         break;
     }
@@ -280,7 +287,9 @@ class StopTimelineRow extends StatelessWidget {
                             ),
                             if (stop.followed) ...[
                               const SizedBox(width: 8),
-                              _Chip(text: l.stopMine, color: bp.onPrimaryTint, background: bp.primaryTint),
+                              Flexible(
+                                child: _Chip(text: l.stopMine, color: bp.onPrimaryTint, background: bp.primaryTint),
+                              ),
                             ],
                           ],
                         ),
@@ -334,6 +343,8 @@ class _Chip extends StatelessWidget {
     decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(999)),
     child: Text(
       text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w700),
     ),
   );
@@ -437,6 +448,9 @@ class _LinePainter extends CustomPainter {
       old.dot != dot ||
       old.bus != bus ||
       old.busColor != busColor ||
+      old.busRing != busRing ||
+      old.passedFill != passedFill ||
+      old.followedFill != followedFill ||
       old.surface != surface ||
       old.showTop != showTop ||
       old.showBottom != showBottom;

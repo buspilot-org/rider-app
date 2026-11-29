@@ -525,7 +525,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String statusNoPosition(int minutes) {
-    return 'バスの位置が約$minutes分届いていません。時刻は変わることがあります。';
+    return 'バスの位置を確認しています（約$minutes分前から）。時刻は変わることがあります。';
   }
 
   @override
@@ -550,4 +550,14 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get mapExitFullscreen => '全画面を閉じる';
+
+  @override
+  String statusScheduledNoLive(String time) {
+    return '時刻表では$time発です。運行の情報はまだありません。';
+  }
+
+  @override
+  String statusLeftLast(String stop) {
+    return '$stopを出発しました';
+  }
 }

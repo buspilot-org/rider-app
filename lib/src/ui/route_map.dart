@@ -122,12 +122,27 @@ class _RouteMapState extends State<RouteMap> {
       // images are drawn again once it has loaded.
       _dark = dark;
       _styleLoaded = false;
+      _styleGen++;
     }
   }
 
   @override
   void didUpdateWidget(RouteMap old) {
     super.didUpdateWidget(old);
+    if (old.pattern.id != widget.pattern.id || old.pattern.shapeId != widget.pattern.shapeId) {
+      // Another pattern: its own line and stops, framed anew.
+      setState(() {
+        _data = null;
+        _failed = false;
+      });
+      // The map widget is rebuilt with the new data: wait for its style.
+      _controller = null;
+      _styleLoaded = false;
+      _layersAdded = false;
+      _fitted = false;
+      _load();
+      return;
+    }
     if (old.tripInstanceId != widget.tripInstanceId ||
         old.engineLive != widget.engineLive ||
         (widget.engineLive && !_samePosition(old.vehicle, widget.vehicle)) ||
@@ -208,6 +223,17 @@ class _RouteMapState extends State<RouteMap> {
   /// Sources and layers of the current style are in place.
   bool _layersAdded = false;
 
+  /// Bumped with every style (re)load: a draw that started on an older style
+  /// must not mark the new one as set up.
+  int _styleGen = 0;
+
+  /// The camera was fitted to the route (once per pattern and map size, not
+  /// on every style reload, so the rider's pan stays).
+  bool _fitted = false;
+
+  /// The map's size, to fit the route again when it changes (full screen).
+  Size? _size;
+
   static const _srcRoute = 'bp-route';
   static const _srcDone = 'bp-route-done';
   static const _srcRest = 'bp-route-rest';
@@ -250,8 +276,17 @@ class _RouteMapState extends State<RouteMap> {
   /// may overlap each other and the basemap labels: otherwise the map hides
   /// stop markers where a street name is (#15).
   Future<void> _addLayers(MapLibreMapController c, String hex, String casing) async {
+    // Idempotent: a setup that failed half-way is redone from scratch.
+    for (final id in ['bp-bus', 'bp-stops', 'bp-route-done', 'bp-route-rest', 'bp-route-casing']) {
+      try {
+        await c.removeLayer(id);
+      } catch (_) {}
+    }
     final empty = _collection(const []);
     for (final id in [_srcRoute, _srcDone, _srcRest, _srcStops, _srcBus]) {
+      try {
+        await c.removeSource(id);
+      } catch (_) {}
       await c.addGeoJsonSource(id, empty);
     }
     // Route: 6 px in the route colour with a 2 px casing (brand README, Map
@@ -279,7 +314,6 @@ class _RouteMapState extends State<RouteMap> {
     );
     await c.addSymbolLayer(_srcStops, 'bp-stops', symbols);
     await c.addSymbolLayer(_srcBus, 'bp-bus', symbols);
-    _layersAdded = true;
   }
 
   Future<void> _drawNow({bool fit = false}) async {
@@ -297,12 +331,16 @@ class _RouteMapState extends State<RouteMap> {
     final casing = _dark ? _hex(bp.background) : '#FFFFFF';
     final stopIcon = _dark ? 'assets/markers/stop-dark.png' : 'assets/markers/stop.png';
     const myStopIcon = 'assets/markers/my-stop.png';
+    final gen = _styleGen;
     if (!_layersAdded) {
       await _addMarker(c, stopIcon);
       await _addMarker(c, myStopIcon);
       await _addLayers(c, hex, casing);
-      fit = true;
+      // The style changed meanwhile: the next draw sets up the new one.
+      if (gen != _styleGen || !mounted) return;
+      _layersAdded = true;
     }
+    if (!_fitted) fit = true;
 
     // Stops in route order, with their places along the line.
     final patternStops = widget.pattern.stops;
@@ -341,7 +379,8 @@ class _RouteMapState extends State<RouteMap> {
     if (fit) {
       final all = [...d.line, ...d.stops.values];
       if (all.isNotEmpty) {
-        await c.moveCamera(CameraUpdate.newLatLngBounds(_bounds(all), left: 32, right: 32, top: 32, bottom: 32));
+        await c.moveCamera(CameraUpdate.newLatLngBounds(_bounds(all), left: 32, right: 72, top: 32, bottom: 32));
+        _fitted = true;
       }
     }
     if (v != null) {
@@ -424,6 +463,21 @@ class _RouteMapState extends State<RouteMap> {
         ),
       );
     }
+    return LayoutBuilder(builder: (context, constraints) {
+      final size = constraints.biggest;
+      if (_size != null && _size != size) {
+        // Full screen or back: frame the route for the new size.
+        _fitted = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _draw();
+        });
+      }
+      _size = size;
+      return _map(context);
+    });
+  }
+
+  Widget _map(BuildContext context) {
     return MapLibreMap(
       styleString: AppScope.of(context).mapStyleFor(Theme.of(context).brightness),
       initialCameraPosition: CameraPosition(
@@ -437,9 +491,10 @@ class _RouteMapState extends State<RouteMap> {
       onMapCreated: (c) => _controller = c,
       onStyleLoadedCallback: () {
         _styleLoaded = true;
+        _styleGen++;
         _layersAdded = false;
         _images.clear();
-        _draw(fit: true);
+        _draw();
       },
     );
   }

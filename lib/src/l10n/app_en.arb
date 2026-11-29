@@ -195,7 +195,7 @@
   "@statusEtaDue": {"placeholders": {"stop": {"type": "String"}}},
   "statusLate": "Running about {minutes} min late",
   "@statusLate": {"placeholders": {"minutes": {"type": "int"}}},
-  "statusNoPosition": "No position from the bus for about {minutes} min. Times may change.",
+  "statusNoPosition": "Checking the bus position (no update for about {minutes} min). Times may change.",
   "@statusNoPosition": {"placeholders": {"minutes": {"type": "int"}}},
   "statusBeforeStart": "Leaves at {time}",
   "@statusBeforeStart": {"placeholders": {"time": {"type": "String"}}},
@@ -204,5 +204,9 @@
   "mapHide": "Hide map",
   "mapShow": "Show map",
   "mapFullscreen": "Full-screen map",
-  "mapExitFullscreen": "Close full screen"
+  "mapExitFullscreen": "Close full screen",
+  "statusScheduledNoLive": "Scheduled to leave at {time}. No live information yet.",
+  "@statusScheduledNoLive": {"placeholders": {"time": {"type": "String"}}},
+  "statusLeftLast": "Left {stop}",
+  "@statusLeftLast": {"placeholders": {"stop": {"type": "String"}}}
 }

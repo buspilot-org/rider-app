@@ -977,7 +977,7 @@ abstract class AppLocalizations {
   /// No description provided for @statusNoPosition.
   ///
   /// In en, this message translates to:
-  /// **'No position from the bus for about {minutes} min. Times may change.'**
+  /// **'Checking the bus position (no update for about {minutes} min). Times may change.'**
   String statusNoPosition(int minutes);
 
   /// No description provided for @statusBeforeStart.
@@ -1021,6 +1021,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Close full screen'**
   String get mapExitFullscreen;
+
+  /// No description provided for @statusScheduledNoLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled to leave at {time}. No live information yet.'**
+  String statusScheduledNoLive(String time);
+
+  /// No description provided for @statusLeftLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Left {stop}'**
+  String statusLeftLast(String stop);
 }
 
 class _AppLocalizationsDelegate
