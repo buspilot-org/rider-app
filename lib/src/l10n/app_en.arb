@@ -22,6 +22,8 @@
   "joinInvalid": "This code is not valid. Check it and try again.",
   "joinRevoked": "This operator's buses are no longer shown. To continue, ask the operator for a new invitation.",
   "joinRateLimited": "Too many attempts. Please try again in an hour.",
+  "joinNotACode": "This does not look like an invite code. Check it and try again.",
+  "joinNotChecked": "The code could not be checked. Please try again.",
   "offlineError": "No connection. Try again when you are online.",
   "genericError": "Something went wrong. Please try again.",
 

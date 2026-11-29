@@ -178,6 +178,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                   key: ValueKey(pattern.id),
                   route: route,
                   pattern: pattern,
+                  dataVersion: state.fetchedAt,
                   tripInstanceId: active ? instance?.id : null,
                   etaMinutes: labels.eta,
                   delayMinutes: labels.delay,

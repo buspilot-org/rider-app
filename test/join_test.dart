@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:buspilot_rider/src/data/api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -51,6 +52,34 @@ void main() {
     expect(find.text('Joined Kitano Demo International School'), findsOneWidget);
     expect(find.text('Morning route A'), findsOneWidget);
     expect(find.text('Follow your stop'), findsOneWidget);
+  });
+
+  testWidgets('a code the server did not check is retryable, not invalid (#16)', (tester) async {
+    final api = FakeApi()..redeemAnswers.add(const RedeemResult(RedeemStatus.notChecked));
+    await pumpApp(tester, api: api);
+    await tester.tap(find.text('Join a bus service'));
+    await tester.pumpAndSettle();
+
+    // Not a code at all: not sent.
+    await tester.enterText(find.byKey(const Key('invite-code')), 'https://example.com');
+    await tester.tap(find.byKey(const Key('join-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('This does not look like an invite code. Check it and try again.'), findsOneWidget);
+    expect(api.calls.where((c) => c.startsWith('redeem')), isEmpty);
+
+    // The first call gets no answer: try again, then it joins.
+    await tester.enterText(find.byKey(const Key('invite-code')), 'ＤＥＭＯ－ＫＯＢＥ－２０２６');
+    await tester.tap(find.byKey(const Key('join-button')));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(find.text('The code could not be checked. Please try again.'), findsOneWidget);
+    expect(find.text('This code is not valid. Check it and try again.'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('join-button')));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(api.calls.where((c) => c == 'redeem:DEMO-KOBE-2026'), hasLength(2));
+    expect(find.text('Joined Kitano Demo International School'), findsOneWidget);
   });
 
   testWidgets('an invite link opens the join screen and redeems', (tester) async {

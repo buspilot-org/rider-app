@@ -69,6 +69,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Too many attempts. Please try again in an hour.';
 
   @override
+  String get joinNotACode =>
+      'This does not look like an invite code. Check it and try again.';
+
+  @override
+  String get joinNotChecked =>
+      'The code could not be checked. Please try again.';
+
+  @override
   String get offlineError => 'No connection. Try again when you are online.';
 
   @override

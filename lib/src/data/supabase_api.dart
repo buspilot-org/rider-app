@@ -68,17 +68,41 @@ class SupabaseApi implements BuspilotApi {
 
   @override
   Future<RedeemResult> redeemInviteCode(String code) => _run(() async {
-    final rows = await client.rpc('redeem_invite_code', params: {'p_code': code});
-    final row = (rows as List).isEmpty ? const {} : rows.first as Map;
+    Future<dynamic> call() => client.rpc('redeem_invite_code', params: {'p_code': code});
+    // Signed in first (the call needs the anonymous user), and once more
+    // with a fresh session if the server refused the token: right after
+    // the first start the session may not be usable yet (#16).
+    if (client.auth.currentUser == null) await client.auth.signInAnonymously();
+    dynamic rows;
+    try {
+      rows = await call();
+    } on PostgrestException catch (e) {
+      if (!_isAuthError(e)) rethrow;
+      if (client.auth.currentSession == null) {
+        await client.auth.signInAnonymously();
+      } else {
+        await client.auth.refreshSession();
+      }
+      rows = await call();
+    }
+    final list = rows is List ? rows : const [];
+    if (list.isEmpty || list.first is! Map) return const RedeemResult(RedeemStatus.notChecked);
+    final row = list.first as Map;
     final status = switch (row['status']) {
       'joined' => RedeemStatus.joined,
       'already_member' => RedeemStatus.alreadyMember,
+      'invalid' => RedeemStatus.invalid,
       'revoked' => RedeemStatus.revoked,
       'rate_limited' => RedeemStatus.rateLimited,
-      _ => RedeemStatus.invalid,
+      _ => RedeemStatus.notChecked,
     };
     return RedeemResult(status, operatorId: row['operator_id'] as String?);
   });
+
+  /// PostgREST refused the JWT (missing, expired, not yet valid), or the
+  /// function found no signed-in user.
+  static bool _isAuthError(PostgrestException e) =>
+      e.code == '401' || (e.code?.startsWith('PGRST30') ?? false) || e.code == '42501';
 
   @override
   Future<Json> fetchCatalog() => _run(() async {

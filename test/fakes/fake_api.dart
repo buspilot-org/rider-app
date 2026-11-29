@@ -255,10 +255,14 @@ class FakeApi implements BuspilotApi {
   Completer<void>? catalogGate;
   int catalogCalls = 0;
 
+  /// Answers for the next redeem calls, before the normal check.
+  final List<RedeemResult> redeemAnswers = [];
+
   @override
   Future<RedeemResult> redeemInviteCode(String code) async {
     _check();
     calls.add('redeem:$code');
+    if (redeemAnswers.isNotEmpty) return redeemAnswers.removeAt(0);
     final normal = code.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
     if (normal != demoCode.replaceAll('-', '')) {
       return const RedeemResult(RedeemStatus.invalid);

@@ -122,6 +122,8 @@ void main() {
     await pumpApp(tester, api: api);
     await tester.tap(find.byTooltip('Alert settings'));
     await tester.pumpAndSettle();
+    // One pattern: its name (plain text, often English) is not shown (#17).
+    expect(find.text('Morning loop'), findsNothing);
 
     await tester.tap(find.text('Today'));
     await tester.pump();

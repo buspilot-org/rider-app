@@ -200,6 +200,18 @@ abstract class AppLocalizations {
   /// **'Too many attempts. Please try again in an hour.'**
   String get joinRateLimited;
 
+  /// No description provided for @joinNotACode.
+  ///
+  /// In en, this message translates to:
+  /// **'This does not look like an invite code. Check it and try again.'**
+  String get joinNotACode;
+
+  /// No description provided for @joinNotChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'The code could not be checked. Please try again.'**
+  String get joinNotChecked;
+
   /// No description provided for @offlineError.
   ///
   /// In en, this message translates to:

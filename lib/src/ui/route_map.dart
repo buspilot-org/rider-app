@@ -25,6 +25,7 @@ class RouteMap extends StatefulWidget {
     this.arriving = false,
     this.etaMinutes,
     this.delayMinutes,
+    this.dataVersion,
   });
 
   final BusRoute route;
@@ -40,6 +41,12 @@ class RouteMap extends StatefulWidget {
 
   /// Minutes the bus is late: the "+5分" badge on the bus (brand Icons board).
   final int? delayMinutes;
+
+  /// Changes whenever the app loaded fresh data (resume, pull to refresh,
+  /// polling). A map without geometry (not allowed yet, or failed) then
+  /// tries again, so a map permission given meanwhile shows without a
+  /// restart (#17).
+  final Object? dataVersion;
 
   @override
   State<RouteMap> createState() => _RouteMapState();
@@ -99,6 +106,10 @@ class _RouteMapState extends State<RouteMap> {
   @override
   void didUpdateWidget(RouteMap old) {
     super.didUpdateWidget(old);
+    if (old.dataVersion != widget.dataVersion && (_failed || (_data?.isEmpty ?? false))) {
+      if (_failed) setState(() => _failed = false);
+      _load();
+    }
     if (old.tripInstanceId != widget.tripInstanceId) {
       _loadVehicle();
     } else if (old.arriving != widget.arriving ||
