@@ -13,6 +13,8 @@ plugins {
 // Values come from environment variables first, then from the git-ignored
 // android/key.properties. Without a keystore, release builds are signed with
 // the debug key, so contributors' builds keep working (Play rejects those).
+// The checks below run only for release tasks, so debug builds never fail
+// over release signing.
 val keyProperties = Properties().apply {
     val file = rootProject.file("key.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -22,15 +24,33 @@ fun signingValue(env: String, property: String): String? =
     System.getenv(env)?.takeIf { it.isNotBlank() }
         ?: keyProperties.getProperty(property)?.takeIf { it.isNotBlank() }
 
-val uploadStoreFile = signingValue("BUSPILOT_UPLOAD_STORE_FILE", "storeFile")
+// Relative paths resolve from android/, where key.properties lives; a leading
+// "~/" means the home directory.
+val uploadStoreFile = signingValue("BUSPILOT_UPLOAD_STORE_FILE", "storeFile")?.let {
+    if (it.startsWith("~/")) File(System.getProperty("user.home"), it.substring(2))
+    else rootProject.file(it)
+}
 val uploadStorePassword = signingValue("BUSPILOT_UPLOAD_STORE_PASSWORD", "storePassword")
 val uploadKeyAlias = signingValue("BUSPILOT_UPLOAD_KEY_ALIAS", "keyAlias") ?: "upload"
 // PKCS12 keystores (keytool's default) have one password for store and key.
 val uploadKeyPassword = signingValue("BUSPILOT_UPLOAD_KEY_PASSWORD", "keyPassword") ?: uploadStorePassword
 val hasUploadKey = uploadStoreFile != null && uploadStorePassword != null
+val isReleaseBuild = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 
-if (hasUploadKey && !file(uploadStoreFile!!).exists()) {
-    throw GradleException("Upload keystore not found: $uploadStoreFile")
+if (isReleaseBuild) {
+    if ((uploadStoreFile == null) != (uploadStorePassword == null)) {
+        throw GradleException(
+            "Upload key half configured: " +
+                (if (uploadStoreFile == null) "keystore path" else "keystore password") +
+                " missing (android/key.properties or BUSPILOT_UPLOAD_*; build with tool/build_android_release.sh).",
+        )
+    }
+    if (uploadStoreFile != null && !uploadStoreFile.exists()) {
+        throw GradleException("Upload keystore not found: $uploadStoreFile")
+    }
+    if (!hasUploadKey) {
+        logger.warn("No upload key configured: the release build is signed with the debug key and cannot be uploaded to Play.")
+    }
 }
 
 android {
@@ -60,7 +80,7 @@ android {
     signingConfigs {
         if (hasUploadKey) {
             create("upload") {
-                storeFile = file(uploadStoreFile!!)
+                storeFile = uploadStoreFile
                 storePassword = uploadStorePassword
                 keyAlias = uploadKeyAlias
                 keyPassword = uploadKeyPassword
@@ -70,12 +90,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (hasUploadKey) {
-                signingConfigs.getByName("upload")
-            } else {
-                logger.warn("No upload key configured (android/key.properties or BUSPILOT_UPLOAD_*): release build is signed with the debug key and cannot be uploaded to Play.")
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.getByName(if (hasUploadKey) "upload" else "debug")
         }
     }
 }

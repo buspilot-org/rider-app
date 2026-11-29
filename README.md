@@ -182,9 +182,9 @@ asks Google for an upload key reset (Play Console, "App integrity").
 
 **Signing config.** `android/app/build.gradle.kts` reads, environment first:
 
-| Environment variable | `android/key.properties` | |
+| Environment variable | `android/key.properties` | Meaning |
 |---|---|---|
-| `BUSPILOT_UPLOAD_STORE_FILE` | `storeFile` | absolute path to the keystore |
+| `BUSPILOT_UPLOAD_STORE_FILE` | `storeFile` | path to the keystore (absolute, `~/…`, or relative to `android/`) |
 | `BUSPILOT_UPLOAD_STORE_PASSWORD` | `storePassword` | keystore password |
 | `BUSPILOT_UPLOAD_KEY_ALIAS` | `keyAlias` | default `upload` |
 | `BUSPILOT_UPLOAD_KEY_PASSWORD` | `keyPassword` | default: the store password |
@@ -199,14 +199,16 @@ keyAlias=upload
 
 Without a keystore and password, release builds are signed with the debug
 key (with a Gradle warning), so contributors can build; Play rejects such
-bundles. The environment variables are for CI later.
+bundles. A release build with only one of path and password, or a path to a
+missing file, fails. Debug builds ignore all of this. The environment
+variables are for CI later.
 
 **Version.** `version: x.y.z+N` in `pubspec.yaml`: `x.y.z` is the
 `versionName` riders see, `N` the `versionCode`. Every upload to Play, to any
 track, needs a higher `N` than all earlier uploads, so raise `N` by one for
 each upload, even a rebuild of the same `x.y.z`. Raise `x.y.z` (semver) when
-what riders get changes. Bump the version in its own commit on `main` before
-building, so each uploaded bundle matches a commit.
+what riders get changes. Bump the version in a pull request and build from
+`main` after it is merged, so each uploaded bundle matches a commit.
 
 **Build** (needs `config/demo.json`, git-ignored, from the maintainer, and
 the 1Password CLI signed in):
@@ -216,8 +218,8 @@ tool/build_android_release.sh config/demo.json
 ```
 
 The script runs `flutter build appbundle --release` under `op run`, which
-passes the password from 1Password to Gradle only, and prints the upload
-certificate. The bundle is `build/app/outputs/bundle/release/app-release.aab`.
+passes the password from 1Password to Gradle only, and fails (renaming the
+bundle) unless it is signed with the upload key. The bundle is `build/app/outputs/bundle/release/app-release.aab`.
 Check it with `bundletool validate --bundle=<aab>` (`brew install bundletool`).
 
 **Upload.** The maintainer uploads the `.aab` by hand in Play Console
@@ -229,7 +231,9 @@ App Links (`https://buspilot.org/.well-known/assetlinks.json`) must list the
 **app signing key** SHA-256 that Google shows after the first upload (Play
 Console, "App integrity" → "App signing"), because that key signs what riders
 install; add it to the Firebase Android app as well if a Firebase feature
-needs it (rider-app#28, buspilot-org/website#9).
+needs it (rider-app#28, buspilot-org/website#9). Listing the upload key
+SHA-256 there too lets bundles built with this script, installed for testing
+without Play, verify App Links as well.
 
 ## Contributing
 

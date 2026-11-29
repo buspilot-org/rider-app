@@ -7,22 +7,33 @@
 # password stays in 1Password: `op run` resolves the secret reference below
 # into the Gradle process only, so it is never written to disk or printed.
 # Override the reference with BUSPILOT_UPLOAD_STORE_PASSWORD if the item lives
-# elsewhere.
+# elsewhere. The script fails unless the bundle is signed with the upload key.
 set -euo pipefail
 
+# SHA-256 of the upload key certificate (public; README, "Certificates").
+upload_sha256="78:91:A7:3B:0C:CE:60:BD:AD:51:0F:14:7C:C9:6E:3C:8A:57:D2:CB:F4:5D:1B:83:C1:87:18:5C:58:42:B7:1E"
+
 config="${1:-config/demo.json}"
+[ -f "$config" ] || { echo "Missing $config (git-ignored; see README)." >&2; exit 1; }
+config="$(cd "$(dirname "$config")" && pwd)/$(basename "$config")"
 cd "$(dirname "$0")/.."
 
-[ -f "$config" ] || { echo "Missing $config (git-ignored; see README)." >&2; exit 1; }
 [ -f android/key.properties ] || [ -n "${BUSPILOT_UPLOAD_STORE_FILE:-}" ] || {
   echo "Missing android/key.properties (see README, \"Release\")." >&2; exit 1; }
 command -v op >/dev/null || { echo "The 1Password CLI (op) is needed." >&2; exit 1; }
+command -v keytool >/dev/null || { echo "keytool (a JDK) is needed on PATH." >&2; exit 1; }
 
 export BUSPILOT_UPLOAD_STORE_PASSWORD="${BUSPILOT_UPLOAD_STORE_PASSWORD:-op://Private/Buspilot rider upload key/password}"
 
 op run -- flutter build appbundle --release --dart-define-from-file="$config"
 
 aab=build/app/outputs/bundle/release/app-release.aab
+signer="$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/ {print $2; exit}')"
+if [ "$signer" != "$upload_sha256" ]; then
+  mv "$aab" "$aab.not-upload-signed"
+  echo "The bundle is NOT signed with the upload key (signer SHA-256: ${signer:-none})." >&2
+  echo "Moved it to $aab.not-upload-signed; do not upload it." >&2
+  exit 1
+fi
 echo
-echo "Bundle: $aab ($(grep -E '^version:' pubspec.yaml))"
-keytool -printcert -jarfile "$aab" | grep -E 'Owner|SHA256:'
+echo "Bundle: $aab ($(grep -E '^version:' pubspec.yaml)), signed with the upload key."
