@@ -106,4 +106,31 @@ void main() {
     expect(both.mapStyleFor(Brightness.dark), 'dark.json');
     expect(both.mapStyleFor(Brightness.light), 'light.json');
   });
+
+  testWidgets('first and last stop: label below the marker, marker in the centre', (tester) async {
+    await tester.runAsync(() async {
+      final png = await paintTerminalMarker(
+        markerAsset: 'assets/markers/start.png',
+        label: '始発',
+        colors: BuspilotColors.light,
+        casing: const Color(0xFFFFFFFF),
+      );
+      final image = await _decode(png);
+      // Taller than the 26 dp marker (the label), symmetric around the stop.
+      expect(image.height, greaterThan(26 * 3));
+      final cx = image.width ~/ 2, cy = image.height ~/ 2;
+      // The marker fill (text colour) just left of the centre, above the
+      // label; nothing above the marker (the empty upper half).
+      expect(await _pixel(image, cx - 3 * 9, cy), BuspilotColors.light.text);
+      expect((await _pixel(image, cx, 2)).a, 0);
+      // The label's halo/text below the marker.
+      var found = false;
+      for (var y = cy + 14 * 3; y < image.height && !found; y++) {
+        for (var x = 0; x < image.width && !found; x++) {
+          if ((await _pixel(image, x, y)).a > 0) found = true;
+        }
+      }
+      expect(found, isTrue);
+    });
+  });
 }

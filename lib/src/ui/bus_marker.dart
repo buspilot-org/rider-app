@@ -144,3 +144,82 @@ Future<Uint8List> _paint(ui.Image marker, {required BuspilotColors colors, Strin
     image.dispose();
   }
 }
+
+/// Where the label of a first or last stop goes, relative to the marker.
+enum LabelSide { below, above, left, right }
+
+/// A first or last stop marker ([markerAsset], one of the start, destination
+/// or loop PNGs) with its label on [side] (「始発」/「終点」), drawn in code
+/// because it contains text (brand README, "First and last stop": labels
+/// next to the marker, never inside it). Text in the map's text colour with
+/// a halo in [casing] (white on light maps, the background on dark ones), as
+/// the casing of the markers. The image is symmetric around the stop, so the
+/// symbol's anchor (the centre) stays on the stop.
+Future<Uint8List> paintTerminalMarker({
+  required String markerAsset,
+  required String label,
+  required BuspilotColors colors,
+  required Color casing,
+  LabelSide side = LabelSide.below,
+}) async {
+  final marker = await _loadImage(_variant3x(markerAsset));
+  try {
+    final w = marker.width / busMarkerPixelRatio;
+    final h = marker.height / busMarkerPixelRatio;
+    final fill = _text(label, 13, colors.text);
+    final halo = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: (fill.text! as TextSpan).style!.copyWith(
+          color: null,
+          foreground: Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..strokeJoin = StrokeJoin.round
+            ..color = casing,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    const gap = 1.0;
+    final tw = fill.width, th = fill.height;
+    final at = switch (side) {
+      LabelSide.below => Offset(-tw / 2, h / 2 + gap),
+      LabelSide.above => Offset(-tw / 2, -h / 2 - gap - th),
+      LabelSide.right => Offset(w / 2 + gap + 2, -th / 2),
+      LabelSide.left => Offset(-w / 2 - gap - 2 - tw, -th / 2),
+    };
+    // Room for the halo around the text.
+    final box = Rect.fromLTWH(at.dx, at.dy, tw, th).inflate(2);
+    final hx = math.max(w / 2, math.max(-box.left, box.right)).ceilToDouble();
+    final hy = math.max(h / 2, math.max(-box.top, box.bottom)).ceilToDouble();
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..scale(busMarkerPixelRatio)
+      ..translate(hx, hy);
+    canvas.drawImageRect(
+      marker,
+      Rect.fromLTWH(0, 0, marker.width.toDouble(), marker.height.toDouble()),
+      Rect.fromCenter(center: Offset.zero, width: w, height: h),
+      Paint()..filterQuality = FilterQuality.high,
+    );
+    halo.paint(canvas, at);
+    fill.paint(canvas, at);
+    fill.dispose();
+    halo.dispose();
+
+    final picture = recorder.endRecording();
+    final image = await picture.toImage((2 * hx * busMarkerPixelRatio).round(), (2 * hy * busMarkerPixelRatio).round());
+    picture.dispose();
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      return bytes!.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    marker.dispose();
+  }
+}

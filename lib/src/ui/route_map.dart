@@ -13,6 +13,7 @@ import '../data/line_geometry.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'bus_marker.dart';
+import 'stop_timeline.dart' show isLoopRoute;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -104,6 +105,88 @@ String busMarkerFor(VehiclePosition vehicle, {required DateTime now, required bo
   final at = vehicle.recordedAt;
   if (at != null && now.difference(at) > staleVehicleAfter) return 'assets/markers/bus-no-signal.png';
   return arriving ? 'assets/markers/bus-arriving.png' : 'assets/markers/bus-marker.png';
+}
+
+/// Which end of the route a stop marker is (brand README, "First and last
+/// stop").
+enum RouteEnd { start, destination, loop }
+
+/// One marker on the route map: the stop at [index] of the pattern, its
+/// brand marker [icon], and [end] for the first and last stop (labelled).
+typedef MapStopMarker = ({int index, String icon, RouteEnd? end, bool mine});
+
+/// The stop markers of a pattern ([stopIds] and [sequences] in route order):
+/// the start and destination markers on the first and last stop (one "start
+/// and end" marker on a loop), "my stop" on followed stops, the plain stop
+/// marker elsewhere. A followed first or last stop keeps its shape with the
+/// "my stop" ring (the `-my-stop` files). A stop visited twice gets one
+/// marker, "my stop" if either visit is followed; a stop that is also the
+/// first or last stop gets only the terminal marker. Ends come last, so
+/// they are drawn above the other stops.
+List<MapStopMarker> mapStopMarkers({
+  required List<String> stopIds,
+  required List<int> sequences,
+  required Set<int> followed,
+  required bool dark,
+}) {
+  final n = stopIds.length;
+  if (n == 0) return const [];
+  final suffix = dark ? '-dark' : '';
+  final loop = isLoopRoute(stopIds);
+  bool mine(int i) => followed.contains(sequences[i]);
+  String endIcon(String name, bool mine) => 'assets/markers/$name${mine ? '-my-stop' : ''}$suffix.png';
+
+  final ends = <MapStopMarker>[];
+  final startMine = mine(0) || (loop && mine(n - 1));
+  if (loop) {
+    ends.add((index: 0, icon: endIcon('loop', startMine), end: RouteEnd.loop, mine: startMine));
+  } else {
+    ends.add((index: 0, icon: endIcon('start', startMine), end: RouteEnd.start, mine: startMine));
+    if (n > 1) {
+      final m = mine(n - 1);
+      ends.add((index: n - 1, icon: endIcon('destination', m), end: RouteEnd.destination, mine: m));
+    }
+  }
+  final endStops = {for (final e in ends) stopIds[e.index]};
+
+  final stops = <MapStopMarker>[];
+  final drawn = <String, int>{};
+  for (var i = 1; i < n - 1; i++) {
+    final id = stopIds[i];
+    if (endStops.contains(id)) continue;
+    final m = mine(i);
+    final at = drawn[id];
+    if (at != null) {
+      // Visited again: upgrade to "my stop" if this visit is followed.
+      if (m && !stops[at].mine) stops[at] = (index: i, icon: 'assets/markers/my-stop.png', end: null, mine: true);
+      continue;
+    }
+    drawn[id] = stops.length;
+    stops.add((index: i, icon: m ? 'assets/markers/my-stop.png' : 'assets/markers/stop$suffix.png', end: null, mine: m));
+  }
+  // Plain stops, then my stops, then the ends (drawing order).
+  stops.sort((a, b) => (a.mine ? 1 : 0) - (b.mine ? 1 : 0));
+  return [...stops, ...ends];
+}
+
+/// The side for the label of a first or last stop at [stop]: away from the
+/// route, opposite the neighbouring stops ([neighbours], the next stop for
+/// the start, the previous one for the destination, both on a loop), so the
+/// label does not cover the line or the next stop marker.
+LabelSide endLabelSide(LngLat stop, List<LngLat> neighbours) {
+  final k = math.cos(stop.lat * math.pi / 180);
+  var x = 0.0, y = 0.0;
+  for (final n in neighbours) {
+    final dx = (n.lng - stop.lng) * k, dy = n.lat - stop.lat;
+    final len = math.sqrt(dx * dx + dy * dy);
+    if (len == 0) continue;
+    x += dx / len;
+    y += dy / len;
+  }
+  if (x == 0 && y == 0) return LabelSide.below;
+  // Opposite the route; up is north.
+  if (x.abs() > y.abs()) return x > 0 ? LabelSide.left : LabelSide.right;
+  return y > 0 ? LabelSide.below : LabelSide.above;
 }
 
 class _RouteMapState extends State<RouteMap> {
@@ -279,6 +362,9 @@ class _RouteMapState extends State<RouteMap> {
   static const _srcStops = 'bp-stops';
   static const _srcBus = 'bp-bus';
 
+  /// The chevron, a one-colour (SDF) icon: the layers colour it.
+  static const _arrowIcon = 'assets/markers/route-arrow.png';
+
   static Map<String, dynamic> _collection(List<Map<String, dynamic>> features) => {
     'type': 'FeatureCollection',
     'features': features,
@@ -304,13 +390,14 @@ class _RouteMapState extends State<RouteMap> {
     },
   };
 
-  /// Adds a brand marker (the 3x PNG) to the style under its asset name.
-  Future<void> _addMarker(MapLibreMapController c, String asset) async {
+  /// Adds a brand marker (the 3x PNG) to the style under its asset name;
+  /// [sdf] for a one-colour icon that the layer colours (the chevron).
+  Future<void> _addMarker(MapLibreMapController c, String asset, {bool sdf = false}) async {
     if (!_images.add(asset)) return;
     try {
       final name = asset.split('/').last;
       final data = await rootBundle.load('assets/markers/3.0x/$name');
-      await c.addImage(asset, data.buffer.asUint8List(), false, 3);
+      await c.addImage(asset, data.buffer.asUint8List(), sdf, 3);
     } catch (e) {
       _images.remove(asset);
       rethrow;
@@ -321,9 +408,17 @@ class _RouteMapState extends State<RouteMap> {
   /// part, stops and the bus, on GeoJSON layers above the basemap. Symbols
   /// may overlap each other and the basemap labels: otherwise the map hides
   /// stop markers where a street name is (#15).
-  Future<void> _addLayers(MapLibreMapController c, String hex, String casing) async {
+  Future<void> _addLayers(MapLibreMapController c, String hex, String casing, String onLine) async {
     // Idempotent: a setup that failed half-way is redone from scratch.
-    for (final id in ['bp-bus', 'bp-stops', 'bp-route-done', 'bp-route-rest', 'bp-route-casing']) {
+    for (final id in [
+      'bp-bus',
+      'bp-stops',
+      'bp-arrows-done',
+      'bp-arrows-rest',
+      'bp-route-done',
+      'bp-route-rest',
+      'bp-route-casing',
+    ]) {
       try {
         await c.removeLayer(id);
       } catch (_) {}
@@ -352,14 +447,47 @@ class _RouteMapState extends State<RouteMap> {
       'bp-route-done',
       LineLayerProperties(lineColor: hex, lineWidth: 6, lineJoin: 'round', lineCap: 'round'),
     );
-    const symbols = SymbolLayerProperties(
-      iconImage: ['get', 'icon'],
-      iconAllowOverlap: true,
-      iconIgnorePlacement: true,
-      symbolSortKey: ['get', 'z'],
+    // Direction of travel: chevrons on the line every 120 px, rotated with
+    // it (brand README, "Direction of travel"). They give way to the stop
+    // markers (collision), so they are not drawn through a stop. On the
+    // travelled part in onPrimary, as in the brand; on the light part still
+    // ahead a white chevron would hardly show, so it takes the route colour.
+    for (final (src, id, color) in [(_srcRest, 'bp-arrows-rest', hex), (_srcDone, 'bp-arrows-done', onLine)]) {
+      await c.addSymbolLayer(
+        src,
+        id,
+        SymbolLayerProperties(
+          iconImage: _arrowIcon,
+          iconColor: color,
+          symbolPlacement: 'line',
+          symbolSpacing: 120,
+          iconRotationAlignment: 'map',
+          iconKeepUpright: false,
+        ),
+      );
+    }
+    // Stops always show (allow overlap) but take their place in the
+    // collision index, so chevrons and basemap labels below give way.
+    await c.addSymbolLayer(
+      _srcStops,
+      'bp-stops',
+      const SymbolLayerProperties(
+        iconImage: ['get', 'icon'],
+        iconAllowOverlap: true,
+        iconIgnorePlacement: false,
+        symbolSortKey: ['get', 'z'],
+      ),
     );
-    await c.addSymbolLayer(_srcStops, 'bp-stops', symbols);
-    await c.addSymbolLayer(_srcBus, 'bp-bus', symbols);
+    await c.addSymbolLayer(
+      _srcBus,
+      'bp-bus',
+      const SymbolLayerProperties(
+        iconImage: ['get', 'icon'],
+        iconAllowOverlap: true,
+        iconIgnorePlacement: true,
+        symbolSortKey: ['get', 'z'],
+      ),
+    );
   }
 
   Future<void> _drawNow({bool fit = false}) async {
@@ -375,13 +503,10 @@ class _RouteMapState extends State<RouteMap> {
     final bp = _dark ? BuspilotColors.dark : BuspilotColors.light;
     final hex = _hex(parseHexColor(widget.route.color) ?? bp.primary);
     final casing = _dark ? _hex(bp.background) : '#FFFFFF';
-    final stopIcon = _dark ? 'assets/markers/stop-dark.png' : 'assets/markers/stop.png';
-    const myStopIcon = 'assets/markers/my-stop.png';
     final gen = _styleGen;
     if (!_layersAdded) {
-      await _addMarker(c, stopIcon);
-      await _addMarker(c, myStopIcon);
-      await _addLayers(c, hex, casing);
+      await _addMarker(c, _arrowIcon, sdf: true);
+      await _addLayers(c, hex, casing, _hex(bp.onPrimary));
       // The style changed meanwhile: the next draw sets up the new one.
       if (gen != _styleGen || !mounted) return;
       _layersAdded = true;
@@ -393,18 +518,37 @@ class _RouteMapState extends State<RouteMap> {
     final positions = [for (final s in patternStops) d.stops[s.stopId]];
     final line = MeasuredLine(d.line);
     final measures = line.measureStops(positions);
+    final markers = mapStopMarkers(
+      stopIds: [for (final s in patternStops) s.stopId],
+      sequences: [for (final s in patternStops) s.sequence],
+      followed: widget.followedSequences,
+      dark: _dark,
+    );
     final stopFeatures = <Map<String, dynamic>>[];
-    final drawn = <String>{};
-    for (var i = 0; i < patternStops.length; i++) {
-      final p = positions[i];
+    for (final (z, m) in markers.indexed) {
+      final p = positions[m.index];
       if (p == null) continue;
-      final mine = widget.followedSequences.contains(patternStops[i].sequence);
-      // A loop visits a stop twice: one marker, "my stop" if either visit is
-      // followed.
-      final key = patternStops[i].stopId;
-      if (!mine && drawn.contains(key)) continue;
-      drawn.add(key);
-      stopFeatures.add(_pointFeature(p, {'icon': mine ? myStopIcon : stopIcon, 'z': mine ? 1 : 0}));
+      await _addMarker(c, m.icon);
+      final end = m.end;
+      String icon = m.icon;
+      if (end != null) {
+        // The neighbouring stops with a known place.
+        LngLat? near(int from, int step) {
+          for (var i = from; i >= 0 && i < positions.length; i += step) {
+            final q = positions[i];
+            if (q != null && (q.lat != p.lat || q.lng != p.lng)) return q;
+          }
+          return null;
+        }
+
+        final neighbours = [
+          if (end != RouteEnd.destination) ?near(1, 1),
+          if (end != RouteEnd.start) ?near(positions.length - 2, -1),
+        ];
+        icon = await _endIcon(c, m.icon, end, endLabelSide(p, neighbours), bp, l);
+      }
+      if (!mounted || gen != _styleGen) return;
+      stopFeatures.add(_pointFeature(p, {'icon': icon, 'z': z}));
     }
     await c.setGeoJsonSource(_srcStops, _collection(stopFeatures));
 
@@ -470,6 +614,40 @@ class _RouteMapState extends State<RouteMap> {
     if (_images.add(name)) {
       try {
         final bytes = await paintBusMarker(markerAsset: base, colors: bp, eta: etaText, delay: delayText);
+        await c.addImage(name, bytes, false, busMarkerPixelRatio);
+      } catch (_) {
+        _images.remove(name);
+        return base;
+      }
+    }
+    return name;
+  }
+
+  /// The first or last stop marker [base] with its label (「始発」/「終点」,
+  /// on a loop 「始発・終点」) painted below; [base] alone if painting fails.
+  Future<String> _endIcon(
+    MapLibreMapController c,
+    String base,
+    RouteEnd end,
+    LabelSide side,
+    BuspilotColors bp,
+    AppLocalizations l,
+  ) async {
+    final label = switch (end) {
+      RouteEnd.start => l.routeStart,
+      RouteEnd.destination => l.routeDestination,
+      RouteEnd.loop => l.routeStartAndDestination,
+    };
+    final name = 'end|$base|$label|${side.name}';
+    if (_images.add(name)) {
+      try {
+        final bytes = await paintTerminalMarker(
+          markerAsset: base,
+          label: label,
+          colors: bp,
+          casing: _dark ? bp.background : const Color(0xFFFFFFFF),
+          side: side,
+        );
         await c.addImage(name, bytes, false, busMarkerPixelRatio);
       } catch (_) {
         _images.remove(name);

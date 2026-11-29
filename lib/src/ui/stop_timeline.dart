@@ -7,6 +7,9 @@ import 'stop_card.dart' show minutesUntil;
 import 'theme.dart';
 import 'widgets.dart';
 
+/// The route is a loop: the first and the last stop are the same stop.
+bool isLoopRoute(List<String> stopIds) => stopIds.length > 1 && stopIds.first == stopIds.last;
+
 /// One stop of a trip, for [StopTimeline] and [RouteStatusLine].
 typedef TimelineStop = ({String name, Visit? visit, bool followed});
 
@@ -148,6 +151,7 @@ class StopTimelineRow extends StatelessWidget {
     required this.busStale,
     required this.now,
     required this.onOpen,
+    this.loop = false,
   });
 
   /// This stop's place in the list (0-based).
@@ -170,6 +174,10 @@ class StopTimelineRow extends StatelessWidget {
   final bool busStale;
   final DateTime now;
   final VoidCallback onOpen;
+
+  /// The route is a loop (the first and last stop are the same stop): the
+  /// first and last row get the "start and end" symbol.
+  final bool loop;
 
   @override
   Widget build(BuildContext context) {
@@ -211,6 +219,14 @@ class StopTimelineRow extends StatelessWidget {
         break;
     }
     final late = delayed ? l.delayedBy(visit!.delay.inMinutes) : null;
+    // The first and last row: the map's start and destination symbols on the
+    // rail and a tag next to the name (brand README, "Stop list").
+    final end = isFirst
+        ? (loop ? _End.loop : _End.start)
+        : isLast
+        ? (loop ? _End.loop : _End.destination)
+        : null;
+    final endTag = isFirst ? l.routeStart : (isLast ? l.routeDestination : null);
 
     // The bus in this row: -1 at the top edge, 0 at the stop, 1 at the
     // bottom edge.
@@ -222,6 +238,7 @@ class StopTimelineRow extends StatelessWidget {
     final rowTint = stop.followed || highlighted ? bp.primaryTint.withValues(alpha: highlighted ? 0.9 : 0.6) : null;
     final semantics = [
       stop.name,
+      ?endTag,
       if (stop.followed) l.stopMine,
       ?label,
       ?late,
@@ -261,6 +278,10 @@ class StopTimelineRow extends StatelessWidget {
                           ? _Dot.next
                           : _Dot.upcoming,
                       followedFill: bp.primary,
+                      end: end,
+                      endFill: bp.text,
+                      endPassed: passed,
+                      followed: stop.followed,
                       bus: busHere ? offset : null,
                       busColor: busStale ? bp.unknown : bp.accent,
                       busRing: bp.text.withValues(alpha: 0.25),
@@ -286,6 +307,10 @@ class StopTimelineRow extends StatelessWidget {
                                 ),
                               ),
                             ),
+                            if (endTag != null) ...[
+                              const SizedBox(width: 8),
+                              _Chip(text: endTag, color: bp.onPrimaryTint, background: bp.primaryTint),
+                            ],
                             if (stop.followed) ...[
                               const SizedBox(width: 8),
                               Flexible(
@@ -353,6 +378,9 @@ class _Chip extends StatelessWidget {
 
 enum _Dot { passed, next, upcoming, followed }
 
+/// The first or last row's symbol, as on the map.
+enum _End { start, destination, loop }
+
 class _LinePainter extends CustomPainter {
   _LinePainter({
     required this.color,
@@ -365,6 +393,10 @@ class _LinePainter extends CustomPainter {
     required this.bottomDone,
     required this.dot,
     required this.followedFill,
+    required this.end,
+    required this.endFill,
+    required this.endPassed,
+    required this.followed,
     required this.bus,
     required this.busColor,
     required this.busRing,
@@ -380,6 +412,10 @@ class _LinePainter extends CustomPainter {
   final double bottomDone;
   final _Dot dot;
   final Color followedFill;
+  final _End? end;
+  final Color endFill;
+  final bool endPassed;
+  final bool followed;
   final double? bus;
   final Color busColor;
   final Color busRing;
@@ -401,6 +437,88 @@ class _LinePainter extends CustomPainter {
     if (showBottom) segment(mid, size.height, bottomDone);
 
     final center = Offset(x, mid);
+    final e = end;
+    if (e != null) {
+      _paintEnd(canvas, center, e);
+    } else {
+      _paintDot(canvas, center);
+    }
+
+    final b = bus;
+    if (b != null) {
+      final y = mid + b * mid;
+      final c = Offset(x, y);
+      canvas.drawCircle(c, 10, Paint()..color = busRing);
+      canvas.drawCircle(c, 9, Paint()..color = surface);
+      canvas.drawCircle(c, 6, Paint()..color = busColor);
+    }
+  }
+
+  /// The start, destination or loop symbol (brand `markers/list/`): in the
+  /// text colour with the glyph in the surface colour; with the "my stop"
+  /// ring when followed; faded once the bus has left it. It stays in place of
+  /// the larger "next" ring.
+  void _paintEnd(Canvas canvas, Offset center, _End e) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    final shape = switch (e) {
+      _End.start => RRect.fromRectAndRadius(Rect.fromCircle(center: Offset.zero, radius: 10), const Radius.circular(10)),
+      _End.destination => RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset.zero, width: 20, height: 20),
+        const Radius.circular(5.5),
+      ),
+      _End.loop => RRect.fromLTRBAndCorners(
+        -16.4,
+        -10,
+        16.4,
+        10,
+        topLeft: const Radius.circular(10),
+        bottomLeft: const Radius.circular(10),
+        topRight: const Radius.circular(5.5),
+        bottomRight: const Radius.circular(5.5),
+      ),
+    };
+    if (endPassed) {
+      // Faded, but the rail must not show through it.
+      canvas.drawRRect(followed ? shape.inflate(1.8 + 2.7) : shape, Paint()..color = surface);
+      canvas.saveLayer(null, Paint()..color = const Color(0x80000000));
+    }
+    if (followed) {
+      // "My stop": a primary ring 2.7 wide, 1.8 outside the symbol.
+      canvas.drawRRect(shape.inflate(1.8 + 2.7), Paint()..color = followedFill);
+      canvas.drawRRect(shape.inflate(1.8), Paint()..color = surface);
+    }
+    canvas.drawRRect(shape, Paint()..color = endFill);
+    final glyph = Paint()..color = surface;
+    final outline = Paint()
+      ..color = surface
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round;
+    void triangle(Offset a, Offset b, Offset c, double stroke) {
+      final path = Path()
+        ..moveTo(a.dx, a.dy)
+        ..lineTo(b.dx, b.dy)
+        ..lineTo(c.dx, c.dy)
+        ..close();
+      canvas.drawPath(path, glyph);
+      canvas.drawPath(path, outline..strokeWidth = stroke);
+    }
+
+    void square(Rect r, double radius) => canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(radius)), glyph);
+    switch (e) {
+      case _End.start:
+        triangle(const Offset(-2.7, -4.5), const Offset(5, 0), const Offset(-2.7, 4.5), 1.4);
+      case _End.destination:
+        square(Rect.fromCenter(center: Offset.zero, width: 7.3, height: 7.3), 1);
+      case _End.loop:
+        triangle(const Offset(-8.6, -3.6), const Offset(-2.3, 0), const Offset(-8.6, 3.6), 1.1);
+        square(const Rect.fromLTRB(3.6, -3.2, 10, 3.2), 0.9);
+    }
+    if (endPassed) canvas.restore();
+    canvas.restore();
+  }
+
+  void _paintDot(Canvas canvas, Offset center) {
     switch (dot) {
       case _Dot.passed:
         canvas.drawCircle(center, 5, Paint()..color = passedFill);
@@ -429,15 +547,6 @@ class _LinePainter extends CustomPainter {
           ..strokeWidth = 2);
         canvas.drawCircle(center, 3, Paint()..color = surface);
     }
-
-    final b = bus;
-    if (b != null) {
-      final y = mid + b * mid;
-      final c = Offset(x, y);
-      canvas.drawCircle(c, 10, Paint()..color = busRing);
-      canvas.drawCircle(c, 9, Paint()..color = surface);
-      canvas.drawCircle(c, 6, Paint()..color = busColor);
-    }
   }
 
   @override
@@ -452,6 +561,10 @@ class _LinePainter extends CustomPainter {
       old.busRing != busRing ||
       old.passedFill != passedFill ||
       old.followedFill != followedFill ||
+      old.end != end ||
+      old.endFill != endFill ||
+      old.endPassed != endPassed ||
+      old.followed != followed ||
       old.surface != surface ||
       old.showTop != showTop ||
       old.showBottom != showBottom;

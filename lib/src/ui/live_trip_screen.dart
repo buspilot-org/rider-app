@@ -103,6 +103,7 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
                 isNext: i == nextIndex,
                 isFirst: i == 0,
                 isLast: i == rows.length - 1,
+                loop: isLoopRoute([for (final s in stops) s.stopId]),
                 highlighted: stops[i].sequence == widget.highlightSequence,
                 travelled: travelled,
                 busStale: busStale,
