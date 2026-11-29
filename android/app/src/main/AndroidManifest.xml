@@ -45,6 +45,17 @@
                 <data android:scheme="https" android:host="buspilot.org" android:pathPrefix="/join/"/>
             </intent-filter>
         </activity>
+        <!-- Push notifications: the Buspilot symbol in one colour (white on
+             transparent; same mark as the vehicle app's ic_tracker_notification)
+             and asagi as the accent. The engine's FCM messages set no icon, so
+             these defaults apply. Without them Android draws an outline of the
+             launcher icon (rider-app#23). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_color" />
         <!-- No FCM registration (and no Firebase Installation ID) before the
              user opted in; the app calls register() itself. -->
         <meta-data
