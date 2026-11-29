@@ -357,21 +357,36 @@ void main() {
       });
       await pumpApp(tester, api: api, now: kobe(7, 50));
       await openRoute(tester);
-      // The 07:30 trip is over: folded behind the 08:10 one, which is shown.
-      expect(find.widgetWithText(ChoiceChip, '08:10'), findsOneWidget);
-      expect(find.widgetWithText(ChoiceChip, '07:30'), findsNothing);
-      await tester.tap(find.byKey(const Key('finished-trips')));
+      // The 07:30 trip is over: the next one is shown.
+      expect(find.text('Next: 08:10'), findsOneWidget);
+      expect(find.textContaining('07:30'), findsNothing);
+      // The finished one is in today's list.
+      await tester.tap(find.byKey(const Key('other-trips')));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ChoiceChip, '07:30'));
+      expect(find.text('Other trips today'), findsNWidgets(2));
+      await tester.tap(find.text('Finished 07:30'));
       await tester.pumpAndSettle();
+      expect(find.text('Finished 07:30'), findsOneWidget);
       expect(find.text('This trip has ended'), findsOneWidget);
       // Never "departed" at the last stop.
       expect(find.text('Departed'), findsNWidgets(5));
       expect(find.text('Arrived'), findsOneWidget);
-      // Hide them again: the selected one stays.
-      await tester.tap(find.byKey(const Key('finished-trips')));
-      await tester.pumpAndSettle();
-      expect(find.widgetWithText(ChoiceChip, '07:30'), findsOneWidget);
+    });
+
+    testWidgets('after the last trip: the last finished one, and tomorrow\'s first', (tester) async {
+      final api = FakeApi(
+        joined: true,
+        instances: [
+          for (final (id, trip, h) in [('ti-0730', trip0730, 7), ('ti-0810', trip0810, 8)])
+            instance(id: id, tripId: trip, serviceDate: '2026-11-23', status: 'completed', events: [
+              for (var s = 1; s <= 6; s++) event(s, 'departed', arrived: kobe(h, 30 + s), departed: kobe(h, 31 + s)),
+            ]),
+        ],
+      );
+      await pumpApp(tester, api: api, now: kobe(10, 0));
+      await openRoute(tester);
+      expect(find.text('Finished 08:10'), findsOneWidget);
+      expect(find.text("Tomorrow's first trip: 07:30"), findsOneWidget);
     });
 
     testWidgets('the map can be folded away and stays folded', (tester) async {

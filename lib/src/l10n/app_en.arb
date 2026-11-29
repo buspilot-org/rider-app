@@ -221,7 +221,15 @@
   "stopArrived": "Arrived",
   "arrivalArrived": "Arrived {time}",
   "@arrivalArrived": {"placeholders": {"time": {"type": "String"}}},
-  "finishedTrips": "Finished ({count})",
-  "@finishedTrips": {"placeholders": {"count": {"type": "int"}}},
-  "hideFinishedTrips": "Hide finished"
+  "tripRunning": "Running: {trip}",
+  "@tripRunning": {"placeholders": {"trip": {"type": "String"}}},
+  "tripNext": "Next: {trip}",
+  "@tripNext": {"placeholders": {"trip": {"type": "String"}}},
+  "tripFinished": "Finished {trip}",
+  "@tripFinished": {"placeholders": {"trip": {"type": "String"}}},
+  "tripCancelled": "Cancelled {trip}",
+  "@tripCancelled": {"placeholders": {"trip": {"type": "String"}}},
+  "tripTomorrowFirst": "Tomorrow's first trip: {time}",
+  "@tripTomorrowFirst": {"placeholders": {"time": {"type": "String"}}},
+  "otherTripsToday": "Other trips today"
 }

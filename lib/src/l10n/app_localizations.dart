@@ -1088,17 +1088,41 @@ abstract class AppLocalizations {
   /// **'Arrived {time}'**
   String arrivalArrived(String time);
 
-  /// No description provided for @finishedTrips.
+  /// No description provided for @tripRunning.
   ///
   /// In en, this message translates to:
-  /// **'Finished ({count})'**
-  String finishedTrips(int count);
+  /// **'Running: {trip}'**
+  String tripRunning(String trip);
 
-  /// No description provided for @hideFinishedTrips.
+  /// No description provided for @tripNext.
   ///
   /// In en, this message translates to:
-  /// **'Hide finished'**
-  String get hideFinishedTrips;
+  /// **'Next: {trip}'**
+  String tripNext(String trip);
+
+  /// No description provided for @tripFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished {trip}'**
+  String tripFinished(String trip);
+
+  /// No description provided for @tripCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled {trip}'**
+  String tripCancelled(String trip);
+
+  /// No description provided for @tripTomorrowFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow\'s first trip: {time}'**
+  String tripTomorrowFirst(String time);
+
+  /// No description provided for @otherTripsToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Other trips today'**
+  String get otherTripsToday;
 }
 
 class _AppLocalizationsDelegate

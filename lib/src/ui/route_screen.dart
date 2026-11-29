@@ -72,10 +72,6 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   /// The chosen trip of the day (trip id or, for live trips, instance id).
   String? _tripKey;
 
-  /// Finished trips of the day are folded behind the current ones until the
-  /// rider opens them.
-  bool _showFinished = false;
-
   /// The engine's stream of this route while the screen is open.
   late final LiveWatch _watch;
 
@@ -123,6 +119,44 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     });
     await state.store.setRouteMapHidden(hidden);
     if (mounted) setState(() {});
+  }
+
+  /// Today's trips, finished and cancelled ones too, to show another one.
+  Future<void> _pickTrip(
+    BuildContext context,
+    List<Visit> trips,
+    String? selectedKey,
+    String Function(Visit) label,
+  ) async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(context.l10n.otherTripsToday, style: Theme.of(context).textTheme.titleMedium),
+            ),
+            for (final v in trips)
+              ListTile(
+                key: ValueKey('trip-${_keyOf(v)}'),
+                title: Text(label(v)),
+                trailing: _keyOf(v) == selectedKey ? const Icon(Icons.check) : null,
+                selected: _keyOf(v) == selectedKey,
+                onTap: () => Navigator.of(context).pop(_keyOf(v)),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _tripKey = picked;
+        _expandedGaps.clear();
+      });
+    }
   }
 
   @override
@@ -176,8 +210,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     }
     final selectedKey = _tripKey ?? fromAlert ?? (current == null ? null : _keyOf(current));
 
-    // Trips that are over (the bus is done at the last stop): behind the
-    // running and coming ones, folded unless opened or selected.
+    // Trips that are over: the bus is done at the last stop.
     final doneKeys = stops.isEmpty
         ? const <String?>{}
         : {
@@ -191,15 +224,15 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             ))
               if (v.kind == VisitKind.passed) _keyOf(v),
           };
-    final openTrips = [for (final v in tripVisits) if (!doneKeys.contains(_keyOf(v))) v];
-    final doneTrips = [for (final v in tripVisits) if (doneKeys.contains(_keyOf(v))) v];
-    // Nothing left today: all of them, nothing to fold.
-    final foldDone = openTrips.isNotEmpty && !_showFinished;
-    final chipTrips = [
-      ...openTrips,
-      for (final v in doneTrips)
-        if (!foldDone || _keyOf(v) == selectedKey) v,
-    ];
+    String tripName(Visit v) =>
+        v.scheduled == null ? (v.instance?.title.resolve(context.lang) ?? l.liveTrip) : formatTime(v.scheduled!, op);
+    String tripState(Visit v) {
+      final name = tripName(v);
+      if (v.kind == VisitKind.cancelled) return l.tripCancelled(name);
+      if (doneKeys.contains(_keyOf(v))) return l.tripFinished(name);
+      if (v.tripPhase == TripPhase.onTheWay) return l.tripRunning(name);
+      return l.tripNext(name);
+    }
 
     Visit? visitFor(int sequence) {
       for (final v in visitsAt(
@@ -354,32 +387,37 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
               leading: const Icon(Icons.event_busy),
               title: Text(l.arrivalNoBusToday),
             )
-          else
+          else if (selectedVisit != null)
+            // One trip: the running one, else the next, else the last of
+            // the day. The others are one tap away, so a shuttle with many
+            // trips does not fill the screen with chips.
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Wrap(
-                spacing: 8,
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+              child: Row(
                 children: [
-                  for (final v in chipTrips)
-                    ChoiceChip(
-                      label: Text(
-                        v.scheduled == null
-                            ? (v.instance?.title.resolve(lang) ?? l.liveTrip)
-                            : formatTime(v.scheduled!, op),
-                      ),
-                      avatar: v.kind == VisitKind.cancelled ? const Icon(Icons.cancel_outlined, size: 18) : null,
-                      selected: _keyOf(v) == selectedKey,
-                      onSelected: (_) => setState(() {
-                        _tripKey = _keyOf(v);
-                        _expandedGaps.clear();
-                      }),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tripState(selectedVisit),
+                          key: const Key('trip-shown'),
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        if (doneKeys.contains(_keyOf(selectedVisit)) && tripVisits.every((v) => doneKeys.contains(_keyOf(v)) || v.kind == VisitKind.cancelled))
+                          if (firstTripTomorrow(catalog: catalog, route: route, pattern: pattern, now: now) case final t?)
+                            Text(
+                              l.tripTomorrowFirst(formatTime(t, op)),
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                      ],
                     ),
-                  if (openTrips.isNotEmpty && doneTrips.isNotEmpty)
-                    ActionChip(
-                      key: const Key('finished-trips'),
-                      avatar: Icon(_showFinished ? Icons.expand_less : Icons.history, size: 18),
-                      label: Text(_showFinished ? l.hideFinishedTrips : l.finishedTrips(doneTrips.length)),
-                      onPressed: () => setState(() => _showFinished = !_showFinished),
+                  ),
+                  if (tripVisits.length > 1)
+                    TextButton(
+                      key: const Key('other-trips'),
+                      onPressed: () => _pickTrip(context, tripVisits, selectedKey, tripState),
+                      child: Text(l.otherTripsToday),
                     ),
                 ],
               ),

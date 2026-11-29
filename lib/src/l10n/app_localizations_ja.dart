@@ -595,10 +595,30 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String finishedTrips(int count) {
-    return '終了した便（$count）';
+  String tripRunning(String trip) {
+    return '運行中: $trip';
   }
 
   @override
-  String get hideFinishedTrips => '終了した便を隠す';
+  String tripNext(String trip) {
+    return '次の便: $trip';
+  }
+
+  @override
+  String tripFinished(String trip) {
+    return '運行終了: $trip';
+  }
+
+  @override
+  String tripCancelled(String trip) {
+    return '運休: $trip';
+  }
+
+  @override
+  String tripTomorrowFirst(String time) {
+    return '明日の始発: $time';
+  }
+
+  @override
+  String get otherTripsToday => '今日のほかの便';
 }

@@ -632,10 +632,30 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String finishedTrips(int count) {
-    return 'Finished ($count)';
+  String tripRunning(String trip) {
+    return 'Running: $trip';
   }
 
   @override
-  String get hideFinishedTrips => 'Hide finished';
+  String tripNext(String trip) {
+    return 'Next: $trip';
+  }
+
+  @override
+  String tripFinished(String trip) {
+    return 'Finished $trip';
+  }
+
+  @override
+  String tripCancelled(String trip) {
+    return 'Cancelled $trip';
+  }
+
+  @override
+  String tripTomorrowFirst(String time) {
+    return 'Tomorrow\'s first trip: $time';
+  }
+
+  @override
+  String get otherTripsToday => 'Other trips today';
 }

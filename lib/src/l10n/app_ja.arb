@@ -178,6 +178,10 @@
   "mapBackToBus": "バスの位置に戻る",
   "stopArrived": "到着",
   "arrivalArrived": "{time} 到着",
-  "finishedTrips": "終了した便（{count}）",
-  "hideFinishedTrips": "終了した便を隠す"
+  "tripRunning": "運行中: {trip}",
+  "tripNext": "次の便: {trip}",
+  "tripFinished": "運行終了: {trip}",
+  "tripCancelled": "運休: {trip}",
+  "tripTomorrowFirst": "明日の始発: {time}",
+  "otherTripsToday": "今日のほかの便"
 }

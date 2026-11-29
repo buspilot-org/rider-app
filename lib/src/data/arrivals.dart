@@ -331,3 +331,27 @@ DateTime scheduledStart(Trip trip, TripInstance? instance, Operator? op, DateTim
   final day = instance == null ? serviceDay(loc, now) : parseDate(instance.serviceDate);
   return atOffset(loc, day, trip.startTime);
 }
+
+/// The first timetable trip of [pattern] on the service day after [now]'s,
+/// at its first stop; null when none runs that day (or the pattern has no
+/// timetable). Live trips are not known in advance.
+DateTime? firstTripTomorrow({
+  required Catalog catalog,
+  required BusRoute route,
+  required TripPattern pattern,
+  required DateTime now,
+}) {
+  final loc = locationOf(catalog.operator(route.operatorId));
+  final today = serviceDay(loc, now);
+  final day = DateTime.utc(today.year, today.month, today.day + 1);
+  final first = pattern.stops.isEmpty ? null : pattern.stops.first;
+  if (first == null) return null;
+  DateTime? best;
+  for (final trip in pattern.trips) {
+    final calendar = catalog.calendar(trip.calendarId);
+    if (calendar == null || !catalog.runsOn(calendar, day)) continue;
+    final t = atOffset(loc, day, trip.startTime + first.arrivalOffset);
+    if (best == null || t.isBefore(best)) best = t;
+  }
+  return best;
+}
