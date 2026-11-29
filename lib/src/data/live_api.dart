@@ -24,8 +24,13 @@ abstract class EngineLive {
   Future<Json?> trip(String tripInstanceId);
 
   /// `GET /v1/live/routes/:id/stream` (or `trips/:id/stream`) as events.
-  /// The stream ends after an [LiveStreamEnd] or with an error.
-  Stream<LiveStreamEvent> stream(LiveTarget target);
+  /// The stream ends after an [LiveStreamEnd] or with an error. With
+  /// [freshToken] the session is refreshed first (after `token_expired` or
+  /// a 401). Cancelling closes the connection.
+  Stream<LiveStreamEvent> stream(LiveTarget target, {bool freshToken = false});
+
+  /// Forgets cached responses (after "delete my data").
+  void clearCache();
 }
 
 /// What a stream follows.
@@ -105,11 +110,15 @@ class HttpEngineLive implements EngineLive {
   final Uri _base;
   final http.Client _client;
 
-  /// The current Supabase access token (refreshed when expired), or null
-  /// when not signed in.
-  final Future<String?> Function() token;
+  /// The current Supabase access token (refreshed when it expires soon, or
+  /// always with `force`, e.g. after the engine refused it), or null when
+  /// not signed in.
+  final Future<String?> Function({bool force}) token;
 
   static const _timeout = Duration(seconds: 8);
+
+  @override
+  void clearCache() => _etags.clear();
 
   /// Last body per URL, for `If-None-Match` (the engine answers 304 while
   /// nothing changed).
@@ -117,8 +126,8 @@ class HttpEngineLive implements EngineLive {
 
   Uri _uri(String path) => _base.replace(path: '${_base.path}$path');
 
-  Future<Map<String, String>> _headers() async {
-    final t = await token();
+  Future<Map<String, String>> _headers({bool force = false}) async {
+    final t = await token(force: force);
     if (t == null) throw const EngineUnavailable('not signed in', unauthorized: true);
     return {'Authorization': 'Bearer $t', 'Accept': 'application/json'};
   }
@@ -145,6 +154,8 @@ class HttpEngineLive implements EngineLive {
         body = utf8.decode(res.bodyBytes);
         final etag = res.headers['etag'];
         if (etag != null) {
+          // Trip URLs change daily: keep the cache small.
+          if (_etags.length >= 64 && !_etags.containsKey(uri)) _etags.remove(_etags.keys.first);
           _etags[uri] = (etag: etag, body: body);
         } else {
           _etags.remove(uri);
@@ -190,43 +201,71 @@ class HttpEngineLive implements EngineLive {
   }
 
   @override
-  Stream<LiveStreamEvent> stream(LiveTarget target) async* {
-    final request = http.Request('GET', _uri('${target.path}/stream'))
-      ..headers.addAll(await _headers())
-      ..headers['Accept'] = 'text/event-stream';
-    final http.StreamedResponse res;
-    try {
-      res = await _client.send(request).timeout(_timeout);
-    } on TimeoutException {
-      throw const EngineUnavailable('timeout');
-    } on SocketException catch (e) {
-      throw EngineUnavailable('network: ${e.message}');
-    } on http.ClientException catch (e) {
-      throw EngineUnavailable('network: ${e.message}');
+  Stream<LiveStreamEvent> stream(LiveTarget target, {bool freshToken = false}) {
+    // A controller, not async*: cancelling must abort a connect that is
+    // still waiting and close the response, or the engine keeps counting
+    // the stream (4 per user) until it ends it itself.
+    final abort = Completer<void>();
+    StreamSubscription<LiveStreamEvent>? events;
+    late final StreamController<LiveStreamEvent> out;
+    EngineUnavailable map(Object e) => switch (e) {
+      EngineUnavailable() => e,
+      TimeoutException() => const EngineUnavailable('timeout'),
+      SocketException(:final message) => EngineUnavailable('network: $message'),
+      http.ClientException(:final message) => EngineUnavailable('network: $message'),
+      _ => EngineUnavailable('$e'),
+    };
+
+    Future<void> connect() async {
+      try {
+        final request = http.AbortableRequest('GET', _uri('${target.path}/stream'), abortTrigger: abort.future)
+          ..headers.addAll(await _headers(force: freshToken))
+          ..headers['Accept'] = 'text/event-stream';
+        if (abort.isCompleted) return;
+        final res = await _client.send(request).timeout(_timeout);
+        if (abort.isCompleted) {
+          unawaited(res.stream.listen(null).cancel());
+          return;
+        }
+        if (res.statusCode == 404) {
+          unawaited(res.stream.listen(null).cancel());
+          out.add(const LiveStreamEnd('not_found'));
+          await out.close();
+          return;
+        }
+        if (res.statusCode != 200) {
+          unawaited(res.stream.listen(null).cancel());
+          throw _failure(res.statusCode, res.headers);
+        }
+        // The engine pings every 20 s: silence for longer means a dead link.
+        final lines = res.stream
+            .timeout(const Duration(seconds: 45))
+            .transform(utf8.decoder)
+            .transform(const LineSplitter());
+        events = parseServerSentEvents(lines).listen(
+          out.add,
+          onError: (Object e) {
+            if (!out.isClosed) out.addError(map(e));
+            out.close();
+          },
+          onDone: out.close,
+          cancelOnError: true,
+        );
+      } catch (e) {
+        if (abort.isCompleted || out.isClosed) return;
+        out.addError(map(e));
+        await out.close();
+      }
     }
-    if (res.statusCode == 404) {
-      unawaited(res.stream.drain<void>().catchError((_) {}));
-      yield const LiveStreamEnd('not_found');
-      return;
-    }
-    if (res.statusCode != 200) {
-      unawaited(res.stream.drain<void>().catchError((_) {}));
-      throw _failure(res.statusCode, res.headers);
-    }
-    // The engine pings every 20 s: silence for longer means a dead link.
-    final lines = res.stream
-        .timeout(const Duration(seconds: 45))
-        .transform(utf8.decoder)
-        .transform(const LineSplitter());
-    try {
-      yield* parseServerSentEvents(lines);
-    } on TimeoutException {
-      throw const EngineUnavailable('stream silent');
-    } on SocketException catch (e) {
-      throw EngineUnavailable('network: ${e.message}');
-    } on http.ClientException catch (e) {
-      throw EngineUnavailable('network: ${e.message}');
-    }
+
+    out = StreamController<LiveStreamEvent>(
+      onListen: connect,
+      onCancel: () async {
+        if (!abort.isCompleted) abort.complete();
+        await events?.cancel();
+      },
+    );
+    return out.stream;
   }
 }
 
@@ -270,6 +309,11 @@ Stream<LiveStreamEvent> parseServerSentEvents(Stream<String> lines) async* {
       case 'event':
         event = value;
       case 'data':
+        // A server that never ends an event must not fill the memory.
+        if (data.length > 1 << 20) {
+          data.clear();
+          continue;
+        }
         if (data.isNotEmpty) data.write('\n');
         data.write(value);
       case 'retry':

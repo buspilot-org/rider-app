@@ -89,7 +89,7 @@ void main() {
           headers: {'etag': '"e1"', 'content-type': 'application/json'},
         );
       });
-      final engine = HttpEngineLive(baseUrl: 'http://engine.test/', token: () async => 'tok', client: client);
+      final engine = HttpEngineLive(baseUrl: 'http://engine.test/', token: ({bool force = false}) async => 'tok', client: client);
 
       final first = await engine.route('r1');
       expect(first!.access, 'map');
@@ -108,11 +108,47 @@ void main() {
       );
     });
 
+    test('cancelling while connecting closes the response (no stream left open)', () async {
+      final sent = Completer<void>();
+      final respond = Completer<http.StreamedResponse>();
+      var bodyCancelled = false;
+      final client = _GateClient((req) {
+        sent.complete();
+        return respond.future;
+      });
+      final engine = HttpEngineLive(baseUrl: 'http://engine.test', token: ({bool force = false}) async => 'tok', client: client);
+      final sub = engine.stream(const LiveTarget.route('r1')).listen((_) {});
+      await sent.future;
+      await sub.cancel();
+      final body = StreamController<List<int>>(onCancel: () => bodyCancelled = true);
+      respond.complete(http.StreamedResponse(body.stream, 200));
+      await Future<void>.delayed(Duration.zero);
+      expect(client.aborted, isTrue);
+      expect(bodyCancelled, isTrue);
+    });
+
+    test('a refused token is refreshed on the next connection', () async {
+      final forced = <bool>[];
+      final engine = HttpEngineLive(
+        baseUrl: 'http://engine.test',
+        token: ({bool force = false}) async {
+          forced.add(force);
+          return 'tok';
+        },
+        client: MockClient((_) async => http.Response('', 401)),
+      );
+      await expectLater(
+        engine.stream(const LiveTarget.trip('t1'), freshToken: true).toList(),
+        throwsA(isA<EngineUnavailable>().having((e) => e.unauthorized, 'unauthorized', isTrue)),
+      );
+      expect(forced, [true]);
+    });
+
     test('not signed in: no request', () async {
       var calls = 0;
       final engine = HttpEngineLive(
         baseUrl: 'http://engine.test',
-        token: () async => null,
+        token: ({bool force = false}) async => null,
         client: MockClient((_) async {
           calls++;
           return http.Response('', 200);
@@ -181,9 +217,12 @@ void main() {
         async.elapse(const Duration(seconds: 1));
         expect(data, hasLength(1));
         expect(engine.streams, hasLength(2));
+        // The reconnect refreshes the session first.
+        expect(engine.freshTokens, [false, true]);
 
         // Dropped without an end event: after the retry delay.
         engine.streams[1].add(const LiveStreamRetry(Duration(seconds: 3)));
+        engine.streams[1].add(LiveStreamData([tripView('t1')]));
         engine.streams[1].close();
         async.elapse(const Duration(seconds: 2));
         expect(engine.streams, hasLength(2));
@@ -237,7 +276,6 @@ void main() {
         ];
       final state = await pumpApp(tester, api: api, engine: engine);
       expect(engine.calls, contains('route:$routeId'));
-      expect(state.engineReachable, isTrue);
       final i = state.instances.single;
       expect(i.status, TripStatus.active);
       expect(i.eventAt(1)!.state, StopState.departed);
@@ -246,7 +284,6 @@ void main() {
       // Engine down: the Supabase rows as they are.
       engine.error = const EngineUnavailable('down');
       await tester.runAsync(state.refresh);
-      expect(state.engineReachable, isFalse);
       expect(state.instances.single.status, TripStatus.planned);
       expect(state.instances.single.live, isNull);
     });
@@ -272,10 +309,36 @@ void main() {
       expect(state.liveAt, isNotNull);
       expect(api.catalogCalls, catalogCalls + 1);
 
+      // A refresh that read the engine before a stream update keeps the
+      // update; one that cannot reach the engine keeps the stream's state.
+      engine.routes[routeId] = [tripView('i1', states: {1: 'departed'})];
+      stream.add(LiveStreamData([tripView('i1', states: {1: 'departed', 2: 'departed', 3: 'arrived'})]));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      engine.error = const EngineUnavailable('down');
+      await tester.runAsync(state.refresh);
+      expect(state.instances.single.eventAt(3)!.state, StopState.arrived);
+      expect(state.instances.single.live, isNotNull);
+      engine.error = null;
+
       // Closing the screen closes the stream.
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(stream.hasListener, isFalse);
     });
   });
+}
+
+/// A client whose send waits for the test, and that notes an abort.
+class _GateClient extends http.BaseClient {
+  _GateClient(this.onSend);
+  final Future<http.StreamedResponse> Function(http.BaseRequest) onSend;
+  bool aborted = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    if (request is http.Abortable) {
+      request.abortTrigger?.then((_) => aborted = true);
+    }
+    return onSend(request);
+  }
 }

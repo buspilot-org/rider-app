@@ -34,8 +34,17 @@ class FakeEngine implements EngineLive {
     return trips[tripInstanceId];
   }
 
+  bool cacheCleared = false;
+
+  /// freshToken of each stream connection.
+  final freshTokens = <bool>[];
+
   @override
-  Stream<LiveStreamEvent> stream(LiveTarget target) {
+  void clearCache() => cacheCleared = true;
+
+  @override
+  Stream<LiveStreamEvent> stream(LiveTarget target, {bool freshToken = false}) {
+    freshTokens.add(freshToken);
     calls.add('stream:${target.path}');
     final c = StreamController<LiveStreamEvent>();
     streams.add(c);

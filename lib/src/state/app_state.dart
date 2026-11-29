@@ -80,9 +80,6 @@ class AppState extends ChangeNotifier {
   /// while a route screen is open).
   DateTime? liveAt;
 
-  /// The engine answered the last refresh (false: Supabase data only).
-  bool engineReachable = false;
-
   /// When the data on screen is from: the latest refresh or stream update.
   DateTime? get updatedAt {
     final f = fetchedAt, l = liveAt;
@@ -249,6 +246,8 @@ class AppState extends ChangeNotifier {
     await refresh();
   }
 
+  bool get _inBackground => WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused;
+
   /// The app went to the background: no open streams.
   void paused() {
     for (final f in _feeds.values) {
@@ -266,16 +265,22 @@ class AppState extends ChangeNotifier {
     final entry = _feeds[target];
     if (entry != null) {
       _feeds[target] = (feed: entry.feed, users: entry.users + 1);
-      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused) entry.feed.start();
+      if (!_inBackground) entry.feed.start();
     } else {
-      final feed = LiveFeed(
+      late final LiveFeed feed;
+      feed = LiveFeed(
         engine: engine,
         target: target,
         onData: applyLive,
-        onGone: (_) => unawaited(refresh()),
+        onGone: (_) {
+          // Not visible any more, or the trip is over: no stream until a
+          // screen opens it again (after a refresh shows it again).
+          if (identical(_feeds[target]?.feed, feed)) _feeds.remove(target);
+          unawaited(refresh());
+        },
       );
       _feeds[target] = (feed: feed, users: 1);
-      feed.start();
+      if (!_inBackground) feed.start();
     }
     var open = true;
     return LiveWatch._(() {
@@ -292,6 +297,13 @@ class AppState extends ChangeNotifier {
     });
   }
 
+  /// The latest trip views from streams, so a refresh that read the engine
+  /// earlier (or could not reach it) does not roll them back.
+  final Map<String, ({Json view, DateTime at})> _streamViews = {};
+
+  /// Stream views at most this old stand in for a failed engine request.
+  static const _streamViewMaxAge = Duration(minutes: 2);
+
   /// Trip ids a stream reported that the app does not know yet (a trip
   /// just started), already asked for with a refresh.
   final Set<String> _unknownTrips = {};
@@ -300,9 +312,13 @@ class AppState extends ChangeNotifier {
   /// (just created) loads with one refresh.
   @visibleForTesting
   void applyLive(List<Json> views) {
-    if (views.isEmpty) return;
+    // Not before start or after "delete my data".
+    if (views.isEmpty || startup != StartupState.ready) return;
     final now = clock();
     final byId = {for (final v in views) if (v['id'] is String) v['id'] as String: v};
+    for (final e in byId.entries) {
+      _streamViews[e.key] = (view: e.value, at: now);
+    }
     final known = {for (final i in instances) i.id};
     final unknown = byId.keys.where((id) => !known.contains(id) && _unknownTrips.add(id)).toList();
     instances = [
@@ -310,7 +326,6 @@ class AppState extends ChangeNotifier {
         if (byId[i.id] case final v?) TripInstance(overlayLiveTrip(i.json, v, receivedAt: now)) else i,
     ];
     liveAt = now;
-    engineReachable = true;
     notifyListeners();
     if (unknown.isNotEmpty) unawaited(refresh());
   }
@@ -402,13 +417,11 @@ class AppState extends ChangeNotifier {
   Future<List<Json>> _withEngine(Catalog next, List<Json> rows) async {
     final engine = this.engine;
     if (engine == null) return rows;
+    final started = clock();
     final views = <String, Json>{};
-    var answered = 0, asked = 0;
     Future<void> ask(Future<void> Function() body) async {
-      asked++;
       try {
         await body();
-        answered++;
       } on EngineUnavailable catch (e) {
         debugPrint('Live API: $e');
       } catch (e) {
@@ -416,6 +429,7 @@ class AppState extends ChangeNotifier {
       }
     }
 
+    final routeIds = {for (final r in next.routes) r.id};
     await Future.wait([
       for (final r in next.routes)
         ask(() async {
@@ -423,19 +437,33 @@ class AppState extends ChangeNotifier {
             if (t['id'] is String) views[t['id'] as String] = t;
           }
         }),
+      // Live trips the route requests do not cover: without a pattern, or
+      // on a route the device reaches only through the trip's audience.
       for (final t in rows)
-        if (t['kind'] == 'live' && t['pattern_id'] == null && t['status'] != 'completed' && t['status'] != 'cancelled')
+        if (t['kind'] == 'live' &&
+            (t['pattern_id'] == null || !routeIds.contains(t['route_id'])) &&
+            t['status'] != 'completed' &&
+            t['status'] != 'cancelled')
           ask(() async {
             final v = await engine.trip(t['id'] as String);
             if (v != null) views[t['id'] as String] = v;
           }),
     ]);
-    engineReachable = asked == 0 || answered > 0;
     final now = clock();
     return [
-      for (final r in rows)
-        if (views[r['id']] case final v?) overlayLiveTrip(r, v, receivedAt: now) else r,
+      for (final r in rows) _overlay(r, views[r['id']], started: started, now: now),
     ];
+  }
+
+  /// [row] with the newest live state: a stream view received after the
+  /// refresh asked the engine, else the refresh's own [view], else a recent
+  /// stream view (the request failed while the stream works), else none.
+  Json _overlay(Json row, Json? view, {required DateTime started, required DateTime now}) {
+    final streamed = _streamViews[row['id']];
+    if (streamed != null && (streamed.at.isAfter(started) || (view == null && now.difference(streamed.at) < _streamViewMaxAge))) {
+      return overlayLiveTrip(row, streamed.view, receivedAt: streamed.at);
+    }
+    return view == null ? row : overlayLiveTrip(row, view, receivedAt: now);
   }
 
   /// Service days change rarely: reuse the last ones for the same range,
@@ -555,6 +583,14 @@ class AppState extends ChangeNotifier {
     await _inflight;
     await api.deleteMyData();
     _generation++;
+    for (final f in _feeds.values) {
+      f.feed.stop();
+    }
+    _feeds.clear();
+    _streamViews.clear();
+    _unknownTrips.clear();
+    liveAt = null;
+    engine?.clearCache();
     await _tokenSub?.cancel();
     _tokenSub = null;
     await push.unregister();

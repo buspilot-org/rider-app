@@ -202,7 +202,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                   // map polls Supabase (fallback).
                   engineLive: instance?.live != null,
                   vehicle: liveVehicle(instance),
-                  stale: instance?.live?.stale ?? false,
+                  // Keep the last position as "no signal" only at map level.
+                  stale: (instance?.live?.stale ?? false) && (instance?.live?.mapAccess ?? false),
                   etaMinutes: labels.eta,
                   delayMinutes: labels.delay,
                   // About to reach a stop the rider follows.

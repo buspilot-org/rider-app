@@ -44,6 +44,10 @@ class LiveFeed {
   Duration _backoff = _minBackoff;
   Duration _serverRetry = const Duration(seconds: 5);
 
+  /// The next connection refreshes the session first (the engine refused
+  /// the token).
+  bool _freshToken = false;
+
   /// Number of connection attempts (for tests).
   @visibleForTesting
   int attempts = 0;
@@ -82,12 +86,16 @@ class LiveFeed {
     _timer = null;
     attempts++;
     var ended = false;
+    var gotData = false;
+    final fresh = _freshToken;
+    _freshToken = false;
     late final StreamSubscription<LiveStreamEvent> sub;
-    sub = engine.stream(target).listen(
+    sub = engine.stream(target, freshToken: fresh).listen(
       (event) {
         if (!identical(_sub, sub)) return;
         switch (event) {
           case LiveStreamData(:final trips):
+            gotData = true;
             _backoff = _minBackoff;
             _setConnected(true);
             onData(trips);
@@ -103,6 +111,7 @@ class LiveFeed {
         _sub = null;
         _setConnected(false);
         final retryAfter = e is EngineUnavailable ? e.retryAfter : null;
+        if (e is EngineUnavailable && e.unauthorized) _freshToken = true;
         if (e is! EngineUnavailable) debugPrint('Live stream failed: $e');
         _schedule(retryAfter ?? _nextBackoff());
       },
@@ -110,8 +119,9 @@ class LiveFeed {
         if (!identical(_sub, sub)) return;
         _sub = null;
         _setConnected(false);
-        // Closed without an end event: the connection dropped.
-        if (!ended) _schedule(_serverRetry);
+        // Closed without an end event: the connection dropped. Right after
+        // connecting (a proxy that cuts streams), back off.
+        if (!ended) _schedule(gotData ? _serverRetry : _nextBackoff(min: _serverRetry));
       },
       cancelOnError: true,
     );
@@ -124,8 +134,9 @@ class LiveFeed {
     _setConnected(false);
     switch (reason) {
       case 'token_expired':
-        // The token getter refreshes the session; a short pause, so a
-        // token the server still refuses cannot cause a tight loop.
+        // Reconnect with a refreshed session; a short pause, so a token the
+        // server still refuses cannot cause a tight loop.
+        _freshToken = true;
         _schedule(const Duration(seconds: 1));
       case 'not_found':
       case 'trip_ended':
