@@ -25,6 +25,9 @@ class RouteMap extends StatefulWidget {
     this.arriving = false,
     this.etaMinutes,
     this.delayMinutes,
+    this.engineLive = false,
+    this.vehicle,
+    this.stale = false,
   });
 
   final BusRoute route;
@@ -40,6 +43,17 @@ class RouteMap extends StatefulWidget {
 
   /// Minutes the bus is late: the "+5分" badge on the bus (brand Icons board).
   final int? delayMinutes;
+
+  /// The bus comes from the engine's live state ([vehicle]); else the map
+  /// polls Supabase for it (fallback when the engine is not reachable).
+  final bool engineLive;
+
+  /// The bus from the engine: null when not shown (no signal, off route,
+  /// not active, not map level).
+  final VehiclePosition? vehicle;
+
+  /// The engine has no fresh position: the last one stays as "no signal".
+  final bool stale;
 
   @override
   State<RouteMap> createState() => _RouteMapState();
@@ -65,6 +79,9 @@ class _RouteMapState extends State<RouteMap> {
   MapLibreMapController? _controller;
   MapData? _data;
   VehiclePosition? _vehicle;
+
+  /// The trip [_vehicle] belongs to.
+  String? _vehicleTrip;
   bool _styleLoaded = false;
   Timer? _timer;
   Symbol? _bus;
@@ -99,7 +116,10 @@ class _RouteMapState extends State<RouteMap> {
   @override
   void didUpdateWidget(RouteMap old) {
     super.didUpdateWidget(old);
-    if (old.tripInstanceId != widget.tripInstanceId) {
+    if (old.tripInstanceId != widget.tripInstanceId ||
+        old.engineLive != widget.engineLive ||
+        (widget.engineLive && !_samePosition(old.vehicle, widget.vehicle)) ||
+        old.stale != widget.stale) {
       _loadVehicle();
     } else if (old.arriving != widget.arriving ||
         old.etaMinutes != widget.etaMinutes ||
@@ -131,13 +151,27 @@ class _RouteMapState extends State<RouteMap> {
     }
   }
 
-  /// The bus, polled while the map is on screen (LiveSource).
+  static bool _samePosition(VehiclePosition? a, VehiclePosition? b) =>
+      a?.position.lng == b?.position.lng && a?.position.lat == b?.position.lat && a?.recordedAt == b?.recordedAt;
+
+  /// The bus: from the engine when it has the trip's live state, else
+  /// polled from Supabase while the map is on screen (LiveSource).
   Future<void> _loadVehicle() async {
     final id = widget.tripInstanceId;
+    if (widget.engineLive) {
+      // Without a fresh position the engine sends none: keep the last one
+      // of this trip, drawn as no signal once it is old.
+      final keep = widget.stale && _vehicleTrip == id ? _vehicle : null;
+      _vehicle = id == null ? null : (widget.vehicle ?? keep);
+      _vehicleTrip = id;
+      await _draw();
+      return;
+    }
     try {
       final v = id == null ? null : await AppScope.read(context).live.fetchVehicle(id);
       if (!mounted) return;
       _vehicle = v;
+      _vehicleTrip = id;
       await _draw();
     } catch (_) {
       // Keep the last position until the next poll, but redraw: it may have

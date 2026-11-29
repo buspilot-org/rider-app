@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/api.dart';
 import '../data/arrivals.dart';
+import '../data/ewkb.dart';
+import '../data/live_api.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
@@ -33,6 +36,12 @@ const mapEtaMaxMinutes = 30;
   return (eta: eta, delay: late > 0 ? late : null);
 }
 
+/// The bus of [instance] from the engine's live state, if shown.
+VehiclePosition? liveVehicle(TripInstance? instance) {
+  final v = instance?.live?.vehicle;
+  return v == null ? null : VehiclePosition(LngLat(v.lng, v.lat), v.recordedAt);
+}
+
 class RouteScreen extends StatefulWidget {
   const RouteScreen({
     super.key,
@@ -59,10 +68,20 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   /// The chosen trip of the day (trip id or, for live trips, instance id).
   String? _tripKey;
 
+  /// The engine's stream of this route while the screen is open.
+  late final LiveWatch _watch;
+
   @override
   void initState() {
     super.initState();
     _patternId = widget.patternId;
+    _watch = AppScope.read(context).watch(LiveTarget.route(widget.routeId));
+  }
+
+  @override
+  void dispose() {
+    _watch.cancel();
+    super.dispose();
   }
 
   static String? _keyOf(Visit v) => v.trip?.id ?? v.instance?.id;
@@ -179,6 +198,12 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                   route: route,
                   pattern: pattern,
                   tripInstanceId: active ? instance?.id : null,
+                  // From the engine when its live state is there; else the
+                  // map polls Supabase (fallback).
+                  engineLive: instance?.live != null,
+                  vehicle: liveVehicle(instance),
+                  // Keep the last position as "no signal" only at map level.
+                  stale: (instance?.live?.stale ?? false) && (instance?.live?.mapAccess ?? false),
                   etaMinutes: labels.eta,
                   delayMinutes: labels.delay,
                   // About to reach a stop the rider follows.
