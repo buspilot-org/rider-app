@@ -60,8 +60,10 @@ String normalizeInviteInput(String raw) {
   for (final rune in raw.runes) {
     if (rune >= 0xFF01 && rune <= 0xFF5E) {
       out.writeCharCode(rune - 0xFEE0); // Full-width ASCII.
-    } else if (rune == 0x3000) {
-      out.write(' '); // Ideographic space.
+    } else if (rune == 0x3000 || rune == 0x00A0) {
+      out.write(' '); // Ideographic and no-break space.
+    } else if (_invisible.contains(rune)) {
+      continue; // Pasted text: zero-width characters, soft hyphen.
     } else if (_dashes.contains(rune)) {
       out.write('-');
     } else {
@@ -72,4 +74,7 @@ String normalizeInviteInput(String raw) {
 }
 
 /// Hyphens, dashes, the minus sign and the long-vowel marks.
-const _dashes = {0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0x30FC, 0xFF70};
+const _dashes = {0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2043, 0x2212, 0x30FC, 0xFE63, 0xFF70};
+
+/// Zero-width space, non-joiner, joiner, byte order mark, soft hyphen.
+const _invisible = {0x200B, 0x200C, 0x200D, 0xFEFF, 0x00AD};

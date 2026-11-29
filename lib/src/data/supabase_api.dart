@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -37,12 +38,24 @@ class SupabaseApi implements BuspilotApi {
   }
 
   @override
-  Future<String> ensureSignedIn() => _run(() async {
+  Future<String> ensureSignedIn() => _run(_signIn);
+
+  Future<String>? _signingIn;
+
+  /// One anonymous sign-in at a time: start and a join right after the
+  /// first start must not create two anonymous users.
+  Future<String> _signIn() {
     final user = client.auth.currentUser;
-    if (user != null) return user.id;
-    final res = await client.auth.signInAnonymously();
-    return res.user!.id;
-  });
+    if (user != null) return Future.value(user.id);
+    return _signingIn ??= () async {
+      try {
+        final res = await client.auth.signInAnonymously();
+        return res.user!.id;
+      } finally {
+        _signingIn = null;
+      }
+    }();
+  }
 
   @override
   Future<bool> touchDevice({
@@ -72,21 +85,33 @@ class SupabaseApi implements BuspilotApi {
     // Signed in first (the call needs the anonymous user), and once more
     // with a fresh session if the server refused the token: right after
     // the first start the session may not be usable yet (#16).
-    if (client.auth.currentUser == null) await client.auth.signInAnonymously();
+    await _signIn();
     dynamic rows;
     try {
       rows = await call();
     } on PostgrestException catch (e) {
       if (!_isAuthError(e)) rethrow;
       if (client.auth.currentSession == null) {
-        await client.auth.signInAnonymously();
+        await _signIn();
       } else {
-        await client.auth.refreshSession();
+        try {
+          await client.auth.refreshSession();
+        } on AuthRetryableFetchException {
+          rethrow; // Offline: retry later.
+        } on AuthException {
+          // The anonymous user is gone on the server (deleted, refresh
+          // token revoked): start as a new one, which has no memberships.
+          await client.auth.signOut(scope: SignOutScope.local);
+          await _signIn();
+        }
       }
       rows = await call();
     }
     final list = rows is List ? rows : const [];
-    if (list.isEmpty || list.first is! Map) return const RedeemResult(RedeemStatus.notChecked);
+    if (list.isEmpty || list.first is! Map) {
+      debugPrint('Redeem: empty answer');
+      return const RedeemResult(RedeemStatus.notChecked);
+    }
     final row = list.first as Map;
     final status = switch (row['status']) {
       'joined' => RedeemStatus.joined,
@@ -96,6 +121,7 @@ class SupabaseApi implements BuspilotApi {
       'rate_limited' => RedeemStatus.rateLimited,
       _ => RedeemStatus.notChecked,
     };
+    if (status == RedeemStatus.notChecked) debugPrint('Redeem: unexpected answer ${row['status']}');
     return RedeemResult(status, operatorId: row['operator_id'] as String?);
   });
 
