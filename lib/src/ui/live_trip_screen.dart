@@ -3,10 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../data/arrivals.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
+import '../data/route_progress.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
 import 'home_screen.dart';
-import 'route_screen.dart';
+import 'stop_timeline.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -56,11 +57,18 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
         ? scheme.primary
         : routeColors(route.color, route.textColor, scheme).background;
     final stops = trip.plannedStops;
-    final rows = [for (final s in stops) (stop: s, visit: liveVisitAt(trip, s.sequence, now))];
-    final next = nextLiveStop(trip, now);
-    final phase = rows.isEmpty || rows.first.visit == null
-        ? null
-        : rows.first.visit!.tripPhase;
+    final lang = context.lang;
+    final rows = <TimelineStop>[
+      for (final s in stops)
+        (
+          name: s.stopName.resolve(lang),
+          visit: liveVisitAt(trip, s.sequence, now),
+          followed: catalog.liveSubscriptionFor(trip.id, s.sequence) != null,
+        ),
+    ];
+    final nextIndex = nextStopIndex([for (final r in rows) r.visit]);
+    final travelled = travelledPosition(rows, now);
+    final busStale = (trip.live?.stale ?? false) || trip.offRouteSince != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -83,37 +91,27 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
                   ? null
                   : Text(l.liveTripVisibleUntil(formatTime(trip.visibleUntil!, op))),
             ),
-            if (phase != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                child: Text(phaseText(context, phase), style: Theme.of(context).textTheme.titleSmall),
-              ),
-            if (trip.offRouteSince != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: Text(
-                  l.positionUnknownSince(formatTime(trip.offRouteSince!, op)),
-                  style: TextStyle(color: context.brand.unknownText),
-                ),
-              ),
-            const SizedBox(height: 8),
+            if (rows.isNotEmpty) RouteStatusLine(stops: rows, operator: op, now: now),
+            const Divider(height: 1),
             for (var i = 0; i < rows.length; i++)
               StopTimelineRow(
-                key: ValueKey('live-stop-${rows[i].stop.sequence}'),
-                stopName: rows[i].stop.stopName.resolve(context.lang),
+                key: ValueKey('live-stop-${stops[i].sequence}'),
+                index: i,
+                stop: rows[i],
                 operator: op,
                 lineColor: lineColor,
-                visit: rows[i].visit,
-                isNext: next?.stop.sequence == rows[i].stop.sequence,
+                isNext: i == nextIndex,
                 isFirst: i == 0,
                 isLast: i == rows.length - 1,
-                highlighted: rows[i].stop.sequence == widget.highlightSequence,
-                followed: catalog.liveSubscriptionFor(trip.id, rows[i].stop.sequence) != null,
+                highlighted: stops[i].sequence == widget.highlightSequence,
+                travelled: travelled,
+                busStale: busStale,
+                now: now,
                 onOpen: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => AlertSettingsScreen(
                       tripInstanceId: trip.id,
-                      stopSequence: rows[i].stop.sequence,
+                      stopSequence: stops[i].sequence,
                     ),
                   ),
                 ),

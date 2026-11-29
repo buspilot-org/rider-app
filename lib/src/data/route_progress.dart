@@ -1,0 +1,132 @@
+import 'arrivals.dart';
+import 'models.dart';
+
+/// Where the bus of an active trip is along its stops, in stop units: 2.0 is
+/// at the third stop, 2.4 is 40 % of the way from the third to the fourth.
+///
+/// The share between two stops is by time (from the departure at the last
+/// stop to the ETA at the next), so it needs no coordinates and works for
+/// arrival-only riders too. The map places the bus at its real position.
+class BusProgress {
+  const BusProgress(this.position, {required this.atStop});
+
+  final double position;
+
+  /// The bus stands at stop [from].
+  final bool atStop;
+
+  /// The last stop the bus reached.
+  int get from => position.floor();
+
+  /// The share of the way to the next stop, 0 to 1.
+  double get share => position - from;
+}
+
+/// Never draw the bus closer to the next stop than this before it arrives:
+/// an ETA that slips must not look like the bus is there.
+const _maxShare = 0.9;
+
+/// The bus along [visits] (one per stop, in route order, of one trip) at
+/// [now]; null when the trip is not on its way or has not reached its first
+/// stop yet.
+BusProgress? busProgress(List<Visit?> visits, DateTime now) {
+  final active = visits.any((v) => v?.instance?.status == TripStatus.active);
+  if (!active) return null;
+  var reached = -1;
+  for (var i = 0; i < visits.length; i++) {
+    final kind = visits[i]?.kind;
+    if (kind == VisitKind.passed || kind == VisitKind.atStop) reached = i;
+  }
+  if (reached < 0) return null;
+  if (visits[reached]!.kind == VisitKind.atStop || reached == visits.length - 1) {
+    return BusProgress(reached.toDouble(), atStop: visits[reached]!.kind == VisitKind.atStop);
+  }
+  final start = visits[reached]!.time;
+  final next = visits[reached + 1];
+  final end = next?.time ?? next?.scheduled;
+  var share = 0.5;
+  if (start != null && end != null && end.isAfter(start)) {
+    share = now.difference(start).inMilliseconds / end.difference(start).inMilliseconds;
+  }
+  return BusProgress(reached + share.clamp(0.0, _maxShare), atStop: false);
+}
+
+/// The index of the next stop the bus has not reached (or is approaching),
+/// after the last one it reached (a stop without an event behind the bus
+/// is not "next"); -1 when none (finished, cancelled).
+int nextStopIndex(List<Visit?> visits) {
+  var start = 0;
+  for (var i = 0; i < visits.length; i++) {
+    final kind = visits[i]?.kind;
+    if (kind == VisitKind.passed || kind == VisitKind.atStop) start = i + 1;
+  }
+  // Without any live state the timetable decides (passed by time).
+  if (visits.every((v) => v?.event == null)) start = 0;
+  for (var i = start; i < visits.length; i++) {
+    final v = visits[i];
+    if (v != null && v.kind != VisitKind.passed && v.kind != VisitKind.atStop && v.kind != VisitKind.cancelled) return i;
+  }
+  return -1;
+}
+
+/// How a done stop is labelled: it stood there (出発済み), it went past
+/// without stopping (通過), the trip ended there (到着, the last stop), or
+/// unknown (no live data; the timetable time is over).
+enum LeftHow { departed, passedBy, arrived, unknown }
+
+LeftHow leftHow(Visit visit) => visit.terminal
+    ? LeftHow.arrived
+    : switch (visit.event?.state) {
+  StopState.departed => LeftHow.departed,
+  StopState.passed => visit.event!.arrivedAt != null ? LeftHow.departed : LeftHow.passedBy,
+  _ => LeftHow.unknown,
+};
+
+/// A row of the compact stop list: a stop (by index), or a run of hidden
+/// stops from [from] to [to] (inclusive) shown as one row.
+typedef CompactRow = ({int? stop, int from, int to});
+
+/// The compact stop list of follow mode, like a train's door display: the
+/// last stop the bus reached, the next two, the terminal, and every stop
+/// the rider follows; runs of other stops collapse into one row each.
+/// Stops in [revealed] (opened by the rider) stay shown as the bus moves. [next] is the next stop
+/// ([nextStopIndex]); [travelled] as in [BusProgress] (-1 before the first
+/// stop).
+List<CompactRow> compactStops({
+  required int count,
+  required double travelled,
+  required int next,
+  required Set<int> followed,
+  Set<int> revealed = const {},
+}) {
+  final shown = <int>{
+    if (travelled >= 0 && travelled < count) travelled.floor(),
+    if (next >= 0) ...[next, next + 1],
+    count - 1,
+    ...followed,
+    ...revealed,
+  }.where((i) => i >= 0 && i < count).toSet();
+  final rows = <CompactRow>[];
+  var i = 0;
+  while (i < count) {
+    if (shown.contains(i)) {
+      rows.add((stop: i, from: i, to: i));
+      i++;
+      continue;
+    }
+    var j = i;
+    while (j + 1 < count && !shown.contains(j + 1)) {
+      j++;
+    }
+    if (j == i) {
+      // One hidden stop takes no less room than its "1 more" row.
+      for (var k = i; k <= j; k++) {
+        rows.add((stop: k, from: k, to: k));
+      }
+    } else {
+      rows.add((stop: null, from: i, to: j));
+    }
+    i = j + 1;
+  }
+  return rows;
+}

@@ -167,8 +167,8 @@ void main() {
       final screen = tester.widget<RouteScreen>(find.byType(RouteScreen));
       expect(screen.highlightSequence, 5);
       expect(screen.tripInstanceId, 'ti-0810');
-      final chip = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '08:10'));
-      expect(chip.selected, isTrue);
+      // That trip is the one shown (not the running 07:30 one).
+      expect(find.text('Next: 08:10'), findsOneWidget);
     });
 
     testWidgets('pattern and trip in one alert: the route, that trip; bad sequence highlights nothing', (tester) async {

@@ -42,16 +42,33 @@ void main() {
     await pumpApp(tester, api: api);
     await openRoute(tester);
 
+    // Without a map the list follows the bus (compact) by default.
+    expect(find.text('… 2 more stops …'), findsOneWidget);
+    expect(find.text('Shin-Kobe Station'), findsNothing);
+    // Tapping the gap shows its stops.
+    await tester.tap(find.text('… 2 more stops …'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shin-Kobe Station'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('list-follow')));
+    await tester.pumpAndSettle();
     expect(find.text('Kitano-zaka'), findsNWidgets(2));
     expect(find.text('Shin-Kobe Station'), findsOneWidget);
     expect(find.text('School'), findsOneWidget);
     // Today's trips to choose from.
-    expect(find.widgetWithText(ChoiceChip, '07:30'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, '08:10'), findsOneWidget);
-    expect(find.text('On the way'), findsOneWidget);
-    expect(find.text('Passed'), findsNWidgets(2));
+    expect(find.text('Running: 07:30'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('other-trips')));
+    await tester.pumpAndSettle();
+    expect(find.text('Next: 08:10'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    // Status line: where the bus is, and how long to the next stop.
+    expect(find.text('At Sannomiya'), findsOneWidget);
+    expect(find.text('Motomachi in about 5 min'), findsOneWidget);
+    // The bus stood at the first two stops: departed, not passed (#14).
+    expect(find.text('Departed'), findsNWidgets(2));
+    expect(find.text('Passed'), findsNothing);
     expect(find.text('Bus at stop'), findsOneWidget);
-    expect(find.text('Next'), findsOneWidget);
+    expect(find.text('In about 5 min · 07:45'), findsOneWidget);
 
     // Order follows stop_sequence.
     final y = [

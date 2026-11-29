@@ -35,9 +35,14 @@ class Visit {
     this.trip,
     this.instance,
     this.event,
+    this.terminal = false,
   });
 
   final VisitKind kind;
+
+  /// The trip's last stop: the bus arrives there and does not depart, so a
+  /// done visit says "arrived", never "departed".
+  final bool terminal;
 
   /// Scheduled arrival (null for live trips without a timetable).
   final DateTime? scheduled;
@@ -111,6 +116,7 @@ List<Visit> visitsAt({
   final dayKey = formatDate(day);
   final stop = pattern.stopAt(sequence);
   if (stop == null) return const [];
+  final terminal = pattern.stops.isNotEmpty && pattern.stops.last.sequence == sequence;
 
   final todays = instances
       .where((i) => i.serviceDate == dayKey && i.patternId == pattern.id)
@@ -128,18 +134,22 @@ List<Visit> visitsAt({
     if (!runs && instance == null) continue;
     if (instance != null) used.add(instance.id);
     final scheduled = atOffset(loc, day, trip.startTime + stop.arrivalOffset);
-    visits.add(_visit(scheduled, trip, instance, sequence, now));
+    visits.add(_visit(scheduled, trip, instance, sequence, now, terminal: terminal));
   }
   // Live trips started by a driver, without a timetable entry.
   for (final i in todays) {
     if (used.contains(i.id) || i.tripId != null) continue;
-    visits.add(_visit(null, null, i, sequence, now));
+    visits.add(_visit(null, null, i, sequence, now, terminal: terminal));
   }
+  // By time; visits without one (a live trip without times) after the
+  // others, in a fixed order.
   visits.sort((a, b) {
     final ta = a.scheduled ?? a.time;
     final tb = b.scheduled ?? b.time;
-    if (ta == null || tb == null) return 0;
-    return ta.compareTo(tb);
+    if (ta != null && tb != null) return ta.compareTo(tb);
+    if (ta != null) return -1;
+    if (tb != null) return 1;
+    return (a.instance?.id ?? '').compareTo(b.instance?.id ?? '');
   });
   return visits;
 }
@@ -149,8 +159,9 @@ Visit _visit(
   Trip? trip,
   TripInstance? instance,
   int sequence,
-  DateTime now,
-) {
+  DateTime now, {
+  bool terminal = false,
+}) {
   final event = instance?.eventAt(sequence);
   Visit v(VisitKind kind, DateTime? time) => Visit(
     kind: kind,
@@ -159,12 +170,21 @@ Visit _visit(
     trip: trip,
     instance: instance,
     event: event,
+    terminal: terminal,
   );
 
   if (instance?.status == TripStatus.cancelled) {
     return v(VisitKind.cancelled, scheduled);
   }
   final state = event?.state;
+  // At the last stop the bus arrives: done once it got there (the engine
+  // may still mark it departed), shown with the arrival time.
+  if (terminal &&
+      (state == StopState.departed ||
+          state == StopState.passed ||
+          (state == StopState.arrived && instance?.status == TripStatus.completed))) {
+    return v(VisitKind.passed, event!.arrivedAt ?? event.departedAt ?? event.passedAt ?? scheduled);
+  }
   if (state == StopState.departed || state == StopState.passed) {
     return v(
       VisitKind.passed,
@@ -230,7 +250,8 @@ NextArrival nextArrival({
 Visit? liveVisitAt(TripInstance trip, int sequence, DateTime now) {
   final stop = trip.plannedStopAt(sequence);
   if (stop == null) return null;
-  return _visit(stop.planned, null, trip, sequence, now);
+  final stops = trip.plannedStops;
+  return _visit(stop.planned, null, trip, sequence, now, terminal: stops.isNotEmpty && stops.last.sequence == sequence);
 }
 
 /// The next stop of a live trip that the bus has not reached yet, with its
@@ -313,4 +334,34 @@ DateTime scheduledStart(Trip trip, TripInstance? instance, Operator? op, DateTim
   final loc = locationOf(op);
   final day = instance == null ? serviceDay(loc, now) : parseDate(instance.serviceDate);
   return atOffset(loc, day, trip.startTime);
+}
+
+/// The first timetable trip of [pattern] on a later service day than
+/// [now]'s (up to [maxDays] ahead), at its first stop: service days from
+/// the server (`service_days`: calendars, exceptions, national holidays),
+/// else the calendar's own rules. Null when none runs (or the pattern has no
+/// timetable). Live trips are not known in advance.
+DateTime? nextTripAfterToday({
+  required Catalog catalog,
+  required BusRoute route,
+  required TripPattern pattern,
+  required DateTime now,
+  int maxDays = 60,
+}) {
+  final loc = locationOf(catalog.operator(route.operatorId));
+  final today = serviceDay(loc, now);
+  final first = pattern.stops.isEmpty ? null : pattern.stops.first;
+  if (first == null || pattern.trips.isEmpty) return null;
+  for (var n = 1; n <= maxDays; n++) {
+    final day = DateTime.utc(today.year, today.month, today.day + n);
+    DateTime? best;
+    for (final trip in pattern.trips) {
+      final calendar = catalog.calendar(trip.calendarId);
+      if (calendar == null || !catalog.runsOn(calendar, day)) continue;
+      final t = atOffset(loc, day, trip.startTime + first.arrivalOffset);
+      if (best == null || t.isBefore(best)) best = t;
+    }
+    if (best != null) return best;
+  }
+  return null;
 }

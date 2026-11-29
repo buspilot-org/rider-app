@@ -7,6 +7,7 @@ import '../data/api.dart';
 import '../data/arrivals.dart';
 import '../data/branding.dart';
 import '../data/models.dart';
+import '../data/route_progress.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import 'theme.dart';
@@ -132,7 +133,12 @@ String visitText(BuildContext context, Visit? visit, Operator? op, DateTime now)
     case VisitKind.cancelled:
       return l.arrivalCancelled(t);
     case VisitKind.passed:
-      return l.arrivalPassed(t);
+      // 出発済み where the bus stood at the stop, 通過 where it went past.
+      return switch (leftHow(visit)) {
+        LeftHow.departed => l.arrivalDeparted(t),
+        LeftHow.arrived => l.arrivalArrived(t),
+        _ => l.arrivalPassed(t),
+      };
     case VisitKind.atStop:
       return l.arrivalAtStop;
     case VisitKind.delayed:
