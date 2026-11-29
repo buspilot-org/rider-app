@@ -20,6 +20,7 @@ class LocalStore {
   static const _deviceTouchedAt = 'device_touched_at';
   static const _pushOptedIn = 'push_opted_in';
   static const _hiddenCategories = 'hidden_post_categories';
+  static const _routeMapHidden = 'route_map_hidden';
 
   static const keys = {
     _language,
@@ -31,6 +32,7 @@ class LocalStore {
     _deviceTouchedAt,
     _pushOptedIn,
     _hiddenCategories,
+    _routeMapHidden,
   };
 
   static Future<LocalStore> open() async => LocalStore(
@@ -48,6 +50,10 @@ class LocalStore {
   /// The language was chosen on first start.
   bool get onboarded => _prefs.getBool(_onboarded) ?? false;
   Future<void> setOnboarded() => _prefs.setBool(_onboarded, true);
+
+  /// The rider folded the route map away (remembered on this device).
+  bool get routeMapHidden => _prefs.getBool(_routeMapHidden) ?? false;
+  Future<void> setRouteMapHidden(bool value) => _prefs.setBool(_routeMapHidden, value);
 
   /// The user agreed to push notifications in the app's explanation.
   bool get pushOptedIn => _prefs.getBool(_pushOptedIn) ?? false;

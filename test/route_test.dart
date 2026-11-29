@@ -48,10 +48,14 @@ void main() {
     // Today's trips to choose from.
     expect(find.widgetWithText(ChoiceChip, '07:30'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, '08:10'), findsOneWidget);
-    expect(find.text('On the way'), findsOneWidget);
-    expect(find.text('Passed'), findsNWidgets(2));
+    // Status line: where the bus is, and how long to the next stop.
+    expect(find.text('At Sannomiya'), findsOneWidget);
+    expect(find.text('Motomachi in about 5 min'), findsOneWidget);
+    // The bus stood at the first two stops: departed, not passed (#14).
+    expect(find.text('Departed'), findsNWidgets(2));
+    expect(find.text('Passed'), findsNothing);
     expect(find.text('Bus at stop'), findsOneWidget);
-    expect(find.text('Next'), findsOneWidget);
+    expect(find.text('In about 5 min · 07:45'), findsOneWidget);
 
     // Order follows stop_sequence.
     final y = [

@@ -907,6 +907,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Should reach {stop} around {time} (about {minutes} min late)'**
   String etaArrivesAround(String stop, String time, int minutes);
+
+  /// No description provided for @arrivalDeparted.
+  ///
+  /// In en, this message translates to:
+  /// **'Departed {time}'**
+  String arrivalDeparted(String time);
+
+  /// No description provided for @stopDeparted.
+  ///
+  /// In en, this message translates to:
+  /// **'Departed'**
+  String get stopDeparted;
+
+  /// No description provided for @stopNextIn.
+  ///
+  /// In en, this message translates to:
+  /// **'In about {minutes} min · {time}'**
+  String stopNextIn(int minutes, String time);
+
+  /// No description provided for @stopNextDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Arriving soon · {time}'**
+  String stopNextDue(String time);
+
+  /// No description provided for @stopMine.
+  ///
+  /// In en, this message translates to:
+  /// **'My stop'**
+  String get stopMine;
+
+  /// No description provided for @statusBetween.
+  ///
+  /// In en, this message translates to:
+  /// **'Between {from} and {to}'**
+  String statusBetween(String from, String to);
+
+  /// No description provided for @statusBusAtStop.
+  ///
+  /// In en, this message translates to:
+  /// **'At {stop}'**
+  String statusBusAtStop(String stop);
+
+  /// No description provided for @statusToFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'On the way to {stop}'**
+  String statusToFirst(String stop);
+
+  /// No description provided for @statusEtaTo.
+  ///
+  /// In en, this message translates to:
+  /// **'{stop} in about {minutes} min'**
+  String statusEtaTo(String stop, int minutes);
+
+  /// No description provided for @statusEtaDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Arriving at {stop} soon'**
+  String statusEtaDue(String stop);
+
+  /// No description provided for @statusLate.
+  ///
+  /// In en, this message translates to:
+  /// **'Running about {minutes} min late'**
+  String statusLate(int minutes);
+
+  /// No description provided for @statusNoPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the bus position (no update for about {minutes} min). Times may change.'**
+  String statusNoPosition(int minutes);
+
+  /// No description provided for @statusBeforeStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaves at {time}'**
+  String statusBeforeStart(String time);
+
+  /// No description provided for @statusFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'This trip has ended'**
+  String get statusFinished;
+
+  /// No description provided for @statusCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'This trip is cancelled'**
+  String get statusCancelled;
+
+  /// No description provided for @mapHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide map'**
+  String get mapHide;
+
+  /// No description provided for @mapShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show map'**
+  String get mapShow;
+
+  /// No description provided for @mapFullscreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Full-screen map'**
+  String get mapFullscreen;
+
+  /// No description provided for @mapExitFullscreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Close full screen'**
+  String get mapExitFullscreen;
+
+  /// No description provided for @statusScheduledNoLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled to leave at {time}. No live information yet.'**
+  String statusScheduledNoLive(String time);
+
+  /// No description provided for @statusLeftLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Left {stop}'**
+  String statusLeftLast(String stop);
+
+  /// No description provided for @mapFollowBus.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow the bus'**
+  String get mapFollowBus;
+
+  /// No description provided for @mapStopFollowing.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop following the bus'**
+  String get mapStopFollowing;
 }
 
 class _AppLocalizationsDelegate

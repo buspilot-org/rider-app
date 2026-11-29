@@ -496,4 +496,99 @@ class AppLocalizationsEn extends AppLocalizations {
   String etaArrivesAround(String stop, String time, int minutes) {
     return 'Should reach $stop around $time (about $minutes min late)';
   }
+
+  @override
+  String arrivalDeparted(String time) {
+    return 'Departed $time';
+  }
+
+  @override
+  String get stopDeparted => 'Departed';
+
+  @override
+  String stopNextIn(int minutes, String time) {
+    return 'In about $minutes min · $time';
+  }
+
+  @override
+  String stopNextDue(String time) {
+    return 'Arriving soon · $time';
+  }
+
+  @override
+  String get stopMine => 'My stop';
+
+  @override
+  String statusBetween(String from, String to) {
+    return 'Between $from and $to';
+  }
+
+  @override
+  String statusBusAtStop(String stop) {
+    return 'At $stop';
+  }
+
+  @override
+  String statusToFirst(String stop) {
+    return 'On the way to $stop';
+  }
+
+  @override
+  String statusEtaTo(String stop, int minutes) {
+    return '$stop in about $minutes min';
+  }
+
+  @override
+  String statusEtaDue(String stop) {
+    return 'Arriving at $stop soon';
+  }
+
+  @override
+  String statusLate(int minutes) {
+    return 'Running about $minutes min late';
+  }
+
+  @override
+  String statusNoPosition(int minutes) {
+    return 'Checking the bus position (no update for about $minutes min). Times may change.';
+  }
+
+  @override
+  String statusBeforeStart(String time) {
+    return 'Leaves at $time';
+  }
+
+  @override
+  String get statusFinished => 'This trip has ended';
+
+  @override
+  String get statusCancelled => 'This trip is cancelled';
+
+  @override
+  String get mapHide => 'Hide map';
+
+  @override
+  String get mapShow => 'Show map';
+
+  @override
+  String get mapFullscreen => 'Full-screen map';
+
+  @override
+  String get mapExitFullscreen => 'Close full screen';
+
+  @override
+  String statusScheduledNoLive(String time) {
+    return 'Scheduled to leave at $time. No live information yet.';
+  }
+
+  @override
+  String statusLeftLast(String stop) {
+    return 'Left $stop';
+  }
+
+  @override
+  String get mapFollowBus => 'Follow the bus';
+
+  @override
+  String get mapStopFollowing => 'Stop following the bus';
 }

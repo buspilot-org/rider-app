@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../data/api.dart';
 import '../data/ewkb.dart';
+import '../data/line_geometry.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'bus_marker.dart';
@@ -28,6 +31,8 @@ class RouteMap extends StatefulWidget {
     this.engineLive = false,
     this.vehicle,
     this.stale = false,
+    this.followedSequences = const {},
+    this.travelled = -1,
   });
 
   final BusRoute route;
@@ -54,6 +59,14 @@ class RouteMap extends StatefulWidget {
 
   /// The engine has no fresh position: the last one stays as "no signal".
   final bool stale;
+
+  /// Stops the rider follows (pattern stop sequences): the "my stop" marker.
+  final Set<int> followedSequences;
+
+  /// How far the bus has come along the stops (BusProgress units; -1 before
+  /// the start, the number of stops when finished): the line is solid up to
+  /// there (the bus itself where its position is known) and light after.
+  final double travelled;
 
   @override
   State<RouteMap> createState() => _RouteMapState();
@@ -84,7 +97,6 @@ class _RouteMapState extends State<RouteMap> {
   String? _vehicleTrip;
   bool _styleLoaded = false;
   Timer? _timer;
-  Symbol? _bus;
   bool _failed = false;
 
   /// Painted bus markers already added to the current style.
@@ -110,12 +122,27 @@ class _RouteMapState extends State<RouteMap> {
       // images are drawn again once it has loaded.
       _dark = dark;
       _styleLoaded = false;
+      _styleGen++;
     }
   }
 
   @override
   void didUpdateWidget(RouteMap old) {
     super.didUpdateWidget(old);
+    if (old.pattern.id != widget.pattern.id || old.pattern.shapeId != widget.pattern.shapeId) {
+      // Another pattern: its own line and stops, framed anew.
+      setState(() {
+        _data = null;
+        _failed = false;
+      });
+      // The map widget is rebuilt with the new data: wait for its style.
+      _controller = null;
+      _styleLoaded = false;
+      _layersAdded = false;
+      _fitted = false;
+      _load();
+      return;
+    }
     if (old.tripInstanceId != widget.tripInstanceId ||
         old.engineLive != widget.engineLive ||
         (widget.engineLive && !_samePosition(old.vehicle, widget.vehicle)) ||
@@ -123,7 +150,9 @@ class _RouteMapState extends State<RouteMap> {
       _loadVehicle();
     } else if (old.arriving != widget.arriving ||
         old.etaMinutes != widget.etaMinutes ||
-        old.delayMinutes != widget.delayMinutes) {
+        old.delayMinutes != widget.delayMinutes ||
+        old.travelled != widget.travelled ||
+        !setEquals(old.followedSequences, widget.followedSequences)) {
       _draw();
     }
   }
@@ -154,6 +183,14 @@ class _RouteMapState extends State<RouteMap> {
   static bool _samePosition(VehiclePosition? a, VehiclePosition? b) =>
       a?.position.lng == b?.position.lng && a?.position.lat == b?.position.lat && a?.recordedAt == b?.recordedAt;
 
+  /// Sets the bus; rebuilds when the follow control comes or goes with it.
+  void _setVehicle(VehiclePosition? v, String? trip) {
+    final had = _vehicle != null;
+    _vehicle = v;
+    _vehicleTrip = trip;
+    if (had != (v != null) && mounted) setState(() {});
+  }
+
   /// The bus: from the engine when it has the trip's live state, else
   /// polled from Supabase while the map is on screen (LiveSource).
   Future<void> _loadVehicle() async {
@@ -162,16 +199,14 @@ class _RouteMapState extends State<RouteMap> {
       // Without a fresh position the engine sends none: keep the last one
       // of this trip, drawn as no signal once it is old.
       final keep = widget.stale && _vehicleTrip == id ? _vehicle : null;
-      _vehicle = id == null ? null : (widget.vehicle ?? keep);
-      _vehicleTrip = id;
+      _setVehicle(id == null ? null : (widget.vehicle ?? keep), id);
       await _draw();
       return;
     }
     try {
       final v = id == null ? null : await AppScope.read(context).live.fetchVehicle(id);
       if (!mounted) return;
-      _vehicle = v;
-      _vehicleTrip = id;
+      _setVehicle(v, id);
       await _draw();
     } catch (_) {
       // Keep the last position until the next poll, but redraw: it may have
@@ -184,9 +219,118 @@ class _RouteMapState extends State<RouteMap> {
   Future<void> _drawing = Future.value();
 
   Future<void> _draw({bool fit = false}) {
-    final next = _drawing.then((_) => _drawNow(fit: fit)).catchError((_) {});
+    final next = _drawing.then((_) => _drawNow(fit: fit)).catchError((Object e) {
+      debugPrint('Map draw failed: $e');
+    });
     _drawing = next;
     return next;
+  }
+
+  /// Sources and layers of the current style are in place.
+  bool _layersAdded = false;
+
+  /// Bumped with every style (re)load: a draw that started on an older style
+  /// must not mark the new one as set up.
+  int _styleGen = 0;
+
+  /// The camera was fitted to the route (once per pattern and map size, not
+  /// on every style reload, so the rider's pan stays).
+  bool _fitted = false;
+
+  /// The map's size, to fit the route again when it changes (full screen).
+  Size? _size;
+
+  /// Auto-follow: the camera keeps the bus in view at the rider's zoom. On
+  /// with the control, off with it or with any pan or zoom by hand.
+  bool _follow = false;
+
+  static const _srcRoute = 'bp-route';
+  static const _srcDone = 'bp-route-done';
+  static const _srcRest = 'bp-route-rest';
+  static const _srcStops = 'bp-stops';
+  static const _srcBus = 'bp-bus';
+
+  static Map<String, dynamic> _collection(List<Map<String, dynamic>> features) => {
+    'type': 'FeatureCollection',
+    'features': features,
+  };
+
+  static Map<String, dynamic> _lineFeature(List<LngLat> line) => {
+    'type': 'Feature',
+    'properties': <String, dynamic>{},
+    'geometry': {
+      'type': 'LineString',
+      'coordinates': [
+        for (final p in line) [p.lng, p.lat],
+      ],
+    },
+  };
+
+  static Map<String, dynamic> _pointFeature(LngLat p, Map<String, dynamic> props) => {
+    'type': 'Feature',
+    'properties': props,
+    'geometry': {
+      'type': 'Point',
+      'coordinates': [p.lng, p.lat],
+    },
+  };
+
+  /// Adds a brand marker (the 3x PNG) to the style under its asset name.
+  Future<void> _addMarker(MapLibreMapController c, String asset) async {
+    if (!_images.add(asset)) return;
+    try {
+      final name = asset.split('/').last;
+      final data = await rootBundle.load('assets/markers/3.0x/$name');
+      await c.addImage(asset, data.buffer.asUint8List(), false, 3);
+    } catch (e) {
+      _images.remove(asset);
+      rethrow;
+    }
+  }
+
+  /// The route as a line with sources for the travelled and remaining
+  /// part, stops and the bus, on GeoJSON layers above the basemap. Symbols
+  /// may overlap each other and the basemap labels: otherwise the map hides
+  /// stop markers where a street name is (#15).
+  Future<void> _addLayers(MapLibreMapController c, String hex, String casing) async {
+    // Idempotent: a setup that failed half-way is redone from scratch.
+    for (final id in ['bp-bus', 'bp-stops', 'bp-route-done', 'bp-route-rest', 'bp-route-casing']) {
+      try {
+        await c.removeLayer(id);
+      } catch (_) {}
+    }
+    final empty = _collection(const []);
+    for (final id in [_srcRoute, _srcDone, _srcRest, _srcStops, _srcBus]) {
+      try {
+        await c.removeSource(id);
+      } catch (_) {}
+      await c.addGeoJsonSource(id, empty);
+    }
+    // Route: 6 px in the route colour with a 2 px casing (brand README, Map
+    // markers); the part still ahead lighter.
+    await c.addLineLayer(
+      _srcRoute,
+      'bp-route-casing',
+      LineLayerProperties(lineColor: casing, lineWidth: 10, lineJoin: 'round', lineCap: 'round'),
+    );
+    await c.addLineLayer(
+      _srcRest,
+      'bp-route-rest',
+      LineLayerProperties(lineColor: hex, lineOpacity: 0.35, lineWidth: 6, lineJoin: 'round', lineCap: 'round'),
+    );
+    await c.addLineLayer(
+      _srcDone,
+      'bp-route-done',
+      LineLayerProperties(lineColor: hex, lineWidth: 6, lineJoin: 'round', lineCap: 'round'),
+    );
+    const symbols = SymbolLayerProperties(
+      iconImage: ['get', 'icon'],
+      iconAllowOverlap: true,
+      iconIgnorePlacement: true,
+      symbolSortKey: ['get', 'z'],
+    );
+    await c.addSymbolLayer(_srcStops, 'bp-stops', symbols);
+    await c.addSymbolLayer(_srcBus, 'bp-bus', symbols);
   }
 
   Future<void> _drawNow({bool fit = false}) async {
@@ -203,42 +347,89 @@ class _RouteMapState extends State<RouteMap> {
     final hex = _hex(parseHexColor(widget.route.color) ?? bp.primary);
     final casing = _dark ? _hex(bp.background) : '#FFFFFF';
     final stopIcon = _dark ? 'assets/markers/stop-dark.png' : 'assets/markers/stop.png';
+    const myStopIcon = 'assets/markers/my-stop.png';
+    final gen = _styleGen;
+    if (!_layersAdded) {
+      await _addMarker(c, stopIcon);
+      await _addMarker(c, myStopIcon);
+      await _addLayers(c, hex, casing);
+      // The style changed meanwhile: the next draw sets up the new one.
+      if (gen != _styleGen || !mounted) return;
+      _layersAdded = true;
+    }
+    if (!_fitted) fit = true;
+
+    // Stops in route order, with their places along the line.
+    final patternStops = widget.pattern.stops;
+    final positions = [for (final s in patternStops) d.stops[s.stopId]];
+    final line = MeasuredLine(d.line);
+    final measures = line.measureStops(positions);
+    final stopFeatures = <Map<String, dynamic>>[];
+    final drawn = <String>{};
+    for (var i = 0; i < patternStops.length; i++) {
+      final p = positions[i];
+      if (p == null) continue;
+      final mine = widget.followedSequences.contains(patternStops[i].sequence);
+      // A loop visits a stop twice: one marker, "my stop" if either visit is
+      // followed.
+      final key = patternStops[i].stopId;
+      if (!mine && drawn.contains(key)) continue;
+      drawn.add(key);
+      stopFeatures.add(_pointFeature(p, {'icon': mine ? myStopIcon : stopIcon, 'z': mine ? 1 : 0}));
+    }
+    await c.setGeoJsonSource(_srcStops, _collection(stopFeatures));
+
+    final v = _vehicle;
+    final fresh = v != null && busMarkerFor(v, now: now, arriving: false) != 'assets/markers/bus-no-signal.png';
+    if (line.points.length >= 2) {
+      final at = line.travelledDistance(
+        travelled: widget.travelled,
+        stopMeasures: measures,
+        vehicle: fresh && widget.tripInstanceId != null ? v.position : null,
+      );
+      final split = line.splitAt(at);
+      await c.setGeoJsonSource(_srcRoute, _collection([_lineFeature(line.points)]));
+      await c.setGeoJsonSource(_srcDone, _collection([if (split.done.length >= 2) _lineFeature(split.done)]));
+      await c.setGeoJsonSource(_srcRest, _collection([if (split.rest.length >= 2) _lineFeature(split.rest)]));
+    }
+
     if (fit) {
-      await c.clearLines();
-      await c.clearSymbols();
-      _bus = null;
-      // Markers from the brand (assets/markers/); the map draws no shadow.
-      await c.setSymbolIconAllowOverlap(true);
-      await c.setSymbolIconIgnorePlacement(true);
-      if (d.line.length >= 2) {
-        final geometry = [for (final p in d.line) LatLng(p.lat, p.lng)];
-        // Route: 6 px in the route colour with a 2 px casing.
-        await c.addLine(LineOptions(geometry: geometry, lineColor: casing, lineWidth: 10, lineJoin: 'round'));
-        await c.addLine(LineOptions(geometry: geometry, lineColor: hex, lineWidth: 6, lineJoin: 'round'));
-      }
-      for (final p in d.stops.values) {
-        await c.addSymbol(SymbolOptions(geometry: LatLng(p.lat, p.lng), iconImage: stopIcon));
-      }
       final all = [...d.line, ...d.stops.values];
       if (all.isNotEmpty) {
-        await c.moveCamera(CameraUpdate.newLatLngBounds(_bounds(all), left: 32, right: 32, top: 32, bottom: 32));
+        await c.moveCamera(CameraUpdate.newLatLngBounds(_bounds(all), left: 32, right: 72, top: 32, bottom: 32));
+        _fitted = true;
       }
     }
-    final v = _vehicle;
     if (v != null) {
       final base = busMarkerFor(v, now: now, arriving: widget.arriving);
+      await _addMarker(c, base);
       final icon = await _busIcon(c, base, bp, l);
       if (!mounted) return;
-      final opts = SymbolOptions(geometry: LatLng(v.position.lat, v.position.lng), iconImage: icon, zIndex: 1);
-      if (_bus == null) {
-        _bus = await c.addSymbol(opts);
-      } else {
-        await c.updateSymbol(_bus!, opts);
-      }
-    } else if (_bus != null) {
-      await c.removeSymbol(_bus!);
-      _bus = null;
+      await c.setGeoJsonSource(
+        _srcBus,
+        _collection([
+          _pointFeature(v.position, {'icon': icon, 'z': 2}),
+        ]),
+      );
+      // Not awaited: newer positions must not wait behind the animation.
+      if (_follow) unawaited(_centerOnBus(c).catchError((Object _) {}));
+    } else {
+      await c.setGeoJsonSource(_srcBus, _collection(const []));
     }
+  }
+
+  /// Moves the camera to the bus, keeping the zoom.
+  Future<void> _centerOnBus(MapLibreMapController c) async {
+    final v = _vehicle;
+    if (v == null) return;
+    // No duration: iOS would fly (zoom out and in) on longer moves.
+    await c.animateCamera(CameraUpdate.newLatLng(LatLng(v.position.lat, v.position.lng)));
+  }
+
+  void _setFollow(bool on) {
+    setState(() => _follow = on);
+    final c = _controller;
+    if (on && c != null) unawaited(_centerOnBus(c).catchError((Object _) {}));
   }
 
   /// [base], or [base] with the ETA label and delay badge painted on. No
@@ -310,6 +501,47 @@ class _RouteMapState extends State<RouteMap> {
         ),
       );
     }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        if (_size != null && _size != size) {
+          // Full screen or back: frame the route for the new size.
+          _fitted = false;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _draw();
+          });
+        }
+        _size = size;
+        // The bus is only there at map level (the engine sends no position
+        // otherwise), so the control is too.
+        // Always a Stack, so the map view is not rebuilt when the control
+        // comes and goes.
+        final showFollow = _vehicle != null && widget.tripInstanceId != null;
+        final l = context.l10n;
+        return Stack(
+          children: [
+            Positioned.fill(child: _map(context)),
+            if (showFollow)
+              Positioned(
+                left: 8,
+                bottom: 8,
+                // One toggle button, so screen readers announce its state.
+                child: IconButton.filledTonal(
+                  key: const Key('map-follow'),
+                  tooltip: _follow ? l.mapStopFollowing : l.mapFollowBus,
+                  isSelected: _follow,
+                  icon: const Icon(Icons.navigation_outlined),
+                  selectedIcon: const Icon(Icons.navigation),
+                  onPressed: () => _setFollow(!_follow),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _map(BuildContext context) {
     return MapLibreMap(
       styleString: AppScope.of(context).mapStyleFor(Theme.of(context).brightness),
       initialCameraPosition: CameraPosition(
@@ -321,10 +553,16 @@ class _RouteMapState extends State<RouteMap> {
       tiltGesturesEnabled: false,
       attributionButtonPosition: AttributionButtonPosition.bottomRight,
       onMapCreated: (c) => _controller = c,
+      // A pan or zoom by hand ends auto-follow, as in navigation apps.
+      onCameraMoveStarted: (reason) {
+        if (reason == CameraMoveReason.gesture && _follow) setState(() => _follow = false);
+      },
       onStyleLoadedCallback: () {
         _styleLoaded = true;
+        _styleGen++;
+        _layersAdded = false;
         _images.clear();
-        _draw(fit: true);
+        _draw();
       },
     );
   }

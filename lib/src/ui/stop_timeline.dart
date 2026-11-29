@@ -1,0 +1,457 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/arrivals.dart';
+import '../data/models.dart';
+import '../data/route_progress.dart';
+import 'stop_card.dart' show minutesUntil;
+import 'theme.dart';
+import 'widgets.dart';
+
+/// One stop of a trip, for [StopTimeline] and [RouteStatusLine].
+typedef TimelineStop = ({String name, Visit? visit, bool followed});
+
+/// The bus along [stops]: from the live trip, or a whole line for a
+/// finished trip; -1 (nothing travelled) before the start.
+double travelledPosition(List<TimelineStop> stops, DateTime now) {
+  final visits = [for (final s in stops) s.visit];
+  final progress = busProgress(visits, now);
+  if (progress != null) return progress.position;
+  final phase = visits.firstWhere((v) => v != null, orElse: () => null)?.tripPhase;
+  return phase == TripPhase.finished ? stops.length.toDouble() : -1;
+}
+
+/// The plain-words status above the stop list (brand voice: calm, with a
+/// time): where the bus is, how long to the rider's stop (or the next
+/// one), late, no position, before the start, finished, cancelled. Needs no
+/// map: arrival-only riders get the same.
+class RouteStatusLine extends StatelessWidget {
+  const RouteStatusLine({super.key, required this.stops, required this.operator, required this.now});
+
+  final List<TimelineStop> stops;
+  final Operator? operator;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final bp = context.brand;
+    final visits = [for (final s in stops) s.visit];
+    final first = visits.firstWhere((v) => v != null, orElse: () => null);
+    if (first == null) return const SizedBox.shrink();
+    final instance = first.instance;
+    String headline;
+    String? detail;
+    final notes = <(String, Color)>[];
+    switch (first.tripPhase) {
+      case TripPhase.cancelled:
+        headline = l.statusCancelled;
+      case TripPhase.finished:
+        headline = l.statusFinished;
+      case TripPhase.notStarted:
+        final start = first.scheduled ?? first.time;
+        headline = start == null
+            ? l.phaseNotStarted
+            : !start.isAfter(now)
+            // The start time is over but no trip state came (timetable
+            // only): not "leaves at".
+            ? l.statusScheduledNoLive(formatTime(start, operator))
+            : l.statusBeforeStart(formatTime(start, operator));
+      case TripPhase.onTheWay:
+        final progress = busProgress(visits, now);
+        if (progress == null) {
+          final next = nextStopIndex(visits);
+          headline = l.statusToFirst(stops[next < 0 ? 0 : next].name);
+        } else if (progress.atStop) {
+          headline = l.statusBusAtStop(stops[progress.from].name);
+        } else if (progress.from >= stops.length - 1) {
+          headline = l.statusLeftLast(stops[progress.from].name);
+        } else {
+          headline = l.statusBetween(stops[progress.from].name, stops[progress.from + 1].name);
+        }
+        // The rider's stop ahead, else the next stop.
+        final next = nextStopIndex(visits);
+        var target = -1;
+        for (var i = next < 0 ? stops.length : next; i < stops.length; i++) {
+          if (stops[i].followed) {
+            target = i;
+            break;
+          }
+        }
+        if (target < 0) target = next;
+        final v = target < 0 ? null : visits[target];
+        final time = v?.time ?? v?.scheduled;
+        if (v != null && time != null) {
+          final minutes = minutesUntil(time, now);
+          final approaching = v.event?.state == StopState.approaching;
+          detail = minutes <= 1 || approaching
+              ? l.statusEtaDue(stops[target].name)
+              : l.statusEtaTo(stops[target].name, minutes);
+        }
+        final live = instance?.live;
+        final late = live?.delay ?? (v?.kind == VisitKind.delayed ? v!.delay : null);
+        if (late != null && late >= delayThreshold) {
+          notes.add((l.statusLate(late.inMinutes), bp.delayedText));
+        }
+        if (instance?.offRouteSince != null) {
+          notes.add((l.positionUnknownSince(formatTime(instance!.offRouteSince!, operator)), bp.unknownText));
+        } else if (live != null && live.stale) {
+          final seen = live.lastSeenAt;
+          final minutes = seen == null ? null : now.difference(seen).inMinutes;
+          if (minutes != null && minutes >= 2) notes.add((l.statusNoPosition(minutes), bp.unknownText));
+        }
+    }
+    return Semantics(
+      container: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(headline, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            if (detail != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  detail,
+                  style: theme.textTheme.bodyLarge?.copyWith(color: bp.primaryStrong, fontWeight: FontWeight.w700),
+                ),
+              ),
+            for (final (text, color) in notes)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(text, style: theme.textTheme.bodyMedium?.copyWith(color: color)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One stop on a route or live trip: the line (travelled part solid in the
+/// route colour, the rest light), the bus between or at the stops (the
+/// yamabuki dot), the stop's state and time, and the bell to follow it.
+/// Tapping opens [onOpen] (alert settings).
+class StopTimelineRow extends StatelessWidget {
+  const StopTimelineRow({
+    super.key,
+    required this.index,
+    required this.stop,
+    required this.operator,
+    required this.lineColor,
+    required this.isNext,
+    required this.isFirst,
+    required this.isLast,
+    required this.highlighted,
+    required this.travelled,
+    required this.busStale,
+    required this.now,
+    required this.onOpen,
+  });
+
+  /// This stop's place in the list (0-based).
+  final int index;
+  final TimelineStop stop;
+  final Operator? operator;
+  final Color lineColor;
+  final bool isNext;
+  final bool isFirst;
+  final bool isLast;
+
+  /// Opened from a notification for this stop.
+  final bool highlighted;
+
+  /// Where the bus is along the list, in stop units ([BusProgress]); -1
+  /// before the start, the number of stops when finished.
+  final double travelled;
+
+  /// The bus has not sent a position for a while: drawn grey.
+  final bool busStale;
+  final DateTime now;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final bp = context.brand;
+    final op = operator;
+    final visit = stop.visit;
+    final kind = visit?.kind;
+    final passed = kind == VisitKind.passed;
+    final delayed = kind == VisitKind.delayed;
+    final time = visit?.time ?? visit?.scheduled;
+
+    String? label;
+    Color? labelColor;
+    switch (kind) {
+      case VisitKind.passed:
+        label = switch (leftHow(visit!)) {
+          LeftHow.departed => l.stopDeparted,
+          LeftHow.passedBy => l.stopPassed,
+          LeftHow.unknown => null,
+        };
+      case VisitKind.atStop:
+        label = l.stopAtStop;
+        labelColor = bp.arrivingText;
+      case VisitKind.cancelled:
+        label = l.phaseCancelled;
+        labelColor = scheme.error;
+      case VisitKind.onTheWay || VisitKind.delayed || VisitKind.scheduled when isNext && time != null:
+        final minutes = minutesUntil(time, now);
+        final t = formatTime(time, op);
+        label = minutes <= 1 || visit!.event?.state == StopState.approaching
+            ? l.stopNextDue(t)
+            : l.stopNextIn(minutes, t);
+        labelColor = bp.primaryStrong;
+      default:
+        break;
+    }
+    final late = delayed ? l.delayedBy(visit!.delay.inMinutes) : null;
+
+    // The bus in this row: -1 at the top edge, 0 at the stop, 1 at the
+    // bottom edge.
+    final offset = (travelled - index) * 2;
+    final busHere = travelled >= 0 && offset >= -1 && offset < 1 && !(isLast && offset > 0);
+    final topDone = isFirst ? 0.0 : ((travelled - (index - 0.5)) / 0.5).clamp(0.0, 1.0);
+    final bottomDone = isLast ? 0.0 : ((travelled - index) / 0.5).clamp(0.0, 1.0);
+    final muted = scheme.onSurfaceVariant;
+    final rowTint = stop.followed || highlighted ? bp.primaryTint.withValues(alpha: highlighted ? 0.9 : 0.6) : null;
+    final semantics = [
+      stop.name,
+      if (stop.followed) l.stopMine,
+      ?label,
+      ?late,
+      if (!isNext && time != null) formatTime(time, op),
+    ].join(', ');
+
+    return Material(
+      color: rowTint,
+      child: InkWell(
+        onTap: onOpen,
+        child: Semantics(
+          label: semantics,
+          excludeSemantics: true,
+          button: true,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 32,
+                  child: CustomPaint(
+                    painter: _LinePainter(
+                      color: lineColor,
+                      rest: lineColor.withValues(alpha: 0.28),
+                      surface: scheme.surface,
+                      passedFill: bp.border,
+                      showTop: !isFirst,
+                      showBottom: !isLast,
+                      topDone: topDone,
+                      bottomDone: bottomDone,
+                      dot: passed
+                          ? _Dot.passed
+                          : stop.followed
+                          ? _Dot.followed
+                          : isNext
+                          ? _Dot.next
+                          : _Dot.upcoming,
+                      followedFill: bp.primary,
+                      bus: busHere ? offset : null,
+                      busColor: busStale ? bp.unknown : bp.accent,
+                      busRing: bp.text.withValues(alpha: 0.25),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: isNext ? 14 : 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                stop.name,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: passed ? muted : null,
+                                  fontWeight: isNext ? FontWeight.w800 : null,
+                                ),
+                              ),
+                            ),
+                            if (stop.followed) ...[
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: _Chip(text: l.stopMine, color: bp.onPrimaryTint, background: bp.primaryTint),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (label != null || late != null)
+                          Text(
+                            [?label, ?late].join(' · '),
+                            style: (isNext ? theme.textTheme.bodyLarge : theme.textTheme.bodySmall)?.copyWith(
+                              color: late != null ? bp.delayedText : (labelColor ?? muted),
+                              fontWeight: isNext ? FontWeight.w700 : null,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (!isNext)
+                  Center(
+                    child: Text(
+                      time == null ? '' : formatTime(time, op),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: passed ? muted : (delayed ? bp.delayedText : null),
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                IconButton(
+                  tooltip: stop.followed ? l.alertSettings : l.followStop,
+                  icon: Icon(stop.followed ? Icons.notifications_active : Icons.notifications_none),
+                  color: stop.followed ? scheme.primary : null,
+                  onPressed: onOpen,
+                ),
+                const SizedBox(width: 4),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({required this.text, required this.color, required this.background});
+  final String text;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+    decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(999)),
+    child: Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w700),
+    ),
+  );
+}
+
+enum _Dot { passed, next, upcoming, followed }
+
+class _LinePainter extends CustomPainter {
+  _LinePainter({
+    required this.color,
+    required this.rest,
+    required this.surface,
+    required this.passedFill,
+    required this.showTop,
+    required this.showBottom,
+    required this.topDone,
+    required this.bottomDone,
+    required this.dot,
+    required this.followedFill,
+    required this.bus,
+    required this.busColor,
+    required this.busRing,
+  });
+
+  final Color color;
+  final Color rest;
+  final Color surface;
+  final Color passedFill;
+  final bool showTop;
+  final bool showBottom;
+  final double topDone;
+  final double bottomDone;
+  final _Dot dot;
+  final Color followedFill;
+  final double? bus;
+  final Color busColor;
+  final Color busRing;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = size.width / 2;
+    final mid = size.height / 2;
+    final line = Paint()
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.butt;
+    void segment(double from, double to, double done) {
+      final split = from + (to - from) * done;
+      canvas.drawLine(Offset(x, from), Offset(x, split), line..color = color);
+      canvas.drawLine(Offset(x, split), Offset(x, to), line..color = rest);
+    }
+
+    if (showTop) segment(0, mid, topDone);
+    if (showBottom) segment(mid, size.height, bottomDone);
+
+    final center = Offset(x, mid);
+    switch (dot) {
+      case _Dot.passed:
+        canvas.drawCircle(center, 5, Paint()..color = passedFill);
+        canvas.drawCircle(center, 5, Paint()
+          ..color = color.withValues(alpha: 0.5)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2);
+      case _Dot.upcoming:
+        canvas.drawCircle(center, 6, Paint()..color = surface);
+        canvas.drawCircle(center, 6, Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3);
+      case _Dot.next:
+        canvas.drawCircle(center, 9, Paint()..color = surface);
+        canvas.drawCircle(center, 9, Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4);
+      case _Dot.followed:
+        // The brand's "my stop": asagi with a white ring and centre.
+        canvas.drawCircle(center, 10, Paint()..color = followedFill);
+        canvas.drawCircle(center, 7, Paint()
+          ..color = surface
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2);
+        canvas.drawCircle(center, 3, Paint()..color = surface);
+    }
+
+    final b = bus;
+    if (b != null) {
+      final y = mid + b * mid;
+      final c = Offset(x, y);
+      canvas.drawCircle(c, 10, Paint()..color = busRing);
+      canvas.drawCircle(c, 9, Paint()..color = surface);
+      canvas.drawCircle(c, 6, Paint()..color = busColor);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LinePainter old) =>
+      old.color != color ||
+      old.rest != rest ||
+      old.topDone != topDone ||
+      old.bottomDone != bottomDone ||
+      old.dot != dot ||
+      old.bus != bus ||
+      old.busColor != busColor ||
+      old.busRing != busRing ||
+      old.passedFill != passedFill ||
+      old.followedFill != followedFill ||
+      old.surface != surface ||
+      old.showTop != showTop ||
+      old.showBottom != showBottom;
+}

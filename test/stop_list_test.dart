@@ -1,0 +1,259 @@
+import 'package:buspilot_rider/src/data/arrivals.dart';
+import 'package:buspilot_rider/src/data/ewkb.dart';
+import 'package:buspilot_rider/src/data/line_geometry.dart';
+import 'package:buspilot_rider/src/data/models.dart';
+import 'package:buspilot_rider/src/data/route_progress.dart';
+import 'package:buspilot_rider/src/ui/route_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fakes/fake_api.dart';
+import 'fakes/harness.dart';
+
+DateTime kobe(int h, int m) => DateTime.utc(2026, 11, 23, h - 9, m);
+
+Visit _v(VisitKind kind, DateTime? time, {String status = 'active', Json? ev}) => Visit(
+  kind: kind,
+  scheduled: time,
+  time: time,
+  instance: TripInstance({'id': 'i', 'service_date': '2026-11-23', 'status': status}),
+  event: ev == null ? null : StopEvent(ev),
+);
+
+void main() {
+  setUpAll(initTimeZones);
+
+  group('bus progress', () {
+    test('between two stops by time, at a stop, not yet at the first stop', () {
+      final visits = [
+        _v(VisitKind.passed, kobe(7, 30)),
+        _v(VisitKind.onTheWay, kobe(7, 40)),
+        _v(VisitKind.onTheWay, kobe(7, 50)),
+      ];
+      final p = busProgress(visits, kobe(7, 34))!;
+      expect(p.from, 0);
+      expect(p.share, closeTo(0.4, 0.001));
+      expect(p.atStop, isFalse);
+      // A late bus never looks like it is at the next stop.
+      expect(busProgress(visits, kobe(7, 45))!.share, 0.9);
+
+      final at = busProgress([_v(VisitKind.passed, kobe(7, 30)), _v(VisitKind.atStop, kobe(7, 39))], kobe(7, 40))!;
+      expect(at.position, 1);
+      expect(at.atStop, isTrue);
+
+      expect(busProgress([_v(VisitKind.onTheWay, kobe(7, 45))], kobe(7, 40)), isNull);
+      expect(busProgress([_v(VisitKind.passed, kobe(7, 30), status: 'completed')], kobe(7, 40)), isNull);
+    });
+
+    test('the next stop comes after the last stop the bus reached', () {
+      final visits = [
+        _v(VisitKind.passed, kobe(7, 30), ev: event(1, 'departed')),
+        // No event for this stop although the bus is past it.
+        _v(VisitKind.onTheWay, kobe(7, 35)),
+        _v(VisitKind.passed, kobe(7, 38), ev: event(3, 'departed')),
+        _v(VisitKind.onTheWay, kobe(7, 45), ev: event(4, 'upcoming')),
+      ];
+      expect(nextStopIndex(visits), 3);
+      // Timetable only (no events): passed by time counts.
+      expect(nextStopIndex([_v(VisitKind.passed, kobe(7, 30)), _v(VisitKind.scheduled, kobe(7, 45))]), 1);
+    });
+
+    test('departed where the bus stood, passed where it did not stop', () {
+      expect(leftHow(_v(VisitKind.passed, null, ev: event(1, 'departed'))), LeftHow.departed);
+      expect(leftHow(_v(VisitKind.passed, null, ev: event(1, 'passed'))), LeftHow.passedBy);
+      expect(leftHow(_v(VisitKind.passed, null, ev: event(1, 'passed', arrived: kobe(7, 30)))), LeftHow.departed);
+      expect(leftHow(_v(VisitKind.passed, null)), LeftHow.unknown);
+    });
+  });
+
+  group('line geometry', () {
+    // A loop: east, north, back west and down to the start.
+    final line = MeasuredLine(const [
+      LngLat(135.00, 34.70),
+      LngLat(135.01, 34.70),
+      LngLat(135.01, 34.71),
+      LngLat(135.00, 34.71),
+      LngLat(135.00, 34.70),
+    ]);
+
+    // East–west legs are shorter than north–south ones at this latitude.
+    final east = line.project(const LngLat(135.01, 34.70));
+    final north = line.project(const LngLat(135.01, 34.71)) - east;
+
+    test('stops are found in order, also where a loop comes back', () {
+      final m = line.measureStops(const [LngLat(135.00, 34.70), LngLat(135.01, 34.705), null, LngLat(135.00, 34.70)]);
+      expect(m[0], 0);
+      expect(m[1], closeTo(east + north / 2, 1));
+      expect(m[2], isNull);
+      // The last stop is the start again: at the end, not at 0.
+      expect(m[3], closeTo(line.length, 1));
+    });
+
+    test('out and back on one street: stops on the way out stay on the way out', () {
+      // Out east along 34.700, back west 10 m north of it.
+      final street = MeasuredLine(const [
+        LngLat(135.00, 34.7000),
+        LngLat(135.02, 34.7000),
+        LngLat(135.02, 34.7001),
+        LngLat(135.00, 34.7001),
+      ]);
+      // An outbound stop slightly nearer the return carriageway.
+      final m = street.measureStops(const [LngLat(135.00, 34.7000), LngLat(135.01, 34.70007), LngLat(135.00, 34.7001)]);
+      final half = street.project(const LngLat(135.02, 34.7000));
+      expect(m[1]!, lessThan(half));
+      expect(m[2]!, closeTo(street.length, 1));
+    });
+
+    test('split at the bus, or by time between the stops', () {
+      final m = line.measureStops(const [LngLat(135.00, 34.70), LngLat(135.01, 34.71), LngLat(135.00, 34.70)]);
+      final atBus = line.travelledDistance(travelled: 0.5, stopMeasures: m, vehicle: const LngLat(135.01, 34.702));
+      expect(atBus, closeTo(east + north * 0.2, 1));
+      final byTime = line.travelledDistance(travelled: 1.5, stopMeasures: m);
+      expect(byTime, closeTo(line.length * 0.75, 1));
+      final split = line.splitAt(byTime);
+      expect(split.done.first.lng, 135.00);
+      final at = line.pointAt(byTime);
+      expect(split.done.last.lat, at.lat);
+      expect(split.rest.first.lat, at.lat);
+      expect(at.lng, closeTo(135.00, 1e-9));
+      expect(split.rest.last.lat, 34.70);
+      expect(line.travelledDistance(travelled: -1, stopMeasures: m), 0);
+      expect(line.travelledDistance(travelled: 3, stopMeasures: m), line.length);
+    });
+  });
+
+  group('stop list and status line', () {
+    Future<void> openRoute(WidgetTester tester) async {
+      await tester.tap(find.text('Morning route A'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('between two stops, late, followed stop highlighted', (tester) async {
+      final api = FakeApi(
+        joined: true,
+        instances: [
+          instance(
+            id: 'ti-0730',
+            tripId: trip0730,
+            serviceDate: '2026-11-23',
+            status: 'active',
+            events: [
+              event(1, 'departed', arrived: kobe(7, 30), departed: kobe(7, 31)),
+              event(2, 'departed', arrived: kobe(7, 38), departed: kobe(7, 38)),
+              event(3, 'upcoming', eta: kobe(7, 44)),
+              event(4, 'upcoming', eta: kobe(7, 50)),
+            ],
+          ),
+        ],
+      );
+      api.subscriptions.add({
+        'id': 'sub-4',
+        'operator_id': opId,
+        'pattern_id': patternId,
+        'stop_sequence': 4,
+        'trigger': 'minutes',
+        'trigger_value': 5,
+        'notify_passed': false,
+        'muted_until': null,
+      });
+      await pumpApp(tester, api: api);
+      await openRoute(tester);
+
+      expect(find.text('Between Kitano-zaka and Sannomiya'), findsOneWidget);
+      // The rider's stop, not just the next one; 07:50 is 5 min late.
+      expect(find.text('Motomachi in about 10 min'), findsOneWidget);
+      expect(find.text('Running about 5 min late'), findsOneWidget);
+      expect(find.text('My stop'), findsOneWidget);
+      expect(find.text('In about 4 min · 07:44 · ~5 min late'), findsOneWidget);
+      // No map for arrival-only riders; the list and status line still work.
+      expect(find.byType(RouteMap), findsNothing);
+    });
+
+    testWidgets('before the start, and finished', (tester) async {
+      final api = FakeApi(joined: true);
+      await pumpApp(tester, api: api, now: kobe(7, 0));
+      await openRoute(tester);
+      expect(find.text('Leaves at 07:30'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      api.instances = [
+        instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'completed', events: [
+          for (var s = 1; s <= 6; s++) event(s, 'departed', arrived: kobe(7, 30 + s), departed: kobe(7, 30 + s)),
+        ]),
+        instance(id: 'ti-0810', tripId: trip0810, serviceDate: '2026-11-23', status: 'completed'),
+      ];
+      final state = await pumpApp(tester, api: api, now: kobe(9, 0));
+      await openRoute(tester);
+      expect(find.text('This trip has ended'), findsOneWidget);
+      expect(state.instances, hasLength(2));
+    });
+
+    testWidgets('timetable only, after the start time: not "leaves at"', (tester) async {
+      await pumpApp(tester, api: FakeApi(joined: true), now: kobe(7, 50));
+      await openRoute(tester);
+      expect(find.textContaining('Leaves at'), findsNothing);
+      expect(find.text('Scheduled to leave at 07:30. No live information yet.'), findsOneWidget);
+    });
+
+    testWidgets('small landscape screen with large text: no overflow', (tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
+      final api = FakeApi(
+        joined: true,
+        instances: [
+          instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'active', events: [
+            event(1, 'departed', arrived: kobe(7, 30), departed: kobe(7, 31)),
+            event(2, 'upcoming', eta: kobe(7, 46)),
+          ]),
+        ],
+      )..routeVisibility = 'public';
+      await pumpApp(tester, api: api, mapStyleUrl: 'https://example.com/style.json');
+      await openRoute(tester);
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 2;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(RouteMap), findsOneWidget);
+    });
+
+    testWidgets('full screen map, back closes it first', (tester) async {
+      final api = FakeApi(joined: true)..routeVisibility = 'public';
+      await pumpApp(tester, api: api, mapStyleUrl: 'https://example.com/style.json');
+      await openRoute(tester);
+      await tester.tap(find.byKey(const Key('map-fullscreen')));
+      await tester.pumpAndSettle();
+      expect(find.text('Shin-Kobe Station'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      // Still on the route, with the list again.
+      expect(find.text('Shin-Kobe Station'), findsOneWidget);
+      expect(find.byType(RouteMap), findsOneWidget);
+    });
+
+    testWidgets('the map can be folded away and stays folded', (tester) async {
+      final api = FakeApi(joined: true)..routeVisibility = 'public';
+      final state = await pumpApp(tester, api: api, mapStyleUrl: 'https://example.com/style.json');
+      await openRoute(tester);
+      expect(find.byType(RouteMap), findsOneWidget);
+      await tester.tap(find.byKey(const Key('map-hide')));
+      await tester.pumpAndSettle();
+      expect(find.byType(RouteMap), findsNothing);
+      expect(find.text('Show map'), findsOneWidget);
+      expect(state.store.routeMapHidden, isTrue);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await openRoute(tester);
+      expect(find.byType(RouteMap), findsNothing);
+      await tester.tap(find.byKey(const Key('map-show')));
+      await tester.pumpAndSettle();
+      expect(find.byType(RouteMap), findsOneWidget);
+      expect(state.store.routeMapHidden, isFalse);
+    });
+  });
+}

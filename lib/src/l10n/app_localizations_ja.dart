@@ -471,4 +471,99 @@ class AppLocalizationsJa extends AppLocalizations {
   String etaArrivesAround(String stop, String time, int minutes) {
     return '「$stop」に $time ごろ到着予定（約$minutes分遅れ）';
   }
+
+  @override
+  String arrivalDeparted(String time) {
+    return '$time 出発済み';
+  }
+
+  @override
+  String get stopDeparted => '出発済み';
+
+  @override
+  String stopNextIn(int minutes, String time) {
+    return 'あと約$minutes分 · $time';
+  }
+
+  @override
+  String stopNextDue(String time) {
+    return 'まもなく到着 · $time';
+  }
+
+  @override
+  String get stopMine => 'マイ停留所';
+
+  @override
+  String statusBetween(String from, String to) {
+    return '$fromと$toの間を走行中';
+  }
+
+  @override
+  String statusBusAtStop(String stop) {
+    return '$stopに停車中';
+  }
+
+  @override
+  String statusToFirst(String stop) {
+    return '$stopに向かっています';
+  }
+
+  @override
+  String statusEtaTo(String stop, int minutes) {
+    return '$stopまで あと約$minutes分';
+  }
+
+  @override
+  String statusEtaDue(String stop) {
+    return 'まもなく$stopに到着します';
+  }
+
+  @override
+  String statusLate(int minutes) {
+    return '約$minutes分遅れています';
+  }
+
+  @override
+  String statusNoPosition(int minutes) {
+    return 'バスの位置を確認しています（約$minutes分前から）。時刻は変わることがあります。';
+  }
+
+  @override
+  String statusBeforeStart(String time) {
+    return '$timeに出発予定です';
+  }
+
+  @override
+  String get statusFinished => 'この便の運行は終了しました';
+
+  @override
+  String get statusCancelled => 'この便は運休です';
+
+  @override
+  String get mapHide => '地図をたたむ';
+
+  @override
+  String get mapShow => '地図を表示';
+
+  @override
+  String get mapFullscreen => '地図を全画面で表示';
+
+  @override
+  String get mapExitFullscreen => '全画面を閉じる';
+
+  @override
+  String statusScheduledNoLive(String time) {
+    return '時刻表では$time発です。運行の情報はまだありません。';
+  }
+
+  @override
+  String statusLeftLast(String stop) {
+    return '$stopを出発しました';
+  }
+
+  @override
+  String get mapFollowBus => 'バスを追って表示';
+
+  @override
+  String get mapStopFollowing => 'バスを追うのをやめる';
 }
