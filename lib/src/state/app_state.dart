@@ -12,8 +12,9 @@ import '../push/push_alert.dart';
 import '../push/push_service.dart';
 import 'local_store.dart';
 
-/// Languages the app is translated into.
-const supportedLanguages = ['ja', 'en', 'de'];
+/// Languages the app is translated into: Japanese and English for the first
+/// release. The ARB setup stays, so more languages can come back later.
+const supportedLanguages = ['ja', 'en'];
 
 enum StartupState { loading, chooseLanguage, ready, offlineNoData }
 
@@ -81,11 +82,12 @@ class AppState extends ChangeNotifier {
   /// The chosen language, or null to follow the phone.
   String? get chosenLanguage => store.language;
 
-  /// The language in use: the chosen one, else the phone's if supported,
-  /// else English.
+  /// The language in use: the chosen one if still supported (a device may
+  /// have chosen German, which is gone), else the phone's if supported, else
+  /// English.
   String get language {
     final chosen = store.language;
-    if (chosen != null) return chosen;
+    if (chosen != null && supportedLanguages.contains(chosen)) return chosen;
     final phone = _phoneLanguage();
     return supportedLanguages.contains(phone) ? phone : 'en';
   }

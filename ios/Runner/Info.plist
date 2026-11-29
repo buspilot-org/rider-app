@@ -20,7 +20,6 @@
 	<array>
 		<string>ja</string>
 		<string>en</string>
-		<string>de</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Buspilot uses the camera only to scan invite QR codes.</string>

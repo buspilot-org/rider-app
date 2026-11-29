@@ -16,9 +16,10 @@ void main() {
     // Language first, nothing on the server yet.
     expect(find.text('Choose your language'), findsOneWidget);
     expect(api.calls, isEmpty);
-    await tester.tap(find.byKey(const Key('lang-de')));
+    expect(find.byKey(const Key('lang-de')), findsNothing);
+    await tester.tap(find.byKey(const Key('lang-ja')));
     await tester.pumpAndSettle();
-    expect(find.text('Sprache wählen'), findsOneWidget);
+    expect(find.text('言語を選んでください'), findsOneWidget);
     await tester.tap(find.byKey(const Key('lang-en')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('language-continue')));

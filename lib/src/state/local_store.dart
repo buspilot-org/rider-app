@@ -39,7 +39,7 @@ class LocalStore {
     ),
   );
 
-  /// "ja", "en", "de", or null to follow the phone.
+  /// "ja", "en", or null to follow the phone.
   String? get language => _prefs.getString(_language);
   Future<void> setLanguage(String? value) => value == null
       ? _prefs.remove(_language)

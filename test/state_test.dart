@@ -145,4 +145,11 @@ void main() {
     expect(none.routes, isEmpty);
     expect(none.calendars, isEmpty);
   });
+
+  testWidgets('a stored language that is no longer offered (German) follows the phone', (tester) async {
+    final state = await pumpApp(tester, api: FakeApi(), language: 'de');
+    expect(supportedLanguages, ['ja', 'en']);
+    expect(state.language, 'en');
+    expect(find.text('Buspilot'), findsWidgets);
+  });
 }
