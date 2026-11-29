@@ -183,6 +183,14 @@ class _RouteMapState extends State<RouteMap> {
   static bool _samePosition(VehiclePosition? a, VehiclePosition? b) =>
       a?.position.lng == b?.position.lng && a?.position.lat == b?.position.lat && a?.recordedAt == b?.recordedAt;
 
+  /// Sets the bus; rebuilds when the follow control comes or goes with it.
+  void _setVehicle(VehiclePosition? v, String? trip) {
+    final had = _vehicle != null;
+    _vehicle = v;
+    _vehicleTrip = trip;
+    if (had != (v != null) && mounted) setState(() {});
+  }
+
   /// The bus: from the engine when it has the trip's live state, else
   /// polled from Supabase while the map is on screen (LiveSource).
   Future<void> _loadVehicle() async {
@@ -191,16 +199,14 @@ class _RouteMapState extends State<RouteMap> {
       // Without a fresh position the engine sends none: keep the last one
       // of this trip, drawn as no signal once it is old.
       final keep = widget.stale && _vehicleTrip == id ? _vehicle : null;
-      _vehicle = id == null ? null : (widget.vehicle ?? keep);
-      _vehicleTrip = id;
+      _setVehicle(id == null ? null : (widget.vehicle ?? keep), id);
       await _draw();
       return;
     }
     try {
       final v = id == null ? null : await AppScope.read(context).live.fetchVehicle(id);
       if (!mounted) return;
-      _vehicle = v;
-      _vehicleTrip = id;
+      _setVehicle(v, id);
       await _draw();
     } catch (_) {
       // Keep the last position until the next poll, but redraw: it may have
@@ -405,7 +411,8 @@ class _RouteMapState extends State<RouteMap> {
           _pointFeature(v.position, {'icon': icon, 'z': 2}),
         ]),
       );
-      if (_follow && !fit) await _centerOnBus(c);
+      // Not awaited: newer positions must not wait behind the animation.
+      if (_follow) unawaited(_centerOnBus(c).catchError((Object _) {}));
     } else {
       await c.setGeoJsonSource(_srcBus, _collection(const []));
     }
@@ -415,10 +422,8 @@ class _RouteMapState extends State<RouteMap> {
   Future<void> _centerOnBus(MapLibreMapController c) async {
     final v = _vehicle;
     if (v == null) return;
-    await c.animateCamera(
-      CameraUpdate.newLatLng(LatLng(v.position.lat, v.position.lng)),
-      duration: const Duration(milliseconds: 600),
-    );
+    // No duration: iOS would fly (zoom out and in) on longer moves.
+    await c.animateCamera(CameraUpdate.newLatLng(LatLng(v.position.lat, v.position.lng)));
   }
 
   void _setFollow(bool on) {
@@ -520,20 +525,15 @@ class _RouteMapState extends State<RouteMap> {
               Positioned(
                 left: 8,
                 bottom: 8,
-                child: _follow
-                    ? IconButton.filled(
-                        key: const Key('map-follow'),
-                        tooltip: l.mapStopFollowing,
-                        isSelected: true,
-                        icon: const Icon(Icons.navigation),
-                        onPressed: () => _setFollow(false),
-                      )
-                    : IconButton.filledTonal(
-                        key: const Key('map-follow'),
-                        tooltip: l.mapFollowBus,
-                        icon: const Icon(Icons.navigation_outlined),
-                        onPressed: () => _setFollow(true),
-                      ),
+                // One toggle button, so screen readers announce its state.
+                child: IconButton.filledTonal(
+                  key: const Key('map-follow'),
+                  tooltip: _follow ? l.mapStopFollowing : l.mapFollowBus,
+                  isSelected: _follow,
+                  icon: const Icon(Icons.navigation_outlined),
+                  selectedIcon: const Icon(Icons.navigation),
+                  onPressed: () => _setFollow(!_follow),
+                ),
               ),
           ],
         );

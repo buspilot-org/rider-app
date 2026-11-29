@@ -565,5 +565,5 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mapFollowBus => 'バスを追って表示';
 
   @override
-  String get mapStopFollowing => 'バスの追従をやめる';
+  String get mapStopFollowing => 'バスを追うのをやめる';
 }
