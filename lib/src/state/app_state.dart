@@ -79,15 +79,20 @@ class AppState extends ChangeNotifier {
   static String _systemLanguage() =>
       WidgetsBinding.instance.platformDispatcher.locale.languageCode;
 
-  /// The chosen language, or null to follow the phone.
-  String? get chosenLanguage => store.language;
-
-  /// The language in use: the chosen one if still supported (a device may
-  /// have chosen German, which is gone), else the phone's if supported, else
-  /// English.
-  String get language {
+  /// The chosen language, or null to follow the phone. A stored language
+  /// that is no longer offered (a device may have chosen German, which is
+  /// gone) counts as none, everywhere: MaterialApp, settings, language
+  /// screen and the language sent to the engine.
+  String? get chosenLanguage {
     final chosen = store.language;
-    if (chosen != null && supportedLanguages.contains(chosen)) return chosen;
+    return chosen != null && supportedLanguages.contains(chosen) ? chosen : null;
+  }
+
+  /// The language in use: the chosen one, else the phone's if supported,
+  /// else English.
+  String get language {
+    final chosen = chosenLanguage;
+    if (chosen != null) return chosen;
     final phone = _phoneLanguage();
     return supportedLanguages.contains(phone) ? phone : 'en';
   }
