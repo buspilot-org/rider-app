@@ -402,6 +402,64 @@ class TripInstance {
 
   /// Whether a live trip is still shown at [now].
   bool visibleAt(DateTime now) => visibleUntil == null || visibleUntil!.isAfter(now);
+
+  /// The engine's live state laid over this trip (Live API), or null when
+  /// the data comes from Supabase only (engine not reachable).
+  LiveState? get live {
+    final l = json['live'];
+    return l is Map ? LiveState(l.cast<String, dynamic>()) : null;
+  }
+}
+
+/// What only the engine knows about an active trip ([TripInstance.live]).
+class LiveState {
+  LiveState(this.json);
+  final Json json;
+
+  /// When the app received it.
+  DateTime? get receivedAt => _time(json['received_at']);
+
+  /// "map" or "eta": what this device may see of the trip.
+  bool get mapAccess => json['access'] == 'map';
+
+  /// The engine follows the trip (states, ETAs and position are live).
+  bool get tracked => json['tracked'] == true;
+
+  /// Active, but no position for more than 2 minutes: ETAs uncertain.
+  bool get stale => json['stale'] == true;
+
+  /// When the bus last sent a position (without the position).
+  DateTime? get lastSeenAt => _time(json['last_seen_at']);
+
+  /// ETA minus scheduled arrival at the next stop.
+  Duration? get delay {
+    final s = json['delay_s'];
+    return s is num ? Duration(seconds: s.round()) : null;
+  }
+
+  /// The bus position: map level, active, on route and fresh only.
+  ({double lng, double lat, double? heading, DateTime? recordedAt})? get vehicle {
+    final v = json['vehicle'];
+    if (v is! Map || v['lon'] is! num || v['lat'] is! num) return null;
+    return (
+      lng: (v['lon'] as num).toDouble(),
+      lat: (v['lat'] as num).toDouble(),
+      heading: (v['heading'] as num?)?.toDouble(),
+      recordedAt: _time(v['recorded_at']),
+    );
+  }
+
+  /// Stop locations the engine shows to this device, by stop sequence:
+  /// (lng, lat).
+  Map<int, (double, double)> get stopLocations {
+    final m = json['stop_locations'];
+    if (m is! Map) return const {};
+    return {
+      for (final e in m.entries)
+        if (int.tryParse('${e.key}') case final seq?)
+          if (e.value case [final num lng, final num lat]) seq: (lng.toDouble(), lat.toDouble()),
+    };
+  }
 }
 
 /// Everything the device may see, as one snapshot: what RLS returns for the

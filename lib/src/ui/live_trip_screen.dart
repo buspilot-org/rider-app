@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/arrivals.dart';
+import '../data/live_api.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
@@ -23,6 +24,20 @@ class LiveTripScreen extends StatefulWidget {
 }
 
 class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
+  late final LiveWatch _watch;
+
+  @override
+  void initState() {
+    super.initState();
+    _watch = AppScope.read(context).watch(LiveTarget.trip(widget.tripInstanceId));
+  }
+
+  @override
+  void dispose() {
+    _watch.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);

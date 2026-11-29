@@ -10,6 +10,7 @@ import 'package:timezone/data/latest_10y.dart' as tzdata;
 
 import 'src/app.dart';
 import 'src/config.dart';
+import 'src/data/live_api.dart';
 import 'src/data/supabase_api.dart';
 import 'src/push/fcm_push_service.dart';
 import 'src/push/push_service.dart';
@@ -35,8 +36,10 @@ Future<void> main() async {
     // client would also read the link that opened the app.
     authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
   );
+  final api = SupabaseApi(Supabase.instance.client);
   final state = AppState(
-    api: SupabaseApi(Supabase.instance.client),
+    api: api,
+    engine: AppConfig.engineUrl.isEmpty ? null : HttpEngineLive(baseUrl: AppConfig.engineUrl, token: api.accessToken),
     store: await LocalStore.open(),
     // iOS has no Firebase configuration yet.
     push: Platform.isAndroid ? await FcmPushService.create() : const NoPushService(),

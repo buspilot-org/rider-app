@@ -15,5 +15,9 @@ class AppConfig {
   /// "On the map"). Empty: the light style in both themes.
   static const mapStyleUrlDark = String.fromEnvironment('MAP_STYLE_URL_DARK');
 
+  /// Base URL of the engine's Live API, e.g. http://127.0.0.1:8090 for a
+  /// local engine. Empty: live data from Supabase only (polling).
+  static const engineUrl = String.fromEnvironment('ENGINE_URL');
+
   static bool get isConfigured => supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty;
 }
