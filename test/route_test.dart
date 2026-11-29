@@ -42,6 +42,15 @@ void main() {
     await pumpApp(tester, api: api);
     await openRoute(tester);
 
+    // Without a map the list follows the bus (compact) by default.
+    expect(find.text('… 2 more stops …'), findsOneWidget);
+    expect(find.text('Shin-Kobe Station'), findsNothing);
+    // Tapping the gap shows its stops.
+    await tester.tap(find.text('… 2 more stops …'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shin-Kobe Station'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('list-follow')));
+    await tester.pumpAndSettle();
     expect(find.text('Kitano-zaka'), findsNWidgets(2));
     expect(find.text('Shin-Kobe Station'), findsOneWidget);
     expect(find.text('School'), findsOneWidget);

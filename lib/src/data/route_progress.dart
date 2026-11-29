@@ -79,3 +79,51 @@ LeftHow leftHow(Visit visit) => switch (visit.event?.state) {
   StopState.passed => visit.event!.arrivedAt != null ? LeftHow.departed : LeftHow.passedBy,
   _ => LeftHow.unknown,
 };
+
+/// A row of the compact stop list: a stop (by index), or a run of hidden
+/// stops from [from] to [to] (inclusive) shown as one row.
+typedef CompactRow = ({int? stop, int from, int to});
+
+/// The compact stop list of follow mode, like a train's door display: the
+/// last stop the bus reached, the next two, the terminal, and every stop
+/// the rider follows; runs of other stops collapse into one row each,
+/// unless their first index is in [expanded]. [next] is the next stop
+/// ([nextStopIndex]); [travelled] as in [BusProgress] (-1 before the first
+/// stop).
+List<CompactRow> compactStops({
+  required int count,
+  required double travelled,
+  required int next,
+  required Set<int> followed,
+  Set<int> expanded = const {},
+}) {
+  final shown = <int>{
+    if (travelled >= 0 && travelled < count) travelled.floor(),
+    if (next >= 0) ...[next, next + 1],
+    count - 1,
+    ...followed,
+  }.where((i) => i >= 0 && i < count).toSet();
+  final rows = <CompactRow>[];
+  var i = 0;
+  while (i < count) {
+    if (shown.contains(i)) {
+      rows.add((stop: i, from: i, to: i));
+      i++;
+      continue;
+    }
+    var j = i;
+    while (j + 1 < count && !shown.contains(j + 1)) {
+      j++;
+    }
+    if (expanded.contains(i) || j == i) {
+      // One hidden stop takes no less room than its "1 more" row.
+      for (var k = i; k <= j; k++) {
+        rows.add((stop: k, from: k, to: k));
+      }
+    } else {
+      rows.add((stop: null, from: i, to: j));
+    }
+    i = j + 1;
+  }
+  return rows;
+}

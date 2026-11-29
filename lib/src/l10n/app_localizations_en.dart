@@ -591,4 +591,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapStopFollowing => 'Stop following the bus';
+
+  @override
+  String stopsHidden(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '… $count more stops …',
+      one: '… 1 more stop …',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get listAllStops => 'All stops';
+
+  @override
+  String get listNearBus => 'Near the bus only';
 }

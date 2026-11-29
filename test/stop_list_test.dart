@@ -66,6 +66,20 @@ void main() {
     });
   });
 
+  group('compact list', () {
+    test('previous, next two, terminal and followed stops; gaps collapse', () {
+      String show(List<CompactRow> rows) =>
+          rows.map((r) => r.stop?.toString() ?? '[${r.from}-${r.to}]').join(' ');
+      // 12 stops, bus between 4 and 5, rider follows 9.
+      expect(show(compactStops(count: 12, travelled: 4.3, next: 5, followed: {9})), '[0-3] 4 5 6 [7-8] 9 10 11');
+      // A run of one stop is shown as the stop.
+      expect(show(compactStops(count: 12, travelled: 4.3, next: 5, followed: {8})), '[0-3] 4 5 6 7 8 [9-10] 11');
+      // Before the first stop; an opened gap.
+      expect(show(compactStops(count: 8, travelled: -1, next: 0, followed: {}, expanded: {2})), '0 1 2 3 4 5 6 7');
+      expect(show(compactStops(count: 8, travelled: -1, next: 0, followed: {})), '0 1 [2-6] 7');
+    });
+  });
+
   group('line geometry', () {
     // A loop: east, north, back west and down to the start.
     final line = MeasuredLine(const [

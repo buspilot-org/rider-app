@@ -170,5 +170,8 @@
   "statusScheduledNoLive": "時刻表では{time}発です。運行の情報はまだありません。",
   "statusLeftLast": "{stop}を出発しました",
   "mapFollowBus": "バスを追って表示",
-  "mapStopFollowing": "バスを追うのをやめる"
+  "mapStopFollowing": "バスを追うのをやめる",
+  "stopsHidden": "… 他{count}停留所 …",
+  "listAllStops": "すべての停留所",
+  "listNearBus": "バスの近くだけ"
 }

@@ -566,4 +566,15 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get mapStopFollowing => 'バスを追うのをやめる';
+
+  @override
+  String stopsHidden(int count) {
+    return '… 他$count停留所 …';
+  }
+
+  @override
+  String get listAllStops => 'すべての停留所';
+
+  @override
+  String get listNearBus => 'バスの近くだけ';
 }

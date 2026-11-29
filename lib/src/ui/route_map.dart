@@ -33,6 +33,8 @@ class RouteMap extends StatefulWidget {
     this.stale = false,
     this.followedSequences = const {},
     this.travelled = -1,
+    this.follow = false,
+    this.onFollowChanged,
   });
 
   final BusRoute route;
@@ -67,6 +69,14 @@ class RouteMap extends StatefulWidget {
   /// the start, the number of stops when finished): the line is solid up to
   /// there (the bus itself where its position is known) and light after.
   final double travelled;
+
+  /// Follow mode (one control for the map and the stop list): the camera
+  /// keeps the bus in view at the rider's zoom.
+  final bool follow;
+
+  /// The rider turned follow mode on or off: the control, or a pan or zoom
+  /// by hand (off, as in navigation apps).
+  final ValueChanged<bool>? onFollowChanged;
 
   @override
   State<RouteMap> createState() => _RouteMapState();
@@ -129,6 +139,10 @@ class _RouteMapState extends State<RouteMap> {
   @override
   void didUpdateWidget(RouteMap old) {
     super.didUpdateWidget(old);
+    if (widget.follow && !old.follow) {
+      final c = _controller;
+      if (c != null) unawaited(_centerOnBus(c).catchError((Object _) {}));
+    }
     if (old.pattern.id != widget.pattern.id || old.pattern.shapeId != widget.pattern.shapeId) {
       // Another pattern: its own line and stops, framed anew.
       setState(() {
@@ -240,9 +254,6 @@ class _RouteMapState extends State<RouteMap> {
   /// The map's size, to fit the route again when it changes (full screen).
   Size? _size;
 
-  /// Auto-follow: the camera keeps the bus in view at the rider's zoom. On
-  /// with the control, off with it or with any pan or zoom by hand.
-  bool _follow = false;
 
   static const _srcRoute = 'bp-route';
   static const _srcDone = 'bp-route-done';
@@ -412,7 +423,7 @@ class _RouteMapState extends State<RouteMap> {
         ]),
       );
       // Not awaited: newer positions must not wait behind the animation.
-      if (_follow) unawaited(_centerOnBus(c).catchError((Object _) {}));
+      if (widget.follow) unawaited(_centerOnBus(c).catchError((Object _) {}));
     } else {
       await c.setGeoJsonSource(_srcBus, _collection(const []));
     }
@@ -426,11 +437,7 @@ class _RouteMapState extends State<RouteMap> {
     await c.animateCamera(CameraUpdate.newLatLng(LatLng(v.position.lat, v.position.lng)));
   }
 
-  void _setFollow(bool on) {
-    setState(() => _follow = on);
-    final c = _controller;
-    if (on && c != null) unawaited(_centerOnBus(c).catchError((Object _) {}));
-  }
+  void _setFollow(bool on) => widget.onFollowChanged?.call(on);
 
   /// [base], or [base] with the ETA label and delay badge painted on. No
   /// labels without a signal: the position and the times are not known.
@@ -528,11 +535,11 @@ class _RouteMapState extends State<RouteMap> {
                 // One toggle button, so screen readers announce its state.
                 child: IconButton.filledTonal(
                   key: const Key('map-follow'),
-                  tooltip: _follow ? l.mapStopFollowing : l.mapFollowBus,
-                  isSelected: _follow,
+                  tooltip: widget.follow ? l.mapStopFollowing : l.mapFollowBus,
+                  isSelected: widget.follow,
                   icon: const Icon(Icons.navigation_outlined),
                   selectedIcon: const Icon(Icons.navigation),
-                  onPressed: () => _setFollow(!_follow),
+                  onPressed: () => _setFollow(!widget.follow),
                 ),
               ),
           ],
@@ -555,7 +562,7 @@ class _RouteMapState extends State<RouteMap> {
       onMapCreated: (c) => _controller = c,
       // A pan or zoom by hand ends auto-follow, as in navigation apps.
       onCameraMoveStarted: (reason) {
-        if (reason == CameraMoveReason.gesture && _follow) setState(() => _follow = false);
+        if (reason == CameraMoveReason.gesture && widget.follow) _setFollow(false);
       },
       onStyleLoadedCallback: () {
         _styleLoaded = true;

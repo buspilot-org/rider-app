@@ -455,3 +455,80 @@ class _LinePainter extends CustomPainter {
       old.showTop != showTop ||
       old.showBottom != showBottom;
 }
+
+/// Hidden stops of the compact list (「… 他3停留所 …」): the line passes
+/// through, dotted, solid where the bus has already gone. Tap shows them.
+class StopGapRow extends StatelessWidget {
+  const StopGapRow({
+    super.key,
+    required this.count,
+    required this.travelledPast,
+    required this.lineColor,
+    required this.onExpand,
+  });
+
+  final int count;
+
+  /// The bus has passed all these stops.
+  final bool travelledPast;
+  final Color lineColor;
+  final VoidCallback onExpand;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final text = context.l10n.stopsHidden(count);
+    return InkWell(
+      onTap: onExpand,
+      child: Semantics(
+        button: true,
+        label: text,
+        excludeSemantics: true,
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 32,
+                child: CustomPaint(
+                  painter: _GapPainter(color: travelledPast ? lineColor : lineColor.withValues(alpha: 0.28)),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  text,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ),
+              const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Icon(Icons.unfold_more)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GapPainter extends CustomPainter {
+  _GapPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = size.width / 2;
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    // Dots instead of a line: stops left out here.
+    for (var y = 4.0; y < size.height; y += 10) {
+      canvas.drawLine(Offset(x, y), Offset(x, y + 3), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GapPainter old) => old.color != color;
+}

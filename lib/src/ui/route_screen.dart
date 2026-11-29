@@ -93,6 +93,20 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   /// The map fills the screen (until closed or back); not remembered.
   bool _fullscreen = false;
 
+  /// Follow mode, one switch for the map and the list (null: the default,
+  /// on without a visible map, so arrival-only riders get the compact
+  /// list; off with a map until the rider turns it on).
+  bool? _follow;
+
+  /// Runs of hidden stops the rider opened in the compact list (first
+  /// index).
+  final Set<int> _expandedGaps = {};
+
+  void _setFollow(bool on) => setState(() {
+    _follow = on;
+    _expandedGaps.clear();
+  });
+
   /// Keeps the map (and its loaded style) when it moves between the fixed
   /// and the full-screen place.
   final _mapKey = GlobalKey();
@@ -196,6 +210,19 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final fullscreen = showMap && !mapHidden && _fullscreen;
     final scheme = Theme.of(context).colorScheme;
     final lineColor = routeColors(route.color, route.textColor, scheme).background;
+    final mapVisible = showMap && !mapHidden;
+    final follow = _follow ?? !mapVisible;
+    // Compact only while the bus is on its way and has stops ahead.
+    final compact = follow && active && nextIndex >= 0;
+    final listRows = compact
+        ? compactStops(
+            count: rows.length,
+            travelled: travelled,
+            next: nextIndex,
+            followed: {for (var i = 0; i < rows.length; i++) if (rows[i].followed) i},
+            expanded: _expandedGaps,
+          )
+        : [for (var i = 0; i < rows.length; i++) (stop: i, from: i, to: i)];
 
     final map = RouteMap(
       key: _mapKey,
@@ -215,6 +242,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
           if (rows[i].followed) stops[i].sequence,
       },
       travelled: travelled,
+      follow: follow,
+      onFollowChanged: _setFollow,
       // About to reach a stop the rider follows.
       arriving: active && rows.any((r) => r.visit?.event?.state == StopState.approaching && r.followed),
     );
@@ -283,6 +312,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                 onSelectionChanged: (s) => setState(() {
                   _patternId = s.first;
                   _tripKey = null;
+                  _expandedGaps.clear();
                 }),
               ),
             ),
@@ -306,34 +336,60 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                       ),
                       avatar: v.kind == VisitKind.cancelled ? const Icon(Icons.cancel_outlined, size: 18) : null,
                       selected: _keyOf(v) == selectedKey,
-                      onSelected: (_) => setState(() => _tripKey = _keyOf(v)),
+                      onSelected: (_) => setState(() {
+                        _tripKey = _keyOf(v);
+                        _expandedGaps.clear();
+                      }),
                     ),
                 ],
               ),
             ),
-          for (var i = 0; i < rows.length; i++)
-            StopTimelineRow(
-              key: ValueKey('stop-${stops[i].sequence}'),
-              index: i,
-              stop: rows[i],
-              operator: op,
-              lineColor: lineColor,
-              isNext: i == nextIndex,
-              isFirst: i == 0,
-              isLast: i == rows.length - 1,
-              highlighted: stops[i].sequence == widget.highlightSequence,
-              travelled: travelled,
-              busStale: busStale,
-              now: now,
-              onOpen: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => AlertSettingsScreen(
-                    patternId: pattern.id,
-                    stopSequence: stops[i].sequence,
-                  ),
+          // Without a visible map the list has its own follow switch.
+          if (!mapVisible && active && nextIndex >= 0)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: TextButton.icon(
+                  key: const Key('list-follow'),
+                  onPressed: () => _setFollow(!follow),
+                  icon: Icon(follow ? Icons.unfold_more : Icons.unfold_less),
+                  label: Text(follow ? l.listAllStops : l.listNearBus),
                 ),
               ),
             ),
+          for (final r in listRows)
+            if (r.stop case final i?)
+              StopTimelineRow(
+                key: ValueKey('stop-${stops[i].sequence}'),
+                index: i,
+                stop: rows[i],
+                operator: op,
+                lineColor: lineColor,
+                isNext: i == nextIndex,
+                isFirst: i == 0,
+                isLast: i == rows.length - 1,
+                highlighted: stops[i].sequence == widget.highlightSequence,
+                travelled: travelled,
+                busStale: busStale,
+                now: now,
+                onOpen: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => AlertSettingsScreen(
+                      patternId: pattern.id,
+                      stopSequence: stops[i].sequence,
+                    ),
+                  ),
+                ),
+              )
+            else
+              StopGapRow(
+                key: ValueKey('gap-${r.from}'),
+                count: r.to - r.from + 1,
+                travelledPast: travelled >= r.to,
+                lineColor: lineColor,
+                onExpand: () => setState(() => _expandedGaps.add(r.from)),
+              ),
           const SizedBox(height: 24),
         ],
       ),

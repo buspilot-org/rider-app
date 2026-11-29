@@ -210,5 +210,9 @@
   "statusLeftLast": "Left {stop}",
   "@statusLeftLast": {"placeholders": {"stop": {"type": "String"}}},
   "mapFollowBus": "Follow the bus",
-  "mapStopFollowing": "Stop following the bus"
+  "mapStopFollowing": "Stop following the bus",
+  "stopsHidden": "{count, plural, =1{… 1 more stop …} other{… {count} more stops …}}",
+  "@stopsHidden": {"placeholders": {"count": {"type": "int"}}},
+  "listAllStops": "All stops",
+  "listNearBus": "Near the bus only"
 }
