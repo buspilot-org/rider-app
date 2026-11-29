@@ -241,6 +241,47 @@ void main() {
       expect(find.byType(RouteMap), findsOneWidget);
     });
 
+    for (final (size, lang) in [
+      for (final s in const [Size(320, 568), Size(375, 667), Size(402, 874)])
+        for (final l in const ['ja', 'en']) (s, l),
+    ]) {
+      testWidgets('phone ${size.width.toInt()}×${size.height.toInt()} ($lang): map, status and list fit', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size * 2;
+        tester.view.devicePixelRatio = 2;
+        addTearDown(tester.view.reset);
+        final api = FakeApi(
+          joined: true,
+          instances: [
+            instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'active', events: [
+              event(1, 'departed', arrived: kobe(7, 30), departed: kobe(7, 31)),
+              event(2, 'upcoming', eta: kobe(7, 46)),
+            ]),
+          ],
+        )..routeVisibility = 'public';
+        api.subscriptions.add({
+          'id': 'sub-4',
+          'operator_id': opId,
+          'pattern_id': patternId,
+          'stop_sequence': 4,
+          'trigger': 'minutes',
+          'trigger_value': 5,
+          'notify_passed': false,
+          'muted_until': null,
+        });
+        await pumpApp(tester, api: api, mapStyleUrl: 'https://example.com/style.json', language: lang);
+        await tester.tap(find.text(lang == 'ja' ? '朝便A' : 'Morning route A'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(RouteMap), findsOneWidget);
+        // Compact list too.
+        await tester.tap(find.byKey(const Key('list-follow')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('full screen map, back closes it first', (tester) async {
       final api = FakeApi(joined: true)..routeVisibility = 'public';
       await pumpApp(tester, api: api, mapStyleUrl: 'https://example.com/style.json');
