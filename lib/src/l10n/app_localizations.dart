@@ -1129,6 +1129,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'tomorrow'**
   String get dayTomorrow;
+
+  /// No description provided for @tripStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'{trip} trip'**
+  String tripStarted(String trip);
 }
 
 class _AppLocalizationsDelegate

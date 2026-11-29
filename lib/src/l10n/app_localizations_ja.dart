@@ -624,4 +624,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get dayTomorrow => '明日';
+
+  @override
+  String tripStarted(String trip) {
+    return '$trip発の便';
+  }
 }

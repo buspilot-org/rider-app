@@ -141,11 +141,15 @@ List<Visit> visitsAt({
     if (used.contains(i.id) || i.tripId != null) continue;
     visits.add(_visit(null, null, i, sequence, now, terminal: terminal));
   }
+  // By time; visits without one (a live trip without times) after the
+  // others, in a fixed order.
   visits.sort((a, b) {
     final ta = a.scheduled ?? a.time;
     final tb = b.scheduled ?? b.time;
-    if (ta == null || tb == null) return 0;
-    return ta.compareTo(tb);
+    if (ta != null && tb != null) return ta.compareTo(tb);
+    if (ta != null) return -1;
+    if (tb != null) return 1;
+    return (a.instance?.id ?? '').compareTo(b.instance?.id ?? '');
   });
   return visits;
 }

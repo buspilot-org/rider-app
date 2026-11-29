@@ -232,5 +232,7 @@
   "otherTripsToday": "Other trips today",
   "tripNextOn": "Next: {day} {time}",
   "@tripNextOn": {"placeholders": {"day": {"type": "String"}, "time": {"type": "String"}}},
-  "dayTomorrow": "tomorrow"
+  "dayTomorrow": "tomorrow",
+  "tripStarted": "{trip} trip",
+  "@tripStarted": {"placeholders": {"trip": {"type": "String"}}}
 }

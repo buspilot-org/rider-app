@@ -214,13 +214,6 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             instances: state.instances,
             now: now,
           );
-    final current = currentVisitOfPattern(
-      catalog: catalog,
-      route: route,
-      pattern: pattern,
-      instances: state.instances,
-      now: now,
-    );
     // From a notification: that trip, while it is one of today's.
     String? fromAlert;
     for (final v in tripVisits) {
@@ -228,9 +221,9 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         fromAlert = _keyOf(v);
       }
     }
-    final selectedKey = _tripKey ?? fromAlert ?? (current == null ? null : _keyOf(current));
 
-    // Trips that are over: the bus is done at the last stop.
+    // Trips that are over: the bus is done at the last stop (or stands
+    // there: it has arrived, even if the driver has not ended the trip).
     final doneKeys = stops.isEmpty
         ? const <String?>{}
         : {
@@ -242,8 +235,25 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
               instances: state.instances,
               now: now,
             ))
-              if (v.kind == VisitKind.passed) _keyOf(v),
+              if (v.kind == VisitKind.passed || v.kind == VisitKind.atStop) _keyOf(v),
           };
+    // The trip to show by default: the running one, else the next one that
+    // is not cancelled, else the last one that is over, else the first.
+    Visit? current;
+    for (final v in tripVisits) {
+      if (v.instance?.status == TripStatus.active && !doneKeys.contains(_keyOf(v))) current ??= v;
+    }
+    current ??= tripVisits.where((v) => v.kind != VisitKind.cancelled && !doneKeys.contains(_keyOf(v))).firstOrNull;
+    current ??= tripVisits.where((v) => doneKeys.contains(_keyOf(v))).lastOrNull;
+    current ??= tripVisits.firstOrNull;
+    // A picked trip that is no longer today's (dropped, or after midnight)
+    // falls back to the default, so the trip line never disappears.
+    bool known(String? key) => key != null && tripVisits.any((v) => _keyOf(v) == key);
+    final selectedKey = known(_tripKey)
+        ? _tripKey
+        : known(fromAlert)
+        ? fromAlert
+        : (current == null ? null : _keyOf(current));
     String tripName(Visit v) =>
         v.scheduled == null ? (v.instance?.title.resolve(context.lang) ?? l.liveTrip) : formatTime(v.scheduled!, op);
     String tripState(Visit v) {
@@ -251,6 +261,9 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
       if (v.kind == VisitKind.cancelled) return l.tripCancelled(name);
       if (doneKeys.contains(_keyOf(v))) return l.tripFinished(name);
       if (v.tripPhase == TripPhase.onTheWay) return l.tripRunning(name);
+      // Timetable only, its time has come: not "next" any more.
+      final start = v.scheduled ?? v.time;
+      if (start != null && !start.isAfter(now)) return l.tripStarted(name);
       return l.tripNext(name);
     }
 
@@ -440,6 +453,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                         Text(
                           nextDayText ?? tripState(selectedVisit),
                           key: const Key('trip-shown'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleSmall,
                         ),
                       ],

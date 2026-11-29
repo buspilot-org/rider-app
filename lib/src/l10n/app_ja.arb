@@ -184,5 +184,6 @@
   "tripCancelled": "運休: {trip}",
   "otherTripsToday": "今日のほかの便",
   "tripNextOn": "次の便: {day} {time}",
-  "dayTomorrow": "明日"
+  "dayTomorrow": "明日",
+  "tripStarted": "{trip}発の便"
 }

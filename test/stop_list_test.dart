@@ -395,6 +395,44 @@ void main() {
       expect(find.text('Next: tomorrow 07:30'), findsOneWidget);
     });
 
+    testWidgets('a cancelled trip does not win over the running one', (tester) async {
+      final api = FakeApi(
+        joined: true,
+        instances: [
+          instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'cancelled'),
+          instance(id: 'ti-0810', tripId: trip0810, serviceDate: '2026-11-23', status: 'active', events: [
+            event(1, 'departed', arrived: kobe(8, 10), departed: kobe(8, 11)),
+          ]),
+        ],
+      );
+      await pumpApp(tester, api: api, now: kobe(8, 15));
+      await openRoute(tester);
+      expect(find.text('Running: 08:10'), findsOneWidget);
+    });
+
+    testWidgets('the destination says arrived on the home card, also without a stop event', (tester) async {
+      final api = FakeApi(
+        joined: true,
+        instances: [
+          for (final (id, trip) in [('ti-0730', trip0730), ('ti-0810', trip0810)])
+            instance(id: id, tripId: trip, serviceDate: '2026-11-23', status: 'completed'),
+        ],
+      );
+      api.subscriptions.add({
+        'id': 'sub-6',
+        'operator_id': opId,
+        'pattern_id': patternId,
+        'stop_sequence': 6,
+        'trigger': 'minutes',
+        'trigger_value': 5,
+        'notify_passed': false,
+        'muted_until': null,
+      });
+      await pumpApp(tester, api: api, now: kobe(10, 0));
+      expect(find.textContaining('Arrived'), findsOneWidget);
+      expect(find.textContaining('Passed'), findsNothing);
+    });
+
     testWidgets('a day without service: no bus today, and when the next one runs', (tester) async {
       // Saturday 2026-11-28; the demo calendar runs on weekdays.
       final saturday = DateTime.utc(2026, 11, 28, 1);
