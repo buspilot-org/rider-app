@@ -332,26 +332,32 @@ DateTime scheduledStart(Trip trip, TripInstance? instance, Operator? op, DateTim
   return atOffset(loc, day, trip.startTime);
 }
 
-/// The first timetable trip of [pattern] on the service day after [now]'s,
-/// at its first stop; null when none runs that day (or the pattern has no
+/// The first timetable trip of [pattern] on a later service day than
+/// [now]'s (up to [maxDays] ahead), at its first stop: service days from
+/// the server (`service_days`: calendars, exceptions, national holidays),
+/// else the calendar's own rules. Null when none runs (or the pattern has no
 /// timetable). Live trips are not known in advance.
-DateTime? firstTripTomorrow({
+DateTime? nextTripAfterToday({
   required Catalog catalog,
   required BusRoute route,
   required TripPattern pattern,
   required DateTime now,
+  int maxDays = 60,
 }) {
   final loc = locationOf(catalog.operator(route.operatorId));
   final today = serviceDay(loc, now);
-  final day = DateTime.utc(today.year, today.month, today.day + 1);
   final first = pattern.stops.isEmpty ? null : pattern.stops.first;
-  if (first == null) return null;
-  DateTime? best;
-  for (final trip in pattern.trips) {
-    final calendar = catalog.calendar(trip.calendarId);
-    if (calendar == null || !catalog.runsOn(calendar, day)) continue;
-    final t = atOffset(loc, day, trip.startTime + first.arrivalOffset);
-    if (best == null || t.isBefore(best)) best = t;
+  if (first == null || pattern.trips.isEmpty) return null;
+  for (var n = 1; n <= maxDays; n++) {
+    final day = DateTime.utc(today.year, today.month, today.day + n);
+    DateTime? best;
+    for (final trip in pattern.trips) {
+      final calendar = catalog.calendar(trip.calendarId);
+      if (calendar == null || !catalog.runsOn(calendar, day)) continue;
+      final t = atOffset(loc, day, trip.startTime + first.arrivalOffset);
+      if (best == null || t.isBefore(best)) best = t;
+    }
+    if (best != null) return best;
   }
-  return best;
+  return null;
 }

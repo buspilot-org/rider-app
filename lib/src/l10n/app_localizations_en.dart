@@ -652,10 +652,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String tripTomorrowFirst(String time) {
-    return 'Tomorrow\'s first trip: $time';
+  String get otherTripsToday => 'Other trips today';
+
+  @override
+  String tripNextOn(String day, String time) {
+    return 'Next: $day $time';
   }
 
   @override
-  String get otherTripsToday => 'Other trips today';
+  String get dayTomorrow => 'tomorrow';
 }

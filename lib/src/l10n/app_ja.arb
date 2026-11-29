@@ -182,6 +182,7 @@
   "tripNext": "次の便: {trip}",
   "tripFinished": "運行終了: {trip}",
   "tripCancelled": "運休: {trip}",
-  "tripTomorrowFirst": "明日の始発: {time}",
-  "otherTripsToday": "今日のほかの便"
+  "otherTripsToday": "今日のほかの便",
+  "tripNextOn": "次の便: {day} {time}",
+  "dayTomorrow": "明日"
 }

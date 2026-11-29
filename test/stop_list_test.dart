@@ -373,7 +373,7 @@ void main() {
       expect(find.text('Arrived'), findsOneWidget);
     });
 
-    testWidgets('after the last trip: the last finished one, and tomorrow\'s first', (tester) async {
+    testWidgets('after the last trip: 運行終了 for a while, then the next trip on another day', (tester) async {
       final api = FakeApi(
         joined: true,
         instances: [
@@ -383,10 +383,32 @@ void main() {
             ]),
         ],
       );
-      await pumpApp(tester, api: api, now: kobe(10, 0));
+      // The 08:10 trip reached the school at 08:36.
+      await pumpApp(tester, api: api, now: kobe(8, 50));
       await openRoute(tester);
       expect(find.text('Finished 08:10'), findsOneWidget);
-      expect(find.text("Tomorrow's first trip: 07:30"), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await pumpApp(tester, api: api, now: kobe(10, 0));
+      await openRoute(tester);
+      expect(find.text('Next: tomorrow 07:30'), findsOneWidget);
+    });
+
+    testWidgets('a day without service: no bus today, and when the next one runs', (tester) async {
+      // Saturday 2026-11-28; the demo calendar runs on weekdays.
+      final saturday = DateTime.utc(2026, 11, 28, 1);
+      await pumpApp(tester, api: FakeApi(joined: true), now: saturday);
+      await openRoute(tester);
+      expect(find.text('No bus today'), findsOneWidget);
+      expect(find.text('Next: Mon 07:30'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await pumpApp(tester, api: FakeApi(joined: true), now: saturday, language: 'ja');
+      await tester.tap(find.text('朝便A'));
+      await tester.pumpAndSettle();
+      expect(find.text('次の便: 月曜 07:30'), findsOneWidget);
     });
 
     testWidgets('the map can be folded away and stays folded', (tester) async {

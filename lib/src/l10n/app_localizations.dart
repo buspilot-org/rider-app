@@ -1112,17 +1112,23 @@ abstract class AppLocalizations {
   /// **'Cancelled {trip}'**
   String tripCancelled(String trip);
 
-  /// No description provided for @tripTomorrowFirst.
-  ///
-  /// In en, this message translates to:
-  /// **'Tomorrow\'s first trip: {time}'**
-  String tripTomorrowFirst(String time);
-
   /// No description provided for @otherTripsToday.
   ///
   /// In en, this message translates to:
   /// **'Other trips today'**
   String get otherTripsToday;
+
+  /// No description provided for @tripNextOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {day} {time}'**
+  String tripNextOn(String day, String time);
+
+  /// No description provided for @dayTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'tomorrow'**
+  String get dayTomorrow;
 }
 
 class _AppLocalizationsDelegate

@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../data/api.dart';
 import '../data/arrivals.dart';
@@ -44,6 +46,24 @@ const mapEtaMaxMinutes = 30;
 VehiclePosition? liveVehicle(TripInstance? instance) {
   final v = instance?.live?.vehicle;
   return v == null ? null : VehiclePosition(LngLat(v.lng, v.lat), v.recordedAt);
+}
+
+/// How long the last trip of the day stays shown as 「運行終了」 after it
+/// reached its last stop, before the line switches to the next trip.
+const finishedShownFor = Duration(minutes: 30);
+
+/// 「明日」, a weekday (「月曜」 / "Mon") within a week, else the date, for a
+/// trip at [t] on a later day than [now] (operator's time zone).
+String dayLabel(BuildContext context, DateTime t, DateTime now, Operator? op) {
+  final loc = locationOf(op);
+  final day = serviceDay(loc, t);
+  final today = serviceDay(loc, now);
+  final days = day.difference(today).inDays;
+  final lang = context.lang;
+  if (days == 1) return context.l10n.dayTomorrow;
+  final local = tz.TZDateTime.from(t, loc);
+  if (days < 7) return lang == 'ja' ? '${DateFormat.E('ja').format(local)}曜' : DateFormat.E(lang).format(local);
+  return DateFormat.MMMd(lang).format(local);
 }
 
 class RouteScreen extends StatefulWidget {
@@ -234,6 +254,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
       return l.tripNext(name);
     }
 
+
     Visit? visitFor(int sequence) {
       for (final v in visitsAt(
         catalog: catalog,
@@ -260,6 +281,21 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final visits = [for (final r in rows) r.visit];
     final nextIndex = nextStopIndex(visits);
     final selectedVisit = rows.isEmpty ? null : rows.first.visit;
+    // Nothing left today (all over or cancelled, or no service): the next
+    // trip on a later day, from the timetable. The last finished one stays
+    // for a short while after it ended, as 「運行終了」.
+    final nothingLeft = tripVisits.every((v) => doneKeys.contains(_keyOf(v)) || v.kind == VisitKind.cancelled);
+    final nextDay = nothingLeft && _tripKey == null && fromAlert == null
+        ? nextTripAfterToday(catalog: catalog, route: route, pattern: pattern, now: now)
+        : null;
+    final lastEnd = tripVisits.isEmpty ? null : visitFor(stops.last.sequence)?.time;
+    final justEnded = selectedVisit != null &&
+        doneKeys.contains(_keyOf(selectedVisit)) &&
+        lastEnd != null &&
+        now.difference(lastEnd) < finishedShownFor;
+    final String? nextDayText = nextDay == null || justEnded
+        ? null
+        : l.tripNextOn(dayLabel(context, nextDay, now, op), formatTime(nextDay, op));
     final instance = selectedVisit?.instance;
     final active = instance?.status == TripStatus.active;
     final travelled = travelledPosition(rows, now);
@@ -386,6 +422,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             ListTile(
               leading: const Icon(Icons.event_busy),
               title: Text(l.arrivalNoBusToday),
+              // A day without service: when the next trip runs.
+              subtitle: nextDayText == null ? null : Text(nextDayText, key: const Key('trip-shown')),
             )
           else if (selectedVisit != null)
             // One trip: the running one, else the next, else the last of
@@ -400,16 +438,10 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          tripState(selectedVisit),
+                          nextDayText ?? tripState(selectedVisit),
                           key: const Key('trip-shown'),
                           style: Theme.of(context).textTheme.titleSmall,
                         ),
-                        if (doneKeys.contains(_keyOf(selectedVisit)) && tripVisits.every((v) => doneKeys.contains(_keyOf(v)) || v.kind == VisitKind.cancelled))
-                          if (firstTripTomorrow(catalog: catalog, route: route, pattern: pattern, now: now) case final t?)
-                            Text(
-                              l.tripTomorrowFirst(formatTime(t, op)),
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                            ),
                       ],
                     ),
                   ),

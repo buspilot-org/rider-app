@@ -74,7 +74,8 @@ int nextStopIndex(List<Visit?> visits) {
 /// unknown (no live data; the timetable time is over).
 enum LeftHow { departed, passedBy, arrived, unknown }
 
-LeftHow leftHow(Visit visit) => visit.terminal && visit.event != null
+LeftHow leftHow(Visit visit) =>
+    visit.terminal && (visit.event != null || visit.instance?.status == TripStatus.completed)
     ? LeftHow.arrived
     : switch (visit.event?.state) {
   StopState.departed => LeftHow.departed,

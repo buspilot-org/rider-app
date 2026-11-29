@@ -229,7 +229,8 @@
   "@tripFinished": {"placeholders": {"trip": {"type": "String"}}},
   "tripCancelled": "Cancelled {trip}",
   "@tripCancelled": {"placeholders": {"trip": {"type": "String"}}},
-  "tripTomorrowFirst": "Tomorrow's first trip: {time}",
-  "@tripTomorrowFirst": {"placeholders": {"time": {"type": "String"}}},
-  "otherTripsToday": "Other trips today"
+  "otherTripsToday": "Other trips today",
+  "tripNextOn": "Next: {day} {time}",
+  "@tripNextOn": {"placeholders": {"day": {"type": "String"}, "time": {"type": "String"}}},
+  "dayTomorrow": "tomorrow"
 }
