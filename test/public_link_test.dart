@@ -142,6 +142,7 @@ void main() {
         clock: () => mondayMorning,
         phoneLanguage: () => 'en',
         mapStyleUrl: '',
+        mapStyleUrlDark: '',
       );
       await tester.pumpWidget(RiderApp(state: state, links: links.stream));
       // The first start finishes on its own (real async, like the app).

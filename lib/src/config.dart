@@ -8,12 +8,29 @@ class AppConfig {
   /// Supabase publishable (anon) key. Public by design; RLS protects data.
   static const supabaseKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 
-  /// MapLibre style URL. Empty: no map, the app shows arrival times only.
-  static const mapStyleUrl = String.fromEnvironment('MAP_STYLE_URL');
+  /// The Buspilot map styles (OpenMapTiles schema), hosted by the website.
+  /// `{lang}` becomes `ja` or `en`. Which tiles they load is decided on the
+  /// server, so the tile source can change without an app update; the app
+  /// never names a tile provider.
+  static const buspilotMapStyle = 'https://buspilot.org/maps/styles/buspilot-{lang}.json';
+  static const buspilotMapStyleDark = 'https://buspilot.org/maps/styles/buspilot-{lang}-dark.json';
 
-  /// Optional dark MapLibre style for the dark theme (brand Colour board,
-  /// "On the map"). Empty: the light style in both themes.
-  static const mapStyleUrlDark = String.fromEnvironment('MAP_STYLE_URL_DARK');
+  /// Development only: a MapLibre style URL instead of the Buspilot styles
+  /// (`{lang}` allowed), or `none` for a build without maps (arrival times
+  /// only). Empty: the Buspilot styles.
+  static const _mapStyleOverride = String.fromEnvironment('MAP_STYLE_OVERRIDE');
+
+  /// Development only: the dark style that goes with [_mapStyleOverride].
+  /// Empty: the override style in both themes.
+  static const _mapStyleOverrideDark = String.fromEnvironment('MAP_STYLE_OVERRIDE_DARK');
+
+  /// Light map style (`{lang}` placeholder). Empty: no map.
+  static const mapStyleUrl =
+      _mapStyleOverride == '' ? buspilotMapStyle : (_mapStyleOverride == 'none' ? '' : _mapStyleOverride);
+
+  /// Dark map style for the dark theme (`{lang}` placeholder). Empty: the
+  /// light style in both themes.
+  static const mapStyleUrlDark = _mapStyleOverride == '' ? buspilotMapStyleDark : _mapStyleOverrideDark;
 
   /// Base URL of the engine's Live API, e.g. http://127.0.0.1:8090 for a
   /// local engine. Empty: live data from Supabase only (polling).

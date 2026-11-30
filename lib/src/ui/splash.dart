@@ -7,12 +7,19 @@ import 'package:material_ui/material_ui.dart';
 import '../push/push_alert.dart';
 import 'brand/buspilot_tokens.dart';
 
-/// How long the symbol animation runs.
-const splashAnimation = Duration(milliseconds: 900);
+/// How long the symbol animation runs. The start delay, the animation and
+/// the fade fit in splashMax with a few frames to spare (980 + 150 ms, the
+/// cap starts the fade at 1050 ms), so the dot normally settles before the
+/// fade; after a long stall the cap wins and the symbol may still be moving
+/// as it fades out.
+const splashAnimation = Duration(milliseconds: 730);
 
-/// The wait before it starts: the system launch screen fades out over the
-/// first frames (Android 12+), the animation should not run under it.
-const splashStartDelay = Duration(milliseconds: 120);
+/// The wait before it starts: the system launch screen (Android 12+) is
+/// still fading out when Flutter reports its first frame, and the first
+/// frames after start-up are often dropped. Measured on the emulator: with
+/// 120 ms, half of the arc drew unseen (rider-app#50). Elsewhere (iOS,
+/// Android before 12) the still ring then shows a moment longer: accepted.
+const splashStartDelay = Duration(milliseconds: 250);
 
 /// The splash never stays longer than this after its first frame on screen
 /// (fade included), even if loading takes longer (then the loading screen, the same still symbol, shows underneath).
@@ -31,8 +38,7 @@ bool splashOnStart({Uri? initialLink, PushAlert? initialAlert}) => initialLink =
 /// Whether the system asks for no motion: Android's animator scale set to
 /// off, or iOS Reduce Motion.
 bool reduceMotion(BuildContext context) =>
-    MediaQuery.maybeDisableAnimationsOf(context) == true ||
-    View.of(context).platformDispatcher.accessibilityFeatures.reduceMotion;
+    MediaQuery.maybeDisableAnimationsOf(context) == true || View.of(context).platformDispatcher.accessibilityFeatures.reduceMotion;
 
 /// The cold-start splash over the whole app: the brand symbol on the logo
 /// tile colour, where the arc draws in and the yellow dot settles at its
@@ -79,8 +85,11 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
     }
     // Times count from the first frame on screen, not from the first build:
     // on a slow phone the system launch screen stays up a while longer.
-    // (Not long, should the engine never report it.)
-    SplashOverlay.firstFrameShown().timeout(const Duration(milliseconds: 600), onTimeout: () {}).then((_) {
+    // (Not for ever, should the engine never report it: a slow first frame
+    // on a cheap phone can take over a second, then the timers would run
+    // under the launch screen and the animation would not be seen. The
+    // timeout can only end the splash earlier, never hold it longer.)
+    SplashOverlay.firstFrameShown().timeout(const Duration(seconds: 2), onTimeout: () {}).then((_) {
       if (!mounted || _done) return;
       // The fade counts: gone after splashMax.
       _cap = Timer(splashMax - splashFade, () => _end(instant: false));
@@ -153,10 +162,7 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
             child: ColoredBox(
               color: BuspilotColors.brandTile,
               child: Center(
-                child: AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, _) => SplashSymbol.at(_controller.value),
-                ),
+                child: AnimatedBuilder(animation: _controller, builder: (context, _) => SplashSymbol.at(_controller.value)),
               ),
             ),
           ),
