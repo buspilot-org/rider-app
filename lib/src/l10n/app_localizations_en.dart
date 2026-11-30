@@ -817,7 +817,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String followSumTrip(String time) {
-    return '$time bus';
+    return 'Bus at $time';
   }
 
   @override

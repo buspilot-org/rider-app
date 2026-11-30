@@ -1403,7 +1403,7 @@ abstract class AppLocalizations {
   /// No description provided for @followSumTrip.
   ///
   /// In en, this message translates to:
-  /// **'{time} bus'**
+  /// **'Bus at {time}'**
   String followSumTrip(String time);
 
   /// No description provided for @followSumDaily.

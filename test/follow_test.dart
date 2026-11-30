@@ -103,7 +103,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(_summary(tester), '08:25 bus · Every day · 5 min before');
+      expect(_summary(tester), 'Bus at 08:25 · Every day · 5 min before');
       // The 07:45 bus is not this follow's: the card shows 08:25.
       expect(find.text('Arrives at Motomachi at 08:25'), findsOneWidget);
     });

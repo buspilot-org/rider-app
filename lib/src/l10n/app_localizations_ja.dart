@@ -775,7 +775,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String followSumTrip(String time) {
-    return '$timeの便';
+    return '$timeに来る便';
   }
 
   @override

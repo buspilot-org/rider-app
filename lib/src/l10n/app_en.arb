@@ -285,7 +285,7 @@
   "followAddAnother": "Add another alert for this stop",
   "followSumSep": " · ",
   "followSumAny": "Any bus",
-  "followSumTrip": "{time} bus",
+  "followSumTrip": "Bus at {time}",
   "@followSumTrip": {"placeholders": {"time": {"type": "String"}}},
   "followSumDaily": "Every day",
   "followSumWeekdays": "Weekdays",

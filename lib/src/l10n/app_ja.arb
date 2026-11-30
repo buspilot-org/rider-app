@@ -231,7 +231,7 @@
   "followAddAnother": "この停留所に別の通知を追加",
   "followSumSep": "・",
   "followSumAny": "すべてのバス",
-  "followSumTrip": "{time}の便",
+  "followSumTrip": "{time}に来る便",
   "followSumDaily": "毎日",
   "followSumWeekdays": "平日",
   "followSumWeekend": "土日",
