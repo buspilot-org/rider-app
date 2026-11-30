@@ -13,8 +13,7 @@ import 'fakes/harness.dart';
 final _splash = find.byKey(const Key('splash'));
 
 /// The symbol the splash draws now.
-SplashSymbol _symbol(WidgetTester tester) =>
-    tester.widget(find.descendant(of: _splash, matching: find.byType(SplashSymbol)));
+SplashSymbol _symbol(WidgetTester tester) => tester.widget(find.descendant(of: _splash, matching: find.byType(SplashSymbol)));
 
 /// Pumps frames as a phone would (every 16 ms) for [ms] milliseconds.
 Future<void> _frames(WidgetTester tester, int ms) async {
@@ -48,17 +47,27 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
   });
 
+  testWidgets('nothing moves before the system splash has faded (rider-app#50)', (tester) async {
+    await pumpApp(tester, api: FakeApi(joined: true), splash: true, settle: false);
+    await tester.pump();
+    // The system splash fades over about the first 250 ms (measured).
+    await _frames(tester, 224);
+    expect((_symbol(tester).arc, _symbol(tester).dotScale), (0, 0), reason: 'the empty ring, under the fading system splash');
+    await _frames(tester, 96);
+    expect(_symbol(tester).arc, greaterThan(0));
+  });
+
+  test('delay, animation and fade fit in the cap with frames to spare', () {
+    expect(splashStartDelay + splashAnimation + splashFade + const Duration(milliseconds: 48), lessThanOrEqualTo(splashMax));
+  });
+
   testWidgets('the tap goes no further, and screen readers see only the splash', (tester) async {
     final semantics = tester.ensureSemantics();
     await pumpApp(tester, api: FakeApi(joined: true), splash: true, settle: false);
     await tester.pump();
     expect(find.bySemanticsLabel('Buspilot'), findsOneWidget);
     expect(find.byTooltip('Settings'), findsOneWidget, reason: 'home is built underneath');
-    expect(
-      find.semantics.byPredicate((n) => n.tooltip == 'Settings'),
-      findsNothing,
-      reason: 'but not reachable by a screen reader',
-    );
+    expect(find.semantics.byPredicate((n) => n.tooltip == 'Settings'), findsNothing, reason: 'but not reachable by a screen reader');
 
     // A tap on the settings button under the splash only ends the splash.
     await tester.tapAt(tester.getCenter(find.byTooltip('Settings')));
