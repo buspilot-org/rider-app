@@ -128,7 +128,10 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
         SnackBar(
           content: Text(text),
           duration: const Duration(seconds: 8),
-          action: SnackBarAction(label: AppLocalizations.of(context).alertShow, onPressed: () => _onOpenedAlert(alert)),
+          action: SnackBarAction(
+            label: AppLocalizations.of(context).alertShow,
+            onPressed: () => _onOpenedAlert(alert),
+          ),
         ),
       );
   }
@@ -210,7 +213,9 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
           unawaited(_navigator.currentState?.push(MaterialPageRoute(builder: (_) => PublicLinkScreen(link: public))));
         }
         if (code != null) {
-          unawaited(_navigator.currentState?.push(MaterialPageRoute(builder: (_) => JoinScreen(initialCode: code))));
+          unawaited(_navigator.currentState?.push(
+            MaterialPageRoute(builder: (_) => JoinScreen(initialCode: code)),
+          ));
         }
       } finally {
         _opening = false;
@@ -267,7 +272,8 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
             builder: (context, child) => Stack(
               fit: StackFit.expand,
               children: [
-                ?child,
+                // Screen readers too: nothing underneath while it shows.
+                if (child != null) ExcludeSemantics(excluding: _splash, child: child),
                 if (_splash) SplashOverlay(ready: state.startup != StartupState.loading, onDone: _endSplash),
               ],
             ),
@@ -335,7 +341,10 @@ class _OfflineStart extends StatelessWidget {
               const SizedBox(height: 8),
               Text(l.startOfflineBody, textAlign: TextAlign.center),
               const SizedBox(height: 24),
-              FilledButton(onPressed: () => AppScope.read(context).retry(), child: Text(l.retry)),
+              FilledButton(
+                onPressed: () => AppScope.read(context).retry(),
+                child: Text(l.retry),
+              ),
             ],
           ),
         ),

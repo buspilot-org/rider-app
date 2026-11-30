@@ -1,6 +1,7 @@
 import 'package:buspilot_rider/src/push/push_alert.dart';
 import 'package:buspilot_rider/src/ui/home_screen.dart';
 import 'package:buspilot_rider/src/ui/join_screen.dart';
+import 'package:buspilot_rider/src/ui/settings_screen.dart';
 import 'package:buspilot_rider/src/ui/splash.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +48,38 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
   });
 
+  testWidgets('the tap goes no further, and screen readers see only the splash', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester, api: FakeApi(joined: true), splash: true, settle: false);
+    await tester.pump();
+    expect(find.bySemanticsLabel('Buspilot'), findsOneWidget);
+    expect(find.byTooltip('Settings'), findsOneWidget, reason: 'home is built underneath');
+    expect(
+      find.semantics.byPredicate((n) => n.tooltip == 'Settings'),
+      findsNothing,
+      reason: 'but not reachable by a screen reader',
+    );
+
+    // A tap on the settings button under the splash only ends the splash.
+    await tester.tapAt(tester.getCenter(find.byTooltip('Settings')));
+    await tester.pumpAndSettle();
+    expect(_splash, findsNothing);
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(find.semantics.byPredicate((n) => n.tooltip == 'Settings'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('loaded just after the animation: fades out, still within 1.2 s', (tester) async {
+    final state = await pumpApp(tester, api: FakeApi(joined: true), splash: true, start: false, settle: false);
+    await tester.pump();
+    await _frames(tester, 1030);
+    expect(_splash, findsOneWidget, reason: 'animation done, still loading');
+    await tester.runAsync(state.start);
+    await _frames(tester, 170);
+    expect(_splash, findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
   testWidgets('ends on its own after the animation, within 1.2 s', (tester) async {
     await pumpApp(tester, api: FakeApi(joined: true), splash: true, settle: false);
     await tester.pump();
@@ -76,7 +109,7 @@ void main() {
     expect((still.arc, still.dotScale), (1, 1));
   });
 
-  testWidgets('a link or a notification at start: no splash, straight to it', (tester) async {
+  test('a link or a notification at start: no splash, straight to it', () {
     expect(splashOnStart(), isTrue);
     expect(splashOnStart(initialLink: Uri.parse('https://buspilot.org/s/5f11dww')), isFalse);
     expect(splashOnStart(initialAlert: const PushAlert(kind: AlertKind.approaching)), isFalse);

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:app_links/app_links.dart';
-import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry;
+import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry, debugPrint;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -14,6 +14,7 @@ import 'src/data/live_api.dart';
 import 'src/data/supabase_api.dart';
 import 'src/platform/install_referrer.dart';
 import 'src/push/fcm_push_service.dart';
+import 'src/push/push_alert.dart';
 import 'src/push/push_service.dart';
 import 'src/state/app_state.dart';
 import 'src/state/local_store.dart';
@@ -50,15 +51,24 @@ Future<void> main() async {
     installReferrer: Platform.isAndroid ? const PlayInstallReferrer() : const NoInstallReferrer(),
   );
   final appLinks = AppLinks();
+  final initialLink = appLinks.getInitialLink().then<Uri?>(
+    (uri) => uri,
+    onError: (Object e) {
+      debugPrint('Initial link unavailable ($e)');
+      return null;
+    },
+  );
   // Read before the first frame (the native launch screen still shows):
-  // opened from a link or a notification, no splash.
-  final initialLink = await appLinks.getInitialLink();
-  final splash = splashOnStart(initialLink: initialLink, initialAlert: await push.initialAlert());
+  // opened from a link or a notification, no splash. Briefly: when unsure,
+  // no splash (an opened notification must never wait behind it).
+  final splash = await Future.wait<Object?>([initialLink, push.initialAlert()])
+      .then((r) => splashOnStart(initialLink: r[0] as Uri?, initialAlert: r[1] as PushAlert?))
+      .timeout(const Duration(milliseconds: 400), onTimeout: () => false);
   // The link that started the app (else, on the first start after
   // installing from a stop's web page, that page's link from the Play
   // install referrer), then links while it runs.
   final links = () async* {
-    final initial = initialLink ?? await state.installLink();
+    final initial = await initialLink ?? await state.installLink();
     if (initial != null) yield initial;
     yield* appLinks.uriLinkStream;
   }();

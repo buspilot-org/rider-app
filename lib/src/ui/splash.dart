@@ -79,8 +79,8 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
     }
     // Times count from the first frame on screen, not from the first build:
     // on a slow phone the system launch screen stays up a while longer.
-    // (Not forever, should the engine never report it.)
-    SplashOverlay.firstFrameShown().timeout(const Duration(seconds: 2), onTimeout: () {}).then((_) {
+    // (Not long, should the engine never report it.)
+    SplashOverlay.firstFrameShown().timeout(const Duration(milliseconds: 600), onTimeout: () {}).then((_) {
       if (!mounted || _done) return;
       // The fade counts: gone after splashMax.
       _cap = Timer(splashMax - splashFade, () => _end(instant: false));
@@ -140,18 +140,23 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
         behavior: HitTestBehavior.opaque,
         // A tap anywhere ends it at once (and goes no further).
         onTapDown: (_) => _end(instant: true),
-        child: AnimatedOpacity(
-          opacity: _fading ? 0 : 1,
-          duration: splashFade,
-          onEnd: () {
-            if (_fading) _finish();
-          },
-          child: ColoredBox(
-            color: BuspilotColors.brandTile,
-            child: Center(
-              child: AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) => SplashSymbol.at(_controller.value),
+        // Screen readers: a double tap ends it too.
+        excludeFromSemantics: true,
+        child: Semantics(
+          onTap: () => _end(instant: true),
+          child: AnimatedOpacity(
+            opacity: _fading ? 0 : 1,
+            duration: splashFade,
+            onEnd: () {
+              if (_fading) _finish();
+            },
+            child: ColoredBox(
+              color: BuspilotColors.brandTile,
+              child: Center(
+                child: AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) => SplashSymbol.at(_controller.value),
+                ),
               ),
             ),
           ),
