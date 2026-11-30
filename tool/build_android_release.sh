@@ -35,5 +35,12 @@ if [ "$signer" != "$upload_sha256" ]; then
   echo "Moved it to $aab.not-upload-signed; do not upload it." >&2
   exit 1
 fi
+# A clear name per app and version, so the other app's bundle can't be
+# picked by mistake when uploading (both apps build app-release.aab).
+version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
+mkdir -p dist
+named="dist/buspilot-rider-${version}.aab"
+cp "$aab" "$named"
 echo
-echo "Bundle: $aab ($(grep -E '^version:' pubspec.yaml)), signed with the upload key."
+echo "Bundle: $named (version $version), signed with the upload key."
+if command -v open >/dev/null && [ "$(uname)" = Darwin ]; then open -R "$named"; fi

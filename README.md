@@ -266,7 +266,7 @@ tool/build_android_release.sh config/demo.json
 
 The script runs `flutter build appbundle --release` under `op run`, which
 passes the password from 1Password to Gradle only, and fails (renaming the
-bundle) unless it is signed with the upload key. The bundle is `build/app/outputs/bundle/release/app-release.aab`.
+bundle) unless it is signed with the upload key. The bundle to upload is `dist/buspilot-rider-<version>.aab` (git-ignored); the script opens it in Finder.
 Check it with `bundletool validate --bundle=<aab>` (`brew install bundletool`).
 
 **Upload.** The maintainer uploads the `.aab` by hand in Play Console
