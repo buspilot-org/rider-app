@@ -118,8 +118,14 @@ class FcmPushService implements PushService {
   Stream<PushAlert> get openedAlerts =>
       FirebaseMessaging.onMessageOpenedApp.map(_alert).where((a) => a != null).cast<PushAlert>();
 
+  /// FCM hands out the initial message only once; main reads it before
+  /// the app starts (no splash then), the app again to open it.
+  late final Future<PushAlert?> _initialAlert = _readInitialAlert();
+
   @override
-  Future<PushAlert?> initialAlert() async {
+  Future<PushAlert?> initialAlert() => _initialAlert;
+
+  Future<PushAlert?> _readInitialAlert() async {
     try {
       final m = await _messaging.getInitialMessage();
       return m == null ? null : _alert(m);
