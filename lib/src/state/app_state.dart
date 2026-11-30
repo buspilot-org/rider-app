@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show ThemeMode;
 
 import '../config.dart';
 import '../data/api.dart';
@@ -138,6 +139,23 @@ class AppState extends ChangeNotifier {
     if (chosen != null) return chosen;
     final phone = _phoneLanguage();
     return supportedLanguages.contains(phone) ? phone : 'en';
+  }
+
+  /// Auto (follow the phone), light or dark; remembered on this phone only.
+  /// Anything else stored counts as Auto.
+  ThemeMode get themeMode => switch (store.theme) {
+    'light' => ThemeMode.light,
+    'dark' => ThemeMode.dark,
+    _ => ThemeMode.system,
+  };
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    await store.setTheme(switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => null,
+    });
+    notifyListeners();
   }
 
   Future<void> setLanguage(String? value) async {

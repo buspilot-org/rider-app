@@ -12,6 +12,7 @@ class LocalStore {
   final SharedPreferencesWithCache _prefs;
 
   static const _language = 'language';
+  static const _theme = 'theme';
   static const _onboarded = 'onboarded';
   static const _newsReadAt = 'news_read_at';
   static const _catalog = 'cache.catalog';
@@ -25,6 +26,7 @@ class LocalStore {
 
   static const keys = {
     _language,
+    _theme,
     _onboarded,
     _newsReadAt,
     _catalog,
@@ -48,6 +50,12 @@ class LocalStore {
   Future<void> setLanguage(String? value) => value == null
       ? _prefs.remove(_language)
       : _prefs.setString(_language, value);
+
+  /// "light", "dark", or null to follow the phone (Auto).
+  String? get theme => _prefs.getString(_theme);
+  Future<void> setTheme(String? value) => value == null
+      ? _prefs.remove(_theme)
+      : _prefs.setString(_theme, value);
 
   /// The language was chosen on first start.
   bool get onboarded => _prefs.getBool(_onboarded) ?? false;
