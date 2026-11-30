@@ -113,13 +113,16 @@ update public.stop_event e
  where tis.trip_instance_id = e.trip_instance_id and tis.stop_sequence = e.stop_sequence
    and e.trip_instance_id = 'd0000000-0000-4000-8000-0000000009d1';
 
--- Between Sannomiya and Motomachi.
-insert into public.vehicle_state (vehicle_id, operator_id, trip_instance_id, location, speed_kmh, heading, recorded_at)
+-- Between Sannomiya and Motomachi, on the trip (a position is only stored
+-- while on a trip or just after it).
+insert into public.vehicle_state (vehicle_id, operator_id, trip_instance_id, phase, location, speed_kmh, heading,
+                                  recorded_at)
 values ('d0000000-0000-4000-8000-000000000701', 'd0000000-0000-4000-8000-000000000001',
-        'd0000000-0000-4000-8000-0000000009b1', 'SRID=4326;POINT(135.1912 34.6922)', 22, 240, now())
+        'd0000000-0000-4000-8000-0000000009b1', 'on_trip', 'SRID=4326;POINT(135.1912 34.6922)', 22, 240, now())
 on conflict (vehicle_id) do update
-  set trip_instance_id = excluded.trip_instance_id, location = excluded.location,
-      recorded_at = excluded.recorded_at, speed_kmh = excluded.speed_kmh, heading = excluded.heading;
+  set trip_instance_id = excluded.trip_instance_id, phase = excluded.phase, at_stop_id = null, accuracy_m = null,
+      location = excluded.location, recorded_at = excluded.recorded_at, speed_kmh = excluded.speed_kmh,
+      heading = excluded.heading;
 
 update public.route
    set visibility = case when :'map' = 'on' then 'invited_map'::public.route_visibility end
