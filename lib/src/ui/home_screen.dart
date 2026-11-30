@@ -318,7 +318,7 @@ class _FollowNoticeCardState extends State<_FollowNoticeCard> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -331,6 +331,7 @@ class _FollowNoticeCardState extends State<_FollowNoticeCard> {
               ],
             ),
             Wrap(
+              // Full width, so the buttons sit on the right.
               alignment: WrapAlignment.end,
               children: [
                 if (canFollowNearby)
