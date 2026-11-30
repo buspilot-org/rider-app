@@ -299,7 +299,7 @@ void main() {
             {'en': 'Evening route B', 'ja': '夕便B'},
           ],
         }),
-        notice('c', 'ended', 'trip_removed', extra: {'scope': 'trip', 'trip_id': 'deleted', 'trip_time': 27900}),
+        notice('c', 'ended', 'trip_removed', extra: {'scope': 'trip', 'trip_id': 'deleted', 'trip_start_time': 27000, 'trip_stop_time': 27900}),
         notice('d', 'ended', 'trip_skips_stop', extra: {'scope': 'trip', 'trip_id': trip0810}),
         notice('e', 'ended', 'no_access', extra: {'route_ids': <String>['unknown']}),
         notice('f', 'ended', 'routes_gone', extra: {'route_ids': <String>['unknown']}),
@@ -309,8 +309,8 @@ void main() {
         'Motomachi is no longer a bus stop. Alerts for this stop have stopped.',
         'Evening route B no longer stops at Motomachi. Alerts for your other routes go on.',
         'The 07:45 bus at Motomachi no longer runs. Alerts for this stop have stopped.',
-        // The departure still exists: its time from the timetable.
-        'The 08:25 bus no longer stops at Motomachi. Alerts for this stop have stopped.',
+        // The departure still exists: when it starts, from the timetable.
+        'The bus leaving at 08:10 no longer stops at Motomachi. Alerts for this stop have stopped.',
         'The route at Motomachi is no longer shown on this phone. Alerts for this stop have stopped.',
         // A route the phone cannot name any more.
         'The routes you chose no longer stop at Motomachi. Alerts for this stop have stopped.',
@@ -323,7 +323,7 @@ void main() {
         '停留所「元町」はなくなりました。通知を止めました。',
         '夕便Bは「元町」に止まらなくなりました。ほかの路線の通知は続きます。',
         '「元町」の07:45の便はなくなりました。通知を止めました。',
-        '08:25の便は「元町」に止まらなくなりました。通知を止めました。',
+        '08:10発の便は「元町」に止まらなくなりました。通知を止めました。',
         '「元町」の路線は、この端末では表示できなくなりました。通知を止めました。',
         '選んだ路線は「元町」に止まらなくなりました。通知を止めました。',
       ]) {

@@ -895,7 +895,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String noticeTripSkips(String stop, String time) {
-    return 'The $time bus no longer stops at $stop. Alerts for this stop have stopped.';
+    return 'The bus leaving at $time no longer stops at $stop. Alerts for this stop have stopped.';
   }
 
   @override

@@ -847,7 +847,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String noticeTripSkips(String stop, String time) {
-    return '$timeの便は「$stop」に止まらなくなりました。通知を止めました。';
+    return '$time発の便は「$stop」に止まらなくなりました。通知を止めました。';
   }
 
   @override

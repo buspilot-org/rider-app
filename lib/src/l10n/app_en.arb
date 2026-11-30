@@ -313,7 +313,7 @@
   "@noticeRoutesEndedNoName": {"placeholders": {"stop": {"type": "String"}}},
   "noticeRoutesNarrowedNoName": "Some routes you chose no longer stop at {stop}. Alerts for your other routes go on.",
   "@noticeRoutesNarrowedNoName": {"placeholders": {"stop": {"type": "String"}}},
-  "noticeTripSkips": "The {time} bus no longer stops at {stop}. Alerts for this stop have stopped.",
+  "noticeTripSkips": "The bus leaving at {time} no longer stops at {stop}. Alerts for this stop have stopped.",
   "@noticeTripSkips": {"placeholders": {"stop": {"type": "String"}, "time": {"type": "String"}}},
   "noticeTripSkipsNoTime": "Your bus no longer stops at {stop}. Alerts for this stop have stopped.",
   "@noticeTripSkipsNoTime": {"placeholders": {"stop": {"type": "String"}}},

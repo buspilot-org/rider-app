@@ -1499,7 +1499,7 @@ abstract class AppLocalizations {
   /// No description provided for @noticeTripSkips.
   ///
   /// In en, this message translates to:
-  /// **'The {time} bus no longer stops at {stop}. Alerts for this stop have stopped.'**
+  /// **'The bus leaving at {time} no longer stops at {stop}. Alerts for this stop have stopped.'**
   String noticeTripSkips(String stop, String time);
 
   /// No description provided for @noticeTripSkipsNoTime.

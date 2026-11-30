@@ -517,9 +517,12 @@ class FollowNotice {
   /// keeps them (the routes may be gone).
   List<I18nText> get routeNames => [for (final n in (json['route_names'] as List? ?? const [])) I18nText.fromJson(n)];
 
-  /// The followed departure's time at the stop (seconds after midnight),
-  /// where the server keeps it.
-  int? get tripTime => (json['trip_time'] as num?)?.toInt();
+  /// The followed departure's first time at the stop (seconds after
+  /// midnight of the service day); null when it no longer stops there.
+  int? get tripStopTime => (json['trip_stop_time'] as num?)?.toInt();
+
+  /// When the followed departure starts (seconds after midnight).
+  int? get tripStartTime => (json['trip_start_time'] as num?)?.toInt();
 
   /// A stop nearby that the same buses still serve, if there is one.
   String? get nearbyStopId => json['nearby_stop_id'] as String?;

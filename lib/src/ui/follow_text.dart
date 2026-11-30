@@ -91,19 +91,29 @@ String followNoticeText(BuildContext context, FollowNotice n, Catalog catalog) {
     ];
   }
   final routes = names.join(lang == 'ja' ? '、' : ', ');
-  int? time = n.tripTime;
-  if (time == null && n.tripId != null && n.stopId != null) {
-    for (final d in departuresAt(catalog, n.stopId!)) {
-      if (d.trip.id == n.tripId) time = d.secondsAtStop;
+  // The departure: its time at the stop, else (it skips the stop now) when
+  // it starts. From the notice, else from the timetable if still there.
+  int? stopTime = n.tripStopTime;
+  int? startTime = n.tripStartTime;
+  if (n.tripId case final tripId?) {
+    if (stopTime == null && n.stopId != null) {
+      for (final d in departuresAt(catalog, n.stopId!)) {
+        if (d.trip.id == tripId) stopTime = d.secondsAtStop;
+      }
+    }
+    if (startTime == null) {
+      for (final t in catalog.patternOfTrip(tripId)?.$2.trips ?? const <Trip>[]) {
+        if (t.id == tripId) startTime = t.startTime;
+      }
     }
   }
   switch (n.reason) {
     case FollowChangeReason.stopRemoved:
       return l.noticeStopRemoved(stop);
     case FollowChangeReason.tripRemoved:
-      return time == null ? l.noticeTripEndedNoTime(stop) : l.noticeTripEnded(stop, formatSeconds(time));
+      return stopTime == null ? l.noticeTripEndedNoTime(stop) : l.noticeTripEnded(stop, formatSeconds(stopTime));
     case FollowChangeReason.tripSkipsStop:
-      return time == null ? l.noticeTripSkipsNoTime(stop) : l.noticeTripSkips(stop, formatSeconds(time));
+      return startTime == null ? l.noticeTripSkipsNoTime(stop) : l.noticeTripSkips(stop, formatSeconds(startTime));
     case FollowChangeReason.noAccess:
       return l.noticeNoAccess(stop);
     case FollowChangeReason.routeStopped:

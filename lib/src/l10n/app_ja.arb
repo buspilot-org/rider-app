@@ -247,7 +247,7 @@
   "noticeClose": "OK",
   "noticeRoutesEndedNoName": "選んだ路線は「{stop}」に止まらなくなりました。通知を止めました。",
   "noticeRoutesNarrowedNoName": "「{stop}」に止まらなくなった路線があります。ほかの路線の通知は続きます。",
-  "noticeTripSkips": "{time}の便は「{stop}」に止まらなくなりました。通知を止めました。",
+  "noticeTripSkips": "{time}発の便は「{stop}」に止まらなくなりました。通知を止めました。",
   "noticeTripSkipsNoTime": "フォローしていた便は「{stop}」に止まらなくなりました。通知を止めました。",
   "noticeNoAccess": "「{stop}」の路線は、この端末では表示できなくなりました。通知を止めました。",
   "followTripGone": "この便は時刻表からなくなりました。ほかの便を選んでください。",
