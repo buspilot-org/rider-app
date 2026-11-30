@@ -79,15 +79,13 @@ void main() {
     await tester.tap(find.text('Morning route A').hitTestable());
     await pumpUntil(tester, find.byKey(const ValueKey('stop-2')));
     await tester.tap(find.byKey(const ValueKey('stop-2')));
+    // The save button is pinned at the bottom: one tap.
     await pumpUntil(tester, find.byKey(const Key('save-alert')));
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('save-alert')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
     await tester.tap(find.byKey(const Key('save-alert')));
     await pumpUntil(tester, find.text('Stop followed'));
 
+    // Back once the follow screen has closed.
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await pumpUntil(tester, find.byType(StopCard));
     expect(
@@ -151,6 +149,8 @@ void main() {
     }
 
     // Delete my data from settings: rpc/delete_my_device, then sign out.
+    // After the way back from the route has finished.
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Settings'));
     await pumpUntil(tester, find.text('Delete my data'));
     await tester.scrollUntilVisible(
