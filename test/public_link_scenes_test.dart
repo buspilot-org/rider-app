@@ -128,6 +128,16 @@ void main() {
       await _shoot(tester, '${46 + n}-scan-again-ios-$lang');
     });
 
+    for (final mode in ['light', 'dark']) {
+      testWidgets('scene: screen colours in settings, $mode ($lang)', skip: !_write, (tester) async {
+        _phone(tester);
+        final state = await _app(tester, FakeApi(joined: true), lang: lang);
+        await tester.runAsync(() => state.setThemeMode(mode == 'dark' ? ThemeMode.dark : ThemeMode.light));
+        await tester.tap(find.byIcon(Icons.settings_outlined));
+        await _shoot(tester, '${60 + n}-theme-$mode-$lang');
+      });
+    }
+
     testWidgets('scene: settings, routes from QR codes ($lang)', skip: !_write, (tester) async {
       _phone(tester);
       await _app(tester, FakeApi()..publicJoined = true, lang: lang);

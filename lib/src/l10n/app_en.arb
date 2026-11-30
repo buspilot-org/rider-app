@@ -122,6 +122,12 @@
 
   "settingsTitle": "Settings",
   "settingsLanguage": "Language",
+  "settingsTheme": "Screen colours",
+  "themeAuto": "Auto",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "themeAutoHint": "Auto follows this phone's setting.",
+  "@themeAuto": {"description": "Theme choice: follow the phone (light or dark). Same three labels in every Buspilot app and site."},
   "settingsOperators": "Bus services",
   "leave": "Leave",
   "leaveConfirmTitle": "Leave {operator}?",

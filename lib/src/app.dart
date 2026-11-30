@@ -231,6 +231,7 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
             debugShowCheckedModeBanner: false,
             theme: buildTheme(Brightness.light),
             darkTheme: buildTheme(Brightness.dark),
+            themeMode: state.themeMode,
             locale: chosen == null ? null : Locale(chosen),
             supportedLocales: AppLocalizations.supportedLocales,
             // Not AppLocalizations.localizationsDelegates: the generated list

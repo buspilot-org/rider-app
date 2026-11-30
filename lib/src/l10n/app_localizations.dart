@@ -644,6 +644,36 @@ abstract class AppLocalizations {
   /// **'Language'**
   String get settingsLanguage;
 
+  /// No description provided for @settingsTheme.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen colours'**
+  String get settingsTheme;
+
+  /// Theme choice: follow the phone (light or dark). Same three labels in every Buspilot app and site.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get themeAuto;
+
+  /// No description provided for @themeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get themeLight;
+
+  /// No description provided for @themeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get themeDark;
+
+  /// No description provided for @themeAutoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto follows this phone\'s setting.'**
+  String get themeAutoHint;
+
   /// No description provided for @settingsOperators.
   ///
   /// In en, this message translates to:

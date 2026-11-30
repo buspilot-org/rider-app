@@ -102,6 +102,11 @@
 
   "settingsTitle": "設定",
   "settingsLanguage": "言語",
+  "settingsTheme": "画面の色",
+  "themeAuto": "自動",
+  "themeLight": "ライト",
+  "themeDark": "ダーク",
+  "themeAutoHint": "自動は端末の設定に合わせます。",
   "settingsOperators": "バスサービス",
   "leave": "退出",
   "leaveConfirmTitle": "{operator} から退出しますか？",

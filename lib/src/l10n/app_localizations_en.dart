@@ -340,6 +340,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLanguage => 'Language';
 
   @override
+  String get settingsTheme => 'Screen colours';
+
+  @override
+  String get themeAuto => 'Auto';
+
+  @override
+  String get themeLight => 'Light';
+
+  @override
+  String get themeDark => 'Dark';
+
+  @override
+  String get themeAutoHint => 'Auto follows this phone\'s setting.';
+
+  @override
   String get settingsOperators => 'Bus services';
 
   @override

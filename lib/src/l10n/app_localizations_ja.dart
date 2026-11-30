@@ -324,6 +324,21 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsLanguage => '言語';
 
   @override
+  String get settingsTheme => '画面の色';
+
+  @override
+  String get themeAuto => '自動';
+
+  @override
+  String get themeLight => 'ライト';
+
+  @override
+  String get themeDark => 'ダーク';
+
+  @override
+  String get themeAutoHint => '自動は端末の設定に合わせます。';
+
+  @override
   String get settingsOperators => 'バスサービス';
 
   @override

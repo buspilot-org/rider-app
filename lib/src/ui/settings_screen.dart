@@ -41,6 +41,7 @@ class SettingsScreen extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const LanguageScreen(onboarding: false)),
             ),
           ),
+          const ThemeChoice(),
           // Only QR-code routes: no empty operators header above them.
           if (members.isNotEmpty || publicRoutes.isEmpty) header(l.settingsOperators),
           if (members.isEmpty && publicRoutes.isEmpty)
@@ -163,5 +164,48 @@ class SettingsScreen extends StatelessWidget {
     } catch (e) {
       if (context.mounted) showError(context, e);
     }
+  }
+}
+
+/// Screen colours: Auto (follows the phone), Light or Dark. The same three
+/// labels as in the crew app, Office and the website.
+class ThemeChoice extends StatelessWidget {
+  const ThemeChoice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final l = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.contrast, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              const SizedBox(width: 16),
+              Expanded(child: Text(l.settingsTheme, style: Theme.of(context).textTheme.bodyLarge)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SegmentedButton<ThemeMode>(
+            key: const Key('theme-choice'),
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: ThemeMode.system, label: Text(l.themeAuto, key: const Key('theme-system'))),
+              ButtonSegment(value: ThemeMode.light, label: Text(l.themeLight, key: const Key('theme-light'))),
+              ButtonSegment(value: ThemeMode.dark, label: Text(l.themeDark, key: const Key('theme-dark'))),
+            ],
+            selected: {state.themeMode},
+            onSelectionChanged: (s) => AppScope.read(context).setThemeMode(s.single),
+          ),
+          const SizedBox(height: 4),
+          Text(l.themeAutoHint, style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          )),
+        ],
+      ),
+    );
   }
 }
