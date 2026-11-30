@@ -174,7 +174,9 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
     if (state.startup == StartupState.chooseLanguage) _pendingAlert = null;
     if (state.startup != StartupState.chooseLanguage) _quickStarted = false;
     // First start from a stop's QR code: no language screen first (the
-    // phone's language, changeable in settings); the bus comes first.
+    // phone's language, changeable in settings); the bus comes first. Also
+    // after "delete my data" (back at the language screen): the link is a
+    // clear sign of what the rider wants.
     if (state.startup == StartupState.chooseLanguage && _pendingPublic != null && !_quickStarted) {
       _quickStarted = true;
       unawaited(state.finishOnboarding(null));

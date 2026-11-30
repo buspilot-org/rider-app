@@ -68,7 +68,15 @@ class AppState extends ChangeNotifier {
   /// from (the website's Play button carries it), read once.
   Future<Uri?> installLink() async {
     if (store.onboarded || store.installReferrerRead) return null;
-    final referrer = await installReferrer.read();
+    final String? referrer;
+    try {
+      referrer = await installReferrer.read();
+    } catch (e) {
+      // Play did not answer (yet): try again on the next start.
+      debugPrint('Install referrer not read: $e');
+      return null;
+    }
+    // Play answered (with or without a referrer): never again.
     await store.setInstallReferrerRead();
     return publicLinkFromReferrer(referrer)?.uri;
   }
@@ -575,7 +583,9 @@ class AppState extends ChangeNotifier {
     }
     PublicJoinStatus? problem;
     var changed = false;
-    for (final id in target.routeIds) {
+    // A stop served by many public routes: the first few (the server allows
+    // 30 additions an hour and 50 in all), enough to show the stop.
+    for (final id in target.routeIds.take(maxRoutesPerStopLink)) {
       // Seen already (joined operator, added before): nothing to add.
       if (catalog.route(id) != null) continue;
       final status = await api.joinPublicRoute(id);
@@ -641,11 +651,14 @@ class AppState extends ChangeNotifier {
   /// Removes a public route added from a link, with the stops followed on it
   /// (a followed stop would keep the route on this phone).
   Future<void> leavePublicRoute(BusRoute route) async {
+    // The route first: if that fails, the followed stops are still there.
+    // If a stop fails afterwards, the route still shows and Remove finishes
+    // the job.
+    await api.leavePublicRoute(route.id);
     final patterns = {for (final p in route.patterns) p.id};
     for (final s in catalog.subscriptions) {
       if (s.id != null && patterns.contains(s.patternId)) await api.deleteSubscription(s.id!);
     }
-    await api.leavePublicRoute(route.id);
     await refresh();
   }
 
@@ -774,6 +787,9 @@ class AppState extends ChangeNotifier {
   final from = DateTime.utc(today.year, today.month);
   return (from, from.add(const Duration(days: 399)));
 }
+
+/// Public routes added at most from one stop's QR code.
+const maxRoutesPerStopLink = 5;
 
 enum PublicOpenStatus {
   /// Added (or seen already): open [PublicOpenResult.routeId].

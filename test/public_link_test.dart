@@ -13,6 +13,11 @@ import 'fakes/fake_api.dart';
 import 'fakes/fake_engine.dart';
 import 'fakes/harness.dart';
 
+class _NoAnswer implements InstallReferrer {
+  @override
+  Future<String?> read() async => throw TimeoutException('no answer');
+}
+
 class _Referrer implements InstallReferrer {
   _Referrer(this.value);
   final String? value;
@@ -105,6 +110,13 @@ void main() {
       await store.clear();
       expect(store.installReferrerRead, isTrue);
       expect(await state.installLink(), isNull);
+    });
+
+    test('Play did not answer: asked again on the next start', () async {
+      final store = await freshStore(onboarded: false);
+      final state = AppState(api: FakeApi(), store: store, installReferrer: _NoAnswer());
+      expect(await state.installLink(), isNull);
+      expect(store.installReferrerRead, isFalse);
     });
 
     test('not read when the app was used before, nothing for an organic install', () async {
@@ -212,6 +224,49 @@ void main() {
       await links.close();
     });
 
+    testWidgets('a stop code under /r/: not found, with the operator the code names', (tester) async {
+      final api = FakeApi();
+      final links = StreamController<Uri>();
+      // No engine: the operator comes from the resolved code itself.
+      await pumpApp(tester, api: api, links: links.stream);
+      links.add(Uri.parse('https://buspilot.org/r/5f11dww'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('public-ended')), findsOneWidget);
+      expect(find.text('School office'), findsOneWidget);
+      expect(api.calls.where((c) => c.startsWith('joinPublic')), isEmpty);
+      await links.close();
+    });
+
+    testWidgets('rate limited, and no useful answer', (tester) async {
+      final api = FakeApi()..joinAnswers.addAll([PublicJoinStatus.rateLimited, PublicJoinStatus.notChecked]);
+      final links = StreamController<Uri>();
+      await pumpApp(tester, api: api, links: links.stream);
+      links.add(Uri.parse('https://buspilot.org/r/r5hn21b'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('scan again in an hour'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 4)));
+      links.add(Uri.parse('https://buspilot.org/r/r5hn21b'));
+      await tester.pumpAndSettle();
+      expect(find.text('The bus times could not be opened. Please try again.'), findsOneWidget);
+      expect(find.byKey(const Key('public-retry')), findsOneWidget);
+      await links.close();
+    });
+
+    testWidgets('the same link twice at once opens one screen', (tester) async {
+      final api = FakeApi();
+      final links = StreamController<Uri>();
+      await pumpApp(tester, api: api, links: links.stream);
+      final link = Uri.parse('https://buspilot.org/r/r5hn21b');
+      links
+        ..add(link)
+        ..add(link);
+      await tester.pumpAndSettle();
+      expect(api.calls.where((c) => c.startsWith('resolve')), hasLength(1));
+      await links.close();
+    });
+
     testWidgets('too many routes: says what to do', (tester) async {
       final api = FakeApi()..joinAnswers.add(PublicJoinStatus.limitReached);
       final links = StreamController<Uri>();
@@ -267,6 +322,18 @@ void main() {
     expect(api.calls, contains('leavePublic:$routeId'));
     expect(api.subscriptions, isEmpty);
     expect(find.text('Routes from QR codes'), findsNothing);
+  });
+
+  test('removing a route that fails on the server keeps the followed stops', () async {
+    final api = FakeApi()
+      ..publicJoined = true
+      ..subscriptions.add({'id': 'sub-3', 'operator_id': opId, 'pattern_id': patternId, 'stop_sequence': 3});
+    final state = AppState(api: api, store: await freshStore(), clock: () => mondayMorning);
+    await state.start();
+    final route = state.catalog.route(routeId)!;
+    api.offline = true;
+    await expectLater(state.leavePublicRoute(route), throwsA(isA<OfflineException>()));
+    expect(api.subscriptions, hasLength(1));
   });
 
   testWidgets('iOS: an empty first start offers to scan the code again', (tester) async {

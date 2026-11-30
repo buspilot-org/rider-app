@@ -235,7 +235,12 @@ Future<void> openOperatorLink(BuildContext context, OperatorLink link) async {
   final uri = Uri.tryParse(link.url);
   // The server allows only https, mailto and tel; check again here.
   if (uri == null || !{'https', 'mailto', 'tel'}.contains(uri.scheme)) return;
-  final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  bool ok;
+  try {
+    ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (e) {
+    ok = false; // No app for mailto: or tel:, for example.
+  }
   if (!ok && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.genericError)));
   }
