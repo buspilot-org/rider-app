@@ -8,10 +8,11 @@ import '../push/push_alert.dart';
 import 'brand/buspilot_tokens.dart';
 
 /// How long the symbol animation runs. The start delay, the animation and
-/// the fade fit in splashMax with a few frames to spare (990 + 150 ms, the
+/// the fade fit in splashMax with a few frames to spare (980 + 150 ms, the
 /// cap starts the fade at 1050 ms), so the dot normally settles before the
-/// fade; after a long stall the cap wins and it settles during the fade.
-const splashAnimation = Duration(milliseconds: 740);
+/// fade; after a long stall the cap wins and the symbol may still be moving
+/// as it fades out.
+const splashAnimation = Duration(milliseconds: 730);
 
 /// The wait before it starts: the system launch screen (Android 12+) is
 /// still fading out when Flutter reports its first frame, and the first

@@ -50,15 +50,20 @@ void main() {
   testWidgets('nothing moves before the system splash has faded (rider-app#50)', (tester) async {
     await pumpApp(tester, api: FakeApi(joined: true), splash: true, settle: false);
     await tester.pump();
-    // The system splash fades over about the first 250 ms (measured).
-    await _frames(tester, 224);
-    expect((_symbol(tester).arc, _symbol(tester).dotScale), (0, 0), reason: 'the empty ring, under the fading system splash');
-    await _frames(tester, 96);
+    // The system splash fades over about the first 250 ms (measured): the
+    // empty ring on every frame until then.
+    for (var t = 16; t <= 256; t += 16) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect((_symbol(tester).arc, _symbol(tester).dotScale), (0, 0), reason: 'still at $t ms, under the fading system splash');
+    }
+    await _frames(tester, 64);
     expect(_symbol(tester).arc, greaterThan(0));
   });
 
   test('delay, animation and fade fit in the cap with frames to spare', () {
-    expect(splashStartDelay + splashAnimation + splashFade + const Duration(milliseconds: 48), lessThanOrEqualTo(splashMax));
+    // Four frames: the ticker starts on the vsync after the timer, and the end
+    // is seen on a frame, so about one is used up by that.
+    expect(splashStartDelay + splashAnimation + splashFade + const Duration(milliseconds: 64), lessThanOrEqualTo(splashMax));
   });
 
   testWidgets('the tap goes no further, and screen readers see only the splash', (tester) async {
