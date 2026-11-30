@@ -23,6 +23,14 @@ cd "$(dirname "$0")/.."
 command -v op >/dev/null || { echo "The 1Password CLI (op) is needed." >&2; exit 1; }
 command -v keytool >/dev/null || { echo "keytool (a JDK) is needed on PATH." >&2; exit 1; }
 
+# A clear name per app and version, so the other app's bundle can't be
+# picked by mistake when uploading (both apps build app-release.aab).
+version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
+[ -n "$version" ] || { echo "No version: line in pubspec.yaml." >&2; exit 1; }
+named="dist/buspilot-rider-${version}.aab"
+mkdir -p dist
+rm -f "$named"  # never leave an older bundle under this name if the build fails
+
 export BUSPILOT_UPLOAD_STORE_PASSWORD="${BUSPILOT_UPLOAD_STORE_PASSWORD:-op://Private/Buspilot rider upload key/password}"
 
 op run -- flutter build appbundle --release --dart-define-from-file="$config"
@@ -35,5 +43,7 @@ if [ "$signer" != "$upload_sha256" ]; then
   echo "Moved it to $aab.not-upload-signed; do not upload it." >&2
   exit 1
 fi
+cp "$aab" "$named"
 echo
-echo "Bundle: $aab ($(grep -E '^version:' pubspec.yaml)), signed with the upload key."
+echo "Bundle: $named (version $version), signed with the upload key."
+if command -v open >/dev/null && [ "$(uname)" = Darwin ]; then open -R "$named" || true; fi
