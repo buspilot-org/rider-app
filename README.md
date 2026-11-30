@@ -18,22 +18,23 @@ in its clone) and put its URL and publishable key in `config/local.json`
 ```json
 {
   "SUPABASE_URL": "http://127.0.0.1:55321",
-  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_…",
-  "MAP_STYLE_URL": "",
-  "MAP_STYLE_URL_DARK": ""
+  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_…"
 }
 ```
 
-`MAP_STYLE_URL` is a MapLibre style. Empty means no map: the app then shows
-arrival times only, which is all most audiences may see anyway. Any style
-without a key works for development, for example
-`https://tiles.openfreemap.org/styles/liberty` (the tile provider for
-production is still open).
+Maps use the Buspilot styles from the website
+(`https://buspilot.org/maps/styles/buspilot-{ja,en}[-dark].json`): Japanese or
+English labels by the app language, the dark style in the dark theme. The
+styles decide which tiles are loaded, so the tile source can change on the
+server without an app update; the app never names a tile provider. The map's
+ⓘ button shows the attribution from the style (© OpenStreetMap contributors,
+© OpenMapTiles).
 
-`MAP_STYLE_URL_DARK` is an optional dark style for the dark theme. With it,
-the route casing takes the background colour and stops use the dark stop
-marker (brand Colour board, "On the map"). Empty means the light style in
-both themes, with the light casing and markers.
+For development only, `MAP_STYLE_OVERRIDE` replaces the Buspilot styles with
+another MapLibre style URL (`{lang}` becomes `ja` or `en`), for example a
+local preview of the brand styles; `MAP_STYLE_OVERRIDE_DARK` is its dark
+counterpart (empty: the override style in both themes). `"MAP_STYLE_OVERRIDE":
+"none"` builds without maps (arrival times only).
 
 ```bash
 flutter pub get
