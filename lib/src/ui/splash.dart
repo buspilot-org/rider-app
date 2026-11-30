@@ -7,12 +7,16 @@ import 'package:material_ui/material_ui.dart';
 import '../push/push_alert.dart';
 import 'brand/buspilot_tokens.dart';
 
-/// How long the symbol animation runs.
-const splashAnimation = Duration(milliseconds: 900);
+/// How long the symbol animation runs. With the start delay and the fade it
+/// fits in splashMax (1030 + 150 ms), so the dot always settles before the
+/// fade.
+const splashAnimation = Duration(milliseconds: 780);
 
-/// The wait before it starts: the system launch screen fades out over the
-/// first frames (Android 12+), the animation should not run under it.
-const splashStartDelay = Duration(milliseconds: 120);
+/// The wait before it starts: the system launch screen (Android 12+) is
+/// still fading out when Flutter reports its first frame, and the first
+/// frames after start-up are often dropped. Measured on the emulator: with
+/// 120 ms, half of the arc drew unseen (rider-app#50).
+const splashStartDelay = Duration(milliseconds: 250);
 
 /// The splash never stays longer than this after its first frame on screen
 /// (fade included), even if loading takes longer (then the loading screen, the same still symbol, shows underneath).
@@ -79,8 +83,10 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
     }
     // Times count from the first frame on screen, not from the first build:
     // on a slow phone the system launch screen stays up a while longer.
-    // (Not long, should the engine never report it.)
-    SplashOverlay.firstFrameShown().timeout(const Duration(milliseconds: 600), onTimeout: () {}).then((_) {
+    // (Not for ever, should the engine never report it: a slow first frame
+    // on a cheap phone can take over a second, then the timers would run
+    // under the launch screen and the animation would not be seen.)
+    SplashOverlay.firstFrameShown().timeout(const Duration(seconds: 2), onTimeout: () {}).then((_) {
       if (!mounted || _done) return;
       // The fade counts: gone after splashMax.
       _cap = Timer(splashMax - splashFade, () => _end(instant: false));

@@ -85,7 +85,7 @@ void main() {
     await tester.pump();
 
     await _frames(tester, 950);
-    expect(_splash, findsOneWidget, reason: 'the animation runs about 1 s');
+    expect(_splash, findsOneWidget, reason: 'a short wait, then the animation (about 0.8 s)');
     await _frames(tester, 80);
     expect(_symbol(tester).arc, 1);
     expect(_symbol(tester).dotScale, closeTo(1, 0.001), reason: 'the dot has settled');
