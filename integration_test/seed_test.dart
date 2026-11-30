@@ -98,13 +98,15 @@ void main() {
     // The server has the subscription, for this device only.
     final rows = await Supabase.instance.client.from('subscription').select();
     expect(rows, hasLength(1));
-    expect(rows.single['stop_sequence'], 2);
+    // Anchored on the stop, on the route it was followed on (server#73).
+    expect(rows.single['scope'], 'routes');
+    expect(rows.single['stop_id'], isNotNull);
+    expect(rows.single['stop_sequence'], isNull);
     expect(rows.single['device_id'], userId);
 
     // Live trips with planned stops (tool/fake_live_trips.sh adds the
     // "Museum tour" for the demo audience): the real query, then follow a
-    // stop of it, save it again (upsert on device_id, trip_instance_id,
-    // stop_sequence) and read it back.
+    // stop of it, save its settings again and read it back.
     const tourId = 'd0000000-0000-4000-8000-0000000009d1';
     final today = formatDate(serviceDay(locationOf(null), DateTime.now()));
     final live = await api.fetchLiveTrips(
@@ -143,7 +145,7 @@ void main() {
           .not('trip_instance_id', 'is', null);
       expect(liveRows, hasLength(1));
       expect(liveRows.single['trip_instance_id'], tourId);
-      expect(liveRows.single['pattern_id'], isNull);
+      expect(liveRows.single['scope'], 'live_trip');
       expect(liveRows.single['stop_sequence'], 2);
       expect(liveRows.single['trigger_value'], 10);
     }
