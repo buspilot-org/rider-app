@@ -13,9 +13,14 @@ const trip0730 = 'd0000000-0000-4000-8000-000000000801';
 const trip0810 = 'd0000000-0000-4000-8000-000000000802';
 const demoCode = 'DEMO-KOBE-2026';
 
+/// Public codes (as on buspilot-demo): the route 朝便A and its stop
+/// Sannomiya (s3).
+const routeCode = 'r5hn21b';
+const stopCode = '5f11dww';
+
 /// The demo operator of the server seed: a loop that serves Kitano-zaka twice
 /// (sequence 2 and 5), trips at 07:30 and 08:10 on school days.
-Json demoCatalog({List<Json> subscriptions = const [], bool member = true}) => {
+Json demoCatalog({List<Json> subscriptions = const [], bool member = true, bool publicJoined = false}) => {
   // What the server returns: routes from rpc/my_routes (the operator's
   // routes for members; for others, routes they follow), general posts for
   // members only. The fake has one route, so a non-member sees it only
@@ -39,7 +44,7 @@ Json demoCatalog({List<Json> subscriptions = const [], bool member = true}) => {
     },
   ],
   'routes': [
-    if (member || subscriptions.isNotEmpty) {
+    if (member || subscriptions.isNotEmpty || publicJoined) {
       'id': routeId,
       'operator_id': opId,
       'name': {'en': 'Morning route A', 'ja': '朝便A'},
@@ -90,6 +95,7 @@ Json demoCatalog({List<Json> subscriptions = const [], bool member = true}) => {
     if (member) {'id': 'm1', 'operator_id': opId, 'audience_id': 'a1', 'revoked_at': null},
   ],
   'subscriptions': subscriptions,
+  'public_routes': [if (publicJoined) routeId],
   'posts': [
     if (member)
       {
@@ -281,11 +287,14 @@ class FakeApi implements BuspilotApi {
     await catalogGate?.future;
     _check();
     calls.add('catalog');
-    final json = _withExceptions(demoCatalog(subscriptions: List.of(subscriptions), member: _member));
+    final json = _withExceptions(
+      demoCatalog(subscriptions: List.of(subscriptions), member: _member, publicJoined: publicJoined),
+    );
     if (posts != null && _member) json['posts'] = List.of(posts!);
-    if (routeVisibility != null) {
+    final visibility = routeVisibility ?? (publicJoined ? 'public' : null);
+    if (visibility != null) {
       for (final r in json['routes'] as List) {
-        (r as Json)['visibility'] = routeVisibility;
+        (r as Json)['visibility'] = visibility;
       }
     }
     if (withForeignPublicRoute) {
@@ -421,6 +430,60 @@ class FakeApi implements BuspilotApi {
     deviceDeleted = true;
     pushToken = null;
     _member = false;
+    publicJoined = false;
     subscriptions.clear();
+  }
+
+  /// The demo route is public (its codes resolve, it can be added).
+  bool routePublic = true;
+
+  /// The device added the demo route from a link.
+  bool publicJoined = false;
+
+  /// Answers for the next join_public_route calls, before the normal one.
+  final List<PublicJoinStatus> joinAnswers = [];
+
+  /// Operator ids whose contact the device may read (a public route).
+  Set<String> contactVisible = {opId};
+
+  @override
+  Future<PublicTarget?> resolvePublicCode(String code) async {
+    _check();
+    calls.add('resolve:$code');
+    if (!routePublic) return null;
+    return switch (code.toLowerCase()) {
+      routeCode => const PublicTarget(kind: 'route', id: routeId, operatorId: opId, routeIds: [routeId]),
+      stopCode => const PublicTarget(kind: 'stop', id: 's3', operatorId: opId, routeIds: [routeId]),
+      _ => null,
+    };
+  }
+
+  @override
+  Future<PublicJoinStatus> joinPublicRoute(String id) async {
+    _check();
+    calls.add('joinPublic:$id');
+    if (joinAnswers.isNotEmpty) return joinAnswers.removeAt(0);
+    if (id != routeId || !routePublic) return PublicJoinStatus.notFound;
+    if (publicJoined) return PublicJoinStatus.alreadyJoined;
+    publicJoined = true;
+    return PublicJoinStatus.joined;
+  }
+
+  @override
+  Future<void> leavePublicRoute(String id) async {
+    _check();
+    calls.add('leavePublic:$id');
+    if (id == routeId) publicJoined = false;
+  }
+
+  @override
+  Future<Json?> fetchOperatorContact(String operatorId) async {
+    _check();
+    calls.add('contact:$operatorId');
+    if (!contactVisible.contains(operatorId)) return null;
+    for (final o in demoCatalog()['operators'] as List) {
+      if ((o as Json)['id'] == operatorId) return o;
+    }
+    return null;
   }
 }

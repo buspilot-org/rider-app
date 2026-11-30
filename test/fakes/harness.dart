@@ -1,5 +1,6 @@
 import 'package:buspilot_rider/src/app.dart';
 import 'package:buspilot_rider/src/data/live_api.dart';
+import 'package:buspilot_rider/src/platform/install_referrer.dart';
 import 'package:buspilot_rider/src/push/push_service.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:buspilot_rider/src/state/local_store.dart';
@@ -36,6 +37,8 @@ Future<AppState> pumpApp(
   String mapStyleUrl = '',
   String phoneLanguage = 'en',
   EngineLive? engine,
+  String platform = 'android',
+  InstallReferrer installReferrer = const NoInstallReferrer(),
 }) async {
   final s = store ?? await freshStore(onboarded: onboarded, language: language);
   var clock = now ?? mondayMorning;
@@ -47,6 +50,8 @@ Future<AppState> pumpApp(
     push: push ?? const NoPushService(),
     mapStyleUrl: mapStyleUrl,
     engine: engine,
+    platform: platform,
+    installReferrer: installReferrer,
   );
   await tester.pumpWidget(RiderApp(state: state, links: links));
   await tester.runAsync(state.start);

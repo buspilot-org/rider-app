@@ -3,9 +3,14 @@ package org.buspilot.rider
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import com.android.installreferrer.api.InstallReferrerClient
+import com.android.installreferrer.api.InstallReferrerStateListener
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -33,5 +38,57 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.buspilot.rider/install_referrer")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "read") readInstallReferrer(result) else result.notImplemented()
+            }
+    }
+
+    /// The Play install referrer (what the store link carried in
+    /// `referrer=`), or null. Answers exactly once.
+    private fun readInstallReferrer(result: MethodChannel.Result) {
+        val client = InstallReferrerClient.newBuilder(this).build()
+        val handler = Handler(Looper.getMainLooper())
+        val answered = AtomicBoolean(false)
+        fun answer(value: String?) {
+            if (!answered.compareAndSet(false, true)) return
+            handler.post { result.success(value) }
+            try {
+                client.endConnection()
+            } catch (_: Exception) {
+            }
+        }
+        // Play never called back: give up (the app asks again next start).
+        handler.postDelayed({
+            if (answered.compareAndSet(false, true)) {
+                result.error("timeout", "no answer from Play", null)
+                try {
+                    client.endConnection()
+                } catch (_: Exception) {
+                }
+            }
+        }, 4000)
+        try {
+            client.startConnection(object : InstallReferrerStateListener {
+                override fun onInstallReferrerSetupFinished(responseCode: Int) {
+                    val value = if (responseCode == InstallReferrerClient.InstallReferrerResponse.OK) {
+                        try {
+                            client.installReferrer.installReferrer
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                    answer(value)
+                }
+
+                override fun onInstallReferrerServiceDisconnected() {
+                    answer(null)
+                }
+            })
+        } catch (_: Exception) {
+            answer(null)
+        }
     }
 }

@@ -20,6 +20,37 @@ class RedeemResult {
   final String? operatorId;
 }
 
+/// A public link's code, resolved (`public.resolve_public_code`).
+class PublicTarget {
+  const PublicTarget({required this.kind, required this.id, required this.operatorId, required this.routeIds});
+
+  /// "stop" or "route".
+  final String kind;
+
+  /// The stop's or route's id.
+  final String id;
+  final String operatorId;
+
+  /// A route: its own id. A stop: the public routes serving it.
+  final List<String> routeIds;
+}
+
+/// Result of adding a public route (`public.join_public_route`).
+enum PublicJoinStatus {
+  joined,
+  alreadyJoined,
+
+  /// Not public (any more) or deleted.
+  notFound,
+
+  /// The device has 50 public routes.
+  limitReached,
+  rateLimited,
+
+  /// No answer the app understands; retryable.
+  notChecked,
+}
+
 /// Geometry for the route map. Empty when the device may not see the map
 /// (RLS returns nothing).
 class MapData {
@@ -90,6 +121,21 @@ abstract class BuspilotApi implements LiveSource {
   Future<void> setPushToken(String? token);
 
   Future<RedeemResult> redeemInviteCode(String code);
+
+  /// The stop or route of a public link's code; null when the code is
+  /// unknown, revoked, not public (any more) or deleted.
+  Future<PublicTarget?> resolvePublicCode(String code);
+
+  /// Adds a public route to this device, without an invite code.
+  Future<PublicJoinStatus> joinPublicRoute(String routeId);
+
+  /// Removes a public route added with [joinPublicRoute].
+  Future<void> leavePublicRoute(String routeId);
+
+  /// The operator's name and contact links (`operator_link`), if the device
+  /// may see the operator (it has a public route). For "this service is not
+  /// shown here any more" with whom to ask.
+  Future<Json?> fetchOperatorContact(String operatorId);
 
   /// Operators, the device's routes (`rpc/my_routes`) with patterns, stops
   /// and trips, calendars, memberships, subscriptions and posts, as raw JSON

@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/api.dart';
 import '../data/invite_link.dart';
+import '../data/public_link.dart';
 import '../state/app_state.dart';
+import 'public_link_screen.dart';
 import 'scan_screen.dart';
 import 'widgets.dart';
 
@@ -30,6 +32,11 @@ class _JoinScreenState extends State<JoinScreen> {
   }
 
   Future<void> _redeem() async {
+    // A pasted stop or route link: open it (no invite code needed).
+    if (publicLinkFrom(_controller.text) case final link?) {
+      await Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => PublicLinkScreen(link: link)));
+      return;
+    }
     final code = inviteCodeFrom(_controller.text);
     final l = context.l10n;
     if (code == null) {
@@ -84,12 +91,21 @@ class _JoinScreenState extends State<JoinScreen> {
   }
 
   Future<void> _scan() async {
-    final code = await Navigator.of(context).push<String>(
+    final scanned = await Navigator.of(context).push<Scanned>(
       MaterialPageRoute(builder: (_) => const ScanScreen()),
     );
-    if (code != null && mounted) {
-      _controller.text = code;
-      await _redeem();
+    if (!mounted) return;
+    switch (scanned) {
+      case ScannedInvite(:final code):
+        _controller.text = code;
+        await _redeem();
+      case ScannedPublic(:final link):
+        // A stop's or route's code from a lobby or a stop: no invite needed.
+        await Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => PublicLinkScreen(link: link)),
+        );
+      case null:
+        break;
     }
   }
 

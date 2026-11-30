@@ -38,10 +38,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get scanQrButton => 'QRコードを読み取る';
 
   @override
-  String get scanHint => '招待QRコードにカメラを向けてください。';
+  String get scanHint => 'QRコードにカメラを向けてください。';
 
   @override
-  String get scanNotInvite => 'このQRコードはBuspilotの招待ではありません。';
+  String get scanNotInvite => 'このQRコードはBuspilot用ではありません。';
 
   @override
   String get cameraUnavailable =>
@@ -644,4 +644,56 @@ class AppLocalizationsJa extends AppLocalizations {
   String tripStarted(String trip) {
     return '$trip発の便';
   }
+
+  @override
+  String get publicOpening => 'バスの時刻を開いています…';
+
+  @override
+  String get publicEndedTitle => 'このバスはここでは表示されなくなりました';
+
+  @override
+  String get publicEndedBody =>
+      'コードが古いか、事業者がこのバスの表示をやめた可能性があります。いまの時刻は事業者にお問い合わせください。';
+
+  @override
+  String publicEndedContact(String operator) {
+    return '$operator への連絡';
+  }
+
+  @override
+  String get publicLimitReached =>
+      'QRコードから追加した路線がこの端末にたくさんあります。設定で不要な路線を削除してから、もう一度読み取ってください。';
+
+  @override
+  String get publicRateLimited => 'この1時間に多くの路線が追加されました。1時間後にもう一度読み取ってください。';
+
+  @override
+  String get publicNotChecked => 'バスの時刻を開けませんでした。もう一度お試しください。';
+
+  @override
+  String get backToHome => 'ホームに戻る';
+
+  @override
+  String get scanAgainTitle => 'バス停などでQRコードを読み取りましたか？';
+
+  @override
+  String get scanAgainBody => 'ここでもう一度読み取ると、バスがいつ来るかがわかります。次回からもすぐ開けます。';
+
+  @override
+  String get scanAgainButton => 'もう一度読み取る';
+
+  @override
+  String get settingsPublicRoutes => 'QRコードから追加した路線';
+
+  @override
+  String get removeRoute => '削除';
+
+  @override
+  String removeRouteConfirmTitle(String route) {
+    return '$route を削除しますか？';
+  }
+
+  @override
+  String get removeRouteConfirmBody =>
+      '停留所と通知がこの端末から消えます。もう一度追加するには、QRコードを読み取ってください。';
 }

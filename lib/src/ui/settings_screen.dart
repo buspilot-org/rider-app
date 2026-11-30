@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/models.dart';
 import '../state/app_state.dart';
 import 'language_screen.dart';
 import 'widgets.dart';
@@ -16,6 +17,11 @@ class SettingsScreen extends StatelessWidget {
     final l = context.l10n;
     final catalog = state.catalog;
     final members = catalog.memberOperatorIds;
+    // Added from a QR code; a joined operator's routes are left with it.
+    final publicRoutes = [
+      for (final r in catalog.routes)
+        if (catalog.publicRouteIds.contains(r.id) && !members.contains(r.operatorId)) r,
+    ];
     final theme = Theme.of(context);
 
     Widget header(String text) => Padding(
@@ -35,8 +41,9 @@ class SettingsScreen extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const LanguageScreen(onboarding: false)),
             ),
           ),
-          header(l.settingsOperators),
-          if (members.isEmpty)
+          // Only QR-code routes: no empty operators header above them.
+          if (members.isNotEmpty || publicRoutes.isEmpty) header(l.settingsOperators),
+          if (members.isEmpty && publicRoutes.isEmpty)
             ListTile(title: Text(l.homeEmptyTitle)),
           for (final op in catalog.operators.where((o) => members.contains(o.id)))
             ListTile(
@@ -47,6 +54,17 @@ class SettingsScreen extends StatelessWidget {
                 child: Text(l.leave),
               ),
             ),
+          if (publicRoutes.isNotEmpty) ...[
+            header(l.settingsPublicRoutes),
+            for (final r in publicRoutes)
+              ListTile(
+                key: ValueKey('public-route-${r.id}'),
+                leading: OperatorAvatar(operator: catalog.operator(r.operatorId)),
+                title: Text(r.name.resolve(context.lang)),
+                subtitle: Text(catalog.operator(r.operatorId)?.name.resolve(context.lang) ?? ''),
+                trailing: TextButton(onPressed: () => _removeRoute(context, r), child: Text(l.removeRoute)),
+              ),
+          ],
           header(l.settingsPrivacy),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -91,6 +109,27 @@ class SettingsScreen extends StatelessWidget {
     if (ok != true || !context.mounted) return;
     try {
       await AppScope.read(context).leaveOperator(operatorId);
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _removeRoute(BuildContext context, BusRoute route) async {
+    final l = context.l10n;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(l.removeRouteConfirmTitle(route.name.resolve(context.lang))),
+        content: Text(l.removeRouteConfirmBody),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(l.removeRoute)),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    try {
+      await AppScope.read(context).leavePublicRoute(route);
     } catch (e) {
       if (context.mounted) showError(context, e);
     }

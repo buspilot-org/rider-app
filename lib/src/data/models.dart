@@ -486,6 +486,13 @@ class Catalog {
       _list('memberships').map(Membership.new).toList();
   late final List<Subscription> subscriptions =
       _list('subscriptions').map(Subscription.fromJson).toList();
+
+  /// Public routes the device added from a link (`public_route_member`).
+  late final Set<String> publicRouteIds = {
+    for (final id in (json['public_routes'] as List? ?? const []))
+      if (id is String) id,
+  };
+
   late final List<Post> posts = _list('posts').map(Post.new).toList()
     ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
 

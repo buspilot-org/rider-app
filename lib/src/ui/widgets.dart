@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
 import '../data/api.dart';
@@ -220,4 +221,27 @@ class BrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Image.asset('assets/brand/symbol.png', width: size, height: size, excludeFromSemantics: true);
+}
+
+/// An icon for an operator's contact link.
+IconData operatorLinkIcon(String url) {
+  if (url.startsWith('tel:')) return Icons.phone_outlined;
+  if (url.startsWith('mailto:')) return Icons.mail_outline;
+  return Icons.open_in_new;
+}
+
+/// Opens an operator's contact link in the phone's app for it.
+Future<void> openOperatorLink(BuildContext context, OperatorLink link) async {
+  final uri = Uri.tryParse(link.url);
+  // The server allows only https, mailto and tel; check again here.
+  if (uri == null || !{'https', 'mailto', 'tel'}.contains(uri.scheme)) return;
+  bool ok;
+  try {
+    ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (e) {
+    ok = false; // No app for mailto: or tel:, for example.
+  }
+  if (!ok && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.genericError)));
+  }
 }

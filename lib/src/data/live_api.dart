@@ -31,6 +31,13 @@ abstract class EngineLive {
 
   /// Forgets cached responses (after "delete my data").
   void clearCache();
+
+  /// For a public link that no longer works: the operator id from the
+  /// public page's `404` (`GET /v1/public/stops/c/<code>` or
+  /// `routes/c/<code>`), which names the operator while the code was issued
+  /// and the operator still has a public route. Null otherwise (never
+  /// issued, a school's operator, or the engine not reachable).
+  Future<String?> endedLinkOperator({required bool stop, required String code});
 }
 
 /// What a stream follows.
@@ -185,6 +192,22 @@ class HttpEngineLive implements EngineLive {
       retryAfter: seconds == null ? null : Duration(seconds: seconds),
       unauthorized: status == 401,
     );
+  }
+
+  @override
+  Future<String?> endedLinkOperator({required bool stop, required String code}) async {
+    // Public, without the device's token.
+    final uri = _uri('/v1/public/${stop ? 'stops' : 'routes'}/c/${Uri.encodeComponent(code)}');
+    try {
+      final res = await _client.get(uri, headers: {'Accept': 'application/json'}).timeout(_timeout);
+      if (res.statusCode != 404) return null;
+      final json = jsonDecode(utf8.decode(res.bodyBytes));
+      final id = json is Map && json['operator'] is Map ? (json['operator'] as Map)['id'] : null;
+      return id is String && id.isNotEmpty ? id : null;
+    } catch (_) {
+      // Only for the contact line; without it the notice still shows.
+      return null;
+    }
   }
 
   @override

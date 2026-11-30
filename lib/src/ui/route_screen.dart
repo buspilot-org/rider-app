@@ -15,7 +15,7 @@ import 'alert_settings_screen.dart';
 import 'home_screen.dart';
 import 'route_map.dart';
 import 'stop_timeline.dart';
-import 'stop_card.dart' show minutesUntil;
+import 'stop_card.dart' show StopCard, minutesUntil;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -73,6 +73,7 @@ class RouteScreen extends StatefulWidget {
     this.patternId,
     this.highlightSequence,
     this.tripInstanceId,
+    this.showStopFirst = false,
   });
 
   final String routeId;
@@ -81,6 +82,10 @@ class RouteScreen extends StatefulWidget {
 
   /// The trip to show first (from a notification), if it is one of today's.
   final String? tripInstanceId;
+
+  /// Opened from a stop's QR code: the next bus at [highlightSequence]
+  /// comes first, above the map and the list.
+  final bool showStopFirst;
 
   @override
   State<RouteScreen> createState() => _RouteScreenState();
@@ -413,6 +418,36 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     }
     final mapStack = Stack(children: [Positioned.fill(child: map), mapControls]);
 
+    // From a stop's QR code: that stop's next bus, as on home.
+    final linkSeq = widget.showStopFirst && pattern.id == widget.patternId ? widget.highlightSequence : null;
+    final linkStop = linkSeq == null ? null : pattern.stopAt(linkSeq);
+    void openAlerts() => Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AlertSettingsScreen(patternId: pattern.id, stopSequence: linkSeq!),
+      ),
+    );
+    final stopFirst = linkStop == null
+        ? null
+        : StopCard(
+            key: const Key('link-stop'),
+            subscription:
+                catalog.subscriptionFor(pattern.id, linkSeq!) ??
+                Subscription(operatorId: route.operatorId, patternId: pattern.id, stopSequence: linkSeq),
+            operatorId: route.operatorId,
+            route: null,
+            stopName: linkStop.stopName.resolve(context.lang),
+            next: nextArrival(
+              catalog: catalog,
+              route: route,
+              pattern: pattern,
+              sequence: linkSeq,
+              instances: state.instances,
+              now: now,
+            ),
+            now: now,
+            onOpen: openAlerts,
+          );
+
     final list = RefreshIndicator(
       onRefresh: state.refresh,
       child: ListView(
@@ -564,6 +599,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (stopFirst != null && !fullscreen) stopFirst,
                 if (showMap && !mapHidden)
                   fullscreen ? Expanded(child: mapStack) : SizedBox(height: mapHeight, child: mapStack)
                 else

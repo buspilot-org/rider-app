@@ -21,6 +21,7 @@ class LocalStore {
   static const _pushOptedIn = 'push_opted_in';
   static const _hiddenCategories = 'hidden_post_categories';
   static const _routeMapHidden = 'route_map_hidden';
+  static const _installReferrerRead = 'install_referrer_read';
 
   static const keys = {
     _language,
@@ -33,6 +34,7 @@ class LocalStore {
     _pushOptedIn,
     _hiddenCategories,
     _routeMapHidden,
+    _installReferrerRead,
   };
 
   static Future<LocalStore> open() async => LocalStore(
@@ -54,6 +56,11 @@ class LocalStore {
   /// The rider folded the route map away (remembered on this device).
   bool get routeMapHidden => _prefs.getBool(_routeMapHidden) ?? false;
   Future<void> setRouteMapHidden(bool value) => _prefs.setBool(_routeMapHidden, value);
+
+  /// The Play install referrer was read (once, on the first start: Play
+  /// keeps it for 90 days, and it must not reopen that stop every time).
+  bool get installReferrerRead => _prefs.getBool(_installReferrerRead) ?? false;
+  Future<void> setInstallReferrerRead() => _prefs.setBool(_installReferrerRead, true);
 
   /// The user agreed to push notifications in the app's explanation.
   bool get pushOptedIn => _prefs.getBool(_pushOptedIn) ?? false;
@@ -106,6 +113,11 @@ class LocalStore {
     await _prefs.setString(_fetchedAt, at.toUtc().toIso8601String());
   }
 
-  /// Forgets everything (delete my data).
-  Future<void> clear() => _prefs.clear();
+  /// Forgets everything (delete my data), except that the install referrer
+  /// was read: the app must not open the stop it was installed for again.
+  Future<void> clear() async {
+    final referrerRead = installReferrerRead;
+    await _prefs.clear();
+    if (referrerRead) await setInstallReferrerRead();
+  }
 }

@@ -8,7 +8,9 @@ import '../data/api.dart';
 import '../data/arrivals.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
+import '../data/public_link.dart';
 import '../l10n/app_localizations.dart';
+import '../platform/install_referrer.dart';
 import '../push/push_alert.dart';
 import '../push/push_service.dart';
 import 'live_feed.dart';
@@ -35,6 +37,7 @@ class AppState extends ChangeNotifier {
     this.platform = 'android',
     this.mapStyleUrl = AppConfig.mapStyleUrl,
     this.mapStyleUrlDark = AppConfig.mapStyleUrlDark,
+    this.installReferrer = const NoInstallReferrer(),
   }) : live = live ?? api,
        clock = clock ?? DateTime.now,
        _phoneLanguage = phoneLanguage ?? _systemLanguage;
@@ -56,6 +59,27 @@ class AppState extends ChangeNotifier {
 
   /// "ios" or "android" (device.platform).
   final String platform;
+
+  /// Android: the Play install referrer (the stop or route the app was
+  /// installed from).
+  final InstallReferrer installReferrer;
+
+  /// On the very first start only: the public link the app was installed
+  /// from (the website's Play button carries it), read once.
+  Future<Uri?> installLink() async {
+    if (store.onboarded || store.installReferrerRead) return null;
+    final String? referrer;
+    try {
+      referrer = await installReferrer.read();
+    } catch (e) {
+      // Play did not answer (yet): try again on the next start.
+      debugPrint('Install referrer not read: $e');
+      return null;
+    }
+    // Play answered (with or without a referrer): never again.
+    await store.setInstallReferrerRead();
+    return publicLinkFromReferrer(referrer)?.uri;
+  }
 
   /// MapLibre style; empty: no maps in this build.
   final String mapStyleUrl;
@@ -545,6 +569,99 @@ class AppState extends ChangeNotifier {
     return result;
   }
 
+  /// Opens a public link (a printed QR code): resolves the code, adds the
+  /// public route (for a stop, every public route serving it) without an
+  /// invite code, and says where to go. Throws [OfflineException] without
+  /// network and other errors when the server did not answer usefully, so
+  /// the caller can offer to try again.
+  Future<PublicOpenResult> openPublicLink(PublicLink link) async {
+    final target = await api.resolvePublicCode(link.code);
+    final kind = link.kind == PublicLinkKind.stop ? 'stop' : 'route';
+    // A route's code under /s/ is not found on the web page either.
+    if (target == null || target.kind != kind || target.routeIds.isEmpty) {
+      return _endedLink(link, operatorId: target?.operatorId);
+    }
+    PublicJoinStatus? problem;
+    var changed = false;
+    // A stop served by many public routes: the first few (the server allows
+    // 30 additions an hour and 50 in all), enough to show the stop.
+    for (final id in target.routeIds.take(maxRoutesPerStopLink)) {
+      // Seen already (joined operator, added before): nothing to add.
+      if (catalog.route(id) != null) continue;
+      final status = await api.joinPublicRoute(id);
+      switch (status) {
+        case PublicJoinStatus.joined || PublicJoinStatus.alreadyJoined:
+          changed = true;
+        case PublicJoinStatus.notFound:
+          break; // Made private just now; another route may still serve it.
+        case PublicJoinStatus.limitReached || PublicJoinStatus.rateLimited || PublicJoinStatus.notChecked:
+          problem ??= status;
+      }
+    }
+    if (changed || _publicTarget(target) == null) await refresh();
+    final opened = _publicTarget(target);
+    if (opened != null) return opened;
+    if (offline) throw const OfflineException('refresh after joining');
+    return switch (problem) {
+      PublicJoinStatus.limitReached => const PublicOpenResult(PublicOpenStatus.limitReached),
+      PublicJoinStatus.rateLimited => const PublicOpenResult(PublicOpenStatus.rateLimited),
+      PublicJoinStatus.notChecked => throw StateError('join_public_route: no answer'),
+      _ when serverError => throw StateError('refresh after joining failed'),
+      _ => _endedLink(link, operatorId: target.operatorId),
+    };
+  }
+
+  /// Where [target] is in the catalog: the route, or for a stop the first
+  /// route and pattern that serve it, at its first visit.
+  PublicOpenResult? _publicTarget(PublicTarget target) {
+    if (target.kind == 'route') {
+      final route = catalog.route(target.id);
+      return route == null ? null : PublicOpenResult.opened(routeId: route.id);
+    }
+    for (final id in target.routeIds) {
+      final route = catalog.route(id);
+      if (route == null) continue;
+      for (final p in route.patterns) {
+        for (final s in p.stops) {
+          if (s.stopId == target.id) {
+            return PublicOpenResult.opened(routeId: route.id, patternId: p.id, stopSequence: s.sequence);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /// "Not shown here any more", with the operator's contact where the
+  /// server names the operator (the public page's 404 does while the
+  /// operator has a public route; a school's never).
+  Future<PublicOpenResult> _endedLink(PublicLink link, {String? operatorId}) async {
+    Operator? contact;
+    try {
+      final id = operatorId ?? await engine?.endedLinkOperator(stop: link.kind == PublicLinkKind.stop, code: link.code);
+      final json = id == null ? null : await api.fetchOperatorContact(id);
+      if (json != null) contact = Operator(json);
+    } catch (e) {
+      // The notice shows without a contact.
+      debugPrint('Operator contact not loaded: $e');
+    }
+    return PublicOpenResult(PublicOpenStatus.ended, contact: contact);
+  }
+
+  /// Removes a public route added from a link, with the stops followed on it
+  /// (a followed stop would keep the route on this phone).
+  Future<void> leavePublicRoute(BusRoute route) async {
+    // The route first: if that fails, the followed stops are still there.
+    // If a stop fails afterwards, the route still shows and Remove finishes
+    // the job.
+    await api.leavePublicRoute(route.id);
+    final patterns = {for (final p in route.patterns) p.id};
+    for (final s in catalog.subscriptions) {
+      if (s.id != null && patterns.contains(s.patternId)) await api.deleteSubscription(s.id!);
+    }
+    await refresh();
+  }
+
   /// Follows a stop or changes its alert settings. Returns true when this
   /// was a new follow (time to ask for notification permission).
   Future<bool> saveSubscription(Subscription s) async {
@@ -669,6 +786,40 @@ class AppState extends ChangeNotifier {
   final today = serviceDay(locationOf(null), now);
   final from = DateTime.utc(today.year, today.month);
   return (from, from.add(const Duration(days: 399)));
+}
+
+/// Public routes added at most from one stop's QR code.
+const maxRoutesPerStopLink = 5;
+
+enum PublicOpenStatus {
+  /// Added (or seen already): open [PublicOpenResult.routeId].
+  opened,
+
+  /// Unknown, revoked, not public (any more) or deleted.
+  ended,
+
+  /// The phone has the most public routes the server allows.
+  limitReached,
+  rateLimited,
+}
+
+/// What opening a public link found.
+class PublicOpenResult {
+  const PublicOpenResult(this.status, {this.routeId, this.patternId, this.stopSequence, this.contact});
+
+  const PublicOpenResult.opened({required String this.routeId, this.patternId, this.stopSequence})
+    : status = PublicOpenStatus.opened,
+      contact = null;
+
+  final PublicOpenStatus status;
+  final String? routeId;
+  final String? patternId;
+
+  /// For a stop link: the stop's (first) place on [patternId].
+  final int? stopSequence;
+
+  /// For [PublicOpenStatus.ended]: the operator, with its contact links.
+  final Operator? contact;
 }
 
 /// An open Live API stream ([AppState.watch]); [cancel] closes it.

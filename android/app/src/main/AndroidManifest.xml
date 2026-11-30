@@ -44,6 +44,17 @@
                 <data android:scheme="https" android:host="buspilot.org" android:path="/join"/>
                 <data android:scheme="https" android:host="buspilot.org" android:pathPrefix="/join/"/>
             </intent-filter>
+            <!-- Public stop and route links from printed QR codes:
+                 https://buspilot.org/s/<code> and /r/<code> (rider-app#36).
+                 Without the app, the same link opens the web page.
+                 Verified with the same assetlinks.json as above. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="buspilot.org" android:pathPrefix="/s/"/>
+                <data android:scheme="https" android:host="buspilot.org" android:pathPrefix="/r/"/>
+            </intent-filter>
         </activity>
         <!-- Push notifications: the Buspilot symbol in one colour (white on
              transparent; same mark as the vehicle app's ic_tracker_notification)

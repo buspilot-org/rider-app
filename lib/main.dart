@@ -12,6 +12,7 @@ import 'src/app.dart';
 import 'src/config.dart';
 import 'src/data/live_api.dart';
 import 'src/data/supabase_api.dart';
+import 'src/platform/install_referrer.dart';
 import 'src/push/fcm_push_service.dart';
 import 'src/push/push_service.dart';
 import 'src/state/app_state.dart';
@@ -44,11 +45,14 @@ Future<void> main() async {
     // iOS has no Firebase configuration yet.
     push: Platform.isAndroid ? await FcmPushService.create() : const NoPushService(),
     platform: Platform.isIOS ? 'ios' : 'android',
+    installReferrer: Platform.isAndroid ? const PlayInstallReferrer() : const NoInstallReferrer(),
   );
   final appLinks = AppLinks();
-  // The link that started the app, then links while it runs.
+  // The link that started the app (else, on the first start after
+  // installing from a stop's web page, that page's link from the Play
+  // install referrer), then links while it runs.
   final links = () async* {
-    final initial = await appLinks.getInitialLink();
+    final initial = await appLinks.getInitialLink() ?? await state.installLink();
     if (initial != null) yield initial;
     yield* appLinks.uriLinkStream;
   }();

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Universal Links: invite links (/join) and public stop and route
+	     links (/s/<code>, /r/<code>) open the app. The paths are listed in
+	     https://buspilot.org/.well-known/apple-app-site-association
+	     (website#9). -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:buspilot.org</string>
+	</array>
+</dict>
+</plist>

@@ -144,6 +144,56 @@ class SupabaseApi implements BuspilotApi {
     return RedeemResult(status, operatorId: row['operator_id'] as String?);
   });
 
+  @override
+  Future<PublicTarget?> resolvePublicCode(String code) => _run(() async {
+    final rows = await client.rpc('resolve_public_code', params: {'p_code': code});
+    final list = rows is List ? rows : const [];
+    if (list.isEmpty || list.first is! Map) return null;
+    final row = list.first as Map;
+    final id = row['id'], operatorId = row['operator_id'], kind = row['kind'];
+    if (id is! String || operatorId is! String || kind is! String) return null;
+    return PublicTarget(
+      kind: kind,
+      id: id,
+      operatorId: operatorId,
+      routeIds: [
+        for (final r in (row['route_ids'] as List? ?? const []))
+          if (r is String) r,
+      ],
+    );
+  });
+
+  @override
+  Future<PublicJoinStatus> joinPublicRoute(String routeId) => _run(() async {
+    // Needs the anonymous user (authenticated only).
+    await _signIn();
+    final rows = await client.rpc('join_public_route', params: {'p_route_id': routeId});
+    final list = rows is List ? rows : const [];
+    final status = list.isNotEmpty && list.first is Map ? (list.first as Map)['status'] : null;
+    return switch (status) {
+      'joined' => PublicJoinStatus.joined,
+      'already_joined' => PublicJoinStatus.alreadyJoined,
+      'not_found' => PublicJoinStatus.notFound,
+      'limit_reached' => PublicJoinStatus.limitReached,
+      'rate_limited' => PublicJoinStatus.rateLimited,
+      _ => PublicJoinStatus.notChecked,
+    };
+  });
+
+  @override
+  Future<void> leavePublicRoute(String routeId) => _run(() async {
+    await client.from('public_route_member').delete().eq('device_id', _uid).eq('route_id', routeId);
+  });
+
+  @override
+  Future<Json?> fetchOperatorContact(String operatorId) => _run(() async {
+    final rows = await client
+        .from('operator')
+        .select('id,name,branding,operator_link(id,label,url,sort_order)')
+        .eq('id', operatorId);
+    return rows.isEmpty ? null : rows.first;
+  });
+
   /// PostgREST refused the JWT (missing, expired, not yet valid), or the
   /// function found no signed-in user.
   static bool _isAuthError(PostgrestException e) =>
@@ -187,6 +237,20 @@ class SupabaseApi implements BuspilotApi {
             'trigger_value,notify_passed,muted_until',
           )
           .eq('device_id', _uid),
+      // Public routes added from a link (they can be removed again).
+      // A server without the table (before server#65) must not break home.
+      client
+          .from('public_route_member')
+          .select('route_id')
+          .eq('device_id', _uid)
+          .then<List<dynamic>>(
+            (rows) => rows,
+            onError: (Object e) {
+              if (e is! PostgrestException) throw e;
+              debugPrint('Public routes not read: ${e.message}');
+              return const [];
+            },
+          ),
     ]);
     final members = {
       for (final m in results[4])
@@ -215,6 +279,7 @@ class SupabaseApi implements BuspilotApi {
       'calendars': results[3],
       'memberships': results[4],
       'subscriptions': results[5],
+      'public_routes': [for (final r in results[6]) (r as Map)['route_id']],
       'posts': posts,
     };
   });
