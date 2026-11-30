@@ -41,7 +41,8 @@ class SettingsScreen extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const LanguageScreen(onboarding: false)),
             ),
           ),
-          header(l.settingsOperators),
+          // Only QR-code routes: no empty operators header above them.
+          if (members.isNotEmpty || publicRoutes.isEmpty) header(l.settingsOperators),
           if (members.isEmpty && publicRoutes.isEmpty)
             ListTile(title: Text(l.homeEmptyTitle)),
           for (final op in catalog.operators.where((o) => members.contains(o.id)))

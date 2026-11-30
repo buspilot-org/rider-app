@@ -70,8 +70,9 @@ https://buspilot.org/join#code=<code>
   server, so it does not end up in web server or proxy logs when the app is
   not installed and the link opens in a browser.
 - `buspilot.org` is the host the app links are verified for (Android App
-  Links: `/.well-known/assetlinks.json`; iOS Universal Links later), so the
-  link opens the app directly.
+  Links: `/.well-known/assetlinks.json`; iOS Universal Links:
+  `/.well-known/apple-app-site-association`, both served by the website,
+  website#9), so the link opens the app directly.
 
 The app also accepts, typed, scanned or opened:
 
@@ -88,6 +89,52 @@ Try a link on Android with:
 ```bash
 adb shell am start -a android.intent.action.VIEW -d 'https://buspilot.org/join#code=DEMO-KOBE-2026' org.buspilot.rider
 ```
+
+### Public stop and route links (printed QR codes)
+
+Operators print QR codes for public routes in lobbies and at stops
+(rider-app#36). They hold a short code, never an invite code, and no
+operator name:
+
+```text
+https://buspilot.org/s/<code>   a stop
+https://buspilot.org/r/<code>   a route
+```
+
+The code is 7 characters of lowercase Crockford base32 without i, l, o, u
+(server#70); printed sheets add `?src=<sheet id>`, which the app ignores.
+Without the app the link opens the web page; with it, the same link opens
+the app (App Links / Universal Links, same files as above). The app then:
+
+1. resolves the code (`rpc/resolve_public_code`);
+2. adds the route, or every public route serving the stop, without an
+   invite code (`rpc/join_public_route`), unless the phone has it already;
+3. opens the route at that stop, with the stop's next bus on top. A first
+   start from a link skips the language screen (the phone's language;
+   changeable in settings).
+
+A code that is unknown, revoked or no longer public shows a calm notice;
+when the engine's public `404` names the operator (`GET
+/v1/public/stops/c/<code>`), its contact links from Supabase are shown too.
+Routes added this way are listed in settings ("Routes from QR codes") and can
+be removed there (`public_route_member`, with the stops followed on them).
+
+**After installing from the web page:** the website's Play button carries
+the page in the install referrer
+(`…details?id=org.buspilot.rider&referrer=link%3D<url-encoded page link>`).
+On the very first start, Android reads it once through Play's Install
+Referrer API (on the phone only; `MainActivity.kt`) and opens that stop. iOS
+has no such referrer, so an empty home on iOS offers "Scan the code again".
+The in-app scanner reads invite codes and these links alike.
+
+Try it on Android with:
+
+```bash
+adb shell am start -a android.intent.action.VIEW -d 'https://buspilot.org/s/5f11dww' org.buspilot.rider
+```
+
+Screenshot scenes (ja/en) of these screens are rendered by
+`test/public_link_scenes_test.dart` (`--dart-define=SCENES=true`).
 
 ## Tests
 
