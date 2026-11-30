@@ -120,7 +120,7 @@ insert into public.vehicle_state (vehicle_id, operator_id, trip_instance_id, pha
 values ('d0000000-0000-4000-8000-000000000701', 'd0000000-0000-4000-8000-000000000001',
         'd0000000-0000-4000-8000-0000000009b1', 'on_trip', 'SRID=4326;POINT(135.1912 34.6922)', 22, 240, now())
 on conflict (vehicle_id) do update
-  set trip_instance_id = excluded.trip_instance_id, phase = excluded.phase, at_stop_id = null,
+  set trip_instance_id = excluded.trip_instance_id, phase = excluded.phase, at_stop_id = null, accuracy_m = null,
       location = excluded.location, recorded_at = excluded.recorded_at, speed_kmh = excluded.speed_kmh,
       heading = excluded.heading;
 
