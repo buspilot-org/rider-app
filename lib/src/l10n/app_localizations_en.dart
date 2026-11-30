@@ -527,6 +527,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stopMine => 'My stop';
 
   @override
+  String get routeStart => 'Start';
+
+  @override
+  String get routeDestination => 'Destination';
+
+  @override
+  String get routeStartAndDestination => 'Start and destination';
+
+  @override
   String statusBetween(String from, String to) {
     return 'Between $from and $to';
   }

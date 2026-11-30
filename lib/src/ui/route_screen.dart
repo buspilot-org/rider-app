@@ -202,6 +202,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     );
     final now = state.clock();
     final stops = pattern.stops;
+    final loop = isLoopRoute([for (final s in stops) s.stopId]);
 
     // Trips of the day, from the visits at the first stop.
     final tripVisits = stops.isEmpty
@@ -502,6 +503,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                 isNext: i == nextIndex,
                 isFirst: i == 0,
                 isLast: i == rows.length - 1,
+                loop: loop,
                 highlighted: stops[i].sequence == widget.highlightSequence,
                 travelled: travelled,
                 busStale: busStale,

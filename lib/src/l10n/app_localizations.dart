@@ -950,6 +950,24 @@ abstract class AppLocalizations {
   /// **'My stop'**
   String get stopMine;
 
+  /// No description provided for @routeStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get routeStart;
+
+  /// No description provided for @routeDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Destination'**
+  String get routeDestination;
+
+  /// No description provided for @routeStartAndDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Start and destination'**
+  String get routeStartAndDestination;
+
   /// No description provided for @statusBetween.
   ///
   /// In en, this message translates to:

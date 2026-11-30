@@ -500,6 +500,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get stopMine => 'マイ停留所';
 
   @override
+  String get routeStart => '始発';
+
+  @override
+  String get routeDestination => '終点';
+
+  @override
+  String get routeStartAndDestination => '始発・終点';
+
+  @override
   String statusBetween(String from, String to) {
     return '$fromと$toの間を走行中';
   }

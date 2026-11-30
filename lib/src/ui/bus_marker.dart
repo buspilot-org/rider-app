@@ -144,3 +144,116 @@ Future<Uint8List> _paint(ui.Image marker, {required BuspilotColors colors, Strin
     image.dispose();
   }
 }
+
+/// Where the label of a first or last stop goes, relative to the marker.
+enum LabelSide { below, above, left, right }
+
+/// A first or last stop marker ([markerAsset], one of the start, destination
+/// or loop PNGs) with its label on [side] (「始発」/「終点」), drawn in code
+/// because it contains text (brand README, "First and last stop": labels
+/// next to the marker, never inside it). Text in the map's text colour with
+/// a halo in [casing] (white on light maps, the background on dark ones), as
+/// the casing of the markers. The image fits tightly around marker and label
+/// (no empty half that would push chevrons and basemap labels away);
+/// [offset] in dp moves the image so the marker's centre stays on the stop
+/// (the symbol's `icon-offset`).
+Future<({Uint8List png, Offset offset})> paintTerminalMarker({
+  required String markerAsset,
+  required String label,
+  required BuspilotColors colors,
+  required Color casing,
+  LabelSide side = LabelSide.below,
+}) async {
+  final marker = await _loadImage(_variant3x(markerAsset));
+  try {
+    final w = marker.width / busMarkerPixelRatio;
+    final h = marker.height / busMarkerPixelRatio;
+    final fill = _text(label, 13, colors.text);
+    final halo = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: (fill.text! as TextSpan).style!.copyWith(
+          color: null,
+          foreground: Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..strokeJoin = StrokeJoin.round
+            ..color = casing,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    const gap = 1.0;
+    final tw = fill.width, th = fill.height;
+    final at = switch (side) {
+      LabelSide.below => Offset(-tw / 2, h / 2 + gap),
+      LabelSide.above => Offset(-tw / 2, -h / 2 - gap - th),
+      LabelSide.right => Offset(w / 2 + gap + 2, -th / 2),
+      LabelSide.left => Offset(-w / 2 - gap - 2 - tw, -th / 2),
+    };
+    // Room for the halo around the text.
+    final box = Rect.fromLTWH(at.dx, at.dy, tw, th).inflate(2);
+    final bounds = Rect.fromCenter(center: Offset.zero, width: w, height: h).expandToInclude(box);
+    final left = bounds.left.floorToDouble(), top = bounds.top.floorToDouble();
+    final width = bounds.right.ceilToDouble() - left, height = bounds.bottom.ceilToDouble() - top;
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..scale(busMarkerPixelRatio)
+      ..translate(-left, -top);
+    canvas.drawImageRect(
+      marker,
+      Rect.fromLTWH(0, 0, marker.width.toDouble(), marker.height.toDouble()),
+      Rect.fromCenter(center: Offset.zero, width: w, height: h),
+      Paint()..filterQuality = FilterQuality.high,
+    );
+    halo.paint(canvas, at);
+    fill.paint(canvas, at);
+    fill.dispose();
+    halo.dispose();
+
+    final picture = recorder.endRecording();
+    final image = await picture.toImage((width * busMarkerPixelRatio).round(), (height * busMarkerPixelRatio).round());
+    picture.dispose();
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      return (png: bytes!.buffer.asUint8List(), offset: Offset(width / 2 + left, height / 2 + top));
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    marker.dispose();
+  }
+}
+
+/// The direction chevron (brand `markers/route-arrow.svg`, 6 × 6 dp,
+/// pointing along +x) in [color], at [busMarkerPixelRatio]. Painted in code,
+/// so each colour gets a sharp image (an SDF made from the PNG would come out
+/// thin at this size).
+Future<Uint8List> paintChevron(Color color) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)..scale(busMarkerPixelRatio);
+  canvas.drawPath(
+    Path()
+      ..moveTo(1.75, 1.25)
+      ..lineTo(4.25, 3)
+      ..lineTo(1.75, 4.75),
+    Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round,
+  );
+  final picture = recorder.endRecording();
+  final size = (6 * busMarkerPixelRatio).round();
+  final image = await picture.toImage(size, size);
+  picture.dispose();
+  try {
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    return bytes!.buffer.asUint8List();
+  } finally {
+    image.dispose();
+  }
+}

@@ -106,4 +106,63 @@ void main() {
     expect(both.mapStyleFor(Brightness.dark), 'dark.json');
     expect(both.mapStyleFor(Brightness.light), 'light.json');
   });
+
+  testWidgets('first and last stop: label below the marker, marker in the centre', (tester) async {
+    await tester.runAsync(() async {
+      final png = await paintTerminalMarker(
+        markerAsset: 'assets/markers/start.png',
+        label: '始発',
+        colors: BuspilotColors.light,
+        casing: const Color(0xFFFFFFFF),
+      );
+      final image = await _decode(png.png);
+      // Tight around marker and label: the marker at the top, the label below
+      // it, no empty half above; the offset moves the image down so the
+      // marker's centre is on the stop.
+      expect(image.height, greaterThan(26 * 3));
+      expect(png.offset.dx, 0);
+      expect(png.offset.dy, greaterThan(0));
+      final mx = image.width ~/ 2;
+      final my = (image.height / 2 - png.offset.dy * 3).round();
+      expect((my - 13 * 3).abs(), lessThanOrEqualTo(3));
+      // The marker fill (text colour) just left of its centre.
+      expect(await _pixel(image, mx - 3 * 9, my), BuspilotColors.light.text);
+      // The label's halo/text below the marker.
+      var found = false;
+      for (var y = my + 14 * 3; y < image.height && !found; y++) {
+        for (var x = 0; x < image.width && !found; x++) {
+          if ((await _pixel(image, x, y)).a > 0) found = true;
+        }
+      }
+      expect(found, isTrue);
+    });
+  });
+
+  testWidgets('a label on the left moves the image right of the stop', (tester) async {
+    await tester.runAsync(() async {
+      final png = await paintTerminalMarker(
+        markerAsset: 'assets/markers/destination.png',
+        label: 'Destination',
+        colors: BuspilotColors.light,
+        casing: const Color(0xFFFFFFFF),
+        side: LabelSide.left,
+      );
+      final image = await _decode(png.png);
+      expect(image.height, 26 * 3);
+      expect(png.offset.dy, 0);
+      // The marker is at the right edge: the image centre is left of the stop.
+      expect(png.offset.dx, lessThan(0));
+      expect(image.width / 3 / 2 + png.offset.dx, closeTo(13, 0.5));
+    });
+  });
+
+  testWidgets('the chevron in a given colour', (tester) async {
+    await tester.runAsync(() async {
+      final image = await _decode(await paintChevron(const Color(0xFF00777B)));
+      expect(image.width, 18);
+      // On the stroke at the tip (4.25, 3 dp) and empty at the open side.
+      expect(await _pixel(image, 12, 9), const Color(0xFF00777B));
+      expect((await _pixel(image, 2, 9)).a, 0);
+    });
+  });
 }
