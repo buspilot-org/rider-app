@@ -74,20 +74,40 @@ String followSummary(BuildContext context, Subscription s, Catalog catalog, {Str
   ].where((p) => p.isNotEmpty).join(context.l10n.followSumSep);
 }
 
-/// The calm note that a follow ended or was narrowed.
-String followNoticeText(BuildContext context, FollowNotice n) {
+/// The calm note that a follow ended or was narrowed. Names come from the
+/// notice (kept when it was written) or, where the route or departure still
+/// exists, from the catalog; else the words go without them.
+String followNoticeText(BuildContext context, FollowNotice n, Catalog catalog) {
   final l = context.l10n;
   final lang = context.lang;
-  final stop = n.stopName.resolve(lang);
-  final routes = n.routeNames.map((r) => r.resolve(lang)).where((r) => r.isNotEmpty).join(lang == 'ja' ? '、' : ', ');
+  final stop = n.stopName.resolve(lang).isNotEmpty
+      ? n.stopName.resolve(lang)
+      : (n.stopId == null ? null : catalog.stopName(n.stopId!)?.resolve(lang)) ?? '';
+  var names = n.routeNames.map((r) => r.resolve(lang)).where((r) => r.isNotEmpty).toList();
+  if (names.isEmpty) {
+    names = [
+      for (final id in n.routeIds)
+        if (catalog.route(id) case final r?) r.name.resolve(lang),
+    ];
+  }
+  final routes = names.join(lang == 'ja' ? '、' : ', ');
+  int? time = n.tripTime;
+  if (time == null && n.tripId != null && n.stopId != null) {
+    for (final d in departuresAt(catalog, n.stopId!)) {
+      if (d.trip.id == n.tripId) time = d.secondsAtStop;
+    }
+  }
   switch (n.reason) {
     case FollowChangeReason.stopRemoved:
       return l.noticeStopRemoved(stop);
     case FollowChangeReason.tripRemoved:
-      final t = n.tripTime;
-      return t == null ? l.noticeTripEndedNoTime(stop) : l.noticeTripEnded(stop, formatSeconds(t));
+      return time == null ? l.noticeTripEndedNoTime(stop) : l.noticeTripEnded(stop, formatSeconds(time));
+    case FollowChangeReason.tripSkipsStop:
+      return time == null ? l.noticeTripSkipsNoTime(stop) : l.noticeTripSkips(stop, formatSeconds(time));
+    case FollowChangeReason.noAccess:
+      return l.noticeNoAccess(stop);
     case FollowChangeReason.routeStopped:
-      if (routes.isEmpty) return l.noticeStopRemoved(stop);
+      if (routes.isEmpty) return n.ended ? l.noticeRoutesEndedNoName(stop) : l.noticeRoutesNarrowedNoName(stop);
       return n.ended ? l.noticeRouteEnded(routes, stop) : l.noticeRouteNarrowed(routes, stop);
   }
 }

@@ -882,4 +882,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noticeClose => 'OK';
+
+  @override
+  String noticeRoutesEndedNoName(String stop) {
+    return 'The routes you chose no longer stop at $stop. Alerts for it have stopped.';
+  }
+
+  @override
+  String noticeRoutesNarrowedNoName(String stop) {
+    return 'Some routes you chose no longer stop at $stop. Alerts for your other routes go on.';
+  }
+
+  @override
+  String noticeTripSkips(String stop, String time) {
+    return 'The $time bus no longer stops at $stop. Alerts for it have stopped.';
+  }
+
+  @override
+  String noticeTripSkipsNoTime(String stop) {
+    return 'Your bus no longer stops at $stop. Alerts for it have stopped.';
+  }
+
+  @override
+  String noticeNoAccess(String stop) {
+    return 'The route at $stop is no longer shown on this phone. Alerts for it have stopped.';
+  }
 }

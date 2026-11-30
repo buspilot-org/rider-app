@@ -1,6 +1,16 @@
 /// An arrival alert from the engine (FCM `data`, buspilot-org/server
 /// engine/README.md "Push message format", version 1).
-enum AlertKind { approaching, arrived, passed, delayed, cancelled }
+enum AlertKind {
+  approaching,
+  arrived,
+  passed,
+  delayed,
+  cancelled,
+
+  /// A follow ended or lost routes (`type` follow_notice, server#73): the
+  /// note is on home.
+  followNotice,
+}
 
 /// Android notification channels the engine sends to (`channel_id`).
 const arrivalAlertsChannel = 'arrival_alerts';
@@ -38,7 +48,11 @@ class PushAlert {
     String? title,
     String? body,
   }) {
-    if (data['v'] != '1' || data['type'] != 'stop_alert') return null;
+    if (data['v'] != '1') return null;
+    if (data['type'] == 'follow_notice') {
+      return PushAlert(kind: AlertKind.followNotice, title: title, body: body);
+    }
+    if (data['type'] != 'stop_alert') return null;
     final kind = switch (data['kind']) {
       'approaching' => AlertKind.approaching,
       'arrived' => AlertKind.arrived,

@@ -242,7 +242,7 @@ List<Visit> followVisits({
   required DateTime now,
 }) {
   final stopId = follow.stopId;
-  if (stopId == null) return const [];
+  if (stopId == null || follow.isLive) return const [];
   final loc = locationOf(catalog.operator(follow.operatorId));
   if (!follow.schedule.covers(serviceDay(loc, now))) return const [];
   final visits = <Visit>[

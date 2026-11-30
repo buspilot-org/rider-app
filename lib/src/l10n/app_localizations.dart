@@ -1483,6 +1483,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OK'**
   String get noticeClose;
+
+  /// No description provided for @noticeRoutesEndedNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'The routes you chose no longer stop at {stop}. Alerts for it have stopped.'**
+  String noticeRoutesEndedNoName(String stop);
+
+  /// No description provided for @noticeRoutesNarrowedNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'Some routes you chose no longer stop at {stop}. Alerts for your other routes go on.'**
+  String noticeRoutesNarrowedNoName(String stop);
+
+  /// No description provided for @noticeTripSkips.
+  ///
+  /// In en, this message translates to:
+  /// **'The {time} bus no longer stops at {stop}. Alerts for it have stopped.'**
+  String noticeTripSkips(String stop, String time);
+
+  /// No description provided for @noticeTripSkipsNoTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Your bus no longer stops at {stop}. Alerts for it have stopped.'**
+  String noticeTripSkipsNoTime(String stop);
+
+  /// No description provided for @noticeNoAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'The route at {stop} is no longer shown on this phone. Alerts for it have stopped.'**
+  String noticeNoAccess(String stop);
 }
 
 class _AppLocalizationsDelegate

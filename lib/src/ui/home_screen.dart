@@ -67,7 +67,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
     final stale = state.offline || state.serverError;
     final ended = <Subscription>[];
     for (final sub in catalog.subscriptions) {
-      if (sub.stopId case final stopId?) {
+      if (sub.stopId case final stopId? when !sub.isLive) {
         final card = _followCard(context, state, sub, stopId, now);
         if (card != null) cards.add(card);
       } else if (sub.tripInstanceId case final tripId?) {
@@ -327,7 +327,7 @@ class _FollowNoticeCardState extends State<_FollowNoticeCard> {
                   padding: const EdgeInsets.only(top: 2, right: 12),
                   child: Icon(n.ended ? Icons.notifications_off_outlined : Icons.info_outline),
                 ),
-                Expanded(child: Text(followNoticeText(context, n), style: Theme.of(context).textTheme.bodyLarge)),
+                Expanded(child: Text(followNoticeText(context, n, catalog), style: Theme.of(context).textTheme.bodyLarge)),
               ],
             ),
             Wrap(

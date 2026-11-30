@@ -244,5 +244,10 @@
   "noticeTripEnded": "「{stop}」の{time}の便はなくなりました。通知を止めました。",
   "noticeTripEndedNoTime": "「{stop}」のフォローしていた便はなくなりました。通知を止めました。",
   "noticeNearby": "近くの「{stop}」をフォローする",
-  "noticeClose": "OK"
+  "noticeClose": "OK",
+  "noticeRoutesEndedNoName": "選んだ路線は「{stop}」に止まらなくなりました。通知を止めました。",
+  "noticeRoutesNarrowedNoName": "「{stop}」に止まらなくなった路線があります。ほかの路線の通知は続きます。",
+  "noticeTripSkips": "{time}の便は「{stop}」に止まらなくなりました。通知を止めました。",
+  "noticeTripSkipsNoTime": "フォローしていた便は「{stop}」に止まらなくなりました。通知を止めました。",
+  "noticeNoAccess": "「{stop}」の路線は、この端末では表示できなくなりました。通知を止めました。"
 }

@@ -248,8 +248,10 @@ class SupabaseApi implements BuspilotApi {
       // Follows that ended or were narrowed (server#73), until closed.
       client
           .from(_noticeTable)
-          .select(_noticeColumns)
+          // All columns: names and a nearby stop where the server has them.
+          .select()
           .eq('device_id', _uid)
+          .isFilter('read_at', null)
           .order('created_at')
           .then<List<dynamic>>(
             (rows) => rows,
@@ -401,28 +403,59 @@ class SupabaseApi implements BuspilotApi {
   });
 
   @override
-  Future<void> saveSubscription(Subscription subscription) => _run(() async {
-    final row = subscription.toJson()
-      ..['device_id'] = _uid
-      ..remove('id');
+  Future<String> saveSubscription(Subscription subscription) => _run(() async {
     final id = subscription.id;
-    final saved = id == null
-        ? await client.from('subscription').insert(row).select('id').single()
-        : await client.from('subscription').update(row).eq('id', id).select('id').single();
-    if (subscription.isLive) return;
-    final savedId = saved['id'] as String;
-    // The chosen routes: none means any route (or one departure).
-    await client.from('subscription_route').delete().eq('subscription_id', savedId);
-    if (subscription.routeIds.isNotEmpty) {
-      await client.from('subscription_route').insert([
-        for (final r in subscription.routeIds) {'subscription_id': savedId, 'route_id': r},
-      ]);
+    if (id != null) {
+      // Only the settings change; what a follow targets is fixed (server#73).
+      await client.from('subscription').update(subscription.settingsJson()).eq('id', id);
+      return id;
     }
+    if (subscription.isLive) {
+      // The server fills in the scope and the stop.
+      final row = await client
+          .from('subscription')
+          .insert({
+            'operator_id': subscription.operatorId,
+            'device_id': _uid,
+            'trip_instance_id': subscription.tripInstanceId,
+            'stop_sequence': subscription.stopSequence,
+            ...subscription.settingsJson(),
+          })
+          .select('id')
+          .single();
+      return row['id'] as String;
+    }
+    // The follow and its routes in one call (server#73).
+    final row = await client.rpc<Map<String, dynamic>>(
+      'follow_stop',
+      params: {
+        'p_stop_id': subscription.stopId,
+        'p_scope': subscription.scopeName,
+        'p_route_ids': subscription.scope == FollowScope.routes ? subscription.routeIds : null,
+        'p_trip_id': subscription.tripId,
+        'p_schedule': subscription.scheduleName,
+        'p_weekdays': subscription.schedule.days == FollowDays.weekdays ? subscription.schedule.weekdays : null,
+        'p_on_date': subscription.schedule.date == null ? null : formatDate(subscription.schedule.date!),
+        'p_trigger': subscription.trigger.name,
+        'p_trigger_value': subscription.triggerValue,
+        'p_notify_passed': subscription.notifyPassed,
+      },
+    );
+    final newId = row['id'] as String;
+    // follow_stop takes no pause: set it afterwards.
+    if (subscription.mutedUntil != null) {
+      await client
+          .from('subscription')
+          .update({'muted_until': subscription.mutedUntil!.toUtc().toIso8601String()})
+          .eq('id', newId);
+    }
+    return newId;
   });
 
   @override
   Future<void> dismissFollowNotice(String id) => _run(() async {
-    await client.from(_noticeTable).delete().eq('id', id);
+    // Kept on the server for 30 days; the app shows unread ones.
+    await client.from(_noticeTable).update({'read_at': DateTime.now().toUtc().toIso8601String()}).eq('id', id);
   });
 
   @override
@@ -452,11 +485,8 @@ class SupabaseApi implements BuspilotApi {
 
 /// The follow columns (server#73), with the chosen routes.
 const _subscriptionColumns =
-    'id,operator_id,stop_id,trip_id,trip_instance_id,stop_sequence,days,weekdays,'
+    'id,operator_id,scope,stop_id,trip_id,trip_instance_id,stop_sequence,schedule,weekdays,'
     'on_date,trigger,trigger_value,notify_passed,muted_until,subscription_route(route_id)';
 
 /// Notes that a follow ended or was narrowed (server#73).
-const _noticeTable = 'subscription_notice';
-const _noticeColumns =
-    'id,subscription_id,kind,reason,stop_name,route_names,trip_time,'
-    'nearby_stop_id,nearby_stop_name,created_at';
+const _noticeTable = 'follow_notice';

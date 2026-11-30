@@ -308,5 +308,15 @@
   "@noticeTripEndedNoTime": {"placeholders": {"stop": {"type": "String"}}},
   "noticeNearby": "Follow {stop} nearby",
   "@noticeNearby": {"placeholders": {"stop": {"type": "String"}}},
-  "noticeClose": "OK"
+  "noticeClose": "OK",
+  "noticeRoutesEndedNoName": "The routes you chose no longer stop at {stop}. Alerts for it have stopped.",
+  "@noticeRoutesEndedNoName": {"placeholders": {"stop": {"type": "String"}}},
+  "noticeRoutesNarrowedNoName": "Some routes you chose no longer stop at {stop}. Alerts for your other routes go on.",
+  "@noticeRoutesNarrowedNoName": {"placeholders": {"stop": {"type": "String"}}},
+  "noticeTripSkips": "The {time} bus no longer stops at {stop}. Alerts for it have stopped.",
+  "@noticeTripSkips": {"placeholders": {"stop": {"type": "String"}, "time": {"type": "String"}}},
+  "noticeTripSkipsNoTime": "Your bus no longer stops at {stop}. Alerts for it have stopped.",
+  "@noticeTripSkipsNoTime": {"placeholders": {"stop": {"type": "String"}}},
+  "noticeNoAccess": "The route at {stop} is no longer shown on this phone. Alerts for it have stopped.",
+  "@noticeNoAccess": {"placeholders": {"stop": {"type": "String"}}}
 }

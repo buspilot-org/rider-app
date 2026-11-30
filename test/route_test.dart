@@ -105,7 +105,8 @@ void main() {
     expect(saved['subscription_route'], [
       {'route_id': routeId},
     ]);
-    expect(saved['days'], 'service_days');
+    expect(saved['scope'], 'routes');
+    expect(saved['schedule'], 'service_days');
     expect(saved['trigger'], 'minutes');
     expect(saved['trigger_value'], 10);
     expect(saved['notify_passed'], true);

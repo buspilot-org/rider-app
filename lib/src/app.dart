@@ -146,6 +146,12 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   /// fresh data first when the catalog does not have it yet (the app was
   /// started from the notification, or the trip is new).
   Future<void> _openAlert(PushAlert alert) async {
+    // A follow ended or lost routes: the note is on home.
+    if (alert.kind == AlertKind.followNotice) {
+      await state.refresh();
+      _navigator.currentState?.popUntil((r) => r.isFirst);
+      return;
+    }
     Widget? screen() {
       final catalog = state.catalog;
       final seq = alert.stopSequence;

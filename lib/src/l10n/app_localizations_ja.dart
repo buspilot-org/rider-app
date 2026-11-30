@@ -834,4 +834,29 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get noticeClose => 'OK';
+
+  @override
+  String noticeRoutesEndedNoName(String stop) {
+    return '選んだ路線は「$stop」に止まらなくなりました。通知を止めました。';
+  }
+
+  @override
+  String noticeRoutesNarrowedNoName(String stop) {
+    return '「$stop」に止まらなくなった路線があります。ほかの路線の通知は続きます。';
+  }
+
+  @override
+  String noticeTripSkips(String stop, String time) {
+    return '$timeの便は「$stop」に止まらなくなりました。通知を止めました。';
+  }
+
+  @override
+  String noticeTripSkipsNoTime(String stop) {
+    return 'フォローしていた便は「$stop」に止まらなくなりました。通知を止めました。';
+  }
+
+  @override
+  String noticeNoAccess(String stop) {
+    return '「$stop」の路線は、この端末では表示できなくなりました。通知を止めました。';
+  }
 }

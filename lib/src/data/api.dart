@@ -157,9 +157,10 @@ abstract class BuspilotApi implements LiveSource {
     required List<String> stopIds,
   });
 
-  /// Creates a follow ([Subscription.id] null) or updates it, with its
-  /// routes. A stop can have several follows (two departures).
-  Future<void> saveSubscription(Subscription subscription);
+  /// Creates a follow ([Subscription.id] null) with its routes, or updates
+  /// its settings (days, alert, pause; what it follows cannot change).
+  /// Returns its id. A stop can have several follows (two departures).
+  Future<String> saveSubscription(Subscription subscription);
 
   Future<void> deleteSubscription(String id);
 

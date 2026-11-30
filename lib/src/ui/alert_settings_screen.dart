@@ -69,7 +69,8 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   int _weekdays = mondayToFriday;
   DateTime? _date;
 
-  String? get _stopId => widget.subscription?.stopId ?? widget.stopId;
+  /// The followed stop; null for a live trip's planned stop.
+  String? get _stopId => _isLive ? null : (widget.subscription?.stopId ?? widget.stopId);
   String? get _tripInstanceId => widget.subscription?.tripInstanceId ?? widget.tripInstanceId;
   int? get _stopSequence => widget.subscription?.stopSequence ?? widget.stopSequence;
   bool get _isLive => _tripInstanceId != null;

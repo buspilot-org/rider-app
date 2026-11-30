@@ -690,7 +690,7 @@ class AppState extends ChangeNotifier {
         if (rest.isEmpty) {
           await api.deleteSubscription(s.id!);
         } else {
-          await api.saveSubscription(s.copyWith(routeIds: rest));
+          await saveSubscription(s.copyWith(routeIds: rest));
         }
       } else if (s.scope == FollowScope.trip && catalog.routeOfTrip(s.tripId!)?.id == route.id) {
         await api.deleteSubscription(s.id!);
@@ -701,9 +701,29 @@ class AppState extends ChangeNotifier {
     await refresh();
   }
 
-  /// Follows a stop or changes its alert settings. Returns true when this
-  /// was a new follow (time to ask for notification permission).
-  Future<bool> saveSubscription(Subscription s) async {
+  /// Follows a stop or changes its alert settings. [previous] is the follow
+  /// being edited: if what it follows changed (routes, departure), the new
+  /// follow is made first and then the old one removed, so the rider never
+  /// ends up with neither. Returns true when this was a new follow (time to
+  /// ask for notification permission).
+  Future<bool> saveSubscription(Subscription s, {Subscription? previous}) async {
+    final old = previous ?? (s.id == null ? null : catalog.subscriptions.where((f) => f.id == s.id).firstOrNull);
+    if (old?.id != null && !old!.sameTarget(s)) {
+      await api.saveSubscription(Subscription(
+        operatorId: s.operatorId,
+        stopId: s.stopId,
+        routeIds: s.routeIds,
+        tripId: s.tripId,
+        schedule: s.schedule,
+        trigger: s.trigger,
+        triggerValue: s.triggerValue,
+        notifyPassed: s.notifyPassed,
+        mutedUntil: s.mutedUntil,
+      ));
+      await api.deleteSubscription(old.id!);
+      await refresh();
+      return false;
+    }
     final isNew = s.id == null;
     await api.saveSubscription(s);
     await refresh();

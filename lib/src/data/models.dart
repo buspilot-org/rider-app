@@ -299,10 +299,10 @@ class Subscription {
     this.triggerValue = 5,
     this.notifyPassed = false,
     this.mutedUntil,
-  }) : assert((stopId == null) != (tripInstanceId == null));
+  }) : assert(stopId != null || tripInstanceId != null);
 
   factory Subscription.fromJson(Json json) {
-    final days = switch (json['days']) {
+    final days = switch (json['schedule']) {
       'weekdays' => FollowSchedule.weekdays((json['weekdays'] as num?)?.toInt() ?? 0x7f),
       'once' when json['on_date'] is String => FollowSchedule.once(parseDate(json['on_date'] as String)),
       _ => const FollowSchedule.serviceDays(),
@@ -329,7 +329,8 @@ class Subscription {
   final String? id;
   final String operatorId;
 
-  /// The followed stop (null for a live trip's planned stop).
+  /// The followed stop. For a live trip's planned stop, the server fills it
+  /// in (alerts follow [stopSequence]).
   final String? stopId;
 
   /// The chosen routes; empty means any route (or a departure, [tripId]).
@@ -369,25 +370,57 @@ class Subscription {
 
   bool isMuted(DateTime now) => mutedUntil != null && mutedUntil!.isAfter(now);
 
-  /// The row for the API. The routes go to `subscription_route`.
-  Json toJson() => {
-    if (id != null) 'id': id,
-    'operator_id': operatorId,
-    'stop_id': stopId,
-    'trip_id': tripId,
-    'trip_instance_id': tripInstanceId,
-    'stop_sequence': stopSequence,
-    'days': switch (schedule.days) {
-      FollowDays.serviceDays => 'service_days',
-      FollowDays.weekdays => 'weekdays',
-      FollowDays.once => 'once',
-    },
+  /// `follow_scope` of the server.
+  String get scopeName => switch (scope) {
+    FollowScope.anyRoute => 'stop',
+    FollowScope.routes => 'routes',
+    FollowScope.trip => 'trip',
+    FollowScope.liveTrip => 'live_trip',
+  };
+
+  /// `follow_schedule` of the server.
+  String get scheduleName => switch (schedule.days) {
+    FollowDays.serviceDays => 'service_days',
+    FollowDays.weekdays => 'weekdays',
+    FollowDays.once => 'once',
+  };
+
+  /// What can change on a follow (server#73); what it targets (stop, routes,
+  /// departure, live trip) cannot: that is a new follow.
+  Json settingsJson() => {
+    'schedule': scheduleName,
     'weekdays': schedule.days == FollowDays.weekdays ? schedule.weekdays : null,
     'on_date': schedule.date == null ? null : formatDate(schedule.date!),
     'trigger': trigger.name,
     'trigger_value': triggerValue,
     'notify_passed': notifyPassed,
     'muted_until': mutedUntil?.toUtc().toIso8601String(),
+  };
+
+  /// Whether [other] follows the same thing (stop, routes, departure, live
+  /// stop): then it can be updated in place.
+  bool sameTarget(Subscription other) =>
+      stopId == other.stopId &&
+      tripId == other.tripId &&
+      tripInstanceId == other.tripInstanceId &&
+      stopSequence == other.stopSequence &&
+      scope == other.scope &&
+      routeIds.toSet().length == other.routeIds.toSet().length &&
+      routeIds.toSet().containsAll(other.routeIds);
+
+  /// The row as the server returns it (with the routes), for the cache.
+  Json toJson() => {
+    if (id != null) 'id': id,
+    'operator_id': operatorId,
+    'scope': scopeName,
+    'stop_id': stopId,
+    'trip_id': tripId,
+    'trip_instance_id': tripInstanceId,
+    'stop_sequence': stopSequence,
+    ...settingsJson(),
+    'subscription_route': [
+      for (final r in routeIds) {'route_id': r},
+    ],
   };
 
   Subscription copyWith({
@@ -416,16 +449,22 @@ class Subscription {
   );
 }
 
-/// Why a follow ended or was narrowed (server#73).
+/// Why a follow ended or was narrowed (`follow_notice_reason`, server#73).
 enum FollowChangeReason {
   /// The operator removed the stop.
   stopRemoved,
 
-  /// A chosen route no longer stops here.
+  /// Chosen routes no longer stop here (all of them: ended; some: narrowed).
   routeStopped,
 
   /// The followed departure was taken off the timetable.
   tripRemoved,
+
+  /// The followed departure no longer stops here.
+  tripSkipsStop,
+
+  /// The phone can no longer see the route (or live trip).
+  noAccess,
 }
 
 /// A note for the rider that a follow ended, or that some of its routes no
@@ -443,16 +482,29 @@ class FollowNotice {
 
   FollowChangeReason get reason => switch (json['reason']) {
     'stop_removed' => FollowChangeReason.stopRemoved,
-    'trip_removed' || 'trip_deleted' => FollowChangeReason.tripRemoved,
+    'trip_removed' => FollowChangeReason.tripRemoved,
+    'trip_skips_stop' => FollowChangeReason.tripSkipsStop,
+    'no_access' => FollowChangeReason.noAccess,
     _ => FollowChangeReason.routeStopped,
   };
 
+  String? get stopId => json['stop_id'] as String?;
+  String? get tripId => json['trip_id'] as String?;
+
+  /// Ended: the routes the follow had; narrowed: the routes taken off it.
+  List<String> get routeIds => [
+    for (final r in (json['route_ids'] as List? ?? const []))
+      if (r is String) r,
+  ];
+
   I18nText get stopName => I18nText.fromJson(json['stop_name']);
 
-  /// The routes that no longer stop there (or the followed routes).
+  /// Names of [routeIds] when the notice was written, where the server
+  /// keeps them (the routes may be gone).
   List<I18nText> get routeNames => [for (final n in (json['route_names'] as List? ?? const [])) I18nText.fromJson(n)];
 
-  /// The followed departure's time at the stop (seconds after midnight).
+  /// The followed departure's time at the stop (seconds after midnight),
+  /// where the server keeps it.
   int? get tripTime => (json['trip_time'] as num?)?.toInt();
 
   /// A stop nearby that the same buses still serve, if there is one.
@@ -813,7 +865,7 @@ class Catalog {
   /// The follows of the stop at [stopId] that cover buses of [routeId].
   List<Subscription> followsAt(String stopId, {String? routeId}) => [
     for (final s in subscriptions)
-      if (s.stopId == stopId && (routeId == null || s.coversRoute(routeId, this))) s,
+      if (!s.isLive && s.stopId == stopId && (routeId == null || s.coversRoute(routeId, this))) s,
   ];
 
   Subscription? liveSubscriptionFor(String tripInstanceId, int sequence) {
