@@ -17,6 +17,7 @@ import 'src/push/fcm_push_service.dart';
 import 'src/push/push_service.dart';
 import 'src/state/app_state.dart';
 import 'src/state/local_store.dart';
+import 'src/ui/splash.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,24 +39,29 @@ Future<void> main() async {
     authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
   );
   final api = SupabaseApi(Supabase.instance.client);
+  // iOS has no Firebase configuration yet.
+  final PushService push = Platform.isAndroid ? await FcmPushService.create() : const NoPushService();
   final state = AppState(
     api: api,
     engine: AppConfig.engineUrl.isEmpty ? null : HttpEngineLive(baseUrl: AppConfig.engineUrl, token: api.accessToken),
     store: await LocalStore.open(),
-    // iOS has no Firebase configuration yet.
-    push: Platform.isAndroid ? await FcmPushService.create() : const NoPushService(),
+    push: push,
     platform: Platform.isIOS ? 'ios' : 'android',
     installReferrer: Platform.isAndroid ? const PlayInstallReferrer() : const NoInstallReferrer(),
   );
   final appLinks = AppLinks();
+  // Read before the first frame (the native launch screen still shows):
+  // opened from a link or a notification, no splash.
+  final initialLink = await appLinks.getInitialLink();
+  final splash = splashOnStart(initialLink: initialLink, initialAlert: await push.initialAlert());
   // The link that started the app (else, on the first start after
   // installing from a stop's web page, that page's link from the Play
   // install referrer), then links while it runs.
   final links = () async* {
-    final initial = await appLinks.getInitialLink() ?? await state.installLink();
+    final initial = initialLink ?? await state.installLink();
     if (initial != null) yield initial;
     yield* appLinks.uriLinkStream;
   }();
-  runApp(RiderApp(state: state, links: links));
+  runApp(RiderApp(state: state, links: links, splash: splash));
   unawaited(state.start());
 }

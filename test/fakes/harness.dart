@@ -24,7 +24,8 @@ Future<LocalStore> freshStore({bool onboarded = true, String? language = 'en'}) 
   return store;
 }
 
-/// Starts the app on [api] with a fixed clock and waits until it settles.
+/// Starts the app on [api] with a fixed clock and waits until it settles
+/// (unless not [start] or not [settle]).
 Future<AppState> pumpApp(
   WidgetTester tester, {
   required FakeApi api,
@@ -39,6 +40,9 @@ Future<AppState> pumpApp(
   EngineLive? engine,
   String platform = 'android',
   InstallReferrer installReferrer = const NoInstallReferrer(),
+  bool splash = false,
+  bool start = true,
+  bool settle = true,
 }) async {
   final s = store ?? await freshStore(onboarded: onboarded, language: language);
   var clock = now ?? mondayMorning;
@@ -53,8 +57,8 @@ Future<AppState> pumpApp(
     platform: platform,
     installReferrer: installReferrer,
   );
-  await tester.pumpWidget(RiderApp(state: state, links: links));
-  await tester.runAsync(state.start);
-  await tester.pumpAndSettle();
+  await tester.pumpWidget(RiderApp(state: state, links: links, splash: splash));
+  if (start) await tester.runAsync(state.start);
+  if (settle) await tester.pumpAndSettle();
   return state;
 }

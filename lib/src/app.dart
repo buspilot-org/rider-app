@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 
@@ -15,13 +16,18 @@ import 'ui/language_screen.dart';
 import 'ui/live_trip_screen.dart';
 import 'ui/public_link_screen.dart';
 import 'ui/route_screen.dart';
+import 'ui/splash.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
 
 class RiderApp extends StatefulWidget {
-  const RiderApp({super.key, required this.state, this.links});
+  const RiderApp({super.key, required this.state, this.links, this.splash = false});
 
   final AppState state;
+
+  /// Show the animated splash ([SplashOverlay]): on a plain cold start, not
+  /// when opened from a link or a notification ([splashOnStart]).
+  final bool splash;
 
   /// Invite links opened while the app runs (and the one that started it).
   final Stream<Uri>? links;
@@ -48,6 +54,8 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   PushAlert? _pendingAlert;
   Uri? _lastUri;
   DateTime? _lastAt;
+
+  late bool _splash = widget.splash;
 
   AppState get state => widget.state;
 
@@ -93,6 +101,9 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
     }
     _lastUri = uri;
     _lastAt = now;
+    // A link arrived after all (the Play install referrer, or while the
+    // splash runs): straight to it.
+    _endSplash();
     if (public != null) {
       _pendingPublic = public;
     } else {
@@ -117,15 +128,13 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
         SnackBar(
           content: Text(text),
           duration: const Duration(seconds: 8),
-          action: SnackBarAction(
-            label: AppLocalizations.of(context).alertShow,
-            onPressed: () => _onOpenedAlert(alert),
-          ),
+          action: SnackBarAction(label: AppLocalizations.of(context).alertShow, onPressed: () => _onOpenedAlert(alert)),
         ),
       );
   }
 
   void _onOpenedAlert(PushAlert alert) {
+    _endSplash();
     _pendingAlert = alert;
     _maybeOpenPending();
   }
@@ -201,9 +210,7 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
           unawaited(_navigator.currentState?.push(MaterialPageRoute(builder: (_) => PublicLinkScreen(link: public))));
         }
         if (code != null) {
-          unawaited(_navigator.currentState?.push(
-            MaterialPageRoute(builder: (_) => JoinScreen(initialCode: code)),
-          ));
+          unawaited(_navigator.currentState?.push(MaterialPageRoute(builder: (_) => JoinScreen(initialCode: code))));
         }
       } finally {
         _opening = false;
@@ -215,6 +222,10 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   }
 
   bool _opening = false;
+
+  void _endSplash() {
+    if (_splash && mounted) setState(() => _splash = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -253,6 +264,13 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
             // would reset the navigator and drop a join screen opened from
             // an invite link meanwhile.
             home: const _Root(),
+            builder: (context, child) => Stack(
+              fit: StackFit.expand,
+              children: [
+                ?child,
+                if (_splash) SplashOverlay(ready: state.startup != StartupState.loading, onDone: _endSplash),
+              ],
+            ),
           );
         },
       ),
@@ -272,12 +290,30 @@ class _Root extends StatelessWidget {
   };
 }
 
+/// While the app loads: the native launch screen's still symbol and a
+/// spinner (under the animated splash on a cold start).
 class _Splash extends StatelessWidget {
   const _Splash();
 
   @override
-  Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: CircularProgressIndicator()));
+  Widget build(BuildContext context) => const AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light,
+    child: Scaffold(
+      backgroundColor: BuspilotColors.brandTile,
+      body: Stack(
+        children: [
+          Center(child: SplashSymbol()),
+          Align(
+            alignment: Alignment(0, 0.5),
+            child: SizedBox.square(
+              dimension: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFFFFFFFF)),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _OfflineStart extends StatelessWidget {
@@ -299,10 +335,7 @@ class _OfflineStart extends StatelessWidget {
               const SizedBox(height: 8),
               Text(l.startOfflineBody, textAlign: TextAlign.center),
               const SizedBox(height: 24),
-              FilledButton(
-                onPressed: () => AppScope.read(context).retry(),
-                child: Text(l.retry),
-              ),
+              FilledButton(onPressed: () => AppScope.read(context).retry(), child: Text(l.retry)),
             ],
           ),
         ),
