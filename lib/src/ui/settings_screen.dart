@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -189,21 +191,37 @@ class ThemeChoice extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          SegmentedButton<ThemeMode>(
-            key: const Key('theme-choice'),
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(value: ThemeMode.system, label: Text(l.themeAuto, key: const Key('theme-system'))),
-              ButtonSegment(value: ThemeMode.light, label: Text(l.themeLight, key: const Key('theme-light'))),
-              ButtonSegment(value: ThemeMode.dark, label: Text(l.themeDark, key: const Key('theme-dark'))),
-            ],
-            selected: {state.themeMode},
-            onSelectionChanged: (s) => AppScope.read(context).setThemeMode(s.single),
+          // Screen readers say what the three buttons choose.
+          Semantics(
+            container: true,
+            label: l.settingsTheme,
+            child: SegmentedButton<ThemeMode>(
+              key: const Key('theme-choice'),
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: ThemeMode.system,
+                  label: Text(l.themeAuto, key: const Key('theme-system')),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.light,
+                  label: Text(l.themeLight, key: const Key('theme-light')),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.dark,
+                  label: Text(l.themeDark, key: const Key('theme-dark')),
+                ),
+              ],
+              selected: {state.themeMode},
+              onSelectionChanged: (s) => unawaited(AppScope.read(context).setThemeMode(s.single)),
+            ),
           ),
           const SizedBox(height: 4),
-          Text(l.themeAutoHint, style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          )),
+          Text(
+            l.themeAutoHint,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
         ],
       ),
     );

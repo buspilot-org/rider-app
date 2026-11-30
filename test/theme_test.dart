@@ -1,6 +1,7 @@
 // Screen colours: Auto / Light / Dark (rider-app#37).
 import 'dart:math' as math;
 
+import 'package:buspilot_rider/src/state/local_store.dart';
 import 'package:buspilot_rider/src/ui/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,13 +17,8 @@ Future<void> _openSettings(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-double _luminance(Color c) {
-  double channel(double v) => v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
-  return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
-}
-
 double _contrast(Color a, Color b) {
-  final la = _luminance(a), lb = _luminance(b);
+  final la = a.computeLuminance(), lb = b.computeLuminance();
   return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
 }
 
@@ -45,8 +41,10 @@ void main() {
   testWidgets('settings: choose Dark, Light, then Auto again', (tester) async {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    final state = await pumpApp(tester, api: FakeApi(joined: true));
+    final api = FakeApi(joined: true);
+    final state = await pumpApp(tester, api: api);
     await _openSettings(tester);
+    final callsBefore = [...api.calls];
 
     expect(find.text('Screen colours'), findsOneWidget);
     expect(find.text('Auto'), findsOneWidget);
@@ -57,6 +55,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.store.theme, 'dark');
     expect(_background(tester), BuspilotColors.dark.background);
+    // Written to the phone's storage, not only to the store's cache.
+    final reopened = await tester.runAsync(LocalStore.open);
+    expect(reopened!.theme, 'dark');
 
     await tester.tap(find.byKey(const Key('theme-light')));
     await tester.pumpAndSettle();
@@ -69,6 +70,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.store.theme, isNull, reason: 'Auto stores nothing');
     expect(_background(tester), BuspilotColors.dark.background);
+    // Nothing about the choice goes to the server.
+    expect(api.calls, callsBefore);
   });
 
   testWidgets('the choice is remembered on this phone', (tester) async {
@@ -76,20 +79,17 @@ void main() {
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final store = await freshStore();
     await store.setTheme('dark');
-    final api = FakeApi(joined: true);
-    final state = await pumpApp(tester, api: api, store: store);
+    final state = await pumpApp(tester, api: FakeApi(joined: true), store: store);
 
     expect(state.themeMode, ThemeMode.dark);
     expect(_background(tester), BuspilotColors.dark.background);
-    // Nothing about the theme goes to the server.
-    expect(api.calls.where((c) => c.toLowerCase().contains('theme')), isEmpty);
   });
 
   testWidgets('Japanese labels', (tester) async {
     await pumpApp(tester, api: FakeApi(joined: true), language: 'ja', phoneLanguage: 'ja');
     await tester.tap(find.byTooltip('設定'));
     await tester.pumpAndSettle();
-    for (final label in ['画面の色', '自動', 'ライト', 'ダーク']) {
+    for (final label in ['画面の色', '自動', 'ライト', 'ダーク', '自動は端末の設定に合わせます。']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
   });
@@ -110,6 +110,8 @@ void main() {
           'primary on surface': (c.primary, c.surface),
           'on primary': (c.onPrimary, c.primary),
           'on accent (arriving fill)': (c.onAccent, c.accent),
+          // The selected segment of the theme choice.
+          'on primary tint': (c.onPrimaryTint, c.primaryTint),
           for (final (s, text, tint, fill) in [
             ('on time', c.onTimeText, c.onTimeTint, c.onTime),
             ('delayed', c.delayedText, c.delayedTint, c.delayed),
