@@ -294,7 +294,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         (
           name: s.stopName.resolve(lang),
           visit: visitFor(s.sequence),
-          followed: catalog.followsAt(s.stopId, routeId: route.id).isNotEmpty,
+          followed: catalog.followsAt(s.stopId, routeId: route.id).any((f) => !followIsOver(catalog, f, now)),
         ),
     ];
     final visits = [for (final r in rows) r.visit];
@@ -431,7 +431,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         : StopCard(
             key: const Key('link-stop'),
             subscription:
-                catalog.followsAt(linkStop.stopId, routeId: route.id).firstOrNull ??
+                catalog.followsAt(linkStop.stopId, routeId: route.id).where((f) => !followIsOver(catalog, f, now)).firstOrNull ??
                 Subscription(operatorId: route.operatorId, stopId: linkStop.stopId, routeIds: [route.id]),
             operatorId: route.operatorId,
             route: null,

@@ -299,6 +299,7 @@ class Subscription {
     this.triggerValue = 5,
     this.notifyPassed = false,
     this.mutedUntil,
+    this._scope,
   }) : assert(stopId != null || tripInstanceId != null);
 
   factory Subscription.fromJson(Json json) {
@@ -319,6 +320,13 @@ class Subscription {
       tripInstanceId: json['trip_instance_id'] as String?,
       stopSequence: (json['stop_sequence'] as num?)?.toInt(),
       schedule: days,
+      scope: switch (json['scope']) {
+        'stop' => FollowScope.anyRoute,
+        'routes' => FollowScope.routes,
+        'trip' => FollowScope.trip,
+        'live_trip' => FollowScope.liveTrip,
+        _ => null,
+      },
       trigger: json['trigger'] == 'stops' ? AlertTrigger.stops : AlertTrigger.minutes,
       triggerValue: (json['trigger_value'] as num?)?.toInt() ?? 5,
       notifyPassed: json['notify_passed'] == true,
@@ -351,7 +359,13 @@ class Subscription {
 
   bool get isLive => tripInstanceId != null;
 
-  FollowScope get scope => isLive
+  /// The server's scope, when read from it.
+  final FollowScope? _scope;
+
+  /// What the follow covers: the server's word, else from its fields.
+  FollowScope get scope => _scope ?? _derivedScope;
+
+  FollowScope get _derivedScope => isLive
       ? FollowScope.liveTrip
       : tripId != null
       ? FollowScope.trip

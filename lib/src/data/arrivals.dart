@@ -269,6 +269,10 @@ List<Visit> followVisits({
   return visits;
 }
 
+/// A one-time follow after its day (the server deletes it a little later).
+bool followIsOver(Catalog catalog, Subscription follow, DateTime now) =>
+    follow.schedule.isOver(serviceDay(locationOf(catalog.operator(follow.operatorId)), now));
+
 /// The visit to show on the home card of a followed stop.
 NextArrival nextArrivalOfFollow({
   required Catalog catalog,

@@ -82,7 +82,7 @@ String followNoticeText(BuildContext context, FollowNotice n, Catalog catalog) {
   final lang = context.lang;
   final stop = n.stopName.resolve(lang).isNotEmpty
       ? n.stopName.resolve(lang)
-      : (n.stopId == null ? null : catalog.stopName(n.stopId!)?.resolve(lang)) ?? '';
+      : (n.stopId == null ? null : catalog.stopName(n.stopId!)?.resolve(lang)) ?? l.noticeSomeStop;
   var names = n.routeNames.map((r) => r.resolve(lang)).where((r) => r.isNotEmpty).toList();
   if (names.isEmpty) {
     names = [

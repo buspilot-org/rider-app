@@ -118,8 +118,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       return widget.subscription;
     }
     if (_isLive) return catalog.liveSubscriptionFor(_tripInstanceId!, _stopSequence!);
-    final follows = catalog.followsAt(_stopId!, routeId: widget.routeId);
-    return follows.isEmpty ? null : follows.first;
+    // Not a one-time follow whose day is over: that starts afresh.
+    final now = state.clock();
+    return catalog.followsAt(_stopId!, routeId: widget.routeId).where((f) => !followIsOver(catalog, f, now)).firstOrNull;
   }
 
   @override
@@ -239,6 +240,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   Future<DateTime?> _askDate({DateTime? initial}) {
     final today = _today;
     final first = DateTime(today.year, today.month, today.day);
+    // A date in the past (a one-time follow whose day is over) starts on
+    // tomorrow.
+    if (initial != null && DateTime(initial.year, initial.month, initial.day).isBefore(first)) initial = null;
     return showDatePicker(
       context: context,
       firstDate: first,
@@ -340,6 +344,28 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(stopName)),
+      // Always in reach: following stays one tap, however long the options.
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (missing != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(missing, key: const Key('follow-missing'), style: theme.textTheme.bodyMedium),
+                ),
+              FilledButton(
+                key: const Key('save-alert'),
+                onPressed: _busy || target == null || missing != null ? null : () => _save(routesHere),
+                child: Text(_existing == null ? l.followStop : l.save),
+              ),
+            ],
+          ),
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
@@ -438,19 +464,6 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Text(l.pushNotReady, style: theme.textTheme.bodySmall),
             ),
-          if (missing != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text(missing, key: const Key('follow-missing'), style: theme.textTheme.bodyMedium),
-            ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: FilledButton(
-              key: const Key('save-alert'),
-              onPressed: _busy || target == null || missing != null ? null : () => _save(routesHere),
-              child: Text(_existing == null ? l.followStop : l.save),
-            ),
-          ),
           if (_existing != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -477,8 +490,16 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     final theme = Theme.of(context);
     final lang = context.lang;
     final catalog = AppScope.of(context).catalog;
-    final departures = departuresAt(catalog, _stopId!);
+    // The departures of the route the rider came from (all routes when
+    // there is none).
+    final departures = departuresAt(catalog, _stopId!, routeIds: [?_routeId]);
     final severalRoutes = routesHere.length > 1;
+    // Two trips at the same time on different calendars (school days,
+    // holidays): say which is which.
+    final times = <int, int>{};
+    for (final d in departures) {
+      times[d.secondsAtStop] = (times[d.secondsAtStop] ?? 0) + 1;
+    }
     final names = l.weekdayNames.split(',');
     Widget title(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -537,8 +558,16 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
                       onChanged: (v) => setState(() => v == true ? _someRoutes.add(r.id) : _someRoutes.remove(r.id)),
                     ),
                 RadioListTile(key: const Key('buses-any'), value: _Buses.anyBus, title: Text(l.followBusesAny)),
-                if (departures.isNotEmpty)
-                  RadioListTile(key: const Key('buses-one'), value: _Buses.oneBus, title: Text(l.followBusesOne)),
+                if (departures.isNotEmpty || _buses == _Buses.oneBus)
+                  RadioListTile(
+                    key: const Key('buses-one'),
+                    value: _Buses.oneBus,
+                    title: Text(l.followBusesOne),
+                    // The followed departure is no longer on the timetable.
+                    subtitle: _buses == _Buses.oneBus && !departures.any((d) => d.trip.id == _tripId)
+                        ? Text(l.followTripGone)
+                        : null,
+                  ),
                 if (_buses == _Buses.oneBus)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(56, 0, 16, 8),
@@ -552,8 +581,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
                             label: Text(
                               [
                                 formatSeconds(d.secondsAtStop),
-                                if (severalRoutes) d.route.shortName ?? d.route.name.resolve(lang),
-                              ].join(' '),
+                                if (_routeId == null && severalRoutes) d.route.shortName ?? d.route.name.resolve(lang),
+                                if (times[d.secondsAtStop]! > 1) ?catalog.calendar(d.trip.calendarId)?.name,
+                              ].where((p) => p.isNotEmpty).join(' '),
                             ),
                             selected: _tripId == d.trip.id,
                             onSelected: (_) => setState(() => _tripId = d.trip.id),

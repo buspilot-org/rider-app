@@ -680,7 +680,9 @@ class AppState extends ChangeNotifier {
     await api.leavePublicRoute(route.id);
     // A follow that covers only this route goes; one that also covers
     // other routes keeps them.
-    for (final s in catalog.subscriptions) {
+    // This catalog, not the one each save refreshes (it may lack the route).
+    final known = catalog;
+    for (final s in known.subscriptions) {
       if (s.id == null || s.isLive) continue;
       if (s.scope == FollowScope.routes && s.routeIds.contains(route.id)) {
         final rest = [
@@ -692,9 +694,9 @@ class AppState extends ChangeNotifier {
         } else {
           await saveSubscription(s.copyWith(routeIds: rest));
         }
-      } else if (s.scope == FollowScope.trip && catalog.routeOfTrip(s.tripId!)?.id == route.id) {
+      } else if (s.scope == FollowScope.trip && known.routeOfTrip(s.tripId!)?.id == route.id) {
         await api.deleteSubscription(s.id!);
-      } else if (s.scope == FollowScope.anyRoute && catalog.routesAt(s.stopId!).every((r) => r.id == route.id)) {
+      } else if (s.scope == FollowScope.anyRoute && known.routesAt(s.stopId!).every((r) => r.id == route.id)) {
         await api.deleteSubscription(s.id!);
       }
     }

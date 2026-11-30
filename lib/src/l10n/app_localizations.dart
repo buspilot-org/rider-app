@@ -1445,13 +1445,13 @@ abstract class AppLocalizations {
   /// No description provided for @noticeStopRemoved.
   ///
   /// In en, this message translates to:
-  /// **'{stop} is no longer a bus stop. Alerts for it have stopped.'**
+  /// **'{stop} is no longer a bus stop. Alerts for this stop have stopped.'**
   String noticeStopRemoved(String stop);
 
   /// No description provided for @noticeRouteEnded.
   ///
   /// In en, this message translates to:
-  /// **'{route} no longer stops at {stop}. Alerts for it have stopped.'**
+  /// **'{route} no longer stops at {stop}. Alerts for this stop have stopped.'**
   String noticeRouteEnded(String route, String stop);
 
   /// No description provided for @noticeRouteNarrowed.
@@ -1463,13 +1463,13 @@ abstract class AppLocalizations {
   /// No description provided for @noticeTripEnded.
   ///
   /// In en, this message translates to:
-  /// **'The {time} bus at {stop} no longer runs. Alerts for it have stopped.'**
+  /// **'The {time} bus at {stop} no longer runs. Alerts for this stop have stopped.'**
   String noticeTripEnded(String stop, String time);
 
   /// No description provided for @noticeTripEndedNoTime.
   ///
   /// In en, this message translates to:
-  /// **'Your bus at {stop} no longer runs. Alerts for it have stopped.'**
+  /// **'Your bus at {stop} no longer runs. Alerts for this stop have stopped.'**
   String noticeTripEndedNoTime(String stop);
 
   /// No description provided for @noticeNearby.
@@ -1487,7 +1487,7 @@ abstract class AppLocalizations {
   /// No description provided for @noticeRoutesEndedNoName.
   ///
   /// In en, this message translates to:
-  /// **'The routes you chose no longer stop at {stop}. Alerts for it have stopped.'**
+  /// **'The routes you chose no longer stop at {stop}. Alerts for this stop have stopped.'**
   String noticeRoutesEndedNoName(String stop);
 
   /// No description provided for @noticeRoutesNarrowedNoName.
@@ -1499,20 +1499,32 @@ abstract class AppLocalizations {
   /// No description provided for @noticeTripSkips.
   ///
   /// In en, this message translates to:
-  /// **'The {time} bus no longer stops at {stop}. Alerts for it have stopped.'**
+  /// **'The {time} bus no longer stops at {stop}. Alerts for this stop have stopped.'**
   String noticeTripSkips(String stop, String time);
 
   /// No description provided for @noticeTripSkipsNoTime.
   ///
   /// In en, this message translates to:
-  /// **'Your bus no longer stops at {stop}. Alerts for it have stopped.'**
+  /// **'Your bus no longer stops at {stop}. Alerts for this stop have stopped.'**
   String noticeTripSkipsNoTime(String stop);
 
   /// No description provided for @noticeNoAccess.
   ///
   /// In en, this message translates to:
-  /// **'The route at {stop} is no longer shown on this phone. Alerts for it have stopped.'**
+  /// **'The route at {stop} is no longer shown on this phone. Alerts for this stop have stopped.'**
   String noticeNoAccess(String stop);
+
+  /// No description provided for @followTripGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This bus is no longer on the timetable. Choose another one.'**
+  String get followTripGone;
+
+  /// No description provided for @noticeSomeStop.
+  ///
+  /// In en, this message translates to:
+  /// **'a stop you follow'**
+  String get noticeSomeStop;
 }
 
 class _AppLocalizationsDelegate

@@ -93,7 +93,6 @@ void main() {
     await tester.tap(find.text('10 min away'));
     await tester.tap(find.text('Also tell me when the bus has passed my stop'));
     await tester.pump();
-    await tester.scrollUntilVisible(find.byKey(const Key('save-alert')), 200);
     await tester.tap(find.byKey(const Key('save-alert')));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
@@ -148,9 +147,10 @@ void main() {
     // One pattern: its name (plain text, often English) is not shown (#17).
     expect(find.text('Morning loop'), findsNothing);
 
+    await tester.ensureVisible(find.text('Today'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Today'));
     await tester.pump();
-    await tester.scrollUntilVisible(find.byKey(const Key('save-alert')), 200);
     await tester.tap(find.byKey(const Key('save-alert')));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();

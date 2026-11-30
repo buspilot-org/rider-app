@@ -852,12 +852,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String noticeStopRemoved(String stop) {
-    return '$stop is no longer a bus stop. Alerts for it have stopped.';
+    return '$stop is no longer a bus stop. Alerts for this stop have stopped.';
   }
 
   @override
   String noticeRouteEnded(String route, String stop) {
-    return '$route no longer stops at $stop. Alerts for it have stopped.';
+    return '$route no longer stops at $stop. Alerts for this stop have stopped.';
   }
 
   @override
@@ -867,12 +867,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String noticeTripEnded(String stop, String time) {
-    return 'The $time bus at $stop no longer runs. Alerts for it have stopped.';
+    return 'The $time bus at $stop no longer runs. Alerts for this stop have stopped.';
   }
 
   @override
   String noticeTripEndedNoTime(String stop) {
-    return 'Your bus at $stop no longer runs. Alerts for it have stopped.';
+    return 'Your bus at $stop no longer runs. Alerts for this stop have stopped.';
   }
 
   @override
@@ -885,7 +885,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String noticeRoutesEndedNoName(String stop) {
-    return 'The routes you chose no longer stop at $stop. Alerts for it have stopped.';
+    return 'The routes you chose no longer stop at $stop. Alerts for this stop have stopped.';
   }
 
   @override
@@ -895,16 +895,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String noticeTripSkips(String stop, String time) {
-    return 'The $time bus no longer stops at $stop. Alerts for it have stopped.';
+    return 'The $time bus no longer stops at $stop. Alerts for this stop have stopped.';
   }
 
   @override
   String noticeTripSkipsNoTime(String stop) {
-    return 'Your bus no longer stops at $stop. Alerts for it have stopped.';
+    return 'Your bus no longer stops at $stop. Alerts for this stop have stopped.';
   }
 
   @override
   String noticeNoAccess(String stop) {
-    return 'The route at $stop is no longer shown on this phone. Alerts for it have stopped.';
+    return 'The route at $stop is no longer shown on this phone. Alerts for this stop have stopped.';
   }
+
+  @override
+  String get followTripGone =>
+      'This bus is no longer on the timetable. Choose another one.';
+
+  @override
+  String get noticeSomeStop => 'a stop you follow';
 }

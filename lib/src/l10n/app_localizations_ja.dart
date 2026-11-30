@@ -752,7 +752,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String followDaysOnceOn(String date) {
-    return '$date の1回だけ';
+    return '$dateの1回だけ';
   }
 
   @override
@@ -859,4 +859,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String noticeNoAccess(String stop) {
     return '「$stop」の路線は、この端末では表示できなくなりました。通知を止めました。';
   }
+
+  @override
+  String get followTripGone => 'この便は時刻表からなくなりました。ほかの便を選んでください。';
+
+  @override
+  String get noticeSomeStop => 'フォローしていた停留所';
 }

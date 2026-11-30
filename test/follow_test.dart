@@ -1,9 +1,13 @@
 // Follow a stop (rider-app#53, server#73): the one-tap default, the
 // options under "More options", the follow in one line, and the note when a
 // follow ends or loses routes.
+import 'dart:async';
+
 import 'package:buspilot_rider/src/data/arrivals.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/push/push_alert.dart';
+import 'package:buspilot_rider/src/ui/alert_settings_screen.dart';
+import 'package:buspilot_rider/src/ui/home_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,14 +26,17 @@ Future<void> _openStop(WidgetTester tester, int seq, {String route = 'Morning ro
 
 Future<void> _tap(WidgetTester tester, Finder f) async {
   // The follow screen is a lazy list: scroll until it is built.
-  await tester.scrollUntilVisible(f, 200);
+  await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).last);
+  // Built in the cache area is not on screen yet.
+  await tester.ensureVisible(f);
   await tester.pumpAndSettle();
   await tester.tap(f);
   await tester.pumpAndSettle();
 }
 
 Future<void> _save(WidgetTester tester) async {
-  await _tap(tester, find.byKey(const Key('save-alert')));
+  // Pinned at the bottom: no scrolling to follow.
+  await tester.tap(find.byKey(const Key('save-alert')));
   await tester.runAsync(() => Future<void>.delayed(Duration.zero));
   await tester.pumpAndSettle();
 }
@@ -269,7 +276,7 @@ void main() {
       final api = FakeApi(joined: true);
       api.followNotices.add(notice('n1', 'ended', 'routes_gone'));
       await pumpApp(tester, api: api);
-      expect(find.text('Morning route A no longer stops at Motomachi. Alerts for it have stopped.'), findsOneWidget);
+      expect(find.text('Morning route A no longer stops at Motomachi. Alerts for this stop have stopped.'), findsOneWidget);
       // No hint to follow a stop while the note is there.
       expect(find.text('Follow your stop'), findsNothing);
       await tester.tap(find.byKey(const Key('notice-close')));
@@ -299,14 +306,14 @@ void main() {
       ]);
       await pumpApp(tester, api: api);
       for (final text in [
-        'Motomachi is no longer a bus stop. Alerts for it have stopped.',
+        'Motomachi is no longer a bus stop. Alerts for this stop have stopped.',
         'Evening route B no longer stops at Motomachi. Alerts for your other routes go on.',
-        'The 07:45 bus at Motomachi no longer runs. Alerts for it have stopped.',
+        'The 07:45 bus at Motomachi no longer runs. Alerts for this stop have stopped.',
         // The departure still exists: its time from the timetable.
-        'The 08:25 bus no longer stops at Motomachi. Alerts for it have stopped.',
-        'The route at Motomachi is no longer shown on this phone. Alerts for it have stopped.',
+        'The 08:25 bus no longer stops at Motomachi. Alerts for this stop have stopped.',
+        'The route at Motomachi is no longer shown on this phone. Alerts for this stop have stopped.',
         // A route the phone cannot name any more.
-        'The routes you chose no longer stop at Motomachi. Alerts for it have stopped.',
+        'The routes you chose no longer stop at Motomachi. Alerts for this stop have stopped.',
       ]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
@@ -373,6 +380,37 @@ void main() {
       await pumpApp(tester, api: api);
       expect(find.byKey(const ValueKey('follow-summary')), findsNothing);
       expect(find.text('Follow your stop'), findsOneWidget);
+    });
+
+    testWidgets('a one-time follow after its day: the stop starts afresh', (tester) async {
+      final api = FakeApi(joined: true);
+      api.subscriptions.add(demoFollow(4, extra: {'schedule': 'once', 'on_date': '2026-11-20'}));
+      await pumpApp(tester, api: api);
+      await _openStop(tester, 4);
+      await tester.scrollUntilVisible(find.text('Follow this stop'), 200, scrollable: find.byType(Scrollable).last);
+      expect(find.text('Unfollow'), findsNothing);
+    });
+
+    testWidgets('a followed departure taken off the timetable: said on the follow screen', (tester) async {
+      final api = FakeApi(joined: true);
+      api.subscriptions.add({
+        ...demoFollow(4),
+        'scope': 'trip',
+        'trip_id': 'gone',
+        'subscription_route': <Json>[],
+      });
+      final state = await pumpApp(tester, api: api);
+      // Not on home (no bus of it any more): the server ends it with a note.
+      expect(find.byKey(const ValueKey('follow-summary')), findsNothing);
+      unawaited(
+        Navigator.of(tester.element(find.byType(HomeScreen))).push(
+          MaterialPageRoute<void>(
+            builder: (_) => AlertSettingsScreen(subscription: state.catalog.subscriptions.single),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('This bus is no longer on the timetable. Choose another one.'), findsOneWidget);
     });
 
     testWidgets('weekend-only follow on a Monday: no bus today for it', (tester) async {
