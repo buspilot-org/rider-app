@@ -94,7 +94,7 @@ class _StopMiniMapState extends State<StopMiniMap> {
         child: SizedBox(
           height: widget.height,
           child: MapLibreMap(
-            styleString: AppScope.read(context).mapStyleFor(Theme.of(context).brightness),
+            styleString: AppScope.read(context).mapStyleFor(Theme.of(context).brightness, context.lang),
             initialCameraPosition: CameraPosition(target: LatLng(p.lat, p.lng), zoom: 15.5),
             myLocationEnabled: false,
             scrollGesturesEnabled: false,

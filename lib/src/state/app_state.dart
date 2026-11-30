@@ -82,17 +82,21 @@ class AppState extends ChangeNotifier {
     return publicLinkFromReferrer(referrer)?.uri;
   }
 
-  /// MapLibre style; empty: no maps in this build.
+  /// MapLibre style, with `{lang}` for the map language; empty: no maps in
+  /// this build. See [AppConfig.mapStyleUrl].
   final String mapStyleUrl;
 
-  /// Dark MapLibre style for the dark theme; empty: [mapStyleUrl] in both.
+  /// Dark MapLibre style for the dark theme (`{lang}` as in [mapStyleUrl]);
+  /// empty: [mapStyleUrl] in both.
   final String mapStyleUrlDark;
 
   /// Whether maps are dark in a theme of [brightness].
   bool mapIsDark(Brightness brightness) => brightness == Brightness.dark && mapStyleUrlDark.isNotEmpty;
 
-  /// The map style for a theme of [brightness].
-  String mapStyleFor(Brightness brightness) => mapIsDark(brightness) ? mapStyleUrlDark : mapStyleUrl;
+  /// The map style for a theme of [brightness] and the app's [language]:
+  /// Japanese map labels for `ja`, English for everything else.
+  String mapStyleFor(Brightness brightness, String language) =>
+      (mapIsDark(brightness) ? mapStyleUrlDark : mapStyleUrl).replaceAll('{lang}', language == 'ja' ? 'ja' : 'en');
 
   StartupState startup = StartupState.loading;
   Catalog catalog = Catalog.empty();

@@ -219,6 +219,9 @@ class _RouteMapState extends State<RouteMap> {
   /// casing, stop marker and colours are used in both app themes.
   bool _dark = false;
 
+  /// The style URL the map shows (or is loading).
+  String _style = '';
+
   @override
   void initState() {
     super.initState();
@@ -229,11 +232,14 @@ class _RouteMapState extends State<RouteMap> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final dark = AppScope.of(context).mapIsDark(Theme.of(context).brightness);
-    if (dark != _dark) {
-      // The style changes (only with a dark style URL): lines, symbols and
-      // images are drawn again once it has loaded.
-      _dark = dark;
+    final state = AppScope.of(context);
+    final brightness = Theme.of(context).brightness;
+    _dark = state.mapIsDark(brightness);
+    final style = state.mapStyleFor(brightness, context.lang);
+    if (style != _style) {
+      // The style changes (theme or language): lines, symbols and images
+      // are drawn again once it has loaded.
+      _style = style;
       _styleLoaded = false;
       _styleGen++;
     }
@@ -797,7 +803,7 @@ class _RouteMapState extends State<RouteMap> {
 
   Widget _map(BuildContext context) {
     return MapLibreMap(
-      styleString: AppScope.of(context).mapStyleFor(Theme.of(context).brightness),
+      styleString: _style,
       initialCameraPosition: CameraPosition(
         target: LatLng(_data!.line.firstOrNull?.lat ?? 35.68, _data!.line.firstOrNull?.lng ?? 139.76),
         zoom: 13,

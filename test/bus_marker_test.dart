@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:buspilot_rider/src/config.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:buspilot_rider/src/ui/bus_marker.dart';
 import 'package:buspilot_rider/src/ui/theme.dart';
@@ -98,13 +99,35 @@ void main() {
 
   test('dark maps only with a dark style URL', () async {
     final store = await freshStore();
-    final light = AppState(api: FakeApi(), store: store, mapStyleUrl: 'light.json');
+    final light = AppState(api: FakeApi(), store: store, mapStyleUrl: 'light.json', mapStyleUrlDark: '');
     expect(light.mapIsDark(Brightness.dark), isFalse);
-    expect(light.mapStyleFor(Brightness.dark), 'light.json');
+    expect(light.mapStyleFor(Brightness.dark, 'ja'), 'light.json');
     final both = AppState(api: FakeApi(), store: store, mapStyleUrl: 'light.json', mapStyleUrlDark: 'dark.json');
     expect(both.mapIsDark(Brightness.dark), isTrue);
-    expect(both.mapStyleFor(Brightness.dark), 'dark.json');
-    expect(both.mapStyleFor(Brightness.light), 'light.json');
+    expect(both.mapStyleFor(Brightness.dark, 'ja'), 'dark.json');
+    expect(both.mapStyleFor(Brightness.light, 'ja'), 'light.json');
+  });
+
+  test('Buspilot map style by language and theme', () async {
+    final state = AppState(
+      api: FakeApi(),
+      store: await freshStore(),
+      mapStyleUrl: AppConfig.buspilotMapStyle,
+      mapStyleUrlDark: AppConfig.buspilotMapStyleDark,
+    );
+    const base = 'https://buspilot.org/maps/styles';
+    expect(state.mapStyleFor(Brightness.light, 'ja'), '$base/buspilot-ja.json');
+    expect(state.mapStyleFor(Brightness.dark, 'ja'), '$base/buspilot-ja-dark.json');
+    expect(state.mapStyleFor(Brightness.light, 'en'), '$base/buspilot-en.json');
+    expect(state.mapStyleFor(Brightness.dark, 'en'), '$base/buspilot-en-dark.json');
+    // A language without its own map labels gets the English map.
+    expect(state.mapStyleFor(Brightness.light, 'de'), '$base/buspilot-en.json');
+  });
+
+  test('builds use the Buspilot styles unless overridden for development', () {
+    // Tests run without --dart-define: no override.
+    expect(AppConfig.mapStyleUrl, AppConfig.buspilotMapStyle);
+    expect(AppConfig.mapStyleUrlDark, AppConfig.buspilotMapStyleDark);
   });
 
   testWidgets('first and last stop: label below the marker, marker in the centre', (tester) async {
