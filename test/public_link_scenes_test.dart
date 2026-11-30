@@ -71,6 +71,7 @@ Future<AppState> _app(
     platform: platform,
     engine: engine,
     mapStyleUrl: '',
+        mapStyleUrlDark: '',
   );
   await tester.pumpWidget(
     RepaintBoundary(key: const Key('scene'), child: RiderApp(state: state, links: links)),

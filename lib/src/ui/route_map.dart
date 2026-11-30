@@ -234,11 +234,12 @@ class _RouteMapState extends State<RouteMap> {
     super.didChangeDependencies();
     final state = AppScope.of(context);
     final brightness = Theme.of(context).brightness;
-    _dark = state.mapIsDark(brightness);
+    final dark = state.mapIsDark(brightness);
     final style = state.mapStyleFor(brightness, context.lang);
-    if (style != _style) {
+    if (style != _style || dark != _dark) {
       // The style changes (theme or language): lines, symbols and images
       // are drawn again once it has loaded.
+      _dark = dark;
       _style = style;
       _styleLoaded = false;
       _styleGen++;

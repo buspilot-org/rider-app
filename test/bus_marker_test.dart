@@ -106,6 +106,8 @@ void main() {
     expect(both.mapIsDark(Brightness.dark), isTrue);
     expect(both.mapStyleFor(Brightness.dark, 'ja'), 'dark.json');
     expect(both.mapStyleFor(Brightness.light, 'ja'), 'light.json');
+    final none = AppState(api: FakeApi(), store: store, mapStyleUrl: '', mapStyleUrlDark: 'dark.json');
+    expect(none.mapIsDark(Brightness.dark), isFalse, reason: 'no maps in this build');
   });
 
   test('Buspilot map style by language and theme', () async {
@@ -125,7 +127,7 @@ void main() {
   });
 
   test('builds use the Buspilot styles unless overridden for development', () {
-    // Tests run without --dart-define: no override.
+    // Assumes `flutter test` without --dart-define (no MAP_STYLE_OVERRIDE).
     expect(AppConfig.mapStyleUrl, AppConfig.buspilotMapStyle);
     expect(AppConfig.mapStyleUrlDark, AppConfig.buspilotMapStyleDark);
   });

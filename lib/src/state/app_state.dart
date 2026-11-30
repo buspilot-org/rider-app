@@ -91,7 +91,8 @@ class AppState extends ChangeNotifier {
   final String mapStyleUrlDark;
 
   /// Whether maps are dark in a theme of [brightness].
-  bool mapIsDark(Brightness brightness) => brightness == Brightness.dark && mapStyleUrlDark.isNotEmpty;
+  bool mapIsDark(Brightness brightness) =>
+      brightness == Brightness.dark && mapStyleUrl.isNotEmpty && mapStyleUrlDark.isNotEmpty;
 
   /// The map style for a theme of [brightness] and the app's [language]:
   /// Japanese map labels for `ja`, English for everything else.
