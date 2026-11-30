@@ -187,7 +187,8 @@ class ThemeChoice extends StatelessWidget {
             children: [
               Icon(Icons.contrast, color: Theme.of(context).colorScheme.onSurfaceVariant),
               const SizedBox(width: 16),
-              Expanded(child: Text(l.settingsTheme, style: Theme.of(context).textTheme.bodyLarge)),
+              // Read once, as the label of the buttons below.
+              Expanded(child: ExcludeSemantics(child: Text(l.settingsTheme, style: Theme.of(context).textTheme.bodyLarge))),
             ],
           ),
           const SizedBox(height: 8),
