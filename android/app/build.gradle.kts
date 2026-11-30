@@ -104,3 +104,9 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Play Install Referrer API: after installing from a stop's web page,
+    // open that stop (rider-app#36). Read on the phone only.
+    implementation("com.android.installreferrer:installreferrer:2.2")
+}

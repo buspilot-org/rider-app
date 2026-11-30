@@ -34,6 +34,15 @@ class FakeEngine implements EngineLive {
     return trips[tripInstanceId];
   }
 
+  /// Public code → operator id the public 404 names.
+  final Map<String, String> endedLinks = {};
+
+  @override
+  Future<String?> endedLinkOperator({required bool stop, required String code}) async {
+    calls.add('ended:${stop ? 's' : 'r'}/$code');
+    return endedLinks[code];
+  }
+
   bool cacheCleared = false;
 
   /// freshToken of each stream connection.

@@ -9,6 +9,7 @@ import 'calendar_screen.dart';
 import 'join_screen.dart';
 import 'live_trip_screen.dart';
 import 'news_screen.dart';
+import 'public_link_screen.dart';
 import 'route_screen.dart';
 import 'settings_screen.dart';
 import 'stop_card.dart';
@@ -354,21 +355,54 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    // iOS has no install referrer: someone who installed the app from a
+    // stop's web page scans the code once more to open that stop.
+    final scanAgain = AppScope.of(context).platform == 'ios';
     return Padding(
       padding: const EdgeInsets.all(32),
       child: Column(
         children: [
+          if (scanAgain) ...[
+            Card(
+              key: const Key('scan-again'),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(l.scanAgainTitle, style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(l.scanAgainBody),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: () => scanAndOpen(context),
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: Text(l.scanAgainButton),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
           const BrandMark(size: 64),
           const SizedBox(height: 16),
           Text(l.homeEmptyTitle, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: 8),
           Text(l.homeEmptyBody, textAlign: TextAlign.center),
           const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: () => openJoin(context),
-            icon: const Icon(Icons.qr_code),
-            label: Text(l.joinTitle),
-          ),
+          if (scanAgain)
+            OutlinedButton.icon(
+              onPressed: () => openJoin(context),
+              icon: const Icon(Icons.qr_code),
+              label: Text(l.joinTitle),
+            )
+          else
+            FilledButton.icon(
+              onPressed: () => openJoin(context),
+              icon: const Icon(Icons.qr_code),
+              label: Text(l.joinTitle),
+            ),
         ],
       ),
     );

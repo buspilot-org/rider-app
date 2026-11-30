@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWid
 import 'package:material_ui/material_ui.dart';
 
 import 'data/invite_link.dart';
+import 'data/public_link.dart';
 import 'l10n/app_localizations.dart';
 import 'push/push_alert.dart';
 import 'state/app_state.dart';
@@ -12,6 +13,7 @@ import 'ui/home_screen.dart';
 import 'ui/join_screen.dart';
 import 'ui/language_screen.dart';
 import 'ui/live_trip_screen.dart';
+import 'ui/public_link_screen.dart';
 import 'ui/route_screen.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
@@ -35,6 +37,12 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   StreamSubscription<PushAlert>? _foregroundSub;
   StreamSubscription<PushAlert>? _openedSub;
   String? _pendingCode;
+
+  /// A public stop or route link (printed QR code), opened once ready.
+  PublicLink? _pendingPublic;
+
+  /// The first start was finished for a public link (no language screen).
+  bool _quickStarted = false;
 
   /// A tapped notification, opened once the app is ready.
   PushAlert? _pendingAlert;
@@ -74,17 +82,22 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   }
 
   void _onLink(Uri uri) {
-    final code = inviteCodeFrom(uri.toString());
+    final public = publicLinkFrom(uri.toString());
+    final code = public == null ? inviteCodeFrom(uri.toString()) : null;
     // uriLinkStream may repeat the initial link right away; a later tap on
     // the same link opens the join screen again.
     final now = DateTime.now();
-    if (code == null ||
+    if ((code == null && public == null) ||
         (uri == _lastUri && _lastAt != null && now.difference(_lastAt!) < const Duration(seconds: 3))) {
       return;
     }
     _lastUri = uri;
     _lastAt = now;
-    _pendingCode = code;
+    if (public != null) {
+      _pendingPublic = public;
+    } else {
+      _pendingCode = code;
+    }
     _maybeOpenPending();
   }
 
@@ -159,19 +172,32 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
     // After "delete my data" (back to the language screen) a tapped
     // notification of the deleted device is stale.
     if (state.startup == StartupState.chooseLanguage) _pendingAlert = null;
+    if (state.startup != StartupState.chooseLanguage) _quickStarted = false;
+    // First start from a stop's QR code: no language screen first (the
+    // phone's language, changeable in settings); the bus comes first.
+    if (state.startup == StartupState.chooseLanguage && _pendingPublic != null && !_quickStarted) {
+      _quickStarted = true;
+      unawaited(state.finishOnboarding(null));
+      return;
+    }
     final nav = _navigator.currentState;
     if (nav == null || state.startup != StartupState.ready || _opening) return;
     final alert = _pendingAlert;
     final code = _pendingCode;
-    if (alert == null && code == null) return;
+    final public = _pendingPublic;
+    if (alert == null && code == null && public == null) return;
     _pendingAlert = null;
     _pendingCode = null;
+    _pendingPublic = null;
     _opening = true;
     // After the frame that shows home. One at a time: the notification's
     // screen first, then the join screen on top of it.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         if (alert != null) await _openAlert(alert);
+        if (public != null) {
+          unawaited(_navigator.currentState?.push(MaterialPageRoute(builder: (_) => PublicLinkScreen(link: public))));
+        }
         if (code != null) {
           unawaited(_navigator.currentState?.push(
             MaterialPageRoute(builder: (_) => JoinScreen(initialCode: code)),

@@ -155,13 +155,13 @@ abstract class AppLocalizations {
   /// No description provided for @scanHint.
   ///
   /// In en, this message translates to:
-  /// **'Point the camera at the invite QR code.'**
+  /// **'Point the camera at the QR code.'**
   String get scanHint;
 
   /// No description provided for @scanNotInvite.
   ///
   /// In en, this message translates to:
-  /// **'This QR code is not a Buspilot invite.'**
+  /// **'This QR code is not for Buspilot.'**
   String get scanNotInvite;
 
   /// No description provided for @cameraUnavailable.
@@ -1165,6 +1165,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{trip} trip'**
   String tripStarted(String trip);
+
+  /// No description provided for @publicOpening.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the bus times…'**
+  String get publicOpening;
+
+  /// No description provided for @publicEndedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This bus is not shown here any more'**
+  String get publicEndedTitle;
+
+  /// No description provided for @publicEndedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The code may be old, or the operator has stopped showing this bus. Please ask the operator for the current times.'**
+  String get publicEndedBody;
+
+  /// No description provided for @publicEndedContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact {operator}'**
+  String publicEndedContact(String operator);
+
+  /// No description provided for @publicLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone already has many routes added from QR codes. Remove one you no longer need in Settings, then scan again.'**
+  String get publicLimitReached;
+
+  /// No description provided for @publicRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Many routes were added in the last hour. Please scan again in an hour.'**
+  String get publicRateLimited;
+
+  /// No description provided for @publicNotChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'The bus times could not be opened. Please try again.'**
+  String get publicNotChecked;
+
+  /// No description provided for @backToHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to home'**
+  String get backToHome;
+
+  /// No description provided for @scanAgainTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned a code at a bus stop?'**
+  String get scanAgainTitle;
+
+  /// No description provided for @scanAgainBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan it again here to see when the bus comes, now and next time.'**
+  String get scanAgainBody;
+
+  /// No description provided for @scanAgainButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the code again'**
+  String get scanAgainButton;
+
+  /// No description provided for @settingsPublicRoutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Routes from QR codes'**
+  String get settingsPublicRoutes;
+
+  /// No description provided for @removeRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get removeRoute;
+
+  /// No description provided for @removeRouteConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {route}?'**
+  String removeRouteConfirmTitle(String route);
+
+  /// No description provided for @removeRouteConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Its stops and alerts disappear from this phone. To add it again, scan its QR code.'**
+  String get removeRouteConfirmBody;
 }
 
 class _AppLocalizationsDelegate

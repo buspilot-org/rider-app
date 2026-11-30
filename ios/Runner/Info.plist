@@ -22,7 +22,7 @@
 		<string>en</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Buspilot uses the camera only to scan invite QR codes.</string>
+	<string>Buspilot uses the camera only to scan QR codes for bus services and stops.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- Plain HTTP only to local addresses (the local Supabase stack). -->

@@ -1,6 +1,5 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../data/models.dart';
 import '../state/app_state.dart';
@@ -91,9 +90,9 @@ class _NewsScreenState extends State<NewsScreen> {
               for (final link in op.links)
                 ListTile(
                   contentPadding: const EdgeInsets.only(left: 72, right: 16),
-                  leading: Icon(_linkIcon(link.url)),
+                  leading: Icon(operatorLinkIcon(link.url)),
                   title: Text(link.label.resolve(context.lang)),
-                  onTap: () => _open(context, link),
+                  onTap: () => openOperatorLink(context, link),
                 ),
             ],
             const SizedBox(height: 24),
@@ -101,22 +100,6 @@ class _NewsScreenState extends State<NewsScreen> {
         ),
       ),
     );
-  }
-
-  static IconData _linkIcon(String url) {
-    if (url.startsWith('tel:')) return Icons.phone_outlined;
-    if (url.startsWith('mailto:')) return Icons.mail_outline;
-    return Icons.open_in_new;
-  }
-
-  Future<void> _open(BuildContext context, OperatorLink link) async {
-    final uri = Uri.tryParse(link.url);
-    // The server allows only https, mailto and tel; check again here.
-    if (uri == null || !{'https', 'mailto', 'tel'}.contains(uri.scheme)) return;
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.genericError)));
-    }
   }
 }
 

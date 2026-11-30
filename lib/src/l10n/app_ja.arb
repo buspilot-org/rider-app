@@ -11,8 +11,8 @@
   "inviteCodeLabel": "招待コード",
   "joinButton": "参加する",
   "scanQrButton": "QRコードを読み取る",
-  "scanHint": "招待QRコードにカメラを向けてください。",
-  "scanNotInvite": "このQRコードはBuspilotの招待ではありません。",
+  "scanHint": "QRコードにカメラを向けてください。",
+  "scanNotInvite": "このQRコードはBuspilot用ではありません。",
   "cameraUnavailable": "カメラを使用できません。端末の設定でカメラへのアクセスを許可するか、コードを入力してください。",
   "joinJoined": "{operator} に参加しました",
   "joinAlreadyMember": "{operator} にはすでに参加しています",
@@ -190,5 +190,21 @@
   "otherTripsToday": "今日のほかの便",
   "tripNextOn": "次の便: {day} {time}",
   "dayTomorrow": "明日",
-  "tripStarted": "{trip}発の便"
+  "tripStarted": "{trip}発の便",
+
+  "publicOpening": "バスの時刻を開いています…",
+  "publicEndedTitle": "このバスはここでは表示されなくなりました",
+  "publicEndedBody": "コードが古いか、事業者がこのバスの表示をやめた可能性があります。いまの時刻は事業者にお問い合わせください。",
+  "publicEndedContact": "{operator} への連絡",
+  "publicLimitReached": "QRコードから追加した路線がこの端末にたくさんあります。設定で不要な路線を削除してから、もう一度読み取ってください。",
+  "publicRateLimited": "この1時間に多くの路線が追加されました。1時間後にもう一度読み取ってください。",
+  "publicNotChecked": "バスの時刻を開けませんでした。もう一度お試しください。",
+  "backToHome": "ホームに戻る",
+  "scanAgainTitle": "バス停などでQRコードを読み取りましたか？",
+  "scanAgainBody": "ここでもう一度読み取ると、バスがいつ来るかがわかります。次回からもすぐ開けます。",
+  "scanAgainButton": "もう一度読み取る",
+  "settingsPublicRoutes": "QRコードから追加した路線",
+  "removeRoute": "削除",
+  "removeRouteConfirmTitle": "{route} を削除しますか？",
+  "removeRouteConfirmBody": "停留所と通知がこの端末から消えます。もう一度追加するには、QRコードを読み取ってください。"
 }

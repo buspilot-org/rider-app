@@ -38,10 +38,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanQrButton => 'Scan QR code';
 
   @override
-  String get scanHint => 'Point the camera at the invite QR code.';
+  String get scanHint => 'Point the camera at the QR code.';
 
   @override
-  String get scanNotInvite => 'This QR code is not a Buspilot invite.';
+  String get scanNotInvite => 'This QR code is not for Buspilot.';
 
   @override
   String get cameraUnavailable =>
@@ -683,4 +683,59 @@ class AppLocalizationsEn extends AppLocalizations {
   String tripStarted(String trip) {
     return '$trip trip';
   }
+
+  @override
+  String get publicOpening => 'Opening the bus times…';
+
+  @override
+  String get publicEndedTitle => 'This bus is not shown here any more';
+
+  @override
+  String get publicEndedBody =>
+      'The code may be old, or the operator has stopped showing this bus. Please ask the operator for the current times.';
+
+  @override
+  String publicEndedContact(String operator) {
+    return 'Contact $operator';
+  }
+
+  @override
+  String get publicLimitReached =>
+      'This phone already has many routes added from QR codes. Remove one you no longer need in Settings, then scan again.';
+
+  @override
+  String get publicRateLimited =>
+      'Many routes were added in the last hour. Please scan again in an hour.';
+
+  @override
+  String get publicNotChecked =>
+      'The bus times could not be opened. Please try again.';
+
+  @override
+  String get backToHome => 'Back to home';
+
+  @override
+  String get scanAgainTitle => 'Scanned a code at a bus stop?';
+
+  @override
+  String get scanAgainBody =>
+      'Scan it again here to see when the bus comes, now and next time.';
+
+  @override
+  String get scanAgainButton => 'Scan the code again';
+
+  @override
+  String get settingsPublicRoutes => 'Routes from QR codes';
+
+  @override
+  String get removeRoute => 'Remove';
+
+  @override
+  String removeRouteConfirmTitle(String route) {
+    return 'Remove $route?';
+  }
+
+  @override
+  String get removeRouteConfirmBody =>
+      'Its stops and alerts disappear from this phone. To add it again, scan its QR code.';
 }

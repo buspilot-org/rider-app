@@ -6,6 +6,8 @@ import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import com.android.installreferrer.api.InstallReferrerClient
+import com.android.installreferrer.api.InstallReferrerStateListener
 
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -33,5 +35,47 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.buspilot.rider/install_referrer")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "read") readInstallReferrer(result) else result.notImplemented()
+            }
+    }
+
+    /// The Play install referrer (what the store link carried in
+    /// `referrer=`), or null. Answers exactly once.
+    private fun readInstallReferrer(result: MethodChannel.Result) {
+        val client = InstallReferrerClient.newBuilder(this).build()
+        var answered = false
+        fun answer(value: String?) {
+            if (answered) return
+            answered = true
+            runOnUiThread { result.success(value) }
+            try {
+                client.endConnection()
+            } catch (_: Exception) {
+            }
+        }
+        try {
+            client.startConnection(object : InstallReferrerStateListener {
+                override fun onInstallReferrerSetupFinished(responseCode: Int) {
+                    val value = if (responseCode == InstallReferrerClient.InstallReferrerResponse.OK) {
+                        try {
+                            client.installReferrer.installReferrer
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                    answer(value)
+                }
+
+                override fun onInstallReferrerServiceDisconnected() {
+                    answer(null)
+                }
+            })
+        } catch (_: Exception) {
+            answer(null)
+        }
     }
 }
