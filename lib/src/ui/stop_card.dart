@@ -77,6 +77,7 @@ class StopCard extends StatelessWidget {
     required this.now,
     required this.onOpen,
     this.tripTitle,
+    this.summary,
   });
 
   final Subscription subscription;
@@ -86,6 +87,9 @@ class StopCard extends StatelessWidget {
 
   /// For a stop of a live trip: the trip's title.
   final String? tripTitle;
+
+  /// The follow in one plain line (which buses, days, alert time).
+  final String? summary;
   final NextArrival next;
   final DateTime now;
   final VoidCallback onOpen;
@@ -157,6 +161,10 @@ class StopCard extends StatelessWidget {
                   style: theme.textTheme.bodySmall?.copyWith(color: context.brand.unknownText),
                 ),
               ],
+              if (summary case final text? when text.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(text, key: const ValueKey('follow-summary'), style: muted),
+              ],
               const SizedBox(height: 4),
               Row(
                 children: [
@@ -186,11 +194,7 @@ class StopCard extends StatelessWidget {
                     ),
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => AlertSettingsScreen(
-                          patternId: subscription.patternId,
-                          tripInstanceId: subscription.tripInstanceId,
-                          stopSequence: subscription.stopSequence,
-                        ),
+                        builder: (_) => AlertSettingsScreen(subscription: subscription, routeId: route?.id),
                       ),
                     ),
                   ),

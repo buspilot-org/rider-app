@@ -220,55 +220,170 @@ class Membership {
 
 enum AlertTrigger { minutes, stops }
 
-/// A followed stop: a stop of a pattern (every trip of it, [patternId]) or a
-/// planned stop of one live trip ([tripInstanceId]). Exactly one is set.
+/// Which days a follow is on, like an alarm clock (server#73).
+enum FollowDays {
+  /// Every day the bus runs (the default).
+  serviceDays,
+
+  /// Only on the chosen weekdays ([FollowSchedule.weekdays]).
+  weekdays,
+
+  /// Only on one date ([FollowSchedule.date]); then the follow ends.
+  once,
+}
+
+/// Bit 0 = Monday … bit 6 = Sunday, as in `service_calendar.weekdays`.
+const mondayToFriday = 0x1f;
+const saturdayAndSunday = 0x60;
+
+class FollowSchedule {
+  const FollowSchedule.serviceDays() : days = FollowDays.serviceDays, weekdays = 0x7f, date = null;
+  const FollowSchedule.weekdays(this.weekdays) : days = FollowDays.weekdays, date = null;
+  FollowSchedule.once(DateTime date) : days = FollowDays.once, weekdays = 0x7f, date = dateOnly(date);
+
+  final FollowDays days;
+
+  /// Bit 0 = Monday … bit 6 = Sunday (for [FollowDays.weekdays]).
+  final int weekdays;
+
+  /// A UTC midnight date (for [FollowDays.once]).
+  final DateTime? date;
+
+  /// Whether the follow is on for the service day [day] (a date).
+  bool covers(DateTime day) => switch (days) {
+    FollowDays.serviceDays => true,
+    FollowDays.weekdays => weekdays & (1 << (dateOnly(day).weekday - 1)) != 0,
+    FollowDays.once => date == dateOnly(day),
+  };
+
+  /// A one-time follow whose date is before the service day [today].
+  bool isOver(DateTime today) => days == FollowDays.once && date!.isBefore(dateOnly(today));
+
+  @override
+  bool operator ==(Object other) =>
+      other is FollowSchedule && other.days == days && other.weekdays == weekdays && other.date == date;
+
+  @override
+  int get hashCode => Object.hash(days, weekdays, date);
+}
+
+/// What a follow covers (server#73). No mix of routes and departures.
+enum FollowScope {
+  /// Any bus at the stop.
+  anyRoute,
+
+  /// The buses of the chosen routes at the stop (one route is the default).
+  routes,
+
+  /// One departure (a timetable trip) at the stop.
+  trip,
+
+  /// A planned stop of one live trip (staff-made, no timetable).
+  liveTrip,
+}
+
+/// A followed stop (`subscription`): anchored on the stop, narrowed to
+/// routes or one departure, on the days of [schedule]. A follow of a live
+/// trip's planned stop has [tripInstanceId] and [stopSequence] instead.
 class Subscription {
   Subscription({
     this.id,
     required this.operatorId,
-    this.patternId,
+    this.stopId,
+    this.routeIds = const [],
+    this.tripId,
     this.tripInstanceId,
-    required this.stopSequence,
+    this.stopSequence,
+    this.schedule = const FollowSchedule.serviceDays(),
     this.trigger = AlertTrigger.minutes,
     this.triggerValue = 5,
     this.notifyPassed = false,
     this.mutedUntil,
-  });
+  }) : assert((stopId == null) != (tripInstanceId == null));
 
-  factory Subscription.fromJson(Json json) => Subscription(
-    id: json['id'] as String?,
-    operatorId: json['operator_id'] as String,
-    patternId: json['pattern_id'] as String?,
-    tripInstanceId: json['trip_instance_id'] as String?,
-    stopSequence: (json['stop_sequence'] as num).toInt(),
-    trigger: json['trigger'] == 'stops' ? AlertTrigger.stops : AlertTrigger.minutes,
-    triggerValue: (json['trigger_value'] as num?)?.toInt() ?? 5,
-    notifyPassed: json['notify_passed'] == true,
-    mutedUntil: json['muted_until'] == null
-        ? null
-        : DateTime.parse(json['muted_until'] as String),
-  );
+  factory Subscription.fromJson(Json json) {
+    final days = switch (json['days']) {
+      'weekdays' => FollowSchedule.weekdays((json['weekdays'] as num?)?.toInt() ?? 0x7f),
+      'once' when json['on_date'] is String => FollowSchedule.once(parseDate(json['on_date'] as String)),
+      _ => const FollowSchedule.serviceDays(),
+    };
+    return Subscription(
+      id: json['id'] as String?,
+      operatorId: json['operator_id'] as String,
+      stopId: json['stop_id'] as String?,
+      routeIds: [
+        for (final r in (json['subscription_route'] as List? ?? const []))
+          if (r is Map && r['route_id'] is String) r['route_id'] as String else if (r is String) r,
+      ],
+      tripId: json['trip_id'] as String?,
+      tripInstanceId: json['trip_instance_id'] as String?,
+      stopSequence: (json['stop_sequence'] as num?)?.toInt(),
+      schedule: days,
+      trigger: json['trigger'] == 'stops' ? AlertTrigger.stops : AlertTrigger.minutes,
+      triggerValue: (json['trigger_value'] as num?)?.toInt() ?? 5,
+      notifyPassed: json['notify_passed'] == true,
+      mutedUntil: json['muted_until'] == null ? null : DateTime.parse(json['muted_until'] as String),
+    );
+  }
 
   final String? id;
   final String operatorId;
-  final String? patternId;
-  final String? tripInstanceId;
-  final int stopSequence;
 
-  bool get isLive => tripInstanceId != null;
+  /// The followed stop (null for a live trip's planned stop).
+  final String? stopId;
+
+  /// The chosen routes; empty means any route (or a departure, [tripId]).
+  final List<String> routeIds;
+
+  /// One departure: a timetable trip.
+  final String? tripId;
+
+  final String? tripInstanceId;
+
+  /// The planned stop of [tripInstanceId].
+  final int? stopSequence;
+  final FollowSchedule schedule;
   final AlertTrigger trigger;
   final int triggerValue;
   final bool notifyPassed;
   final DateTime? mutedUntil;
 
+  bool get isLive => tripInstanceId != null;
+
+  FollowScope get scope => isLive
+      ? FollowScope.liveTrip
+      : tripId != null
+      ? FollowScope.trip
+      : routeIds.isEmpty
+      ? FollowScope.anyRoute
+      : FollowScope.routes;
+
+  /// Whether this follow covers buses of [routeId] (any departure of it for
+  /// a trip follow: the caller checks the trip).
+  bool coversRoute(String routeId, Catalog catalog) => switch (scope) {
+    FollowScope.anyRoute => true,
+    FollowScope.routes => routeIds.contains(routeId),
+    FollowScope.trip => catalog.routeOfTrip(tripId!)?.id == routeId,
+    FollowScope.liveTrip => false,
+  };
+
   bool isMuted(DateTime now) => mutedUntil != null && mutedUntil!.isAfter(now);
 
+  /// The row for the API. The routes go to `subscription_route`.
   Json toJson() => {
     if (id != null) 'id': id,
     'operator_id': operatorId,
-    'pattern_id': patternId,
+    'stop_id': stopId,
+    'trip_id': tripId,
     'trip_instance_id': tripInstanceId,
     'stop_sequence': stopSequence,
+    'days': switch (schedule.days) {
+      FollowDays.serviceDays => 'service_days',
+      FollowDays.weekdays => 'weekdays',
+      FollowDays.once => 'once',
+    },
+    'weekdays': schedule.days == FollowDays.weekdays ? schedule.weekdays : null,
+    'on_date': schedule.date == null ? null : formatDate(schedule.date!),
     'trigger': trigger.name,
     'trigger_value': triggerValue,
     'notify_passed': notifyPassed,
@@ -276,6 +391,10 @@ class Subscription {
   };
 
   Subscription copyWith({
+    List<String>? routeIds,
+    String? tripId,
+    bool clearTrip = false,
+    FollowSchedule? schedule,
     AlertTrigger? trigger,
     int? triggerValue,
     bool? notifyPassed,
@@ -284,14 +403,63 @@ class Subscription {
   }) => Subscription(
     id: id,
     operatorId: operatorId,
-    patternId: patternId,
+    stopId: stopId,
+    routeIds: routeIds ?? this.routeIds,
+    tripId: clearTrip ? null : (tripId ?? this.tripId),
     tripInstanceId: tripInstanceId,
     stopSequence: stopSequence,
+    schedule: schedule ?? this.schedule,
     trigger: trigger ?? this.trigger,
     triggerValue: triggerValue ?? this.triggerValue,
     notifyPassed: notifyPassed ?? this.notifyPassed,
     mutedUntil: clearMute ? null : (mutedUntil ?? this.mutedUntil),
   );
+}
+
+/// Why a follow ended or was narrowed (server#73).
+enum FollowChangeReason {
+  /// The operator removed the stop.
+  stopRemoved,
+
+  /// A chosen route no longer stops here.
+  routeStopped,
+
+  /// The followed departure was taken off the timetable.
+  tripRemoved,
+}
+
+/// A note for the rider that a follow ended, or that some of its routes no
+/// longer stop there. Shown once on home until the rider closes it.
+class FollowNotice {
+  FollowNotice(this.json);
+  final Json json;
+
+  String get id => json['id'] as String;
+  String? get subscriptionId => json['subscription_id'] as String?;
+
+  /// True: the follow was removed. False: only some routes were taken off
+  /// it, and it goes on for the others.
+  bool get ended => json['kind'] != 'narrowed';
+
+  FollowChangeReason get reason => switch (json['reason']) {
+    'stop_removed' => FollowChangeReason.stopRemoved,
+    'trip_removed' || 'trip_deleted' => FollowChangeReason.tripRemoved,
+    _ => FollowChangeReason.routeStopped,
+  };
+
+  I18nText get stopName => I18nText.fromJson(json['stop_name']);
+
+  /// The routes that no longer stop there (or the followed routes).
+  List<I18nText> get routeNames => [for (final n in (json['route_names'] as List? ?? const [])) I18nText.fromJson(n)];
+
+  /// The followed departure's time at the stop (seconds after midnight).
+  int? get tripTime => (json['trip_time'] as num?)?.toInt();
+
+  /// A stop nearby that the same buses still serve, if there is one.
+  String? get nearbyStopId => json['nearby_stop_id'] as String?;
+  I18nText get nearbyStopName => I18nText.fromJson(json['nearby_stop_name']);
+
+  DateTime? get createdAt => _time(json['created_at']);
 }
 
 /// `post.category`. Riders hide categories in the news list.
@@ -464,6 +632,9 @@ class LiveState {
 
 /// Everything the device may see, as one snapshot: what RLS returns for the
 /// anonymous user. Cached as JSON for offline use.
+/// One place where buses of a route stop at a stop.
+typedef StopPosition = ({BusRoute route, TripPattern pattern, int sequence});
+
 class Catalog {
   Catalog(this.json);
 
@@ -486,6 +657,9 @@ class Catalog {
       _list('memberships').map(Membership.new).toList();
   late final List<Subscription> subscriptions =
       _list('subscriptions').map(Subscription.fromJson).toList();
+
+  /// Follows that ended or were narrowed, until the rider closes the note.
+  late final List<FollowNotice> followNotices = _list('follow_notices').map(FollowNotice.new).toList();
 
   /// Public routes the device added from a link (`public_route_member`).
   late final Set<String> publicRouteIds = {
@@ -596,12 +770,51 @@ class Catalog {
       if (m.active) m.operatorId,
   };
 
-  Subscription? subscriptionFor(String patternId, int sequence) {
-    for (final s in subscriptions) {
-      if (s.patternId == patternId && s.stopSequence == sequence) return s;
+  /// Where buses stop at [stopId]: every route, pattern and stop sequence
+  /// (a loop serves a stop twice).
+  List<StopPosition> positionsOf(String stopId) => [
+    for (final r in routes)
+      for (final p in r.patterns)
+        for (final s in p.stops)
+          if (s.stopId == stopId) (route: r, pattern: p, sequence: s.sequence),
+  ];
+
+  /// The routes that stop at [stopId], in route order.
+  List<BusRoute> routesAt(String stopId) {
+    final seen = <String>{};
+    return [
+      for (final p in positionsOf(stopId))
+        if (seen.add(p.route.id)) p.route,
+    ];
+  }
+
+  /// The stop's name, from the first pattern that serves it.
+  I18nText? stopName(String stopId) {
+    for (final p in positionsOf(stopId)) {
+      return p.pattern.stopAt(p.sequence)?.stopName;
     }
     return null;
   }
+
+  /// The route and pattern of the timetable trip [tripId].
+  (BusRoute, TripPattern)? patternOfTrip(String tripId) {
+    for (final r in routes) {
+      for (final p in r.patterns) {
+        for (final t in p.trips) {
+          if (t.id == tripId) return (r, p);
+        }
+      }
+    }
+    return null;
+  }
+
+  BusRoute? routeOfTrip(String tripId) => patternOfTrip(tripId)?.$1;
+
+  /// The follows of the stop at [stopId] that cover buses of [routeId].
+  List<Subscription> followsAt(String stopId, {String? routeId}) => [
+    for (final s in subscriptions)
+      if (s.stopId == stopId && (routeId == null || s.coversRoute(routeId, this))) s,
+  ];
 
   Subscription? liveSubscriptionFor(String tripInstanceId, int sequence) {
     for (final s in subscriptions) {

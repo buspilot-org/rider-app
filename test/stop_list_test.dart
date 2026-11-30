@@ -280,7 +280,11 @@ void main() {
           'muted_until': null,
         });
         await pumpApp(tester, api: api, mapStyleUrl: 'https://example.com/style.json', language: lang);
-        await tester.tap(find.text(lang == 'ja' ? '朝便A' : 'Morning route A'));
+        // Below the followed stop's card on a small phone.
+        final routeTile = find.text(lang == 'ja' ? '朝便A' : 'Morning route A');
+        await tester.ensureVisible(routeTile);
+        await tester.pumpAndSettle();
+        await tester.tap(routeTile);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.byType(RouteMap), findsOneWidget);

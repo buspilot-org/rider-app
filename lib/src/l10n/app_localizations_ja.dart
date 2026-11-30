@@ -711,4 +711,127 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get removeRouteConfirmBody =>
       '停留所と通知がこの端末から消えます。もう一度追加するには、QRコードを読み取ってください。';
+
+  @override
+  String get followMore => '詳しく設定';
+
+  @override
+  String get followWhichBuses => 'どのバス';
+
+  @override
+  String followBusesRoute(String route) {
+    return '$routeのバス';
+  }
+
+  @override
+  String get followBusesSeveral => 'この停留所のいくつかの路線';
+
+  @override
+  String get followBusesAny => 'この停留所に来るすべてのバス';
+
+  @override
+  String get followBusesOne => '1本だけ';
+
+  @override
+  String get followPickRoute => '路線を1つ以上選んでください。';
+
+  @override
+  String get followPickDeparture => '便を選んでください。';
+
+  @override
+  String get followWhichDays => 'どの日';
+
+  @override
+  String get followDaysService => 'バスが走る日は毎日';
+
+  @override
+  String get followDaysWeekdays => '選んだ曜日だけ';
+
+  @override
+  String get followDaysOnce => '1回だけ';
+
+  @override
+  String followDaysOnceOn(String date) {
+    return '$date の1回だけ';
+  }
+
+  @override
+  String get followPickWeekday => '曜日を1つ以上選んでください。';
+
+  @override
+  String get followPickDate => '日付を選ぶ';
+
+  @override
+  String get weekdayNames => '月,火,水,木,金,土,日';
+
+  @override
+  String get followAddAnother => 'この停留所に別の通知を追加';
+
+  @override
+  String get followSumSep => '・';
+
+  @override
+  String get followSumAny => 'すべてのバス';
+
+  @override
+  String followSumTrip(String time) {
+    return '$timeの便';
+  }
+
+  @override
+  String get followSumDaily => '毎日';
+
+  @override
+  String get followSumWeekdays => '平日';
+
+  @override
+  String get followSumWeekend => '土日';
+
+  @override
+  String followSumOnce(String date) {
+    return '$dateのみ';
+  }
+
+  @override
+  String followSumMinutes(int count) {
+    return '$count分前';
+  }
+
+  @override
+  String followSumStops(int count) {
+    return '$count停留所前';
+  }
+
+  @override
+  String noticeStopRemoved(String stop) {
+    return '停留所「$stop」はなくなりました。通知を止めました。';
+  }
+
+  @override
+  String noticeRouteEnded(String route, String stop) {
+    return '$routeは「$stop」に止まらなくなりました。通知を止めました。';
+  }
+
+  @override
+  String noticeRouteNarrowed(String route, String stop) {
+    return '$routeは「$stop」に止まらなくなりました。ほかの路線の通知は続きます。';
+  }
+
+  @override
+  String noticeTripEnded(String stop, String time) {
+    return '「$stop」の$timeの便はなくなりました。通知を止めました。';
+  }
+
+  @override
+  String noticeTripEndedNoTime(String stop) {
+    return '「$stop」のフォローしていた便はなくなりました。通知を止めました。';
+  }
+
+  @override
+  String noticeNearby(String stop) {
+    return '近くの「$stop」をフォローする';
+  }
+
+  @override
+  String get noticeClose => 'OK';
 }

@@ -753,4 +753,133 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get removeRouteConfirmBody =>
       'Its stops and alerts disappear from this phone. To add it again, scan its QR code.';
+
+  @override
+  String get followMore => 'More options';
+
+  @override
+  String get followWhichBuses => 'Which buses';
+
+  @override
+  String followBusesRoute(String route) {
+    return 'Buses of $route';
+  }
+
+  @override
+  String get followBusesSeveral => 'Some routes at this stop';
+
+  @override
+  String get followBusesAny => 'Every bus at this stop';
+
+  @override
+  String get followBusesOne => 'Only one bus';
+
+  @override
+  String get followPickRoute => 'Choose at least one route.';
+
+  @override
+  String get followPickDeparture => 'Choose the bus.';
+
+  @override
+  String get followWhichDays => 'Which days';
+
+  @override
+  String get followDaysService => 'Every day the bus runs';
+
+  @override
+  String get followDaysWeekdays => 'Only on these days';
+
+  @override
+  String get followDaysOnce => 'Only once';
+
+  @override
+  String followDaysOnceOn(String date) {
+    return 'Only on $date';
+  }
+
+  @override
+  String get followPickWeekday => 'Choose at least one day.';
+
+  @override
+  String get followPickDate => 'Choose a date';
+
+  @override
+  String get weekdayNames => 'Mon,Tue,Wed,Thu,Fri,Sat,Sun';
+
+  @override
+  String get followAddAnother => 'Add another alert for this stop';
+
+  @override
+  String get followSumSep => ' · ';
+
+  @override
+  String get followSumAny => 'Any bus';
+
+  @override
+  String followSumTrip(String time) {
+    return '$time bus';
+  }
+
+  @override
+  String get followSumDaily => 'Every day';
+
+  @override
+  String get followSumWeekdays => 'Weekdays';
+
+  @override
+  String get followSumWeekend => 'Weekends';
+
+  @override
+  String followSumOnce(String date) {
+    return '$date only';
+  }
+
+  @override
+  String followSumMinutes(int count) {
+    return '$count min before';
+  }
+
+  @override
+  String followSumStops(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count stops before',
+      one: '1 stop before',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noticeStopRemoved(String stop) {
+    return '$stop is no longer a bus stop. Alerts for it have stopped.';
+  }
+
+  @override
+  String noticeRouteEnded(String route, String stop) {
+    return '$route no longer stops at $stop. Alerts for it have stopped.';
+  }
+
+  @override
+  String noticeRouteNarrowed(String route, String stop) {
+    return '$route no longer stops at $stop. Alerts for your other routes go on.';
+  }
+
+  @override
+  String noticeTripEnded(String stop, String time) {
+    return 'The $time bus at $stop no longer runs. Alerts for it have stopped.';
+  }
+
+  @override
+  String noticeTripEndedNoTime(String stop) {
+    return 'Your bus at $stop no longer runs. Alerts for it have stopped.';
+  }
+
+  @override
+  String noticeNearby(String stop) {
+    return 'Follow $stop nearby';
+  }
+
+  @override
+  String get noticeClose => 'OK';
 }

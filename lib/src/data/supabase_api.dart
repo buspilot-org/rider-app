@@ -230,13 +230,7 @@ class SupabaseApi implements BuspilotApi {
           .from('membership')
           .select('id,operator_id,audience_id,revoked_at')
           .eq('device_id', _uid),
-      client
-          .from('subscription')
-          .select(
-            'id,operator_id,pattern_id,trip_instance_id,stop_sequence,trigger,'
-            'trigger_value,notify_passed,muted_until',
-          )
-          .eq('device_id', _uid),
+      client.from('subscription').select(_subscriptionColumns).eq('device_id', _uid),
       // Public routes added from a link (they can be removed again).
       // A server without the table (before server#65) must not break home.
       client
@@ -248,6 +242,20 @@ class SupabaseApi implements BuspilotApi {
             onError: (Object e) {
               if (e is! PostgrestException) throw e;
               debugPrint('Public routes not read: ${e.message}');
+              return const [];
+            },
+          ),
+      // Follows that ended or were narrowed (server#73), until closed.
+      client
+          .from(_noticeTable)
+          .select(_noticeColumns)
+          .eq('device_id', _uid)
+          .order('created_at')
+          .then<List<dynamic>>(
+            (rows) => rows,
+            onError: (Object e) {
+              if (e is! PostgrestException) throw e;
+              debugPrint('Follow notices not read: ${e.message}');
               return const [];
             },
           ),
@@ -280,6 +288,7 @@ class SupabaseApi implements BuspilotApi {
       'memberships': results[4],
       'subscriptions': results[5],
       'public_routes': [for (final r in results[6]) (r as Map)['route_id']],
+      'follow_notices': results[7],
       'posts': posts,
     };
   });
@@ -393,16 +402,27 @@ class SupabaseApi implements BuspilotApi {
 
   @override
   Future<void> saveSubscription(Subscription subscription) => _run(() async {
-    final row = subscription.toJson()..['device_id'] = _uid;
-    row.remove('id');
-    await client
-        .from('subscription')
-        .upsert(
-          row,
-          onConflict: subscription.isLive
-              ? 'device_id,trip_instance_id,stop_sequence'
-              : 'device_id,pattern_id,stop_sequence',
-        );
+    final row = subscription.toJson()
+      ..['device_id'] = _uid
+      ..remove('id');
+    final id = subscription.id;
+    final saved = id == null
+        ? await client.from('subscription').insert(row).select('id').single()
+        : await client.from('subscription').update(row).eq('id', id).select('id').single();
+    if (subscription.isLive) return;
+    final savedId = saved['id'] as String;
+    // The chosen routes: none means any route (or one departure).
+    await client.from('subscription_route').delete().eq('subscription_id', savedId);
+    if (subscription.routeIds.isNotEmpty) {
+      await client.from('subscription_route').insert([
+        for (final r in subscription.routeIds) {'subscription_id': savedId, 'route_id': r},
+      ]);
+    }
+  });
+
+  @override
+  Future<void> dismissFollowNotice(String id) => _run(() async {
+    await client.from(_noticeTable).delete().eq('id', id);
   });
 
   @override
@@ -429,3 +449,14 @@ class SupabaseApi implements BuspilotApi {
     await client.auth.signOut(scope: SignOutScope.local);
   });
 }
+
+/// The follow columns (server#73), with the chosen routes.
+const _subscriptionColumns =
+    'id,operator_id,stop_id,trip_id,trip_instance_id,stop_sequence,days,weekdays,'
+    'on_date,trigger,trigger_value,notify_passed,muted_until,subscription_route(route_id)';
+
+/// Notes that a follow ended or was narrowed (server#73).
+const _noticeTable = 'subscription_notice';
+const _noticeColumns =
+    'id,subscription_id,kind,reason,stop_name,route_names,trip_time,'
+    'nearby_stop_id,nearby_stop_name,created_at';

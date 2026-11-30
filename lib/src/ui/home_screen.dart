@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../data/arrivals.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import 'alert_settings_screen.dart';
 import 'calendar_screen.dart';
+import 'follow_text.dart';
 import 'join_screen.dart';
 import 'live_trip_screen.dart';
 import 'news_screen.dart';
@@ -65,35 +67,9 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
     final stale = state.offline || state.serverError;
     final ended = <Subscription>[];
     for (final sub in catalog.subscriptions) {
-      if (sub.patternId case final patternId?) {
-        final found = catalog.pattern(patternId);
-        if (found == null) continue;
-        final (route, pattern) = found;
-        cards.add(StopCard(
-          key: ValueKey('$patternId:${sub.stopSequence}'),
-          subscription: sub,
-          operatorId: route.operatorId,
-          route: route,
-          stopName: pattern.stopAt(sub.stopSequence)?.stopName.resolve(context.lang) ?? '',
-          next: nextArrival(
-            catalog: catalog,
-            route: route,
-            pattern: pattern,
-            sequence: sub.stopSequence,
-            instances: state.instances,
-            now: now,
-          ),
-          now: now,
-          onOpen: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => RouteScreen(
-                routeId: route.id,
-                patternId: pattern.id,
-                highlightSequence: sub.stopSequence,
-              ),
-            ),
-          ),
-        ));
+      if (sub.stopId case final stopId?) {
+        final card = _followCard(context, state, sub, stopId, now);
+        if (card != null) cards.add(card);
       } else if (sub.tripInstanceId case final tripId?) {
         // A stop of a live trip: shown while the trip is.
         final trip = state.liveTrip(tripId);
@@ -101,13 +77,14 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
           if (!stale) ended.add(sub);
           continue;
         }
-        final visit = liveVisitAt(trip, sub.stopSequence, now);
+        final visit = liveVisitAt(trip, sub.stopSequence!, now);
+        final sequence = sub.stopSequence!;
         cards.add(StopCard(
-          key: ValueKey('$tripId:${sub.stopSequence}'),
+          key: ValueKey('$tripId:$sequence'),
           subscription: sub,
           operatorId: trip.operatorId!,
           route: trip.routeId == null ? null : catalog.route(trip.routeId!),
-          stopName: trip.plannedStopAt(sub.stopSequence)?.stopName.resolve(context.lang) ?? '',
+          stopName: trip.plannedStopAt(sequence)?.stopName.resolve(context.lang) ?? '',
           tripTitle: liveTripTitle(context, trip),
           next: NextArrival(next: visit, visits: [?visit]),
           now: now,
@@ -115,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
             MaterialPageRoute(
               builder: (_) => LiveTripScreen(
                 tripInstanceId: trip.id,
-                highlightSequence: sub.stopSequence,
+                highlightSequence: sequence,
               ),
             ),
           ),
@@ -185,7 +162,8 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
             if (!hasRoutes) const _EmptyState(),
             if (hasRoutes) ...[
               _Header(l.myStops),
-              if (cards.isEmpty && ended.isEmpty)
+              for (final n in catalog.followNotices) _FollowNoticeCard(key: ValueKey('notice-${n.id}'), notice: n),
+              if (cards.isEmpty && ended.isEmpty && catalog.followNotices.isEmpty)
                 _HintCard(title: l.homeNoStopsTitle, body: l.homeNoStopsBody),
               ...cards,
               for (final sub in ended)
@@ -258,6 +236,121 @@ class _Header extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The home card of a followed stop: the next bus its scope covers today
+/// (each pass of a loop counts), with the follow in one plain line. Null
+/// when no route the device sees stops there any more (the server tells the
+/// rider with a [FollowNotice]) or a one-time follow is over.
+StopCard? _followCard(BuildContext context, AppState state, Subscription sub, String stopId, DateTime now) {
+  final catalog = state.catalog;
+  final covered = [
+    for (final p in catalog.positionsOf(stopId))
+      if (sub.coversRoute(p.route.id, catalog) &&
+          (sub.tripId == null || p.pattern.trips.any((t) => t.id == sub.tripId)))
+        p,
+  ];
+  if (covered.isEmpty) return null;
+  final today = serviceDay(locationOf(catalog.operator(covered.first.route.operatorId)), now);
+  if (sub.schedule.isOver(today)) return null;
+  final next = nextArrivalOfFollow(catalog: catalog, follow: sub, instances: state.instances, now: now);
+  final at = next.next?.position ?? covered.first;
+  final stopName = catalog.stopName(stopId)?.resolve(context.lang) ?? '';
+  return StopCard(
+    key: ValueKey('follow:${sub.id ?? stopId}'),
+    subscription: sub,
+    operatorId: at.route.operatorId,
+    route: at.route,
+    stopName: stopName,
+    summary: followSummary(context, sub, catalog, withStop: false),
+    next: next,
+    now: now,
+    onOpen: () => Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RouteScreen(routeId: at.route.id, patternId: at.pattern.id, highlightSequence: at.sequence),
+      ),
+    ),
+  );
+}
+
+/// A follow ended or was narrowed: a calm note, with a nearby stop to
+/// follow instead where the server names one the phone can see.
+class _FollowNoticeCard extends StatefulWidget {
+  const _FollowNoticeCard({super.key, required this.notice});
+  final FollowNotice notice;
+
+  @override
+  State<_FollowNoticeCard> createState() => _FollowNoticeCardState();
+}
+
+class _FollowNoticeCardState extends State<_FollowNoticeCard> {
+  bool _busy = false;
+
+  Future<void> _close() async {
+    setState(() => _busy = true);
+    try {
+      await AppScope.read(context).dismissFollowNotice(widget.notice);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _followNearby(String stopId) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => AlertSettingsScreen(stopId: stopId)));
+    if (!mounted) return;
+    // Followed: the note has done its job.
+    if (AppScope.read(context).catalog.followsAt(stopId).isNotEmpty) await _close();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final catalog = AppScope.of(context).catalog;
+    final n = widget.notice;
+    final nearby = n.nearbyStopId;
+    final canFollowNearby = nearby != null && catalog.routesAt(nearby).isNotEmpty;
+    final nearbyName = nearby == null
+        ? ''
+        : (catalog.stopName(nearby)?.resolve(context.lang) ?? n.nearbyStopName.resolve(context.lang));
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, right: 12),
+                  child: Icon(n.ended ? Icons.notifications_off_outlined : Icons.info_outline),
+                ),
+                Expanded(child: Text(followNoticeText(context, n), style: Theme.of(context).textTheme.bodyLarge)),
+              ],
+            ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              children: [
+                if (canFollowNearby)
+                  TextButton(
+                    key: const Key('notice-nearby'),
+                    onPressed: _busy ? null : () => _followNearby(nearby),
+                    child: Text(l.noticeNearby(nearbyName)),
+                  ),
+                TextButton(
+                  key: const Key('notice-close'),
+                  onPressed: _busy ? null : _close,
+                  child: Text(l.noticeClose),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// A followed stop of a live trip that is no longer shown (past

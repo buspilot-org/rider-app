@@ -87,7 +87,7 @@ void main() {
     api.catalogGate!.complete();
     await Future.wait([first, second]);
     expect(api.catalogCalls, 2);
-    expect(state.catalog.subscriptions.map((s) => s.stopSequence), [4]);
+    expect(state.catalog.subscriptions.map((s) => s.stopId), ['s4']);
   });
 
   test('delete my data during a refresh does not bring data back', () async {

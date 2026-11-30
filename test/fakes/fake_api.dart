@@ -20,7 +20,43 @@ const stopCode = '5f11dww';
 
 /// The demo operator of the server seed: a loop that serves Kitano-zaka twice
 /// (sequence 2 and 5), trips at 07:30 and 08:10 on school days.
-Json demoCatalog({List<Json> subscriptions = const [], bool member = true, bool publicJoined = false}) => {
+/// Stop ids of the demo pattern by stop sequence (Kitano-zaka twice).
+const demoStopIds = {1: 's1', 2: 's2', 3: 's3', 4: 's4', 5: 's2', 6: 's5'};
+
+/// A follow row as the server returns it (server#73). A fixture in the old
+/// shape (pattern_id + stop_sequence) becomes a follow of that stop on the
+/// demo route.
+Json followRow(Json s) {
+  if (s['stop_id'] != null || s['trip_instance_id'] != null || s['pattern_id'] == null) return s;
+  final seq = (s['stop_sequence'] as num).toInt();
+  return {
+    ...s,
+    'stop_id': demoStopIds[seq],
+    'stop_sequence': null,
+    'subscription_route': [
+      {'route_id': routeId},
+    ],
+  }..remove('pattern_id');
+}
+
+/// A follow of the demo stop at [seq] on the demo route (every day it runs,
+/// 5 minutes before).
+Json demoFollow(int seq, {String? id, Json extra = const {}}) => {
+  'id': id ?? 'sub-$seq',
+  'operator_id': opId,
+  'stop_id': demoStopIds[seq],
+  'subscription_route': [
+    {'route_id': routeId},
+  ],
+  ...extra,
+};
+
+Json demoCatalog({
+  List<Json> subscriptions = const [],
+  List<Json> followNotices = const [],
+  bool member = true,
+  bool publicJoined = false,
+}) => {
   // What the server returns: routes from rpc/my_routes (the operator's
   // routes for members; for others, routes they follow), general posts for
   // members only. The fake has one route, so a non-member sees it only
@@ -94,7 +130,8 @@ Json demoCatalog({List<Json> subscriptions = const [], bool member = true, bool 
   'memberships': [
     if (member) {'id': 'm1', 'operator_id': opId, 'audience_id': 'a1', 'revoked_at': null},
   ],
-  'subscriptions': subscriptions,
+  'subscriptions': [for (final s in subscriptions) followRow(s)],
+  'follow_notices': followNotices,
   'public_routes': [if (publicJoined) routeId],
   'posts': [
     if (member)
@@ -200,6 +237,9 @@ class FakeApi implements BuspilotApi {
   /// Live trips with planned stops (fetchLiveTrips).
   List<Json> liveTrips = [];
   final subscriptions = <Json>[];
+
+  /// Notes that a follow ended or was narrowed (`subscription_notice`).
+  final followNotices = <Json>[];
   final calls = <String>[];
   String? deviceLanguage;
   bool deviceDeleted = false;
@@ -288,7 +328,12 @@ class FakeApi implements BuspilotApi {
     _check();
     calls.add('catalog');
     final json = _withExceptions(
-      demoCatalog(subscriptions: List.of(subscriptions), member: _member, publicJoined: publicJoined),
+      demoCatalog(
+        subscriptions: List.of(subscriptions),
+        followNotices: List.of(followNotices),
+        member: _member,
+        publicJoined: publicJoined,
+      ),
     );
     if (posts != null && _member) json['posts'] = List.of(posts!);
     final visibility = routeVisibility ?? (publicJoined ? 'public' : null);
@@ -396,23 +441,31 @@ class FakeApi implements BuspilotApi {
   @override
   Future<void> saveSubscription(Subscription s) async {
     _check();
-    calls.add('saveSubscription:${s.tripInstanceId ?? ''}${s.stopSequence}');
-    subscriptions.removeWhere(
-      (e) =>
-          e['pattern_id'] == s.patternId &&
-          e['trip_instance_id'] == s.tripInstanceId &&
-          e['stop_sequence'] == s.stopSequence,
-    );
+    calls.add('saveSubscription:${s.tripInstanceId ?? ''}${s.stopSequence ?? s.stopId}');
+    final id = s.id ?? 'sub-${s.tripInstanceId ?? s.stopId}${s.stopSequence ?? ''}-${++_followCount}';
+    subscriptions.removeWhere((e) => e['id'] == id);
     subscriptions.add({
       ...s.toJson(),
-      'id': s.id ?? 'sub-${s.tripInstanceId ?? ''}${s.stopSequence}',
+      'id': id,
+      'subscription_route': [
+        for (final r in s.routeIds) {'route_id': r},
+      ],
     });
   }
+
+  int _followCount = 0;
 
   @override
   Future<void> deleteSubscription(String id) async {
     _check();
     subscriptions.removeWhere((e) => e['id'] == id);
+  }
+
+  @override
+  Future<void> dismissFollowNotice(String id) async {
+    _check();
+    calls.add('dismissFollowNotice:$id');
+    followNotices.removeWhere((e) => e['id'] == id);
   }
 
   @override

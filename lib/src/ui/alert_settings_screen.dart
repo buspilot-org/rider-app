@@ -4,28 +4,48 @@ import 'package:timezone/timezone.dart' as tz;
 import '../data/arrivals.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import 'follow_text.dart';
 import 'stop_mini_map.dart';
 import 'widgets.dart';
 
-/// Follow a stop and set its alerts (`subscription`): a stop of a pattern
-/// ([patternId]) or a planned stop of a live trip ([tripInstanceId]).
+/// Follow a stop and set its alerts (`subscription`, server#73).
+///
+/// - A stop seen on a route ([stopId], [routeId]): edits the follow of that
+///   stop that covers the route, else starts one for "this route, every day
+///   the bus runs" (one tap). [another] starts a new one even if there is a
+///   follow already (a second departure).
+/// - A follow from home ([subscription]).
+/// - A planned stop of a live trip ([tripInstanceId], [stopSequence]).
+///
+/// The scope (which buses) and the days are under 「詳しく設定」, like the
+/// phone's alarm clock.
 class AlertSettingsScreen extends StatefulWidget {
   const AlertSettingsScreen({
     super.key,
-    this.patternId,
+    this.stopId,
+    this.routeId,
+    this.subscription,
     this.tripInstanceId,
-    required this.stopSequence,
-  }) : assert((patternId == null) != (tripInstanceId == null));
+    this.stopSequence,
+    this.another = false,
+  }) : assert(stopId != null || subscription != null || (tripInstanceId != null && stopSequence != null));
 
-  final String? patternId;
+  final String? stopId;
+  final String? routeId;
+  final Subscription? subscription;
   final String? tripInstanceId;
-  final int stopSequence;
+  final int? stopSequence;
+  final bool another;
 
   @override
   State<AlertSettingsScreen> createState() => _AlertSettingsScreenState();
 }
 
 enum _Pause { off, today, until }
+
+/// Which buses (see [FollowScope]): the route the rider came from, some
+/// routes at the stop, any bus, or one departure.
+enum _Buses { thisRoute, someRoutes, anyBus, oneBus }
 
 /// The choices offered: minutes or stops before the bus arrives.
 const _minuteChoices = [3, 5, 10];
@@ -39,34 +59,42 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   bool _busy = false;
   bool _initialised = false;
 
+  // Advanced: which buses, which days.
+  bool _expanded = false;
+  _Buses _buses = _Buses.thisRoute;
+  String? _routeId;
+  final Set<String> _someRoutes = {};
+  String? _tripId;
+  FollowDays _days = FollowDays.serviceDays;
+  int _weekdays = mondayToFriday;
+  DateTime? _date;
+
+  String? get _stopId => widget.subscription?.stopId ?? widget.stopId;
+  String? get _tripInstanceId => widget.subscription?.tripInstanceId ?? widget.tripInstanceId;
+  int? get _stopSequence => widget.subscription?.stopSequence ?? widget.stopSequence;
+  bool get _isLive => _tripInstanceId != null;
+
   /// The followed stop, resolved from the catalog or the live trips.
-  ({
-    String operatorId,
-    BusRoute? route,
-    String subtitle,
-    String stopName,
-    String? stopId,
-  })?
+  ({String operatorId, BusRoute? route, String subtitle, String stopName, String? stopId, List<BusRoute> routes})?
   _target(AppState state) {
     final lang = context.lang;
-    final patternId = widget.patternId;
-    if (patternId != null) {
-      final found = state.catalog.pattern(patternId);
-      if (found == null) return null;
-      final stop = found.$2.stopAt(widget.stopSequence);
+    final stopId = _stopId;
+    if (stopId != null) {
+      final routes = state.catalog.routesAt(stopId);
+      final name = state.catalog.stopName(stopId);
+      if (routes.isEmpty || name == null) return null;
       return (
-        operatorId: found.$1.operatorId,
-        route: found.$1,
-        // The pattern name is plain text in one language (often English):
-        // only where the route has several patterns to tell apart (#17).
-        subtitle: found.$1.patterns.length > 1 ? found.$2.name : '',
-        stopName: stop?.stopName.resolve(lang) ?? '',
-        stopId: stop?.stopId,
+        operatorId: routes.first.operatorId,
+        route: state.catalog.route(_routeId ?? '') ?? routes.first,
+        subtitle: '',
+        stopName: name.resolve(lang),
+        stopId: stopId,
+        routes: routes,
       );
     }
-    final trip = state.liveTrip(widget.tripInstanceId!);
+    final trip = state.liveTrip(_tripInstanceId!);
     if (trip == null || trip.operatorId == null) return null;
-    final stop = trip.plannedStopAt(widget.stopSequence);
+    final stop = trip.plannedStopAt(_stopSequence!);
     final title = trip.title.resolve(lang);
     return (
       operatorId: trip.operatorId!,
@@ -74,15 +102,24 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       subtitle: title.isEmpty ? context.l10n.liveTrip : title,
       stopName: stop?.stopName.resolve(lang) ?? '',
       stopId: stop?.stopId,
+      routes: const [],
     );
   }
 
-  Subscription? _find(AppState state) => widget.patternId != null
-      ? state.catalog.subscriptionFor(widget.patternId!, widget.stopSequence)
-      : state.catalog.liveSubscriptionFor(
-          widget.tripInstanceId!,
-          widget.stopSequence,
-        );
+  Subscription? _find(AppState state) {
+    final catalog = state.catalog;
+    if (widget.another) return null;
+    if (widget.subscription case Subscription(id: final id?)) {
+      // The latest copy (it may have changed since home was built).
+      for (final f in catalog.subscriptions) {
+        if (f.id == id) return f;
+      }
+      return widget.subscription;
+    }
+    if (_isLive) return catalog.liveSubscriptionFor(_tripInstanceId!, _stopSequence!);
+    final follows = catalog.followsAt(_stopId!, routeId: widget.routeId);
+    return follows.isEmpty ? null : follows.first;
+  }
 
   @override
   void didChangeDependencies() {
@@ -90,15 +127,49 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     if (_initialised) return;
     _initialised = true;
     final state = AppScope.read(context);
+    final catalog = state.catalog;
     _existing = _find(state);
+    final stopId = _stopId;
+    final routesHere = stopId == null ? const <BusRoute>[] : catalog.routesAt(stopId);
+    _routeId =
+        widget.routeId ??
+        _existing?.routeIds.firstOrNull ??
+        (_existing?.tripId == null ? null : catalog.routeOfTrip(_existing!.tripId!)?.id) ??
+        routesHere.firstOrNull?.id;
     _draft =
         _existing ??
         Subscription(
           operatorId: _target(state)?.operatorId ?? '',
-          patternId: widget.patternId,
-          tripInstanceId: widget.tripInstanceId,
-          stopSequence: widget.stopSequence,
+          stopId: stopId,
+          routeIds: [?_routeId],
+          tripInstanceId: _isLive ? _tripInstanceId : null,
+          stopSequence: _isLive ? _stopSequence : null,
         );
+    final e = _existing;
+    if (e != null && !e.isLive) {
+      switch (e.scope) {
+        case FollowScope.anyRoute:
+          _buses = _Buses.anyBus;
+        case FollowScope.trip:
+          _buses = _Buses.oneBus;
+          _tripId = e.tripId;
+        case FollowScope.routes:
+          if (e.routeIds.length == 1 && e.routeIds.first == _routeId) {
+            _buses = _Buses.thisRoute;
+          } else {
+            _buses = _Buses.someRoutes;
+          }
+        case FollowScope.liveTrip:
+          break;
+      }
+      _someRoutes.addAll(e.routeIds);
+      _days = e.schedule.days;
+      if (e.schedule.days == FollowDays.weekdays) _weekdays = e.schedule.weekdays;
+      _date = e.schedule.date;
+      // Open the details when the follow is not the simple default.
+      _expanded = _buses != _Buses.thisRoute || _days != FollowDays.serviceDays;
+    }
+    if (_someRoutes.isEmpty && _routeId != null) _someRoutes.add(_routeId!);
     final muted = _draft.mutedUntil;
     if (muted != null && muted.isAfter(state.clock())) {
       _pause = _Pause.until;
@@ -114,40 +185,71 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   tz.Location get _loc => locationOf(_operator);
 
   /// End of the service day of [day] in the operator's time zone.
-  DateTime _endOf(DateTime day) => tz.TZDateTime(
-    _loc,
-    day.year,
-    day.month,
-    day.day,
-  ).add(const Duration(days: 1));
+  DateTime _endOf(DateTime day) => tz.TZDateTime(_loc, day.year, day.month, day.day).add(const Duration(days: 1));
 
-  Subscription _withPause() {
+  DateTime get _today => serviceDay(_loc, AppScope.read(context).clock());
+
+  /// What still has to be chosen before saving, or null.
+  String? _missing(List<BusRoute> routesHere) {
+    final l = context.l10n;
+    if (_isLive) return null;
+    if (_buses == _Buses.someRoutes && !_someRoutes.any((id) => routesHere.any((r) => r.id == id))) {
+      return l.followPickRoute;
+    }
+    if (_buses == _Buses.oneBus && _tripId == null) return l.followPickDeparture;
+    if (_days == FollowDays.weekdays && _weekdays == 0) return l.followPickWeekday;
+    if (_days == FollowDays.once && _date == null) return l.followPickDate;
+    return null;
+  }
+
+  Subscription _build(List<BusRoute> routesHere) {
+    var s = _draft;
+    if (!_isLive) {
+      final routes = switch (_buses) {
+        _Buses.thisRoute => [?_routeId],
+        // In the stop's route order.
+        _Buses.someRoutes => [
+          for (final r in routesHere)
+            if (_someRoutes.contains(r.id)) r.id,
+        ],
+        _Buses.anyBus || _Buses.oneBus => <String>[],
+      };
+      s = s.copyWith(
+        routeIds: routes,
+        tripId: _buses == _Buses.oneBus ? _tripId : null,
+        clearTrip: _buses != _Buses.oneBus,
+        schedule: switch (_days) {
+          FollowDays.serviceDays => const FollowSchedule.serviceDays(),
+          FollowDays.weekdays => FollowSchedule.weekdays(_weekdays),
+          FollowDays.once => FollowSchedule.once(_date!),
+        },
+      );
+    }
     final now = AppScope.read(context).clock();
+    // A one-time follow has no pause.
+    if (_days == FollowDays.once && !_isLive) return s.copyWith(clearMute: true);
     return switch (_pause) {
-      _Pause.off => _draft.copyWith(clearMute: true),
-      _Pause.today => _draft.copyWith(
-        mutedUntil: _endOf(serviceDay(_loc, now)),
-      ),
-      _Pause.until =>
-        _pauseUntil == null
-            ? _draft.copyWith(clearMute: true)
-            : _draft.copyWith(mutedUntil: _pauseUntil),
+      _Pause.off => s.copyWith(clearMute: true),
+      _Pause.today => s.copyWith(mutedUntil: _endOf(serviceDay(_loc, now))),
+      _Pause.until => _pauseUntil == null ? s.copyWith(clearMute: true) : s.copyWith(mutedUntil: _pauseUntil),
     };
   }
 
-  Future<void> _pickDate() async {
-    final now = AppScope.read(context).clock();
-    final today = serviceDay(_loc, now);
-    final picked = await showDatePicker(
+  Future<DateTime?> _askDate({DateTime? initial}) {
+    final today = _today;
+    final first = DateTime(today.year, today.month, today.day);
+    return showDatePicker(
       context: context,
-      firstDate: DateTime(today.year, today.month, today.day),
+      firstDate: first,
       lastDate: DateTime(today.year + 1, today.month, today.day),
-      initialDate: DateTime(
-        today.year,
-        today.month,
-        today.day,
-      ).add(const Duration(days: 1)),
+      initialDate: initial == null
+          ? first.add(const Duration(days: 1))
+          : DateTime(initial.year, initial.month, initial.day),
     );
+  }
+
+  Future<void> _pickPauseDate() async {
+    final picked = await _askDate();
     if (picked != null) {
       setState(() {
         _pause = _Pause.until;
@@ -157,15 +259,25 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _pickOnceDate() async {
+    final picked = await _askDate(initial: _date);
+    if (picked != null) {
+      setState(() {
+        _days = FollowDays.once;
+        _date = dateOnly(picked);
+      });
+    }
+  }
+
+  Future<void> _save(List<BusRoute> routesHere) async {
     setState(() => _busy = true);
     final state = AppScope.read(context);
     final l = context.l10n;
     try {
-      final isNew = await state.saveSubscription(_withPause());
+      final isNew = await state.saveSubscription(_build(routesHere));
       if (!mounted) return;
       // No push for live trips yet (the engine skips those subscriptions).
-      if (isNew && state.shouldOfferPush && widget.tripInstanceId == null) {
+      if (isNew && state.shouldOfferPush && !_isLive) {
         // Say why before the system asks (concept: rider-app.md).
         final ok = await showDialog<bool>(
           context: context,
@@ -174,23 +286,15 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
             title: Text(l.pushAskTitle),
             content: Text(l.pushAskBody),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(c, false),
-                child: Text(l.notNow),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(c, true),
-                child: Text(l.continueButton),
-              ),
+              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.notNow)),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(l.continueButton)),
             ],
           ),
         );
         if (ok == true) await state.enablePush();
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(isNew ? l.followSaved : l.alertSaved)),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(isNew ? l.followSaved : l.alertSaved)));
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
@@ -213,6 +317,14 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     }
   }
 
+  void _addAnother() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => AlertSettingsScreen(stopId: _stopId, routeId: _routeId, another: true),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -220,10 +332,10 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     final target = _target(state);
     final stopName = target?.stopName ?? '';
     final theme = Theme.of(context);
-    final choices = _draft.trigger == AlertTrigger.minutes
-        ? _minuteChoices
-        : _stopChoices;
+    final choices = _draft.trigger == AlertTrigger.minutes ? _minuteChoices : _stopChoices;
     final until = _pauseUntil;
+    final routesHere = target?.routes ?? const <BusRoute>[];
+    final missing = target == null ? null : _missing(routesHere);
 
     return Scaffold(
       appBar: AppBar(title: Text(stopName)),
@@ -231,12 +343,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
           if (target == null)
-            ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: Text(
-                widget.patternId != null ? l.routeGone : l.liveTripGone,
-              ),
-            )
+            ListTile(leading: const Icon(Icons.info_outline), title: Text(_isLive ? l.liveTripGone : l.routeGone))
           else if (target.route != null)
             ListTile(
               leading: RouteBadge(route: target.route!),
@@ -244,23 +351,15 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               subtitle: target.subtitle.isEmpty ? null : Text(target.subtitle),
             )
           else
-            ListTile(
-              leading: const Icon(Icons.directions_bus_outlined),
-              title: Text(target.subtitle),
-            ),
+            ListTile(leading: const Icon(Icons.directions_bus_outlined), title: Text(target.subtitle)),
           // Only this stop, where the server returns its location; else a
           // short note why there is no map.
-          if (target?.stopId != null)
-            StopMiniMap(stopId: target!.stopId!, followed: _existing != null),
+          if (target?.stopId != null) StopMiniMap(stopId: target!.stopId!, followed: _existing != null),
           const Divider(),
           // The engine does not send alerts for live trips yet: follow for
           // home only, without alert settings that would promise them.
-          if (widget.tripInstanceId != null)
-            ListTile(
-              leading: const Icon(Icons.notifications_off_outlined),
-              title: Text(l.liveTripNoAlerts),
-            ),
-          if (widget.tripInstanceId == null) ...[
+          if (_isLive) ListTile(leading: const Icon(Icons.notifications_off_outlined), title: Text(l.liveTripNoAlerts)),
+          if (!_isLive) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Text(l.alertWhen, style: theme.textTheme.titleSmall),
@@ -269,22 +368,13 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: SegmentedButton<AlertTrigger>(
                 segments: [
-                  ButtonSegment(
-                    value: AlertTrigger.minutes,
-                    label: Text(l.alertByMinutes),
-                  ),
-                  ButtonSegment(
-                    value: AlertTrigger.stops,
-                    label: Text(l.alertByStops),
-                  ),
+                  ButtonSegment(value: AlertTrigger.minutes, label: Text(l.alertByMinutes)),
+                  ButtonSegment(value: AlertTrigger.stops, label: Text(l.alertByStops)),
                 ],
                 selected: {_draft.trigger},
                 onSelectionChanged: (s) => setState(() {
                   final t = s.first;
-                  _draft = _draft.copyWith(
-                    trigger: t,
-                    triggerValue: t == AlertTrigger.minutes ? 5 : 1,
-                  );
+                  _draft = _draft.copyWith(trigger: t, triggerValue: t == AlertTrigger.minutes ? 5 : 1);
                 }),
               ),
             ),
@@ -295,15 +385,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
                 children: [
                   for (final v in choices)
                     ChoiceChip(
-                      label: Text(
-                        _draft.trigger == AlertTrigger.minutes
-                            ? l.alertMinutesAway(v)
-                            : l.alertStopsAway(v),
-                      ),
+                      label: Text(_draft.trigger == AlertTrigger.minutes ? l.alertMinutesAway(v) : l.alertStopsAway(v)),
                       selected: _draft.triggerValue == v,
-                      onSelected: (_) => setState(
-                        () => _draft = _draft.copyWith(triggerValue: v),
-                      ),
+                      onSelected: (_) => setState(() => _draft = _draft.copyWith(triggerValue: v)),
                     ),
                 ],
               ),
@@ -312,75 +396,271 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
             SwitchListTile(
               title: Text(l.alertNotifyPassed),
               value: _draft.notifyPassed,
-              onChanged: (v) =>
-                  setState(() => _draft = _draft.copyWith(notifyPassed: v)),
+              onChanged: (v) => setState(() => _draft = _draft.copyWith(notifyPassed: v)),
             ),
             const Divider(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text(l.alertPause, style: theme.textTheme.titleSmall),
-            ),
-            RadioGroup<_Pause>(
-              groupValue: _pause,
-              onChanged: (v) {
-                if (v == _Pause.until) {
-                  _pickDate();
-                } else if (v != null) {
-                  setState(() => _pause = v);
-                }
-              },
-              child: Column(
-                children: [
-                  RadioListTile(
-                    value: _Pause.off,
-                    title: Text(l.alertPauseOff),
-                  ),
-                  RadioListTile(
-                    value: _Pause.today,
-                    title: Text(l.alertPauseToday),
-                  ),
-                  RadioListTile(
-                    value: _Pause.until,
-                    title: Text(
-                      until == null
-                          ? l.alertPauseUntilDate
-                          : l.alertPausedThrough(
-                              formatPausedThrough(
-                                until,
-                                _operator,
-                                context.lang,
-                              ),
-                            ),
-                    ),
-                  ),
-                ],
+            if (target != null) _details(target.route, routesHere),
+            if (_days != FollowDays.once) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(l.alertPause, style: theme.textTheme.titleSmall),
               ),
-            ),
-            const Divider(),
+              RadioGroup<_Pause>(
+                groupValue: _pause,
+                onChanged: (v) {
+                  if (v == _Pause.until) {
+                    _pickPauseDate();
+                  } else if (v != null) {
+                    setState(() => _pause = v);
+                  }
+                },
+                child: Column(
+                  children: [
+                    RadioListTile(value: _Pause.off, title: Text(l.alertPauseOff)),
+                    RadioListTile(value: _Pause.today, title: Text(l.alertPauseToday)),
+                    RadioListTile(
+                      value: _Pause.until,
+                      title: Text(
+                        until == null
+                            ? l.alertPauseUntilDate
+                            : l.alertPausedThrough(formatPausedThrough(until, _operator, context.lang)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(),
+            ],
           ],
-          if (!state.push.available && widget.tripInstanceId == null)
+          if (!state.push.available && !_isLive)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Text(l.pushNotReady, style: theme.textTheme.bodySmall),
+            ),
+          if (missing != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(missing, key: const Key('follow-missing'), style: theme.textTheme.bodyMedium),
             ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: FilledButton(
               key: const Key('save-alert'),
-              onPressed: _busy || target == null ? null : _save,
+              onPressed: _busy || target == null || missing != null ? null : () => _save(routesHere),
               child: Text(_existing == null ? l.followStop : l.save),
             ),
           ),
           if (_existing != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: OutlinedButton(
-                onPressed: _busy ? null : _unfollow,
-                child: Text(l.unfollow),
+              child: OutlinedButton(onPressed: _busy ? null : _unfollow, child: Text(l.unfollow)),
+            ),
+          if (_existing != null && !_isLive && target != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: TextButton.icon(
+                key: const Key('follow-another'),
+                onPressed: _busy ? null : _addAnother,
+                icon: const Icon(Icons.add_alert_outlined),
+                label: Text(l.followAddAnother),
               ),
             ),
         ],
       ),
     );
   }
+
+  /// 「詳しく設定」: which buses and which days, folded by default.
+  Widget _details(BusRoute? route, List<BusRoute> routesHere) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final lang = context.lang;
+    final catalog = AppScope.of(context).catalog;
+    final departures = departuresAt(catalog, _stopId!);
+    final severalRoutes = routesHere.length > 1;
+    final names = l.weekdayNames.split(',');
+    Widget title(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Text(text, style: theme.textTheme.titleSmall),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          key: const Key('follow-more'),
+          title: Text(l.followMore),
+          // Closed: what is set now, in one line.
+          subtitle: _expanded
+              ? null
+              : Text(
+                  [
+                    _busesShort(route, routesHere, departures),
+                    _daysShort(),
+                  ].where((p) => p.isNotEmpty).join(l.followSumSep),
+                ),
+          trailing: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+          onTap: () => setState(() => _expanded = !_expanded),
+        ),
+        if (_expanded) ...[
+          title(l.followWhichBuses),
+          RadioGroup<_Buses>(
+            groupValue: _buses,
+            onChanged: (v) => setState(() {
+              if (v == null) return;
+              _buses = v;
+              if (v == _Buses.oneBus && _tripId == null) _tripId = _nextDeparture(departures);
+            }),
+            child: Column(
+              children: [
+                if (route != null)
+                  RadioListTile(
+                    key: const Key('buses-route'),
+                    value: _Buses.thisRoute,
+                    title: Text(l.followBusesRoute(route.name.resolve(lang))),
+                  ),
+                if (severalRoutes)
+                  RadioListTile(
+                    key: const Key('buses-some'),
+                    value: _Buses.someRoutes,
+                    title: Text(l.followBusesSeveral),
+                  ),
+                if (severalRoutes && _buses == _Buses.someRoutes)
+                  for (final r in routesHere)
+                    CheckboxListTile(
+                      key: Key('route-${r.id}'),
+                      contentPadding: const EdgeInsets.only(left: 56, right: 16),
+                      value: _someRoutes.contains(r.id),
+                      secondary: RouteBadge(route: r),
+                      title: Text(r.name.resolve(lang)),
+                      onChanged: (v) => setState(() => v == true ? _someRoutes.add(r.id) : _someRoutes.remove(r.id)),
+                    ),
+                RadioListTile(key: const Key('buses-any'), value: _Buses.anyBus, title: Text(l.followBusesAny)),
+                if (departures.isNotEmpty)
+                  RadioListTile(key: const Key('buses-one'), value: _Buses.oneBus, title: Text(l.followBusesOne)),
+                if (_buses == _Buses.oneBus)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(56, 0, 16, 8),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        for (final d in departures)
+                          ChoiceChip(
+                            key: Key('departure-${d.trip.id}'),
+                            label: Text(
+                              [
+                                formatSeconds(d.secondsAtStop),
+                                if (severalRoutes) d.route.shortName ?? d.route.name.resolve(lang),
+                              ].join(' '),
+                            ),
+                            selected: _tripId == d.trip.id,
+                            onSelected: (_) => setState(() => _tripId = d.trip.id),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          title(l.followWhichDays),
+          RadioGroup<FollowDays>(
+            groupValue: _days,
+            onChanged: (v) {
+              if (v == FollowDays.once) {
+                _pickOnceDate();
+              } else if (v != null) {
+                setState(() => _days = v);
+              }
+            },
+            child: Column(
+              children: [
+                RadioListTile(
+                  key: const Key('days-service'),
+                  value: FollowDays.serviceDays,
+                  title: Text(l.followDaysService),
+                ),
+                RadioListTile(
+                  key: const Key('days-weekdays'),
+                  value: FollowDays.weekdays,
+                  title: Text(l.followDaysWeekdays),
+                ),
+                if (_days == FollowDays.weekdays)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(56, 0, 16, 8),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        for (var i = 0; i < 7; i++)
+                          FilterChip(
+                            key: Key('weekday-$i'),
+                            label: Text(names[i]),
+                            selected: _weekdays & (1 << i) != 0,
+                            onSelected: (on) =>
+                                setState(() => _weekdays = on ? _weekdays | (1 << i) : _weekdays & ~(1 << i)),
+                          ),
+                      ],
+                    ),
+                  ),
+                RadioListTile(
+                  key: const Key('days-once'),
+                  value: FollowDays.once,
+                  title: Text(
+                    _days == FollowDays.once && _date != null
+                        ? l.followDaysOnceOn(formatFollowDate(_date!, lang))
+                        : l.followDaysOnce,
+                  ),
+                  // Change the date of a one-time follow.
+                  secondary: _days == FollowDays.once
+                      ? IconButton(
+                          tooltip: l.followPickDate,
+                          icon: const Icon(Icons.edit_calendar_outlined),
+                          onPressed: _pickOnceDate,
+                        )
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        ],
+        const Divider(),
+      ],
+    );
+  }
+
+  /// The departure to preselect: the next one today by the clock, else the
+  /// first.
+  String? _nextDeparture(List<Departure> departures) {
+    if (departures.isEmpty) return null;
+    final now = tz.TZDateTime.from(AppScope.read(context).clock(), _loc);
+    final seconds = now.hour * 3600 + now.minute * 60;
+    for (final d in departures) {
+      if (d.secondsAtStop >= seconds) return d.trip.id;
+    }
+    return departures.first.trip.id;
+  }
+
+  String _busesShort(BusRoute? route, List<BusRoute> routesHere, List<Departure> departures) {
+    final l = context.l10n;
+    final lang = context.lang;
+    return switch (_buses) {
+      _Buses.thisRoute => route?.name.resolve(lang) ?? '',
+      _Buses.someRoutes => [
+        for (final r in routesHere)
+          if (_someRoutes.contains(r.id)) r.name.resolve(lang),
+      ].join(lang == 'ja' ? '、' : ', '),
+      _Buses.anyBus => l.followSumAny,
+      _Buses.oneBus => [
+        for (final d in departures)
+          if (d.trip.id == _tripId) l.followSumTrip(formatSeconds(d.secondsAtStop)),
+      ].join(),
+    };
+  }
+
+  String _daysShort() => switch (_days) {
+    FollowDays.serviceDays => context.l10n.followSumDaily,
+    FollowDays.weekdays => weekdaysText(context, _weekdays),
+    FollowDays.once => _date == null ? '' : context.l10n.followSumOnce(formatFollowDate(_date!, context.lang)),
+  };
 }

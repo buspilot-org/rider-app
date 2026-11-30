@@ -98,9 +98,14 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
 
-    expect(api.calls, contains('saveSubscription:5'));
+    // The stop, on this route (a loop: alerts at each pass).
+    expect(api.calls, contains('saveSubscription:s2'));
     final saved = api.subscriptions.single;
-    expect(saved['stop_sequence'], 5);
+    expect(saved['stop_id'], 's2');
+    expect(saved['subscription_route'], [
+      {'route_id': routeId},
+    ]);
+    expect(saved['days'], 'service_days');
     expect(saved['trigger'], 'minutes');
     expect(saved['trigger_value'], 10);
     expect(saved['notify_passed'], true);

@@ -120,11 +120,13 @@ void main() {
 
   testWidgets('Japanese', (tester) async {
     final api = FakeApi(joined: true);
-    api.subscriptions.add(_sub(5));
+    api.subscriptions.add(_sub(4));
     await pumpApp(tester, api: api, language: 'ja');
     expect(find.text('今日のマイ停留所'), findsOneWidget);
-    expect(find.text('あと 11分', findRichText: true), findsOneWidget);
-    expect(find.text('「北野坂」に 07:51 到着予定'), findsOneWidget);
+    expect(find.text('あと 5分', findRichText: true), findsOneWidget);
+    expect(find.text('「元町」に 07:45 到着予定'), findsOneWidget);
+    // The follow in one plain line.
+    expect(find.text('朝便A・毎日・5分前'), findsOneWidget);
     // Timetable only, no live tracking: no status chip.
     expect(find.byKey(const ValueKey('stop-status')), findsNothing);
   });

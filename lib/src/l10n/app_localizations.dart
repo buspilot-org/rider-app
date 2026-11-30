@@ -1285,6 +1285,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Its stops and alerts disappear from this phone. To add it again, scan its QR code.'**
   String get removeRouteConfirmBody;
+
+  /// No description provided for @followMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More options'**
+  String get followMore;
+
+  /// No description provided for @followWhichBuses.
+  ///
+  /// In en, this message translates to:
+  /// **'Which buses'**
+  String get followWhichBuses;
+
+  /// No description provided for @followBusesRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Buses of {route}'**
+  String followBusesRoute(String route);
+
+  /// No description provided for @followBusesSeveral.
+  ///
+  /// In en, this message translates to:
+  /// **'Some routes at this stop'**
+  String get followBusesSeveral;
+
+  /// No description provided for @followBusesAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Every bus at this stop'**
+  String get followBusesAny;
+
+  /// No description provided for @followBusesOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Only one bus'**
+  String get followBusesOne;
+
+  /// No description provided for @followPickRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose at least one route.'**
+  String get followPickRoute;
+
+  /// No description provided for @followPickDeparture.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the bus.'**
+  String get followPickDeparture;
+
+  /// No description provided for @followWhichDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Which days'**
+  String get followWhichDays;
+
+  /// No description provided for @followDaysService.
+  ///
+  /// In en, this message translates to:
+  /// **'Every day the bus runs'**
+  String get followDaysService;
+
+  /// No description provided for @followDaysWeekdays.
+  ///
+  /// In en, this message translates to:
+  /// **'Only on these days'**
+  String get followDaysWeekdays;
+
+  /// No description provided for @followDaysOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'Only once'**
+  String get followDaysOnce;
+
+  /// No description provided for @followDaysOnceOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Only on {date}'**
+  String followDaysOnceOn(String date);
+
+  /// No description provided for @followPickWeekday.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose at least one day.'**
+  String get followPickWeekday;
+
+  /// No description provided for @followPickDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a date'**
+  String get followPickDate;
+
+  /// No description provided for @weekdayNames.
+  ///
+  /// In en, this message translates to:
+  /// **'Mon,Tue,Wed,Thu,Fri,Sat,Sun'**
+  String get weekdayNames;
+
+  /// No description provided for @followAddAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'Add another alert for this stop'**
+  String get followAddAnother;
+
+  /// No description provided for @followSumSep.
+  ///
+  /// In en, this message translates to:
+  /// **' · '**
+  String get followSumSep;
+
+  /// No description provided for @followSumAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Any bus'**
+  String get followSumAny;
+
+  /// No description provided for @followSumTrip.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} bus'**
+  String followSumTrip(String time);
+
+  /// No description provided for @followSumDaily.
+  ///
+  /// In en, this message translates to:
+  /// **'Every day'**
+  String get followSumDaily;
+
+  /// No description provided for @followSumWeekdays.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekdays'**
+  String get followSumWeekdays;
+
+  /// No description provided for @followSumWeekend.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekends'**
+  String get followSumWeekend;
+
+  /// No description provided for @followSumOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'{date} only'**
+  String followSumOnce(String date);
+
+  /// No description provided for @followSumMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} min before'**
+  String followSumMinutes(int count);
+
+  /// No description provided for @followSumStops.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 stop before} other{{count} stops before}}'**
+  String followSumStops(int count);
+
+  /// No description provided for @noticeStopRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'{stop} is no longer a bus stop. Alerts for it have stopped.'**
+  String noticeStopRemoved(String stop);
+
+  /// No description provided for @noticeRouteEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'{route} no longer stops at {stop}. Alerts for it have stopped.'**
+  String noticeRouteEnded(String route, String stop);
+
+  /// No description provided for @noticeRouteNarrowed.
+  ///
+  /// In en, this message translates to:
+  /// **'{route} no longer stops at {stop}. Alerts for your other routes go on.'**
+  String noticeRouteNarrowed(String route, String stop);
+
+  /// No description provided for @noticeTripEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'The {time} bus at {stop} no longer runs. Alerts for it have stopped.'**
+  String noticeTripEnded(String stop, String time);
+
+  /// No description provided for @noticeTripEndedNoTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Your bus at {stop} no longer runs. Alerts for it have stopped.'**
+  String noticeTripEndedNoTime(String stop);
+
+  /// No description provided for @noticeNearby.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow {stop} nearby'**
+  String noticeNearby(String stop);
+
+  /// No description provided for @noticeClose.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get noticeClose;
 }
 
 class _AppLocalizationsDelegate

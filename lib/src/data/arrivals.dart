@@ -36,9 +36,14 @@ class Visit {
     this.instance,
     this.event,
     this.terminal = false,
+    this.position,
   });
 
   final VisitKind kind;
+
+  /// Where the bus stops: route, pattern and stop sequence (timetable
+  /// visits; null for a live trip's planned stop).
+  final StopPosition? position;
 
   /// The trip's last stop: the bus arrives there and does not depart, so a
   /// done visit says "arrived", never "departed".
@@ -117,6 +122,7 @@ List<Visit> visitsAt({
   final stop = pattern.stopAt(sequence);
   if (stop == null) return const [];
   final terminal = pattern.stops.isNotEmpty && pattern.stops.last.sequence == sequence;
+  final position = (route: route, pattern: pattern, sequence: sequence);
 
   final todays = instances
       .where((i) => i.serviceDate == dayKey && i.patternId == pattern.id)
@@ -134,12 +140,12 @@ List<Visit> visitsAt({
     if (!runs && instance == null) continue;
     if (instance != null) used.add(instance.id);
     final scheduled = atOffset(loc, day, trip.startTime + stop.arrivalOffset);
-    visits.add(_visit(scheduled, trip, instance, sequence, now, terminal: terminal));
+    visits.add(_visit(scheduled, trip, instance, sequence, now, terminal: terminal, position: position));
   }
   // Live trips started by a driver, without a timetable entry.
   for (final i in todays) {
     if (used.contains(i.id) || i.tripId != null) continue;
-    visits.add(_visit(null, null, i, sequence, now, terminal: terminal));
+    visits.add(_visit(null, null, i, sequence, now, terminal: terminal, position: position));
   }
   // By time; visits without one (a live trip without times) after the
   // others, in a fixed order.
@@ -161,6 +167,7 @@ Visit _visit(
   int sequence,
   DateTime now, {
   bool terminal = false,
+  StopPosition? position,
 }) {
   final event = instance?.eventAt(sequence);
   Visit v(VisitKind kind, DateTime? time) => Visit(
@@ -171,6 +178,7 @@ Visit _visit(
     instance: instance,
     event: event,
     terminal: terminal,
+    position: position,
   );
 
   if (instance?.status == TripStatus.cancelled) {
@@ -219,15 +227,57 @@ NextArrival nextArrival({
   required int sequence,
   required List<TripInstance> instances,
   required DateTime now,
+}) => _pickNext(
+  visitsAt(catalog: catalog, route: route, pattern: pattern, sequence: sequence, instances: instances, now: now),
+  now,
+);
+
+/// Today's visits of a followed stop: the buses its scope covers, each pass
+/// of a loop on its own, on the days of its schedule. Empty when the
+/// follow is off today.
+List<Visit> followVisits({
+  required Catalog catalog,
+  required Subscription follow,
+  required List<TripInstance> instances,
+  required DateTime now,
 }) {
-  final visits = visitsAt(
-    catalog: catalog,
-    route: route,
-    pattern: pattern,
-    sequence: sequence,
-    instances: instances,
-    now: now,
-  );
+  final stopId = follow.stopId;
+  if (stopId == null) return const [];
+  final loc = locationOf(catalog.operator(follow.operatorId));
+  if (!follow.schedule.covers(serviceDay(loc, now))) return const [];
+  final visits = <Visit>[
+    for (final p in catalog.positionsOf(stopId))
+      if (follow.coversRoute(p.route.id, catalog))
+        for (final v in visitsAt(
+          catalog: catalog,
+          route: p.route,
+          pattern: p.pattern,
+          sequence: p.sequence,
+          instances: instances,
+          now: now,
+        ))
+          if (follow.tripId == null || v.trip?.id == follow.tripId) v,
+  ];
+  visits.sort((a, b) {
+    final ta = a.scheduled ?? a.time;
+    final tb = b.scheduled ?? b.time;
+    if (ta != null && tb != null) return ta.compareTo(tb);
+    if (ta != null) return -1;
+    if (tb != null) return 1;
+    return (a.instance?.id ?? '').compareTo(b.instance?.id ?? '');
+  });
+  return visits;
+}
+
+/// The visit to show on the home card of a followed stop.
+NextArrival nextArrivalOfFollow({
+  required Catalog catalog,
+  required Subscription follow,
+  required List<TripInstance> instances,
+  required DateTime now,
+}) => _pickNext(followVisits(catalog: catalog, follow: follow, instances: instances, now: now), now);
+
+NextArrival _pickNext(List<Visit> visits, DateTime now) {
   Visit? next;
   for (final v in visits) {
     final at = v.scheduled ?? v.time;
@@ -364,4 +414,27 @@ DateTime? nextTripAfterToday({
     if (best != null) return best;
   }
   return null;
+}
+
+/// One departure that stops at a stop, for "only this bus": the timetable
+/// trip and its first time at the stop (seconds after midnight).
+typedef Departure = ({Trip trip, BusRoute route, int secondsAtStop});
+
+/// The timetable departures that stop at [stopId] on the routes in
+/// [routeIds] (all routes when empty), by time at the stop. A trip that
+/// passes twice (a loop) is listed once, at its first pass.
+List<Departure> departuresAt(Catalog catalog, String stopId, {List<String> routeIds = const []}) {
+  final byTrip = <String, Departure>{};
+  for (final p in catalog.positionsOf(stopId)) {
+    if (routeIds.isNotEmpty && !routeIds.contains(p.route.id)) continue;
+    final offset = p.pattern.stopAt(p.sequence)!.arrivalOffset;
+    for (final t in p.pattern.trips) {
+      final at = t.startTime + offset;
+      final known = byTrip[t.id];
+      if (known == null || at < known.secondsAtStop) {
+        byTrip[t.id] = (trip: t, route: p.route, secondsAtStop: at);
+      }
+    }
+  }
+  return byTrip.values.toList()..sort((a, b) => a.secondsAtStop.compareTo(b.secondsAtStop));
 }

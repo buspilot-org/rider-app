@@ -294,7 +294,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         (
           name: s.stopName.resolve(lang),
           visit: visitFor(s.sequence),
-          followed: catalog.subscriptionFor(pattern.id, s.sequence) != null,
+          followed: catalog.followsAt(s.stopId, routeId: route.id).isNotEmpty,
         ),
     ];
     final visits = [for (final r in rows) r.visit];
@@ -423,7 +423,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final linkStop = linkSeq == null ? null : pattern.stopAt(linkSeq);
     void openAlerts() => Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => AlertSettingsScreen(patternId: pattern.id, stopSequence: linkSeq!),
+        builder: (_) => AlertSettingsScreen(stopId: linkStop!.stopId, routeId: route.id),
       ),
     );
     final stopFirst = linkStop == null
@@ -431,8 +431,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         : StopCard(
             key: const Key('link-stop'),
             subscription:
-                catalog.subscriptionFor(pattern.id, linkSeq!) ??
-                Subscription(operatorId: route.operatorId, patternId: pattern.id, stopSequence: linkSeq),
+                catalog.followsAt(linkStop.stopId, routeId: route.id).firstOrNull ??
+                Subscription(operatorId: route.operatorId, stopId: linkStop.stopId, routeIds: [route.id]),
             operatorId: route.operatorId,
             route: null,
             stopName: linkStop.stopName.resolve(context.lang),
@@ -440,7 +440,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
               catalog: catalog,
               route: route,
               pattern: pattern,
-              sequence: linkSeq,
+              sequence: linkSeq!,
               instances: state.instances,
               now: now,
             ),
@@ -545,10 +545,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                 now: now,
                 onOpen: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => AlertSettingsScreen(
-                      patternId: pattern.id,
-                      stopSequence: stops[i].sequence,
-                    ),
+                    builder: (_) => AlertSettingsScreen(stopId: stops[i].stopId, routeId: route.id),
                   ),
                 ),
               )

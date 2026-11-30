@@ -678,9 +678,25 @@ class AppState extends ChangeNotifier {
     // If a stop fails afterwards, the route still shows and Remove finishes
     // the job.
     await api.leavePublicRoute(route.id);
-    final patterns = {for (final p in route.patterns) p.id};
+    // A follow that covers only this route goes; one that also covers
+    // other routes keeps them.
     for (final s in catalog.subscriptions) {
-      if (s.id != null && patterns.contains(s.patternId)) await api.deleteSubscription(s.id!);
+      if (s.id == null || s.isLive) continue;
+      if (s.scope == FollowScope.routes && s.routeIds.contains(route.id)) {
+        final rest = [
+          for (final r in s.routeIds)
+            if (r != route.id) r,
+        ];
+        if (rest.isEmpty) {
+          await api.deleteSubscription(s.id!);
+        } else {
+          await api.saveSubscription(s.copyWith(routeIds: rest));
+        }
+      } else if (s.scope == FollowScope.trip && catalog.routeOfTrip(s.tripId!)?.id == route.id) {
+        await api.deleteSubscription(s.id!);
+      } else if (s.scope == FollowScope.anyRoute && catalog.routesAt(s.stopId!).every((r) => r.id == route.id)) {
+        await api.deleteSubscription(s.id!);
+      }
     }
     await refresh();
   }
@@ -707,6 +723,12 @@ class AppState extends ChangeNotifier {
 
   Future<void> unfollow(Subscription s) async {
     if (s.id != null) await api.deleteSubscription(s.id!);
+    await refresh();
+  }
+
+  /// The rider closed the note that a follow ended or was narrowed.
+  Future<void> dismissFollowNotice(FollowNotice n) async {
+    await api.dismissFollowNotice(n.id);
     await refresh();
   }
 

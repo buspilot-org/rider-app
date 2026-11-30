@@ -7,12 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import 'fakes/fake_api.dart';
 import 'fakes/harness.dart';
 
-/// Follows Kitano-zaka (second visit, sequence 5: 07:51 on the 07:30 trip).
-Json _sub() => {
-  'id': 'sub-5',
+/// Follows Kitano-zaka (a loop: sequence 2 at 07:35 and 5 at 07:51 on the
+/// 07:30 trip), or Motomachi (sequence 4, 07:45).
+Json _sub([int seq = 5]) => {
+  'id': 'sub-$seq',
   'operator_id': opId,
   'pattern_id': patternId,
-  'stop_sequence': 5,
+  'stop_sequence': seq,
   'trigger': 'minutes',
   'trigger_value': 5,
   'notify_passed': false,
@@ -22,7 +23,8 @@ Json _sub() => {
 /// 2026-11-23 hh:mm in Kobe.
 DateTime kobe(int h, int m) => DateTime.utc(2026, 11, 23, h - 9, m);
 
-/// The 07:30 trip, on its way: left Shin-Kobe at 07:31, then [events].
+/// The 07:30 trip, on its way: left Shin-Kobe at 07:31, passed the first
+/// visit of Kitano-zaka at 07:36, then [events].
 Json _active(List<Json> events, {DateTime? offRouteSince}) => {
   ...instance(
     id: 'ti-0730',
@@ -31,15 +33,16 @@ Json _active(List<Json> events, {DateTime? offRouteSince}) => {
     status: 'active',
     events: [
       event(1, 'departed', arrived: kobe(7, 30), departed: kobe(7, 31)),
+      event(2, 'departed', arrived: kobe(7, 35), departed: kobe(7, 36)),
       ...events,
     ],
   ),
   'off_route_since': offRouteSince?.toUtc().toIso8601String(),
 };
 
-Future<void> _pump(WidgetTester tester, List<Json> instances, {DateTime? now}) async {
+Future<void> _pump(WidgetTester tester, List<Json> instances, {DateTime? now, int seq = 5}) async {
   final api = FakeApi(joined: true, instances: instances);
-  api.subscriptions.add(_sub());
+  api.subscriptions.add(_sub(seq));
   await pumpApp(tester, api: api, now: now ?? kobe(7, 40));
 }
 
@@ -126,28 +129,32 @@ void main() {
   });
 
   testWidgets('cancelled', (tester) async {
-    await _pump(tester, [instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'cancelled')]);
+    await _pump(tester, [
+      instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'cancelled'),
+    ], seq: 4);
     final scheme = Theme.of(tester.element(find.byKey(const ValueKey('stop-status')))).colorScheme;
     _expectChip(tester, 'Cancelled', scheme.errorContainer, scheme.onErrorContainer);
-    expect(find.text('Cancelled (07:51)'), findsOneWidget);
+    expect(find.text('Cancelled (07:45)'), findsOneWidget);
     expect(find.byKey(const ValueKey('bus-dot')), findsNothing);
   });
 
   testWidgets('not started: planned trip, no progress bar', (tester) async {
-    await _pump(tester, [instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'planned')]);
+    await _pump(tester, [
+      instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'planned'),
+    ], seq: 4);
     _expectChip(tester, 'Not started', light.primaryTint, light.onPrimaryTint);
-    expect(find.text('in 11 min', findRichText: true), findsOneWidget);
+    expect(find.text('in 5 min', findRichText: true), findsOneWidget);
     expect(find.byKey(const ValueKey('bus-dot')), findsNothing);
   });
 
   testWidgets('timetable only: no chip; after its time, the time instead of "arriving now"', (tester) async {
-    await _pump(tester, const []);
+    await _pump(tester, const [], seq: 4);
     expect(find.byKey(const ValueKey('stop-status')), findsNothing);
-    expect(find.text('in 11 min', findRichText: true), findsOneWidget);
+    expect(find.text('in 5 min', findRichText: true), findsOneWidget);
     expect(find.text('Not started'), findsNothing);
 
-    await _pump(tester, const [], now: kobe(7, 53));
-    expect(find.text('07:51'), findsOneWidget);
+    await _pump(tester, const [], now: kobe(7, 47), seq: 4);
+    expect(find.text('07:45'), findsOneWidget);
     expect(find.text('Arriving now'), findsNothing);
   });
 
@@ -185,9 +192,10 @@ void main() {
   });
 
   testWidgets('more than an hour ahead: the time instead of minutes', (tester) async {
+    // A loop: the first pass of the stop comes first.
     await _pump(tester, const [], now: kobe(6, 30));
-    expect(find.text('07:51'), findsOneWidget);
-    expect(find.text('Arrives at Kitano-zaka at 07:51'), findsOneWidget);
+    expect(find.text('07:35'), findsOneWidget);
+    expect(find.text('Arrives at Kitano-zaka at 07:35'), findsOneWidget);
   });
 
   testWidgets('all buses passed: no chip', (tester) async {
