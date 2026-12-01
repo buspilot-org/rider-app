@@ -116,7 +116,7 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   /// server's text in a snack bar with a button to the stop, and refresh.
   void _onForegroundAlert(PushAlert alert) {
     // Not before start or after "delete my data" (signed out).
-    if (state.startup != StartupState.ready) return;
+    if (!state.isReady) return;
     unawaited(state.refresh());
     final context = _navigator.currentContext;
     final messenger = _messenger.currentState;
@@ -178,7 +178,7 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
       target = screen();
     }
     // Not visible any more, or the data was deleted meanwhile: stay put.
-    if (target == null || state.startup != StartupState.ready) return;
+    if (target == null || !state.isReady) return;
     final page = target;
     unawaited(_navigator.currentState?.push(MaterialPageRoute(builder: (_) => page)));
   }
@@ -201,7 +201,9 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
       return;
     }
     final nav = _navigator.currentState;
-    if (nav == null || state.startup != StartupState.ready || _opening) return;
+    // Not while Settings goes back after "delete my data": kept for the
+    // language screen.
+    if (nav == null || !state.isReady || _opening) return;
     final alert = _pendingAlert;
     final code = _pendingCode;
     final public = _pendingPublic;

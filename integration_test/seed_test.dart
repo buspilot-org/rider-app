@@ -32,6 +32,26 @@ Future<void> pumpUntil(WidgetTester tester, Finder finder, {int seconds = 30}) a
   throw TestFailure('Timed out waiting for $finder; on screen: $texts');
 }
 
+/// Waits until the route's stop list shows stop 2 for a moment. With a bus
+/// on its way (tool/fake_live_trips.sh) the list may switch to the stops
+/// near the bus once live data arrives: then open all stops.
+Future<void> showAllStops(WidgetTester tester, {int seconds = 30}) async {
+  final end = DateTime.now().add(Duration(seconds: seconds));
+  var steady = 0;
+  while (DateTime.now().isBefore(end)) {
+    await tester.pump(const Duration(milliseconds: 200));
+    if (find.text('All stops').evaluate().isNotEmpty) {
+      await tester.tap(find.text('All stops'));
+      steady = 0;
+    } else if (find.byKey(const ValueKey('stop-2')).evaluate().isNotEmpty) {
+      if (++steady >= 10) return;
+    } else {
+      steady = 0;
+    }
+  }
+  throw TestFailure('Timed out waiting for all stops of the route');
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -77,7 +97,9 @@ void main() {
     await pumpUntil(tester, find.text('Routes').hitTestable());
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('Morning route A').hitTestable());
-    await pumpUntil(tester, find.byKey(const ValueKey('stop-2')));
+    // With a bus on its way (tool/fake_live_trips.sh) the list shows only
+    // the stops near it: open all stops first.
+    await showAllStops(tester);
     await tester.tap(find.byKey(const ValueKey('stop-2')));
     // The save button is pinned at the bottom: one tap.
     await pumpUntil(tester, find.byKey(const Key('save-alert')));

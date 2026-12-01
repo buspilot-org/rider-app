@@ -105,6 +105,25 @@ void main() {
     expect(push.unregisters, 1);
   });
 
+  test('no refresh between erasing my data and the language screen (#59)', () async {
+    final api = FakeApi(joined: true);
+    final state = plainState(api, await freshStore(), push: FakePush());
+    await state.refresh();
+    await state.eraseMyData();
+    // Settings is going back: home is still shown, signed out.
+    expect(state.startup, isNot(StartupState.chooseLanguage));
+    expect(state.isReady, isFalse);
+    final before = api.catalogCalls;
+    await state.refresh();
+    expect(api.catalogCalls, before);
+    state.showLanguageScreenAfterDelete();
+    expect(state.startup, StartupState.chooseLanguage);
+    expect(state.catalog.routes, isEmpty);
+    // Refreshes again from here on (after onboarding).
+    await state.refresh();
+    expect(api.catalogCalls, before + 1);
+  });
+
   testWidgets('the same invite link opens the join screen again later', (tester) async {
     final api = FakeApi(joined: true);
     final links = StreamController<Uri>();
