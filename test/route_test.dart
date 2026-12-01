@@ -93,14 +93,19 @@ void main() {
     await tester.tap(find.text('10 min away'));
     await tester.tap(find.text('Also tell me when the bus has passed my stop'));
     await tester.pump();
-    await tester.scrollUntilVisible(find.byKey(const Key('save-alert')), 200);
     await tester.tap(find.byKey(const Key('save-alert')));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
 
-    expect(api.calls, contains('saveSubscription:5'));
+    // The stop, on this route (a loop: alerts at each pass).
+    expect(api.calls, contains('saveSubscription:s2'));
     final saved = api.subscriptions.single;
-    expect(saved['stop_sequence'], 5);
+    expect(saved['stop_id'], 's2');
+    expect(saved['subscription_route'], [
+      {'route_id': routeId},
+    ]);
+    expect(saved['scope'], 'routes');
+    expect(saved['schedule'], 'service_days');
     expect(saved['trigger'], 'minutes');
     expect(saved['trigger_value'], 10);
     expect(saved['notify_passed'], true);
@@ -142,9 +147,10 @@ void main() {
     // One pattern: its name (plain text, often English) is not shown (#17).
     expect(find.text('Morning loop'), findsNothing);
 
+    await tester.ensureVisible(find.text('Today'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Today'));
     await tester.pump();
-    await tester.scrollUntilVisible(find.byKey(const Key('save-alert')), 200);
     await tester.tap(find.byKey(const Key('save-alert')));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();

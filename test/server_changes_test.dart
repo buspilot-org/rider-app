@@ -511,7 +511,7 @@ void main() {
       expect(api.calls, contains('saveSubscription:live-12'));
       final sub = state.catalog.subscriptions.single;
       expect(sub.tripInstanceId, 'live-1');
-      expect(sub.patternId, isNull);
+      expect(sub.stopId, isNull);
       expect(push.permissionRequests, 0);
 
       await tester.pageBack();
