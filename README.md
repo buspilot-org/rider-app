@@ -323,10 +323,11 @@ Console; both apps are past that.
 
 App Links (`https://buspilot.org/.well-known/assetlinks.json`) must list the
 app signing key, because that key signs what riders install
-(buspilot-org/website#9). Firebase does not need it for FCM; add it to the
-Firebase Android app only if a feature such as App Check needs it. Listing the upload key
-SHA-256 there too lets bundles built with this script, installed for testing
-without Play, verify App Links as well.
+(buspilot-org/website#9). Listing the upload key SHA-256 in assetlinks.json
+too lets bundles built with this script, installed for testing without Play,
+verify App Links as well. Firebase does not need either key for FCM; add the
+app signing key to the Firebase Android app only if a feature such as App
+Check needs it.
 
 ## Contributing
 
