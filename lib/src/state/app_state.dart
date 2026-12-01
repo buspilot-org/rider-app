@@ -678,16 +678,54 @@ class AppState extends ChangeNotifier {
     // If a stop fails afterwards, the route still shows and Remove finishes
     // the job.
     await api.leavePublicRoute(route.id);
-    final patterns = {for (final p in route.patterns) p.id};
-    for (final s in catalog.subscriptions) {
-      if (s.id != null && patterns.contains(s.patternId)) await api.deleteSubscription(s.id!);
+    // A follow that covers only this route goes; one that also covers
+    // other routes keeps them.
+    // This catalog, not the one each save refreshes (it may lack the route).
+    final known = catalog;
+    for (final s in known.subscriptions) {
+      if (s.id == null || s.isLive) continue;
+      if (s.scope == FollowScope.routes && s.routeIds.contains(route.id)) {
+        final rest = [
+          for (final r in s.routeIds)
+            if (r != route.id) r,
+        ];
+        if (rest.isEmpty) {
+          await api.deleteSubscription(s.id!);
+        } else {
+          await saveSubscription(s.copyWith(routeIds: rest));
+        }
+      } else if (s.scope == FollowScope.trip && known.routeOfTrip(s.tripId!)?.id == route.id) {
+        await api.deleteSubscription(s.id!);
+      } else if (s.scope == FollowScope.anyRoute && known.routesAt(s.stopId!).every((r) => r.id == route.id)) {
+        await api.deleteSubscription(s.id!);
+      }
     }
     await refresh();
   }
 
-  /// Follows a stop or changes its alert settings. Returns true when this
-  /// was a new follow (time to ask for notification permission).
-  Future<bool> saveSubscription(Subscription s) async {
+  /// Follows a stop or changes its alert settings. [previous] is the follow
+  /// being edited: if what it follows changed (routes, departure), the new
+  /// follow is made first and then the old one removed, so the rider never
+  /// ends up with neither. Returns true when this was a new follow (time to
+  /// ask for notification permission).
+  Future<bool> saveSubscription(Subscription s, {Subscription? previous}) async {
+    final old = previous ?? (s.id == null ? null : catalog.subscriptions.where((f) => f.id == s.id).firstOrNull);
+    if (old?.id != null && !old!.sameTarget(s)) {
+      await api.saveSubscription(Subscription(
+        operatorId: s.operatorId,
+        stopId: s.stopId,
+        routeIds: s.routeIds,
+        tripId: s.tripId,
+        schedule: s.schedule,
+        trigger: s.trigger,
+        triggerValue: s.triggerValue,
+        notifyPassed: s.notifyPassed,
+        mutedUntil: s.mutedUntil,
+      ));
+      await api.deleteSubscription(old.id!);
+      await refresh();
+      return false;
+    }
     final isNew = s.id == null;
     await api.saveSubscription(s);
     await refresh();
@@ -707,6 +745,12 @@ class AppState extends ChangeNotifier {
 
   Future<void> unfollow(Subscription s) async {
     if (s.id != null) await api.deleteSubscription(s.id!);
+    await refresh();
+  }
+
+  /// The rider closed the note that a follow ended or was narrowed.
+  Future<void> dismissFollowNotice(FollowNotice n) async {
+    await api.dismissFollowNotice(n.id);
     await refresh();
   }
 

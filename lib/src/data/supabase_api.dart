@@ -230,13 +230,7 @@ class SupabaseApi implements BuspilotApi {
           .from('membership')
           .select('id,operator_id,audience_id,revoked_at')
           .eq('device_id', _uid),
-      client
-          .from('subscription')
-          .select(
-            'id,operator_id,pattern_id,trip_instance_id,stop_sequence,trigger,'
-            'trigger_value,notify_passed,muted_until',
-          )
-          .eq('device_id', _uid),
+      client.from('subscription').select(_subscriptionColumns).eq('device_id', _uid),
       // Public routes added from a link (they can be removed again).
       // A server without the table (before server#65) must not break home.
       client
@@ -248,6 +242,22 @@ class SupabaseApi implements BuspilotApi {
             onError: (Object e) {
               if (e is! PostgrestException) throw e;
               debugPrint('Public routes not read: ${e.message}');
+              return const [];
+            },
+          ),
+      // Follows that ended or were narrowed (server#73), until closed.
+      client
+          .from(_noticeTable)
+          // All columns: names and a nearby stop where the server has them.
+          .select()
+          .eq('device_id', _uid)
+          .isFilter('read_at', null)
+          .order('created_at')
+          .then<List<dynamic>>(
+            (rows) => rows,
+            onError: (Object e) {
+              if (e is! PostgrestException) throw e;
+              debugPrint('Follow notices not read: ${e.message}');
               return const [];
             },
           ),
@@ -280,6 +290,7 @@ class SupabaseApi implements BuspilotApi {
       'memberships': results[4],
       'subscriptions': results[5],
       'public_routes': [for (final r in results[6]) (r as Map)['route_id']],
+      'follow_notices': results[7],
       'posts': posts,
     };
   });
@@ -392,17 +403,59 @@ class SupabaseApi implements BuspilotApi {
   });
 
   @override
-  Future<void> saveSubscription(Subscription subscription) => _run(() async {
-    final row = subscription.toJson()..['device_id'] = _uid;
-    row.remove('id');
-    await client
-        .from('subscription')
-        .upsert(
-          row,
-          onConflict: subscription.isLive
-              ? 'device_id,trip_instance_id,stop_sequence'
-              : 'device_id,pattern_id,stop_sequence',
-        );
+  Future<String> saveSubscription(Subscription subscription) => _run(() async {
+    final id = subscription.id;
+    if (id != null) {
+      // Only the settings change; what a follow targets is fixed (server#73).
+      await client.from('subscription').update(subscription.settingsJson()).eq('id', id);
+      return id;
+    }
+    if (subscription.isLive) {
+      // The server fills in the scope and the stop.
+      final row = await client
+          .from('subscription')
+          .insert({
+            'operator_id': subscription.operatorId,
+            'device_id': _uid,
+            'trip_instance_id': subscription.tripInstanceId,
+            'stop_sequence': subscription.stopSequence,
+            ...subscription.settingsJson(),
+          })
+          .select('id')
+          .single();
+      return row['id'] as String;
+    }
+    // The follow and its routes in one call (server#73).
+    final row = await client.rpc<Map<String, dynamic>>(
+      'follow_stop',
+      params: {
+        'p_stop_id': subscription.stopId,
+        'p_scope': subscription.scopeName,
+        'p_route_ids': subscription.scope == FollowScope.routes ? subscription.routeIds : null,
+        'p_trip_id': subscription.tripId,
+        'p_schedule': subscription.scheduleName,
+        'p_weekdays': subscription.schedule.days == FollowDays.weekdays ? subscription.schedule.weekdays : null,
+        'p_on_date': subscription.schedule.date == null ? null : formatDate(subscription.schedule.date!),
+        'p_trigger': subscription.trigger.name,
+        'p_trigger_value': subscription.triggerValue,
+        'p_notify_passed': subscription.notifyPassed,
+      },
+    );
+    final newId = row['id'] as String;
+    // follow_stop takes no pause: set it afterwards.
+    if (subscription.mutedUntil != null) {
+      await client
+          .from('subscription')
+          .update({'muted_until': subscription.mutedUntil!.toUtc().toIso8601String()})
+          .eq('id', newId);
+    }
+    return newId;
+  });
+
+  @override
+  Future<void> dismissFollowNotice(String id) => _run(() async {
+    // Kept on the server for 30 days; the app shows unread ones.
+    await client.from(_noticeTable).update({'read_at': DateTime.now().toUtc().toIso8601String()}).eq('id', id);
   });
 
   @override
@@ -429,3 +482,11 @@ class SupabaseApi implements BuspilotApi {
     await client.auth.signOut(scope: SignOutScope.local);
   });
 }
+
+/// The follow columns (server#73), with the chosen routes.
+const _subscriptionColumns =
+    'id,operator_id,scope,stop_id,trip_id,trip_instance_id,stop_sequence,schedule,weekdays,'
+    'on_date,trigger,trigger_value,notify_passed,muted_until,subscription_route(route_id)';
+
+/// Notes that a follow ended or was narrowed (server#73).
+const _noticeTable = 'follow_notice';

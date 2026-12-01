@@ -20,7 +20,45 @@ const stopCode = '5f11dww';
 
 /// The demo operator of the server seed: a loop that serves Kitano-zaka twice
 /// (sequence 2 and 5), trips at 07:30 and 08:10 on school days.
-Json demoCatalog({List<Json> subscriptions = const [], bool member = true, bool publicJoined = false}) => {
+/// Stop ids of the demo pattern by stop sequence (Kitano-zaka twice).
+const demoStopIds = {1: 's1', 2: 's2', 3: 's3', 4: 's4', 5: 's2', 6: 's5'};
+
+/// A follow row as the server returns it (server#73). A fixture in the old
+/// shape (pattern_id + stop_sequence) becomes a follow of that stop on the
+/// demo route.
+Json followRow(Json s) {
+  if (s['stop_id'] != null || s['trip_instance_id'] != null || s['pattern_id'] == null) return s;
+  final seq = (s['stop_sequence'] as num).toInt();
+  return {
+    ...s,
+    'scope': 'routes',
+    'stop_id': demoStopIds[seq],
+    'stop_sequence': null,
+    'subscription_route': [
+      {'route_id': routeId},
+    ],
+  }..remove('pattern_id');
+}
+
+/// A follow of the demo stop at [seq] on the demo route (every day it runs,
+/// 5 minutes before).
+Json demoFollow(int seq, {String? id, Json extra = const {}}) => {
+  'id': id ?? 'sub-$seq',
+  'operator_id': opId,
+  'scope': 'routes',
+  'stop_id': demoStopIds[seq],
+  'subscription_route': [
+    {'route_id': routeId},
+  ],
+  ...extra,
+};
+
+Json demoCatalog({
+  List<Json> subscriptions = const [],
+  List<Json> followNotices = const [],
+  bool member = true,
+  bool publicJoined = false,
+}) => {
   // What the server returns: routes from rpc/my_routes (the operator's
   // routes for members; for others, routes they follow), general posts for
   // members only. The fake has one route, so a non-member sees it only
@@ -94,7 +132,8 @@ Json demoCatalog({List<Json> subscriptions = const [], bool member = true, bool 
   'memberships': [
     if (member) {'id': 'm1', 'operator_id': opId, 'audience_id': 'a1', 'revoked_at': null},
   ],
-  'subscriptions': subscriptions,
+  'subscriptions': [for (final s in subscriptions) followRow(s)],
+  'follow_notices': followNotices,
   'public_routes': [if (publicJoined) routeId],
   'posts': [
     if (member)
@@ -200,6 +239,9 @@ class FakeApi implements BuspilotApi {
   /// Live trips with planned stops (fetchLiveTrips).
   List<Json> liveTrips = [];
   final subscriptions = <Json>[];
+
+  /// Notes that a follow ended or was narrowed (`subscription_notice`).
+  final followNotices = <Json>[];
   final calls = <String>[];
   String? deviceLanguage;
   bool deviceDeleted = false;
@@ -235,6 +277,10 @@ class FakeApi implements BuspilotApi {
   /// Extra rows RLS would return from `operator` and `service_calendar`:
   /// another operator with a public route (not in rpc/my_routes).
   bool withForeignPublicRoute = false;
+
+  /// A second route of the demo operator that also stops at Kitano-zaka
+  /// (s2) and Sannomiya (s3): "Evening route B", 17:00 and 18:00.
+  bool withSecondRoute = false;
 
   @override
   Future<String> ensureSignedIn() async {
@@ -288,7 +334,12 @@ class FakeApi implements BuspilotApi {
     _check();
     calls.add('catalog');
     final json = _withExceptions(
-      demoCatalog(subscriptions: List.of(subscriptions), member: _member, publicJoined: publicJoined),
+      demoCatalog(
+        subscriptions: List.of(subscriptions),
+        followNotices: List.of(followNotices),
+        member: _member,
+        publicJoined: publicJoined,
+      ),
     );
     if (posts != null && _member) json['posts'] = List.of(posts!);
     final visibility = routeVisibility ?? (publicJoined ? 'public' : null);
@@ -296,6 +347,9 @@ class FakeApi implements BuspilotApi {
       for (final r in json['routes'] as List) {
         (r as Json)['visibility'] = visibility;
       }
+    }
+    if (withSecondRoute && _member) {
+      (json['routes'] as List).add(secondRoute());
     }
     if (withForeignPublicRoute) {
       (json['operators'] as List).add({
@@ -394,25 +448,34 @@ class FakeApi implements BuspilotApi {
   Future<VehiclePosition?> fetchVehicle(String tripInstanceId) async => null;
 
   @override
-  Future<void> saveSubscription(Subscription s) async {
+  Future<String> saveSubscription(Subscription s) async {
     _check();
-    calls.add('saveSubscription:${s.tripInstanceId ?? ''}${s.stopSequence}');
-    subscriptions.removeWhere(
-      (e) =>
-          e['pattern_id'] == s.patternId &&
-          e['trip_instance_id'] == s.tripInstanceId &&
-          e['stop_sequence'] == s.stopSequence,
-    );
-    subscriptions.add({
-      ...s.toJson(),
-      'id': s.id ?? 'sub-${s.tripInstanceId ?? ''}${s.stopSequence}',
-    });
+    calls.add('saveSubscription:${s.tripInstanceId ?? ''}${s.stopSequence ?? s.stopId}');
+    if (s.id case final id?) {
+      // As on the server: only the settings change.
+      final i = subscriptions.indexWhere((e) => e['id'] == id);
+      subscriptions[i] = {...subscriptions[i], ...s.settingsJson()};
+      return id;
+    }
+    final id = 'sub-${s.tripInstanceId ?? s.stopId}${s.stopSequence ?? ''}-${++_followCount}';
+    subscriptions.add({...s.toJson(), 'id': id});
+    return id;
   }
+
+  int _followCount = 0;
 
   @override
   Future<void> deleteSubscription(String id) async {
     _check();
     subscriptions.removeWhere((e) => e['id'] == id);
+  }
+
+  @override
+  Future<void> dismissFollowNotice(String id) async {
+    _check();
+    calls.add('dismissFollowNotice:$id');
+    // Marked read: the app reads unread ones only.
+    followNotices.removeWhere((e) => e['id'] == id);
   }
 
   @override
@@ -487,3 +550,36 @@ class FakeApi implements BuspilotApi {
     return null;
   }
 }
+
+const routeB = 'route-b';
+const patternB = 'pattern-b';
+const tripB1700 = 'trip-b-1700';
+const tripB1800 = 'trip-b-1800';
+
+/// "Evening route B": Sannomiya → Kitano-zaka → School, school days.
+Json secondRoute() => {
+  'id': routeB,
+  'operator_id': opId,
+  'name': {'en': 'Evening route B', 'ja': '夕便B'},
+  'short_name': 'B',
+  'color': 'D97A1E',
+  'text_color': 'FFFFFF',
+  'visibility': null,
+  'sort_order': 1,
+  'trip_pattern': [
+    {
+      'id': patternB,
+      'name': 'Evening',
+      'shape_id': null,
+      'pattern_stop': [
+        _ps(1, 's3', 0, 'Sannomiya', '三宮'),
+        _ps(2, 's2', 300, 'Kitano-zaka', '北野坂'),
+        _ps(3, 's5', 600, 'School', '学校'),
+      ],
+      'trip': [
+        {'id': tripB1700, 'start_time': 61200, 'service_calendar_id': calendarId},
+        {'id': tripB1800, 'start_time': 64800, 'service_calendar_id': calendarId},
+      ],
+    },
+  ],
+};
