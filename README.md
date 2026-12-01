@@ -294,7 +294,10 @@ named `buspilot` so the default one is not touched:
   API and the IAM Service Account Credentials API are enabled;
 - the maintainer's Google account has "Service Account Token Creator" on
   that service account (and nothing else needs it); in Play Console the
-  service account has release rights for the Buspilot apps only.
+  service account has, on each Buspilot app and nothing else, "View app
+  information", "Edit and delete draft apps" and "Release apps to testing
+  tracks". Without the last two, the final step (`edits:commit`) fails with
+  HTTP 403 "The caller does not have permission".
 
 The script checks the upload-key signature again, so the other app's bundle
 cannot be sent to this app. Agents run it only when the maintainer asks for
