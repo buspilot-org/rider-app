@@ -391,6 +391,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get startOfflineBody => '初回起動時にはインターネット接続が必要です。';
 
   @override
+  String get loading => '読み込み中…';
+
+  @override
   String get retry => '再試行';
 
   @override

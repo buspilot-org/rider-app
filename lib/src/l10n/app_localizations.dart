@@ -770,6 +770,12 @@ abstract class AppLocalizations {
   /// **'Buspilot needs a connection the first time it starts.'**
   String get startOfflineBody;
 
+  /// Under the logo while the app starts, only when the phone asks for no animations (otherwise the moving logo says it).
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get loading;
+
   /// No description provided for @retry.
   ///
   /// In en, this message translates to:

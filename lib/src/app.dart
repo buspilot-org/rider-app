@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 
@@ -297,37 +296,11 @@ class _Root extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (AppScope.of(context).startup) {
-    StartupState.loading => const _Splash(),
+    StartupState.loading => const SplashLoading(),
     StartupState.chooseLanguage => const LanguageScreen(onboarding: true),
     StartupState.offlineNoData => const _OfflineStart(),
     StartupState.ready => const HomeScreen(),
   };
-}
-
-/// While the app loads: the native launch screen's still symbol and a
-/// spinner (under the animated splash on a cold start).
-class _Splash extends StatelessWidget {
-  const _Splash();
-
-  @override
-  Widget build(BuildContext context) => const AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.light,
-    child: Scaffold(
-      backgroundColor: BuspilotColors.brandTile,
-      body: Stack(
-        children: [
-          Center(child: SplashSymbol()),
-          Align(
-            alignment: Alignment(0, 0.5),
-            child: SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFFFFFFFF)),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _OfflineStart extends StatelessWidget {

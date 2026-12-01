@@ -1,18 +1,24 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
 import '../push/push_alert.dart';
-import 'brand/buspilot_tokens.dart';
+import 'theme.dart';
 
-/// How long the symbol animation runs. The start delay, the animation and
-/// the fade fit in splashMax with a few frames to spare (980 + 150 ms, the
-/// cap starts the fade at 1050 ms), so the dot normally settles before the
-/// fade; after a long stall the cap wins and the symbol may still be moving
-/// as it fades out.
-const splashAnimation = Duration(milliseconds: 730);
+/// One cycle of the loop: the arc draws in and the dot settles at its end
+/// (the bus arriving), a short hold, then the arc clears from its tail as
+/// the dot leaves, and the next bus starts again.
+const splashDraw = Duration(milliseconds: 730);
+const splashHold = Duration(milliseconds: 550);
+const splashClear = Duration(milliseconds: 420);
+final splashCycle = splashDraw + splashHold + splashClear;
+
+/// Where in a cycle (0 to 1) the dot has settled: the splash ends there.
+double get _settled => splashDraw.inMicroseconds / splashCycle.inMicroseconds;
 
 /// The wait before it starts: the system launch screen (Android 12+) is
 /// still fading out when Flutter reports its first frame, and the first
@@ -21,12 +27,11 @@ const splashAnimation = Duration(milliseconds: 730);
 /// Android before 12) the still ring then shows a moment longer: accepted.
 const splashStartDelay = Duration(milliseconds: 250);
 
-/// The splash never stays longer than this after its first frame on screen
-/// (fade included), even if loading takes longer (then the loading screen, the same still symbol, shows underneath).
-const splashMax = Duration(milliseconds: 1200);
-
 /// The fade into the app at the end (not after a tap: that ends it at once).
 const splashFade = Duration(milliseconds: 150);
+
+/// With reduce motion on, the calm 「読み込み中…」 line shows after this.
+const splashLoadingNote = Duration(seconds: 1);
 
 /// Size of the symbol's tile, the same as the native launch screen (96 dp).
 const splashSymbolSize = 96.0;
@@ -40,10 +45,36 @@ bool splashOnStart({Uri? initialLink, PushAlert? initialAlert}) => initialLink =
 bool reduceMotion(BuildContext context) =>
     MediaQuery.maybeDisableAnimationsOf(context) == true || View.of(context).platformDispatcher.accessibilityFeatures.reduceMotion;
 
-/// The cold-start splash over the whole app: the brand symbol on the logo
-/// tile colour, where the arc draws in and the yellow dot settles at its
-/// end (the bus arriving). Ends when the animation is done and the app has
-/// loaded, after [splashMax] at the latest, and at once on a tap.
+/// The loop's position, shared by the splash and the loading screen under
+/// it: when a tap ends the splash while the app still loads, the loading
+/// screen goes on at the same point instead of jumping.
+abstract final class _LoopClock {
+  static Duration? _origin;
+
+  /// The splash starts its first cycle now.
+  static void restart() => _origin = _now;
+
+  /// Where in the cycle (0 to 1) the loop is now.
+  static double get position {
+    final now = _now;
+    final origin = _origin;
+    // Nothing started yet, or an origin from before a restart of the clock
+    // (tests): start here.
+    if (origin == null || origin > now) {
+      _origin = now;
+      return 0;
+    }
+    return ((now - origin).inMicroseconds % splashCycle.inMicroseconds) / splashCycle.inMicroseconds;
+  }
+
+  static Duration get _now => SchedulerBinding.instance.currentFrameTimeStamp;
+}
+
+/// The cold-start splash over the whole app: the brand symbol and the name
+/// on the logo tile colour, where the arc draws in and the yellow dot
+/// settles at its end (the bus arriving), again and again until the app has
+/// loaded. Then it ends once the dot of the current cycle has settled (at
+/// once if it already has), and at once on a tap.
 class SplashOverlay extends StatefulWidget {
   const SplashOverlay({super.key, required this.ready, required this.onDone});
 
@@ -63,11 +94,14 @@ class SplashOverlay extends StatefulWidget {
 }
 
 class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this, duration: splashAnimation);
-  Timer? _cap;
+  late final _ticker = createTicker(_tick);
   Timer? _start;
+  Timer? _note;
   bool? _still;
-  bool _animationDone = false;
+  bool _looping = false;
+  bool _restart = false;
+  double _t = 0;
+  bool _showNote = false;
   bool _fading = false;
   bool _done = false;
 
@@ -78,29 +112,41 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
     final still = reduceMotion(context);
     _still = still;
     if (still) {
-      _controller.value = 1;
-      _animationDone = true;
       // Nothing to wait for but loading.
       WidgetsBinding.instance.addPostFrameCallback((_) => _maybeEnd());
     }
     // Times count from the first frame on screen, not from the first build:
     // on a slow phone the system launch screen stays up a while longer.
     // (Not for ever, should the engine never report it: a slow first frame
-    // on a cheap phone can take over a second, then the timers would run
-    // under the launch screen and the animation would not be seen. The
-    // timeout can only end the splash earlier, never hold it longer.)
+    // on a cheap phone can take over a second, then the start would run
+    // under the launch screen and the first cycle would not be seen.)
     SplashOverlay.firstFrameShown().timeout(const Duration(seconds: 2), onTimeout: () {}).then((_) {
       if (!mounted || _done) return;
-      // The fade counts: gone after splashMax.
-      _cap = Timer(splashMax - splashFade, () => _end(instant: false));
-      if (still) return;
-      _start = Timer(splashStartDelay, () {
-        _controller.forward().whenCompleteOrCancel(() {
-          _animationDone = true;
-          _maybeEnd();
+      if (still) {
+        _note = Timer(splashLoadingNote, () {
+          if (mounted) setState(() => _showNote = true);
         });
+        return;
+      }
+      _start = Timer(splashStartDelay, () {
+        if (!mounted || _done) return;
+        _looping = true;
+        _restart = true;
+        _ticker.start();
       });
     });
+  }
+
+  void _tick(Duration _) {
+    if (_restart) {
+      _restart = false;
+      _LoopClock.restart();
+    }
+    final before = _t;
+    setState(() => _t = _LoopClock.position);
+    // Ready meanwhile: out once this cycle's dot has settled (or a dropped
+    // frame skipped past it into the next cycle).
+    if (widget.ready && (_t >= _settled || _t < before)) _end(instant: false);
   }
 
   @override
@@ -112,14 +158,18 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
 
   @override
   void dispose() {
-    _cap?.cancel();
     _start?.cancel();
-    _controller.dispose();
+    _note?.cancel();
+    _ticker.dispose();
     super.dispose();
   }
 
   void _maybeEnd() {
-    if (_animationDone && widget.ready) _end(instant: false);
+    if (!widget.ready || _done) return;
+    // Still: at once. Looping: at once if the dot has settled (the hold or
+    // the clearing arc), otherwise _tick ends it when it settles. Before
+    // the first cycle: _tick, after the first dot has settled.
+    if (_still == true || (_looping && !_restart && _t >= _settled)) _end(instant: false);
   }
 
   void _end({required bool instant}) {
@@ -134,9 +184,9 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
   void _finish() {
     if (_done) return;
     _done = true;
-    _cap?.cancel();
     _start?.cancel();
-    _controller.stop();
+    _note?.cancel();
+    _ticker.stop();
     widget.onDone();
   }
 
@@ -159,12 +209,7 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
             onEnd: () {
               if (_fading) _finish();
             },
-            child: ColoredBox(
-              color: BuspilotColors.brandTile,
-              child: Center(
-                child: AnimatedBuilder(animation: _controller, builder: (context, _) => SplashSymbol.at(_controller.value)),
-              ),
-            ),
+            child: SplashLayout(symbol: _still == true ? const SplashSymbol() : SplashSymbol.loopAt(_t), note: _showNote),
           ),
         ),
       ),
@@ -172,16 +217,167 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
   }
 }
 
+/// The loading screen: the same lockup and loop as the splash (no spinner),
+/// so a cold start and a slow load look the same. With reduce motion, the
+/// still lockup and, after a second, a calm 「読み込み中…」 line.
+class SplashLoading extends StatefulWidget {
+  const SplashLoading({super.key});
+
+  @override
+  State<SplashLoading> createState() => _SplashLoadingState();
+}
+
+class _SplashLoadingState extends State<SplashLoading> with SingleTickerProviderStateMixin {
+  late final _ticker = createTicker((_) => setState(() => _t = _LoopClock.position));
+  Timer? _note;
+  bool? _still;
+  double _t = 0;
+  bool _showNote = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = reduceMotion(context);
+    if (still == _still) return;
+    _still = still;
+    if (still) {
+      _ticker.stop();
+      _note ??= Timer(splashLoadingNote, () {
+        if (mounted) setState(() => _showNote = true);
+      });
+    } else if (!_ticker.isActive) {
+      _ticker.start();
+    }
+  }
+
+  @override
+  void dispose() {
+    _note?.cancel();
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light,
+    child: SplashLayout(symbol: _still == true ? const SplashSymbol() : SplashSymbol.loopAt(_t), note: _showNote),
+  );
+}
+
+/// The stacked lockup on the logo tile colour: the symbol in the middle of
+/// the screen (where the native launch screen has it), the name under it,
+/// and the optional loading line under that.
+class SplashLayout extends StatelessWidget {
+  const SplashLayout({super.key, required this.symbol, this.note = false});
+
+  final Widget symbol;
+
+  /// Show 「読み込み中…」 (reduce motion only: otherwise the loop says it).
+  final bool note;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: BuspilotColors.brandTile,
+    child: LayoutBuilder(
+      builder: (context, box) => Stack(
+        children: [
+          Center(child: symbol),
+          Positioned(
+            left: 16,
+            right: 16,
+            top: box.maxHeight / 2 + splashSymbolSize / 2 + SplashWordmark.gap,
+            child: Column(
+              children: [
+                const SplashWordmark(),
+                const SizedBox(height: 32),
+                AnimatedOpacity(
+                  opacity: note ? 1 : 0,
+                  duration: const Duration(milliseconds: 400),
+                  child: Text(
+                    AppLocalizations.of(context).loading,
+                    key: const Key('splash-loading'),
+                    textAlign: TextAlign.center,
+                    textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
+                    style: TextStyle(
+                      fontFamily: brandFontFamily,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: const Color(0xFFFFFFFF).withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// "Buspilot" and バスパイロット, stacked, in white: the stacked lockup's
+/// text (brand Logo board, scaled from its 88 to our 96 dp symbol). Set in
+/// M PLUS Rounded 1c until the outlined lockup SVG exists (brand#8); then
+/// only this widget changes. A logo: it does not grow with the text size,
+/// and screen readers hear the name once, from the symbol.
+class SplashWordmark extends StatelessWidget {
+  const SplashWordmark({super.key});
+
+  /// Space between the symbol and the name.
+  static const gap = 13.0;
+
+  static const _scale = splashSymbolSize / 88;
+
+  @override
+  Widget build(BuildContext context) => const ExcludeSemantics(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Buspilot',
+          textScaler: TextScaler.noScaling,
+          style: TextStyle(
+            fontFamily: brandFontFamily,
+            fontSize: 38 * _scale,
+            fontWeight: FontWeight.w800,
+            height: 1,
+            letterSpacing: -0.015 * 38 * _scale,
+            color: Color(0xFFFFFFFF),
+          ),
+        ),
+        SizedBox(height: 4 * _scale),
+        // Letter spacing also follows the last character: as much on the
+        // left keeps the line centred under the symbol.
+        Padding(
+          padding: EdgeInsets.only(left: 0.16 * 14 * _scale),
+          child: Text(
+            'バスパイロット',
+            locale: Locale('ja'),
+            textScaler: TextScaler.noScaling,
+            style: TextStyle(
+              fontFamily: brandFontFamily,
+              fontSize: 14 * _scale,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.16 * 14 * _scale,
+              color: Color(0xFFFFFFFF),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// The brand symbol for the logo tile colour (brand logo/symbol-outline.svg:
 /// the tile with a white outline, as on the native launch screen), drawn at
 /// a point of the splash animation.
 class SplashSymbol extends StatelessWidget {
-  const SplashSymbol({super.key, this.arc = 1, this.dotScale = 1, this.size = splashSymbolSize});
+  const SplashSymbol({super.key, this.arc = 1, this.tail = 0, this.dotScale = 1, this.size = splashSymbolSize});
 
-  /// The symbol at [t] (0 to 1) of the splash animation.
+  /// The symbol at [t] (0 to 1) of drawing in: the arc draws in over the
+  /// first 70 %; the dot pops up at its start and rides its head, then
+  /// settles with a small swell.
   factory SplashSymbol.at(double t, {Key? key}) {
-    // The arc draws in over the first 70 %; the dot pops up at its start
-    // and rides its head, then settles with a small swell.
     final arc = Curves.easeInOutCubic.transform(const Interval(0, 0.7).transform(t));
     final pop = Curves.easeOut.transform(const Interval(0, 0.15).transform(t));
     final settle = const Interval(0.7, 1).transform(t);
@@ -189,8 +385,26 @@ class SplashSymbol extends StatelessWidget {
     return SplashSymbol(key: key, arc: arc, dotScale: pop * (1 + swell));
   }
 
+  /// The symbol at [t] (0 to 1) of a loop cycle ([splashCycle]): drawing
+  /// in, the hold, then the arc clears from its tail towards the dot, which
+  /// shrinks away as the tail reaches it (the bus has left).
+  factory SplashSymbol.loopAt(double t, {Key? key}) {
+    final cycle = splashCycle.inMicroseconds;
+    final draw = splashDraw.inMicroseconds / cycle;
+    final clear = (splashDraw + splashHold).inMicroseconds / cycle;
+    if (t < draw) return SplashSymbol.at(t / draw, key: key);
+    if (t < clear) return SplashSymbol(key: key);
+    final c = (t - clear) / (1 - clear);
+    final tail = Curves.easeInOutCubic.transform(c);
+    final leave = Curves.easeIn.transform(const Interval(0.55, 1).transform(c));
+    return SplashSymbol(key: key, tail: tail, dotScale: 1 - leave);
+  }
+
   /// The share of the arc drawn (0 to 1); the dot sits at its head.
   final double arc;
+
+  /// The share of the arc cleared from its start (0 to 1, at most [arc]).
+  final double tail;
 
   /// The yellow dot's scale (1: its size in the logo).
   final double dotScale;
@@ -203,7 +417,7 @@ class SplashSymbol extends StatelessWidget {
     label: 'Buspilot',
     child: CustomPaint(
       size: Size.square(size),
-      painter: SymbolPainter(arc: arc, dotScale: dotScale),
+      painter: SymbolPainter(arc: arc, tail: tail, dotScale: dotScale),
     ),
   );
 }
@@ -211,9 +425,10 @@ class SplashSymbol extends StatelessWidget {
 /// Paints logo/symbol-outline.svg (a 48-unit square); the tile itself in the
 /// background colour, so only its outline shows.
 class SymbolPainter extends CustomPainter {
-  const SymbolPainter({required this.arc, required this.dotScale});
+  const SymbolPainter({required this.arc, this.tail = 0, required this.dotScale});
 
   final double arc;
+  final double tail;
   final double dotScale;
 
   static const _centre = Offset(24, 24);
@@ -241,11 +456,13 @@ class SymbolPainter extends CustomPainter {
     // The faint track, the whole ring.
     canvas.drawCircle(_centre, _radius, ring..color = white.withValues(alpha: 0.28));
     final sweep = _sweep * arc;
-    if (arc > 0) {
+    final from = _sweep * tail;
+    // Not a zero-length arc: its round caps would still draw a white dot.
+    if (arc - tail > 0.002) {
       canvas.drawArc(
         Rect.fromCircle(center: _centre, radius: _radius),
-        _start,
-        sweep,
+        _start + from,
+        sweep - from,
         false,
         ring
           ..color = white
@@ -270,5 +487,5 @@ class SymbolPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(SymbolPainter old) => old.arc != arc || old.dotScale != dotScale;
+  bool shouldRepaint(SymbolPainter old) => old.arc != arc || old.tail != tail || old.dotScale != dotScale;
 }
