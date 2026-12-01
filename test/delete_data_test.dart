@@ -26,8 +26,8 @@ void main() {
       await tester.tap(find.text('Delete my data'));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-      // Frame by frame, as on a phone, while the settings screen is still
-      // coming in.
+      // Frame by frame, as on a phone. The snack bar was up on home and on
+      // settings: home is replaced while settings goes back.
       for (var i = 0; i < 60; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1)));
         await tester.pump(const Duration(milliseconds: 16));

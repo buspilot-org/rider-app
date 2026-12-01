@@ -45,6 +45,8 @@ Future<void> showAllStops(WidgetTester tester, {int seconds = 30}) async {
       steady = 0;
     } else if (find.byKey(const ValueKey('stop-2')).evaluate().isNotEmpty) {
       if (++steady >= 10) return;
+    } else {
+      steady = 0;
     }
   }
   throw TestFailure('Timed out waiting for all stops of the route');
