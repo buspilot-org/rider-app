@@ -137,7 +137,8 @@ void main() {
     await tester.runAsync(state.start);
     await tester.pump();
     var settledBeforeFade = false;
-    while (_splash.evaluate().isNotEmpty) {
+    for (var frame = 0; _splash.evaluate().isNotEmpty; frame++) {
+      expect(frame, lessThan(100), reason: 'gone within about 1.6 s of being ready');
       final s = _symbol(tester);
       final fading =
           tester.widget<AnimatedOpacity>(find.descendant(of: _splash, matching: find.byType(AnimatedOpacity)).first).opacity == 0;
@@ -153,6 +154,17 @@ void main() {
     await tester.pump();
     await _frames(tester, splashStartDelay.inMilliseconds + splashDraw.inMilliseconds + 150);
     expect((_symbol(tester).arc, _symbol(tester).tail), (1, 0), reason: 'holding');
+
+    await tester.runAsync(state.start);
+    await _frames(tester, splashFade.inMilliseconds + 48);
+    expect(_splash, findsNothing);
+  });
+
+  testWidgets('loaded while the arc clears: fades out at once', (tester) async {
+    final state = await pumpApp(tester, api: FakeApi(joined: true), splash: true, start: false, settle: false);
+    await tester.pump();
+    await _frames(tester, splashStartDelay.inMilliseconds + (splashDraw + splashHold).inMilliseconds + 150);
+    expect(_symbol(tester).tail, greaterThan(0), reason: 'clearing');
 
     await tester.runAsync(state.start);
     await _frames(tester, splashFade.inMilliseconds + 48);
@@ -236,6 +248,50 @@ void main() {
       expect(_splash, findsNothing);
     });
   }
+
+  testWidgets('reduce motion, a fast load: no loading line at any point', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(reduceMotion: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final state = await pumpApp(tester, api: FakeApi(joined: true), splash: true, start: false, settle: false);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.runAsync(state.start);
+    await tester.pump();
+    await tester.pump();
+    expect(_splash, findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Loading…'), findsNothing);
+  });
+
+  testWidgets('the loading screen follows the motion setting switched while it shows', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pumpApp(tester, api: FakeApi(joined: true), start: false, settle: false);
+    await tester.pump();
+    final loading = find.byType(SplashLoading);
+    expect(loading, findsOneWidget, reason: 'no splash: the loading screen alone');
+    SplashSymbol symbol() => tester.widget(find.descendant(of: loading, matching: find.byType(SplashSymbol)));
+    final note = find.descendant(of: loading, matching: find.byKey(const Key('splash-loading')));
+    double noteOpacity() => tester.widget<AnimatedOpacity>(find.ancestor(of: note, matching: find.byType(AnimatedOpacity)).first).opacity;
+    expect((symbol().arc, symbol().tail, symbol().dotScale), (1, 0, 1));
+
+    // Motion on within the first second: the loop, and no line later.
+    await tester.pump(const Duration(milliseconds: 500));
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pump();
+    await _frames(tester, 1500);
+    expect(noteOpacity(), 0, reason: 'the moving symbol says it');
+    expect(find.byType(SplashLoading), findsOneWidget);
+    expect(tester.hasRunningAnimations, isTrue);
+
+    // Off again: still, and the line a second later.
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(reduceMotion: true);
+    await tester.pump();
+    expect((symbol().arc, symbol().tail, symbol().dotScale), (1, 0, 1));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(noteOpacity(), 0);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(noteOpacity(), 1);
+  });
 
   test('a loop cycle: draws in, holds, clears from the tail, starts again', () {
     final cycle = splashCycle.inMicroseconds;

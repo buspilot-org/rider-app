@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
@@ -15,7 +15,9 @@ import 'theme.dart';
 const splashDraw = Duration(milliseconds: 730);
 const splashHold = Duration(milliseconds: 550);
 const splashClear = Duration(milliseconds: 420);
-final splashCycle = splashDraw + splashHold + splashClear;
+
+/// The three together (a constant, so that a hot reload picks it up).
+const splashCycle = Duration(milliseconds: 1700);
 
 /// Where in a cycle (0 to 1) the dot has settled: the splash ends there.
 double get _settled => splashDraw.inMicroseconds / splashCycle.inMicroseconds;
@@ -42,8 +44,10 @@ bool splashOnStart({Uri? initialLink, PushAlert? initialAlert}) => initialLink =
 
 /// Whether the system asks for no motion: Android's animator scale set to
 /// off, or iOS Reduce Motion.
+/// Read through MediaQuery, so that switching either while the splash or
+/// the loading screen shows reaches didChangeDependencies.
 bool reduceMotion(BuildContext context) =>
-    MediaQuery.maybeDisableAnimationsOf(context) == true || View.of(context).platformDispatcher.accessibilityFeatures.reduceMotion;
+    MediaQuery.maybeDisableAnimationsOf(context) == true || MediaQuery.maybeReduceMotionOf(context) == true;
 
 /// The loop's position, shared by the splash and the loading screen under
 /// it: when a tap ends the splash while the app still loads, the loading
@@ -228,7 +232,7 @@ class SplashLoading extends StatefulWidget {
 }
 
 class _SplashLoadingState extends State<SplashLoading> with SingleTickerProviderStateMixin {
-  late final _ticker = createTicker((_) => setState(() => _t = _LoopClock.position));
+  late final _ticker = createTicker((_) => setState(() {}));
   Timer? _note;
   bool? _still;
   double _t = 0;
@@ -240,9 +244,13 @@ class _SplashLoadingState extends State<SplashLoading> with SingleTickerProvider
     final still = reduceMotion(context);
     if (still == _still) return;
     _still = still;
+    // Switched while showing: the line belongs to the still lockup only.
+    _note?.cancel();
+    _note = null;
+    _showNote = false;
     if (still) {
       _ticker.stop();
-      _note ??= Timer(splashLoadingNote, () {
+      _note = Timer(splashLoadingNote, () {
         if (mounted) setState(() => _showNote = true);
       });
     } else if (!_ticker.isActive) {
@@ -260,8 +268,19 @@ class _SplashLoadingState extends State<SplashLoading> with SingleTickerProvider
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
     value: SystemUiOverlayStyle.light,
-    child: SplashLayout(symbol: _still == true ? const SplashSymbol() : SplashSymbol.loopAt(_t), note: _showNote),
+    child: SplashLayout(symbol: _still == true ? const SplashSymbol() : SplashSymbol.loopAt(_position()), note: _showNote),
   );
+
+  /// Read while building too, not only on ticks: under the splash the
+  /// ticker is muted, and the first frame after the splash has gone must
+  /// already show the loop where the splash had it.
+  double _position() {
+    // Rebuilt in the frame that uncovers it (not only on its next tick).
+    TickerMode.valuesOf(context);
+    // The frame's time is known only while a frame is being produced.
+    if (SchedulerBinding.instance.schedulerPhase != SchedulerPhase.idle) _t = _LoopClock.position;
+    return _t;
+  }
 }
 
 /// The stacked lockup on the logo tile colour: the symbol in the middle of
@@ -297,16 +316,20 @@ class SplashLayout extends StatelessWidget {
                   AnimatedOpacity(
                     opacity: note ? 1 : 0,
                     duration: const Duration(milliseconds: 400),
-                    child: Text(
-                      AppLocalizations.of(context).loading,
-                      key: const Key('splash-loading'),
-                      textAlign: TextAlign.center,
-                      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
-                      style: TextStyle(
-                        fontFamily: brandFontFamily,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: const Color(0xFFFFFFFF).withValues(alpha: 0.85),
+                    // Said aloud when it appears.
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        AppLocalizations.of(context).loading,
+                        key: const Key('splash-loading'),
+                        textAlign: TextAlign.center,
+                        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
+                        style: TextStyle(
+                          fontFamily: brandFontFamily,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: const Color(0xFFFFFFFF).withValues(alpha: 0.85),
+                        ),
                       ),
                     ),
                   ),

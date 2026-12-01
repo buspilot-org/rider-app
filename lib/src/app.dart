@@ -279,8 +279,14 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
             builder: (context, child) => Stack(
               fit: StackFit.expand,
               children: [
-                // Screen readers too: nothing underneath while it shows.
-                if (child != null) ExcludeSemantics(excluding: _splash, child: child),
+                // Screen readers too: nothing underneath while it shows, and no
+                // ticking (the loading screen's loop reads the shared clock,
+                // so it goes on at the same point when uncovered).
+                if (child != null)
+                  TickerMode(
+                    enabled: !_splash,
+                    child: ExcludeSemantics(excluding: _splash, child: child),
+                  ),
                 if (_splash) SplashOverlay(ready: state.startup != StartupState.loading, onDone: _endSplash),
               ],
             ),
