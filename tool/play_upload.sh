@@ -2,11 +2,13 @@
 # Upload the release bundle to Google Play internal testing (README, "Upload").
 #
 #   tool/play_upload.sh --notes-ja "…" [--notes-en "…"] [--publish] [bundle.aab]
+#   tool/play_upload.sh --publish-draft
 #
-# Without --publish the release is saved as a draft: check and publish it in
-# Play Console (running the script again cannot, the version code is used).
-# With --publish it goes out to internal testers at once. The bundle defaults to dist/buspilot-rider-<version>.aab
-# from tool/build_android_release.sh.
+# Without --publish the release is saved as a draft. Publish it later with
+# --publish-draft (or in Play Console); uploading the same bundle again cannot,
+# its version code is used. With --publish it goes out to internal testers at
+# once. The bundle defaults to dist/buspilot-rider-<version>.aab from
+# tool/build_android_release.sh.
 #
 # No key file: the script asks Google for a short-lived token of the
 # service account play-upload@buspilot-84a51.iam.gserviceaccount.com through
@@ -27,12 +29,13 @@ track=internal
 api="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$package"
 upload_api="https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/$package"
 
-usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit "${1:-2}"; }
+usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit "${1:-2}"; }
 
-publish=false notes_ja="" notes_en="" aab=""
+publish=false publish_draft=false notes_ja="" notes_en="" aab=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --publish) publish=true ;;
+    --publish-draft) publish_draft=true ;;
     --notes-ja) [ $# -ge 2 ] || usage; notes_ja="$2"; shift ;;
     --notes-en) [ $# -ge 2 ] || usage; notes_en="$2"; shift ;;
     -h|--help) usage 0 ;;
@@ -42,30 +45,38 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+if $publish_draft && { $publish || [ -n "$notes_ja$notes_en$aab" ]; }; then
+  echo "--publish-draft takes no bundle, notes or --publish: it publishes the draft already in Play." >&2
+  usage
+fi
+
 # A relative bundle path is relative to where the script was started.
-[ -z "$aab" ] || [ ! -f "$aab" ] || aab="$(cd "$(dirname "$aab")" && pwd)/$(basename "$aab")"
+case "$aab" in ""|/*) ;; *) aab="$PWD/$aab" ;; esac
 cd "$(dirname "$0")/.."
 for tool in gcloud curl jq keytool; do
   command -v "$tool" >/dev/null || { echo "$tool is needed on PATH." >&2; exit 1; }
 done
 
-version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
-[ -n "$version" ] || { echo "No version: line in pubspec.yaml." >&2; exit 1; }
-aab="${aab:-dist/buspilot-${app}-${version}.aab}"
-[ -f "$aab" ] || { echo "No bundle at $aab; run tool/build_android_release.sh first." >&2; exit 1; }
+if ! $publish_draft; then
+  version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]] || {
+    echo "pubspec.yaml needs a version like 1.2.3+N (N is the version code), not \"$version\"." >&2; exit 1; }
+  aab="${aab:-dist/buspilot-${app}-${version}.aab}"
+  [ -f "$aab" ] || { echo "No bundle at $aab; run tool/build_android_release.sh first." >&2; exit 1; }
 
-[ -n "$notes_ja" ] || { echo "Release notes in Japanese are required (--notes-ja)." >&2; exit 1; }
-for notes in "$notes_ja" "$notes_en"; do
-  # jq counts characters, also when the shell's locale is not UTF-8.
-  [ "$(jq -rn --arg s "$notes" '$s | length')" -le 500 ] || { echo "Release notes are limited to 500 characters." >&2; exit 1; }
-done
+  [ -n "$notes_ja" ] || { echo "Release notes in Japanese are required (--notes-ja)." >&2; exit 1; }
+  for notes in "$notes_ja" "$notes_en"; do
+    # jq counts characters, also when the shell's locale is not UTF-8.
+    [ "$(jq -rn --arg s "$notes" '$s | length')" -le 500 ] || { echo "Release notes are limited to 500 characters." >&2; exit 1; }
+  done
 
-# The same check as the build script, so the other app's bundle (or a
-# debug-signed one) is never sent to this app.
-signer="$(keytool -printcert -jarfile "$aab" 2>/dev/null | awk '/SHA256:/ {print $2; exit}' || true)"
-if [ "$signer" != "$upload_sha256" ]; then
-  echo "$aab is not signed with this app's upload key (signer SHA-256: ${signer:-none})." >&2
-  exit 1
+  # The same check as the build script, so the other app's bundle (or a
+  # debug-signed one) is never sent to this app.
+  signer="$(keytool -printcert -jarfile "$aab" 2>/dev/null | awk '/SHA256:/ {print $2; exit}' || true)"
+  if [ "$signer" != "$upload_sha256" ]; then
+    echo "$aab is not signed with this app's upload key (signer SHA-256: ${signer:-none})." >&2
+    exit 1
+  fi
 fi
 
 call() { # method url [curl args…]; prints the response, fails with Google's message
@@ -99,6 +110,27 @@ edit="$(call POST "$api/edits" -H "Content-Type: application/json" -d '{}' | jq 
 # Drop the edit if anything below fails, so no half-done change is left open.
 trap 'call DELETE "$api/edits/$edit" >/dev/null 2>&1 || true' EXIT
 
+if $publish_draft; then
+  current="$(call GET "$api/edits/$edit/tracks/$track")"
+  draft="$(jq -c '[.releases[]? | select(.status == "draft")]' <<<"$current")"
+  case "$(jq length <<<"$draft")" in
+    1) ;;
+    0) echo "There is no draft on $track testing to publish." >&2; exit 1 ;;
+    *) echo "There is more than one draft on $track testing; publish the right one in Play Console." >&2; exit 1 ;;
+  esac
+  name="$(jq -r '.[0].name // ""' <<<"$draft")"
+  codes="$(jq -r '.[0].versionCodes | join(", ")' <<<"$draft")"
+  # The draft becomes the one completed release on the track; it replaces the
+  # release testers have now. Name, bundles and notes stay as they were saved.
+  release="$(jq -n --arg track "$track" --argjson draft "$draft" \
+    '{track: $track, releases: [$draft[0] | .status = "completed"]}')"
+  call PUT "$api/edits/$edit/tracks/$track" -H "Content-Type: application/json" -d "$release" >/dev/null
+  call POST "$api/edits/$edit:commit" -H "Content-Length: 0" >/dev/null
+  trap - EXIT
+  echo "Published the draft ${name:-without a name} (version code $codes) to $track testing."
+  exit 0
+fi
+
 echo "Uploading $aab ($version) to $package …"
 version_code="$(call POST "$upload_api/edits/$edit/bundles?uploadType=media" \
   -H "Content-Type: application/octet-stream" --data-binary "@$aab" | jq -r .versionCode)"
@@ -121,5 +153,5 @@ if $publish; then
   echo "Published $version (version code $version_code) to $track testing."
 else
   echo "Saved $version (version code $version_code) as a draft on $track testing."
-  echo "Check and publish it in Play Console (Testing → Internal testing)."
+  echo "Publish it with tool/play_upload.sh --publish-draft, or in Play Console (Testing → Internal testing)."
 fi

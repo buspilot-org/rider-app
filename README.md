@@ -272,14 +272,20 @@ Check it with `bundletool validate --bundle=<aab>` (`brew install bundletool`).
 
 **Upload.** `tool/play_upload.sh` sends the bundle from `dist/` to internal
 testing through the Google Play Developer API. By default it saves a draft
-release; check and publish it in Play Console (Testing → Internal testing).
-Running the script again cannot publish it, because the version code is then
-used. With `--publish` testers get the release at once. `--notes-ja` is
-required, `--notes-en` optional (at most 500 characters each):
+release that testers don't get yet. Publish it with
+`tool/play_upload.sh --publish-draft` (or in Play Console, Testing → Internal
+testing); uploading the bundle again cannot, because its version code is then
+used. Publishing replaces the release testers have now. With `--publish` the
+upload goes to testers at once. `--notes-ja` is required, `--notes-en`
+optional (at most 500 characters each). A bundle path can be given as the last
+argument; by default the script takes the one in `dist/` for the version in
+`pubspec.yaml`:
 
 ```bash
 tool/build_android_release.sh config/demo.json
 tool/play_upload.sh --notes-ja "画面の色（自動・ライト・ダーク）を選べるようになりました。" --notes-en "Choose the screen colours: Auto, Light or Dark."
+# later, once the draft is checked:
+tool/play_upload.sh --publish-draft
 ```
 
 There is no key file. The script gets a short-lived token of the service
@@ -298,6 +304,8 @@ named `buspilot` so the default one is not touched:
   information", "Edit and delete draft apps" and "Release apps to testing
   tracks". Without the last two, the final step (`edits:commit`) fails with
   HTTP 403 "The caller does not have permission".
+- `BUSPILOT_PLAY_SERVICE_ACCOUNT` overrides the service account (default
+  above).
 
 The script checks the upload-key signature again, so the other app's bundle
 cannot be sent to this app. Agents run it only when the maintainer asks for
