@@ -31,21 +31,22 @@ upload_api="https://androidpublisher.googleapis.com/upload/androidpublisher/v3/a
 
 usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit "${1:-2}"; }
 
-publish=false publish_draft=false notes_ja="" notes_en="" aab=""
+publish=false publish_draft=false upload_args=false notes_ja="" notes_en="" aab=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --publish) publish=true ;;
     --publish-draft) publish_draft=true ;;
-    --notes-ja) [ $# -ge 2 ] || usage; notes_ja="$2"; shift ;;
-    --notes-en) [ $# -ge 2 ] || usage; notes_en="$2"; shift ;;
+    --notes-ja) [ $# -ge 2 ] || usage; notes_ja="$2"; upload_args=true; shift ;;
+    --notes-en) [ $# -ge 2 ] || usage; notes_en="$2"; upload_args=true; shift ;;
     -h|--help) usage 0 ;;
     -*) echo "Unknown option: $1" >&2; usage ;;
-    *) [ -z "$aab" ] || { echo "Only one bundle path." >&2; usage; }; aab="$1" ;;
+    *) [ -z "$aab" ] || { echo "Only one bundle path." >&2; usage; }; aab="$1"; upload_args=true ;;
   esac
   shift
 done
 
-if $publish_draft && { $publish || [ -n "$notes_ja$notes_en$aab" ]; }; then
+# Any upload argument, even an empty one, means an upload was meant.
+if $publish_draft && { $publish || $upload_args; }; then
   echo "--publish-draft takes no bundle, notes or --publish: it publishes the draft already in Play." >&2
   usage
 fi
@@ -119,7 +120,7 @@ if $publish_draft; then
     *) echo "There is more than one draft on $track testing; publish the right one in Play Console." >&2; exit 1 ;;
   esac
   name="$(jq -r '.[0].name // ""' <<<"$draft")"
-  codes="$(jq -r '.[0].versionCodes | join(", ")' <<<"$draft")"
+  codes="$(jq -r '(.[0].versionCodes // []) | join(", ")' <<<"$draft")"
   # The draft becomes the one completed release on the track; it replaces the
   # release testers have now. Name, bundles and notes stay as they were saved.
   release="$(jq -n --arg track "$track" --argjson draft "$draft" \
