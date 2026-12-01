@@ -160,6 +160,12 @@ class SettingsScreen extends StatelessWidget {
     );
     if (ok != true || !context.mounted) return;
     final navigator = Navigator.of(context);
+    // No snack bar from before (for example "Stop followed") on the
+    // language screen. Removed at once: a snack bar is a hero, and home is
+    // replaced by the language screen while this screen goes back (#57).
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..removeCurrentSnackBar();
     try {
       await AppScope.read(context).deleteMyData();
       navigator.popUntil((r) => r.isFirst);
