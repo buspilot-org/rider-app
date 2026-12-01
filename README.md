@@ -312,13 +312,19 @@ cannot be sent to this app. Agents run it only when the maintainer asks for
 that upload. The first upload of a new app has to be made by hand in Play
 Console; both apps are past that.
 
-**Certificates.** Upload key SHA-256:
-`78:91:A7:3B:0C:CE:60:BD:AD:51:0F:14:7C:C9:6E:3C:8A:57:D2:CB:F4:5D:1B:83:C1:87:18:5C:58:42:B7:1E`.
+**Certificates.**
+
+- Upload key SHA-256 (signs what we send to Play):
+  `78:91:A7:3B:0C:CE:60:BD:AD:51:0F:14:7C:C9:6E:3C:8A:57:D2:CB:F4:5D:1B:83:C1:87:18:5C:58:42:B7:1E`
+- App signing key SHA-256 (Google's key; signs what riders install from Play):
+  `FB:C2:6B:A8:CE:1B:8B:33:BB:58:54:4D:33:5B:5D:42:E3:5B:C1:E0:C5:D6:58:12:6B:40:FE:DC:C7:AC:FD:93`
+  (Play Console, "App integrity" → "App signing"; also returned by the Play
+  API's `generatedApks` for any version code).
+
 App Links (`https://buspilot.org/.well-known/assetlinks.json`) must list the
-**app signing key** SHA-256 that Google shows after the first upload (Play
-Console, "App integrity" → "App signing"), because that key signs what riders
-install; add it to the Firebase Android app as well if a Firebase feature
-needs it (rider-app#28, buspilot-org/website#9). Listing the upload key
+app signing key, because that key signs what riders install
+(buspilot-org/website#9). Firebase does not need it for FCM; add it to the
+Firebase Android app only if a feature such as App Check needs it. Listing the upload key
 SHA-256 there too lets bundles built with this script, installed for testing
 without Play, verify App Links as well.
 
