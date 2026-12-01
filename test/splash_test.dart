@@ -98,6 +98,8 @@ void main() {
     await tester.pump();
     expect(find.descendant(of: _splash, matching: find.text('Buspilot')), findsOneWidget);
     expect(find.descendant(of: _splash, matching: find.text('バスパイロット')), findsOneWidget);
+    final name = tester.element(find.descendant(of: _splash, matching: find.text('Buspilot')));
+    expect(DefaultTextStyle.of(name).style.decoration, TextDecoration.none, reason: 'above the Material: no yellow underline');
 
     // Several cycles: the arc clears and draws in again, the splash stays.
     var cleared = false;

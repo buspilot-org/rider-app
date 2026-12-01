@@ -276,40 +276,45 @@ class SplashLayout extends StatelessWidget {
   final bool note;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: BuspilotColors.brandTile,
-    child: LayoutBuilder(
-      builder: (context, box) => Stack(
-        children: [
-          Center(child: symbol),
-          Positioned(
-            left: 16,
-            right: 16,
-            top: box.maxHeight / 2 + splashSymbolSize / 2 + SplashWordmark.gap,
-            child: Column(
-              children: [
-                const SplashWordmark(),
-                const SizedBox(height: 32),
-                AnimatedOpacity(
-                  opacity: note ? 1 : 0,
-                  duration: const Duration(milliseconds: 400),
-                  child: Text(
-                    AppLocalizations.of(context).loading,
-                    key: const Key('splash-loading'),
-                    textAlign: TextAlign.center,
-                    textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
-                    style: TextStyle(
-                      fontFamily: brandFontFamily,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: const Color(0xFFFFFFFF).withValues(alpha: 0.85),
+  // The splash sits above the app's Material: without a text style of its
+  // own, its text would get the yellow "no style" underline.
+  Widget build(BuildContext context) => DefaultTextStyle(
+    style: const TextStyle(fontFamily: brandFontFamily, color: Color(0xFFFFFFFF), decoration: TextDecoration.none),
+    child: ColoredBox(
+      color: BuspilotColors.brandTile,
+      child: LayoutBuilder(
+        builder: (context, box) => Stack(
+          children: [
+            Center(child: symbol),
+            Positioned(
+              left: 16,
+              right: 16,
+              top: box.maxHeight / 2 + splashSymbolSize / 2 + SplashWordmark.gap,
+              child: Column(
+                children: [
+                  const SplashWordmark(),
+                  const SizedBox(height: 32),
+                  AnimatedOpacity(
+                    opacity: note ? 1 : 0,
+                    duration: const Duration(milliseconds: 400),
+                    child: Text(
+                      AppLocalizations.of(context).loading,
+                      key: const Key('splash-loading'),
+                      textAlign: TextAlign.center,
+                      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
+                      style: TextStyle(
+                        fontFamily: brandFontFamily,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: const Color(0xFFFFFFFF).withValues(alpha: 0.85),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );
