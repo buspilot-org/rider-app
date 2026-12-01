@@ -146,6 +146,8 @@
 
   "startOfflineTitle": "No connection",
   "startOfflineBody": "Buspilot needs a connection the first time it starts.",
+  "loading": "Loading…",
+  "@loading": {"description": "Under the logo while the app starts, only when the phone asks for no animations (otherwise the moving logo says it)."},
   "retry": "Try again",
 
   "channelArrivalAlerts": "Arrival alerts",

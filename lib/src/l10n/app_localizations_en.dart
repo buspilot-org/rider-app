@@ -409,6 +409,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Buspilot needs a connection the first time it starts.';
 
   @override
+  String get loading => 'Loading…';
+
+  @override
   String get retry => 'Try again';
 
   @override
