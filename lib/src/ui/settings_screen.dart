@@ -161,21 +161,49 @@ class SettingsScreen extends StatelessWidget {
     if (ok != true || !context.mounted) return;
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final route = ModalRoute.of(context);
+    final state = AppScope.read(context);
     // No snack bar from before (for example "Stop followed") on the
-    // language screen. Removed at once: a snack bar is a hero, and home is
-    // replaced by the language screen while this screen goes back (#57).
+    // language screen.
     void removeSnackBars() => messenger
       ..clearSnackBars()
       ..removeCurrentSnackBar();
     removeSnackBars();
     try {
-      await AppScope.read(context).deleteMyData();
-      // Again: an alert may have come in while the server deleted.
-      removeSnackBars();
-      navigator.popUntil((r) => r.isFirst);
+      await state.eraseMyData();
     } catch (e) {
       if (context.mounted) showError(context, e);
+      return;
     }
+    // Again: an alert may have come in while the server deleted.
+    removeSnackBars();
+    // Back to home first, and only once every page above it has gone (its
+    // transition finished) switch home to the language screen. Switching
+    // while a page is still on top breaks heroes on both (#57, #59).
+    try {
+      await _backToHome(navigator, route);
+    } finally {
+      // Nothing above home now: an alert that came in on the way back is
+      // not carried over to the language screen.
+      removeSnackBars();
+      state.showLanguageScreenAfterDelete();
+    }
+  }
+
+  /// Goes back to the first page and waits until the pages above it have
+  /// finished going. Again if one was opened meanwhile (a tap on home while
+  /// this screen slides away).
+  static Future<void> _backToHome(NavigatorState navigator, ModalRoute<Object?>? self) async {
+    // This screen may have gone already (back pressed during the delete).
+    final waits = <Future<Object?>>[if (self != null && !self.isFirst) self.completed];
+    do {
+      navigator.popUntil((r) {
+        if (!r.isFirst && r is TransitionRoute) waits.add(r.completed);
+        return r.isFirst;
+      });
+      await Future.wait(waits);
+      waits.clear();
+    } while (navigator.mounted && navigator.canPop());
   }
 }
 

@@ -285,7 +285,7 @@ class AppState extends ChangeNotifier {
 
   /// The app came back to the foreground.
   Future<void> resumed() async {
-    if (startup != StartupState.ready) return;
+    if (!isReady) return;
     for (final f in _feeds.values) {
       f.feed.start();
     }
@@ -360,7 +360,7 @@ class AppState extends ChangeNotifier {
   @visibleForTesting
   void applyLive(List<Json> views) {
     // Not before start or after "delete my data".
-    if (views.isEmpty || startup != StartupState.ready) return;
+    if (views.isEmpty || !isReady) return;
     final now = clock();
     final byId = {for (final v in views) if (v['id'] is String) v['id'] as String: v};
     for (final e in byId.entries) {
@@ -384,6 +384,8 @@ class AppState extends ChangeNotifier {
   /// fails. A call during a running refresh runs once more afterwards (so a
   /// change just made is never missed) and completes with it.
   Future<void> refresh() {
+    // Signed out after "delete my data", before the language screen.
+    if (_erased) return Future.value();
     if (_inflight != null) {
       _again = true;
       return _inflight!;
@@ -400,7 +402,7 @@ class AppState extends ChangeNotifier {
     }();
   }
 
-  /// Bumped by [deleteMyData]: a refresh that started before must not write
+  /// Bumped by [eraseMyData]: a refresh that started before must not write
   /// the deleted device's data back.
   int _generation = 0;
 
@@ -759,13 +761,35 @@ class AppState extends ChangeNotifier {
     await refresh();
   }
 
-  /// Deletes the device on the server and everything on the phone, then
-  /// starts over.
+  /// Deletes this device on the server and everything stored on the phone,
+  /// then shows the language screen. Settings calls the two steps
+  /// separately ([eraseMyData], then [showLanguageScreenAfterDelete]) so it
+  /// can go back to home first (#59); this one is for tests.
+  @visibleForTesting
   Future<void> deleteMyData() async {
+    await eraseMyData();
+    showLanguageScreenAfterDelete();
+  }
+
+  /// Set between [eraseMyData] and [showLanguageScreenAfterDelete]: the
+  /// device is gone and signed out, no refresh may run.
+  bool _erased = false;
+
+  /// Started, signed in and the data not deleted: server calls, alerts and
+  /// links may run. False in the moment after "delete my data" while
+  /// Settings goes back, when startup is still ready but the device is gone.
+  bool get isReady => startup == StartupState.ready && !_erased;
+
+  /// Deletes this device on the server, stops push and clears the phone's
+  /// store and caches. The screen stays as it is (startup is unchanged) until
+  /// [showLanguageScreenAfterDelete], so home can still be shown while
+  /// Settings goes back.
+  Future<void> eraseMyData() async {
     // Let a running refresh finish; anything still in flight afterwards is
     // discarded through the generation.
     await _inflight;
     await api.deleteMyData();
+    _erased = true;
     _generation++;
     for (final f in _feeds.values) {
       f.feed.stop();
@@ -775,10 +799,26 @@ class AppState extends ChangeNotifier {
     _unknownTrips.clear();
     liveAt = null;
     engine?.clearCache();
-    await _tokenSub?.cancel();
+    // The device is gone on the server: the rest is cleanup on the phone and
+    // must not stop the way to the language screen.
+    Future<void> tryTo(String what, Future<void> Function() step) async {
+      try {
+        await step();
+      } catch (e) {
+        debugPrint('Delete my data: $what failed: $e');
+      }
+    }
+
+    await tryTo('stopping token updates', () async => _tokenSub?.cancel());
     _tokenSub = null;
-    await push.unregister();
-    await store.clear();
+    await tryTo('push unregister', push.unregister);
+    await tryTo('clearing the store', store.clear);
+  }
+
+  /// After [eraseMyData], once no page is on top of home: forgets what is
+  /// still shown and switches to the language screen.
+  void showLanguageScreenAfterDelete() {
+    _erased = false;
     catalog = Catalog.empty();
     instances = const [];
     fetchedAt = null;
