@@ -30,6 +30,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     final theme = Theme.of(context);
     final headsign = ride.headsign;
     final countdown = timetableCountdown(context, ride.departure, now);
+    final reminder = reminderState(AppScope.of(context), run, ride.from);
     return Scaffold(
       appBar: AppBar(title: Text(l.rideDetailTitle)),
       body: ListView(
@@ -71,8 +72,8 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
                   builder: (_) => FindFollowScreen(run: run, position: ride.from),
                 ),
               ),
-              icon: const Icon(Icons.notifications_active_outlined),
-              label: Text(l.findFollow),
+              icon: reminderIcon(context, reminder),
+              label: Text(reminderLabel(context, reminder)),
             ),
           ),
           for (var pos = ride.from; pos <= ride.to; pos++)

@@ -39,9 +39,9 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
   TripRun get _run => widget.run;
   String get _stopId => _run.stopAt(widget.position).id;
 
-  /// A lasting follow of this stop that already covers this bus, as when
-  /// the screen opened (a save does not flip the screen under the push
-  /// question). A one-time follow does not count: the rider may want more.
+  /// The reminder the rider already gets for this bus here on its day (the
+  /// same one the timetable's bell shows), as when the screen opened (a
+  /// save does not flip the screen under the push question).
   Subscription? _existing;
   bool _checked = false;
 
@@ -50,22 +50,7 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
     super.didChangeDependencies();
     if (_checked) return;
     _checked = true;
-    final state = AppScope.read(context);
-    final catalog = state.catalog;
-    final now = state.clock();
-    for (final f in catalog.followsAt(_stopId)) {
-      if (f.schedule.days == FollowDays.once || followIsOver(catalog, f, now)) continue;
-      final covers = switch (f.scope) {
-        FollowScope.anyRoute => true,
-        FollowScope.routes => f.routeIds.contains(_run.route.id),
-        FollowScope.trip => f.tripId == _run.trip.id,
-        FollowScope.liveTrip => false,
-      };
-      if (covers) {
-        _existing = f;
-        break;
-      }
-    }
+    _existing = reminderFor(AppScope.read(context), _run, widget.position);
   }
 
   /// Whether the bus runs on any day Monday to Friday at all.
@@ -228,6 +213,12 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(l.findFollowExisting),
+                      if (existing.mutedUntil case final until?
+                          when existing.isMuted(_run.departureAt(widget.position)))
+                        Text(
+                          l.alertPausedThrough(areaDate(until.subtract(const Duration(minutes: 1)), op, lang)),
+                          style: theme.textTheme.bodySmall,
+                        ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         key: const ValueKey('find-follow-settings'),
@@ -248,3 +239,65 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
     );
   }
 }
+
+/// The rider's follows of the stop where [run] is at [position] that cover
+/// this bus (any bus there, its route, or this very trip), not over yet.
+List<Subscription> _followsCovering(AppState state, TripRun run, int position) {
+  final catalog = state.catalog;
+  final now = state.clock();
+  return [
+    for (final f in catalog.followsAt(run.stopAt(position).id))
+      if (!followIsOver(catalog, f, now) &&
+          switch (f.scope) {
+            FollowScope.anyRoute => true,
+            FollowScope.routes => f.routeIds.contains(run.route.id),
+            FollowScope.trip => f.tripId == run.trip.id,
+            FollowScope.liveTrip => false,
+          })
+        f,
+  ];
+}
+
+/// The reminder the rider gets for [run] at [position]: a follow of that
+/// stop covering this bus whose days include the bus's service date (a bus
+/// after midnight belongs to the day before), one-time follows included.
+/// One not paused at the bus's departure comes first. The timetable's bell,
+/// the bus detail screen and the follow screen all use this, so they agree.
+Subscription? reminderFor(AppState state, TripRun run, int position) {
+  final at = run.departureAt(position);
+  final covering = [
+    for (final f in _followsCovering(state, run, position))
+      if (f.schedule.covers(run.serviceDate)) f,
+  ];
+  return covering.where((f) => !f.isMuted(at)).firstOrNull ?? covering.firstOrNull;
+}
+
+/// Whether the rider has a reminder for one bus at one stop on its day.
+enum ReminderState {
+  none,
+  set,
+
+  /// Set, but paused at the bus's departure.
+  paused,
+}
+
+ReminderState reminderState(AppState state, TripRun run, int position) {
+  final r = reminderFor(state, run, position);
+  if (r == null) return ReminderState.none;
+  return r.isMuted(run.departureAt(position)) ? ReminderState.paused : ReminderState.set;
+}
+
+/// The bell for [state]: outlined to add, filled when set, the paused bell
+/// (as on home's cards) when paused.
+Icon reminderIcon(BuildContext context, ReminderState state) => switch (state) {
+  ReminderState.none => const Icon(Icons.notifications_none),
+  ReminderState.set => Icon(Icons.notifications_active, color: Theme.of(context).colorScheme.primary),
+  ReminderState.paused => const Icon(Icons.notifications_paused_outlined),
+};
+
+/// What tapping the bell or the button does, for [state].
+String reminderLabel(BuildContext context, ReminderState state) => switch (state) {
+  ReminderState.none => context.l10n.findFollow,
+  ReminderState.set => context.l10n.findReminderSet,
+  ReminderState.paused => context.l10n.findReminderPaused,
+};

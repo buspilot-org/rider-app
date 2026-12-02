@@ -413,5 +413,7 @@
   "nearbyDistance": "{metres} m · about {minutes} min on foot",
   "@nearbyDistance": {"placeholders": {"metres": {"type": "int"}, "minutes": {"type": "int"}}},
   "nearbyNone": "No stop within 2 km of you.",
-  "findFollowTitle": "Bus alert"
+  "findFollowTitle": "Bus alert",
+  "findReminderSet": "Reminder set for this bus (change or remove)",
+  "findReminderPaused": "Reminder for this bus is paused (change or remove)"
 }

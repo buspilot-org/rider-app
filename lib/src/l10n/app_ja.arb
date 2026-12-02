@@ -321,5 +321,7 @@
   "nearbyPickOnMap": "地図の停留所をタップすると、次のバスが出ます。",
   "nearbyDistance": "{metres}m・徒歩 約{minutes}分",
   "nearbyNone": "2km以内に停留所はありません。",
-  "findFollowTitle": "バスの通知"
+  "findFollowTitle": "バスの通知",
+  "findReminderSet": "このバスの通知は設定してあります（変更・解除）",
+  "findReminderPaused": "このバスの通知は一時停止中です（変更・解除）"
 }

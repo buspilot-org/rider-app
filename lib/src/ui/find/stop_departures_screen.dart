@@ -140,6 +140,7 @@ class _DepartureTile extends StatelessWidget {
     final theme = Theme.of(context);
     final headsign = d.headsign;
     final next = d.nextStop;
+    final reminder = reminderState(AppScope.of(context), d.run, d.position);
     return ListTile(
       leading: SizedBox(
         width: 80,
@@ -161,8 +162,10 @@ class _DepartureTile extends StatelessWidget {
       ),
       trailing: IconButton(
         key: ValueKey('dep-follow-${d.run.key}-${d.position}'),
-        tooltip: l.findFollow,
-        icon: const Icon(Icons.notifications_none),
+        // Filled when a reminder is already set for this bus on its day; a
+        // plain button either way (a tap opens the reminder, not a toggle).
+        tooltip: reminderLabel(context, reminder),
+        icon: reminderIcon(context, reminder),
         onPressed: () => Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => FindFollowScreen(run: d.run, position: d.position),
