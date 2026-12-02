@@ -229,16 +229,18 @@ void main() {
         {
           'id': 'kurobe-nishi',
           'op': 1,
-          'name': {'ja': '西町', 'en': 'Nishimachi'},
-          'lon': 137.4497,
-          'lat': 36.8710,
+          // As in 黒部市's feed (stop 38_01): read にしまち, Toyama's にしちょう.
+          'name': {'ja': '西町', 'ja-Hrkt': 'にしまち', 'en': 'Nishimachi'},
+          'lon': 137.4930,
+          'lat': 36.8723,
           'group': 6,
         },
         // Another operator's pole of Toyama's 西町, across the road (about 30 m).
         {
           'id': 'chitetsu-nishi',
           'op': 1,
-          'name': {'ja': '西町'},
+          // This operator writes the English name differently.
+          'name': {'ja': '西町', 'en': 'Nishi-cho'},
           'lon': 137.2143,
           'lat': 36.6892,
           'group': 7,
@@ -253,6 +255,14 @@ void main() {
       expect([for (final o in kurobe.operators) o.id], ['op-kurobe']);
       expect(kurobe.key, isNot(toyamaNishi.key));
       expect(samePlaceMetres, 400);
+      // Both towns appear, each found by its own reading.
+      List<String> ids(String q) => [
+        for (final g in StopIndex([a]).search(q)) a.stops[g.stopIndexes.first].id,
+      ];
+      expect(ids('西町'), unorderedEquals(['stop-nishicho', 'kurobe-nishi']));
+      expect(ids('にしまち'), ['kurobe-nishi']);
+      expect(ids('nishimachi'), ['kurobe-nishi']);
+      expect(ids('nishicho'), ['stop-nishicho']);
     });
 
     test('nothing runs on removed dates', () {

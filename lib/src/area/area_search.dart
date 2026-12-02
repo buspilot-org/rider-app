@@ -216,13 +216,23 @@ String romajiKey(String s) {
 bool _isLatin(String q) => RegExp(r'^[\x00-\x7FĀ-ſ！-～\s]+$').hasMatch(q);
 
 class _Keys {
-  _Keys(AreaName n)
-    : ja = kanaKey(n.ja),
-      kana = n.reading == null ? null : kanaKey(n.reading!),
-      romaji = {if (n.reading != null) romajiKey(romajiOf(n.reading!)), if (n.en != null) romajiKey(n.en!)}..remove('');
+  /// Keys from every pole's name: operators may give one place different
+  /// readings or English names, and each must find it.
+  _Keys(Iterable<AreaName> names)
+    : ja = kanaKey(names.first.ja),
+      kana = {
+        for (final n in names)
+          if (n.reading != null) kanaKey(n.reading!),
+      },
+      romaji = {
+        for (final n in names) ...[
+          if (n.reading != null) romajiKey(romajiOf(n.reading!)),
+          if (n.en != null) romajiKey(n.en!),
+        ],
+      }..remove('');
 
   final String ja;
-  final String? kana;
+  final Set<String> kana;
   final Set<String> romaji;
 
   /// 0: no match; higher is better (starts with the query, then contains).
@@ -236,8 +246,8 @@ class _Keys {
     }
     final k = kanaKey(q);
     if (k.isEmpty) return 0;
-    if (ja.startsWith(k) || (kana?.startsWith(k) ?? false)) return 2;
-    if (ja.contains(k) || (kana?.contains(k) ?? false)) return 1;
+    if (ja.startsWith(k) || kana.any((r) => r.startsWith(k))) return 2;
+    if (ja.contains(k) || kana.any((r) => r.contains(k))) return 1;
     return 0;
   }
 }
@@ -248,7 +258,7 @@ class StopIndex {
   StopIndex(List<AreaData> areas) {
     for (final a in areas) {
       for (final g in stopPlaces(a)) {
-        _entries.add((group: g, keys: _Keys(g.name)));
+        _entries.add((group: g, keys: _Keys([for (final s in g.stopIndexes) a.stops[s].name])));
       }
     }
   }
