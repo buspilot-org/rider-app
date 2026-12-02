@@ -2,6 +2,7 @@
 // same name in the same area, then take another bus from there. Planned on
 // the phone from the timetable, like direct rides.
 
+import 'area_places.dart';
 import 'area_search.dart';
 import 'area_trips.dart';
 
@@ -35,8 +36,8 @@ const minChange = Duration(minutes: 3);
 const maxWait = Duration(minutes: 90);
 
 /// Trips from [from] to [to] with one change, leaving from [now] on, for
-/// [within], soonest first. Only for stops of one area; the change is at a
-/// stop of the same Japanese name, of any operator there. A trip is left
+/// [within], soonest first. Only for stops of one area; the change is at
+/// one stop (poles of one name close together), of any operator there. A trip is left
 /// out when another leaves later and arrives no later.
 List<Transfer> oneChangeRides(
   StopGroup from,
@@ -48,20 +49,25 @@ List<Transfer> oneChangeRides(
   if (from.area.id != to.area.id || from.area.version != to.area.version || from.key == to.key) return const [];
   final area = from.area;
 
-  // Names after a pole of [from] on some pattern, and before a pole of [to].
-  Set<String> names(StopGroup g, {required bool after}) => {
+  // Places after a pole of [from] on some pattern, and before a pole of
+  // [to]: same name and close together (same-name stops in other towns are
+  // other places, see [stopPlaces]).
+  final places = placeIndex(area);
+  Map<String, StopGroup> reachable(StopGroup g, {required bool after}) => {
     for (final s in g.stopIndexes)
       for (final v in area.visits[s] ?? const <({int pattern, int position})>[])
         for (final (pos, stop) in area.patterns[v.pattern].stops.indexed)
-          if (after ? pos > v.position : pos < v.position) area.stops[stop].name.ja,
+          if (after ? pos > v.position : pos < v.position) places[stop].key: places[stop],
   };
-  final changes = names(from, after: true).intersection(names(to, after: false))
-    ..remove(from.name.ja)
-    ..remove(to.name.ja);
+  final before = reachable(to, after: false);
+  final ends = {...from.stopIndexes, ...to.stopIndexes};
+  final changes = [
+    for (final e in reachable(from, after: true).entries)
+      if (before.containsKey(e.key) && !e.value.stopIndexes.any(ends.contains)) e.value,
+  ];
 
   final all = <Transfer>[];
-  for (final name in changes) {
-    final at = StopGroup.named(area, name);
+  for (final at in changes) {
     final firsts = directRides(from, at, now, within: within);
     if (firsts.isEmpty) continue;
     final seconds = directRides(at, to, now, within: within + maxWait + const Duration(hours: 3));

@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../area/area_places.dart';
 import '../data/arrivals.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
-import 'find/find_widgets.dart' show TimetableBadge, timetableCountdown;
+import 'find/find_widgets.dart' show TimetableBadge, areaDate, timetableCountdown;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -179,6 +180,20 @@ class StopCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(text, key: const ValueKey('follow-summary'), style: muted),
               ],
+              // Who published the timetable (gtfs-data.jp terms).
+              if (timetableOnly)
+                if (areaOperator(state.areas.areas, operatorId) case final ao?) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l.attributionLine(
+                      ao.attribution.publisherName,
+                      ao.attribution.licenceId,
+                      ao.attribution.asOf == null ? '–' : areaDate(ao.attribution.asOf!, ao, context.lang),
+                    ),
+                    key: const ValueKey('card-attribution'),
+                    style: muted,
+                  ),
+                ],
               const SizedBox(height: 4),
               Row(
                 children: [

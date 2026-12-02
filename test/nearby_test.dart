@@ -57,6 +57,19 @@ void main() {
       expect(nearestStops([area], const LngLat(136.65, 36.56)), isEmpty);
       expect(nearestStops([area], _nearStation, limit: 2), hasLength(2));
     });
+
+    test('same-name stops far apart are separate entries', () {
+      final json = areaFile();
+      final stops = (json['stops'] as List).cast<Map<String, dynamic>>();
+      // A second 西町 1.1 km north of the first.
+      stops.add({...stops[2], 'id': 'stop-nishicho-north', 'lat': 36.6990});
+      final a = AreaData.fromJson(json, version: 'v1');
+      final near = nearestStops([a], _nearStation);
+      final nishi = [for (final n in near) if (n.stop.name.ja == '西町') n];
+      expect(nishi, hasLength(2));
+      expect(nishi.first.stop.stopIndexes, hasLength(1));
+      expect(nishi.first.stop.first.id, 'stop-nishicho-north');
+    });
   });
 
   testWidgets('home → stops near you: one sentence first, then the nearest stops; a stop opens its buses', (

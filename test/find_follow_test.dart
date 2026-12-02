@@ -46,7 +46,6 @@ Future<void> _save(WidgetTester tester) async {
 
 void main() {
   setUpAll(initTimeZones);
-  tearDown(() => importedEastStarts = const []);
 
   testWidgets('no direct bus: one change at a stop of the same name, with the wait and the other pole', (
     tester,
@@ -119,6 +118,14 @@ void main() {
     expect(find.text('29 min by the timetable'), findsOneWidget);
     expect(find.text('On time'), findsNothing);
     expect(find.text('Not started'), findsNothing);
+    // Who published it, on the card too.
+    expect(find.text('Timetable: 富山市 (CC0 1.0), as of Oct 4, 2026.'), findsOneWidget);
+    // The card opens the stop's timetable, not a live route screen.
+    await tester.tap(find.text('10:35'));
+    await tester.pumpAndSettle();
+    expect(find.text('Next buses'), findsOneWidget);
+    expect(find.byKey(const ValueKey('find-from-here')), findsOneWidget);
+    await _home(tester);
 
     // Back on the same bus: already followed, settings instead of a second follow.
     await _search(tester, 'Sogawa', 'Nishicho');
@@ -138,7 +145,7 @@ void main() {
     await _type(tester, '西町');
     await tester.tap(find.byTooltip('時刻表'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('このバスが近づいたら知らせる').first);
+    await tester.tap(find.byTooltip('このバスの時刻の前に知らせる').first);
     await tester.pumpAndSettle();
     expect(find.text('このバスだけ（10:05 発）'), findsOneWidget);
     expect(find.textContaining('遅れは分かりません'), findsOneWidget);

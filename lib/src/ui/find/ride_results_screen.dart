@@ -30,6 +30,26 @@ class _RideResultsScreenState extends State<RideResultsScreen> with Ticking {
     AppScope.read(context).areas.sync();
   }
 
+  List<Transfer>? _transfers;
+  DateTime? _transfersFrom;
+
+  /// One-change trips, worked out again only when the first one has left
+  /// or after ten minutes (the screen redraws every 30 seconds).
+  List<Transfer> _transfersAt(DateTime now) {
+    final old = _transfers;
+    final from = _transfersFrom;
+    final stale =
+        old == null ||
+        from == null ||
+        now.difference(from) > const Duration(minutes: 10) ||
+        old.any((t) => t.departure.isBefore(now));
+    if (stale) {
+      _transfers = oneChangeRides(widget.from, widget.to, now);
+      _transfersFrom = now;
+    }
+    return _transfers!;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -41,7 +61,7 @@ class _RideResultsScreenState extends State<RideResultsScreen> with Ticking {
     bool isToday(Ride r) => !r.run.serviceDate.isAfter(today);
 
     // Only when no bus goes directly: one change at a stop of the same name.
-    final transfers = rides.isEmpty ? oneChangeRides(widget.from, widget.to, now) : const <Transfer>[];
+    final transfers = rides.isEmpty ? _transfersAt(now) : const <Transfer>[];
     final todays = rides.where(isToday).toList();
     final later = rides.where((r) => !isToday(r)).take(3).toList();
     final theme = Theme.of(context);

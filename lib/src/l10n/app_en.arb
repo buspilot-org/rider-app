@@ -392,7 +392,7 @@
   "transferOtherPole": "The next bus leaves from another pole with the same name.",
   "transferTotal": "{minutes} min in all",
   "@transferTotal": {"placeholders": {"minutes": {"type": "int"}}},
-  "findFollow": "Notify me for this bus",
+  "findFollow": "Remind me before this bus",
   "findFollowThisBus": "Only this bus ({time} dep.)",
   "@findFollowThisBus": {"placeholders": {"time": {"type": "String"}}},
   "findFollowRoute": "Every bus of {route} at this stop",

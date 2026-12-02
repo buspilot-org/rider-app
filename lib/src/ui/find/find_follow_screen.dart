@@ -39,23 +39,37 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
   TripRun get _run => widget.run;
   String get _stopId => _run.stopAt(widget.position).id;
 
-  /// A follow of this stop that already covers the chosen buses.
-  Subscription? _existing(AppState state) {
+  /// A lasting follow of this stop that already covers this bus, as when
+  /// the screen opened (a save does not flip the screen under the push
+  /// question). A one-time follow does not count: the rider may want more.
+  Subscription? _existing;
+  bool _checked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_checked) return;
+    _checked = true;
+    final state = AppScope.read(context);
     final catalog = state.catalog;
     final now = state.clock();
     for (final f in catalog.followsAt(_stopId)) {
-      if (followIsOver(catalog, f, now)) continue;
+      if (f.schedule.days == FollowDays.once || followIsOver(catalog, f, now)) continue;
       final covers = switch (f.scope) {
         FollowScope.anyRoute => true,
         FollowScope.routes => f.routeIds.contains(_run.route.id),
-        // A follow of one bus covers only that bus.
-        FollowScope.trip => _which == _Which.thisBus && f.tripId == _run.trip.id,
+        FollowScope.trip => f.tripId == _run.trip.id,
         FollowScope.liveTrip => false,
       };
-      if (covers) return f;
+      if (covers) {
+        _existing = f;
+        break;
+      }
     }
-    return null;
   }
+
+  /// Whether the bus runs on any day Monday to Friday at all.
+  bool get _runsOnWeekdays => _run.area.calendars[_run.trip.calendar].weekdays & mondayToFriday != 0;
 
   Subscription _build() => Subscription(
     operatorId: _run.operator.id,
@@ -93,15 +107,16 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final lang = context.lang;
-    final state = AppScope.of(context);
     final theme = Theme.of(context);
     final op = _run.operator;
     final stop = _run.stopAt(widget.position);
     final time = areaTime(_run.departureAt(widget.position), op);
     final route = _run.route;
-    final existing = _existing(state);
+    final existing = _existing;
     final header = theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary);
-    final date = plainDate(_run.serviceDate, lang);
+    // The day the bus leaves here (after midnight: the next calendar day);
+    // the follow itself is for its service date.
+    final date = areaDate(_run.departureAt(widget.position), op, lang);
 
     return Scaffold(
       appBar: AppBar(title: Text(l.findFollowTitle)),
@@ -177,7 +192,7 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
               children: [
                 for (final (d, label) in [
                   (_Days.service, l.followDaysService),
-                  (_Days.weekdays, l.findFollowWeekdays),
+                  if (_runsOnWeekdays) (_Days.weekdays, l.findFollowWeekdays),
                   (_Days.once, l.followDaysOnceOn(date)),
                 ])
                   ChoiceChip(

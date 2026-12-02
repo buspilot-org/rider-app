@@ -1823,7 +1823,7 @@ abstract class AppLocalizations {
   /// No description provided for @findFollow.
   ///
   /// In en, this message translates to:
-  /// **'Notify me for this bus'**
+  /// **'Remind me before this bus'**
   String get findFollow;
 
   /// No description provided for @findFollowThisBus.

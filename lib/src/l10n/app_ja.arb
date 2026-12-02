@@ -303,7 +303,7 @@
   "transferAt": "「{stop}」で乗り換え・待ち{minutes}分",
   "transferOtherPole": "次のバスは、同じ名前の別ののりばから出ます。",
   "transferTotal": "全体で{minutes}分",
-  "findFollow": "このバスが近づいたら知らせる",
+  "findFollow": "このバスの時刻の前に知らせる",
   "findFollowThisBus": "このバスだけ（{time} 発）",
   "findFollowRoute": "この停留所の{route}すべて",
   "findFollowWhen": "いつ知らせるか",

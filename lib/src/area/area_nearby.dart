@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import '../data/ewkb.dart' show LngLat;
 import 'area_data.dart';
+import 'area_places.dart';
 import 'area_search.dart';
 
 /// Where the phone is, asked only when the rider taps "use my position"
@@ -49,25 +50,25 @@ int walkMinutes(double metres) => math.max(1, (metres * 1.3 / 75).ceil());
 typedef NearbyStop = ({StopGroup stop, double metres});
 
 /// The stops of [areas] nearest to [at], within [maxMetres], nearest first:
-/// one entry per stop name and area, as search shows them.
+/// one entry per stop as search shows them (same name, close together).
 List<NearbyStop> nearestStops(
   List<AreaData> areas,
   LngLat at, {
   int limit = 10,
   double maxMetres = 2000,
 }) {
-  final best = <String, ({AreaData area, String name, double metres})>{};
+  final best = <String, NearbyStop>{};
   for (final a in areas) {
-    for (final s in a.stops) {
+    final places = placeIndex(a);
+    for (final (i, s) in a.stops.indexed) {
       final m = distanceMetres(at, LngLat(s.lon, s.lat));
       if (m > maxMetres) continue;
-      final key = '${a.id}:${s.name.ja}';
-      final old = best[key];
-      if (old == null || m < old.metres) best[key] = (area: a, name: s.name.ja, metres: m);
+      final place = places[i];
+      final old = best[place.key];
+      if (old == null || m < old.metres) best[place.key] = (stop: place, metres: m);
     }
   }
-  final sorted = best.values.toList()..sort((x, y) => x.metres.compareTo(y.metres));
-  return [for (final e in sorted.take(limit)) (stop: StopGroup.named(e.area, e.name), metres: e.metres)];
+  return (best.values.toList()..sort((x, y) => x.metres.compareTo(y.metres))).take(limit).toList();
 }
 
 /// The middle of [stops] (indexes into [area].stops), for a map with no

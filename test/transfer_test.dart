@@ -57,6 +57,21 @@ void main() {
     expect(oneChangeRides(_group(a, '西町'), _group(b, '総合病院前'), toyama(10, 0)), isEmpty);
   });
 
+  test('a stop of the same name in another town is not a change', () {
+    final json = areaFile(eastStarts: const [37800]);
+    // The east route starts from a 富山駅前 5 km away: same name, other place.
+    final stops = (json['stops'] as List).cast<Map<String, dynamic>>();
+    stops.add({...stops[1], 'id': 'stop-eki-far', 'lat': 36.65});
+    final east = (json['patterns'] as List)[1] as Map<String, dynamic>;
+    east['stops'] = [stops.length - 1, 5, 6];
+    final a = AreaData.fromJson(json, version: 'v1');
+    expect(oneChangeRides(_group(a, '西町'), _group(a, '総合病院前'), toyama(10, 0)), isEmpty);
+    // The same file with the pole back at the station: a change again.
+    east['stops'] = [1, 5, 6];
+    final b = AreaData.fromJson(json, version: 'v1');
+    expect(oneChangeRides(_group(b, '西町'), _group(b, '総合病院前'), toyama(10, 0)), isNotEmpty);
+  });
+
   test('no change when the next bus is more than 90 minutes later', () {
     // Only the weekday 09:00 east bus: nothing after a west bus.
     final a = AreaData.fromJson(areaFile(), version: 'v1');

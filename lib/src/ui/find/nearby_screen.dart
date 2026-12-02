@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../area/area_data.dart';
 import '../../area/area_nearby.dart';
+import '../../area/area_places.dart';
 import '../../area/area_search.dart';
 import '../../data/ewkb.dart' show LngLat;
 import '../../state/app_state.dart';
@@ -85,7 +86,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
             SizedBox(
               height: 320,
               child: _NearbyMap(
-                key: ValueKey('nearby-map-${at?.lng},${at?.lat}'),
+                key: ValueKey('nearby-map-${at != null}'),
                 areas: areas,
                 at: at,
                 onStop: _open,
@@ -181,17 +182,20 @@ class _NearbyMapState extends State<_NearbyMap> {
 
   Future<void> _draw() async {
     final c = _controller;
-    if (c == null) return;
+    if (c == null || !mounted) return;
+    final lang = context.lang;
+    final scheme = Theme.of(context).colorScheme;
     final features = <Map<String, dynamic>>[];
     _stops.clear();
     for (final a in widget.areas) {
+      final places = placeIndex(a);
       for (final (i, s) in a.stops.indexed) {
         final id = '${a.id}:$i';
-        _stops[id] = StopGroup.named(a, s.name.ja);
+        _stops[id] = places[i];
         features.add({
           'type': 'Feature',
           'id': id,
-          'properties': {'name': s.name.resolve(context.lang)},
+          'properties': {'name': s.name.resolve(lang)},
           'geometry': {
             'type': 'Point',
             'coordinates': [s.lon, s.lat],
@@ -199,8 +203,18 @@ class _NearbyMapState extends State<_NearbyMap> {
         });
       }
     }
-    final scheme = Theme.of(context).colorScheme;
     String hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    // Idempotent: a style that loads again keeps nothing from before.
+    for (final id in [_meLayer, _layer]) {
+      try {
+        await c.removeLayer(id);
+      } catch (_) {}
+    }
+    for (final id in [_meSrc, _src]) {
+      try {
+        await c.removeSource(id);
+      } catch (_) {}
+    }
     try {
       await c.addGeoJsonSource(_src, {'type': 'FeatureCollection', 'features': features});
       await c.addCircleLayer(
@@ -240,18 +254,20 @@ class _NearbyMapState extends State<_NearbyMap> {
           enableInteraction: false,
         );
       }
-    } catch (_) {
-      // A style reload half-way: drawn again on the next load.
+    } catch (e) {
+      debugPrint('Nearby map not drawn: $e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final at = widget.at ?? centreOf(widget.areas.first);
+    // The camera does not move to the rider: the tiles it loads would tell
+    // the tile host roughly where they are. Their dot is drawn on the map.
+    final centre = centreOf(widget.areas.first);
     return MapLibreMap(
       styleString: state.mapStyleFor(Theme.of(context).brightness, context.lang),
-      initialCameraPosition: CameraPosition(target: LatLng(at.lat, at.lng), zoom: widget.at == null ? 13 : 15),
+      initialCameraPosition: CameraPosition(target: LatLng(centre.lat, centre.lng), zoom: 11),
       myLocationEnabled: false,
       rotateGesturesEnabled: false,
       tiltGesturesEnabled: false,

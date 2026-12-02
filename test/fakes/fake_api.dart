@@ -80,7 +80,7 @@ Json _withImported(Json json, List<Json> subscriptions) {
   for (final k in ['operators', 'routes', 'calendars']) {
     json[k] = <dynamic>[...json[k] as List];
   }
-  final file = areaFile(eastStarts: importedEastStarts);
+  final file = areaFile();
   final fileStops = (file['stops'] as List).cast<Json>();
   final routes = (file['routes'] as List).cast<Json>();
   final patterns = (file['patterns'] as List).cast<Json>();
@@ -147,9 +147,6 @@ Json _withImported(Json json, List<Json> subscriptions) {
   }
   return json;
 }
-
-/// Extra east trips of the imported test area (see [areaFile]).
-List<int> importedEastStarts = const [];
 
 Json _demoCatalog({
   required List<Json> subscriptions,

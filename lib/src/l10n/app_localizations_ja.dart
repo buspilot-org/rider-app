@@ -1061,7 +1061,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get findFollow => 'このバスが近づいたら知らせる';
+  String get findFollow => 'このバスの時刻の前に知らせる';
 
   @override
   String findFollowThisBus(String time) {
