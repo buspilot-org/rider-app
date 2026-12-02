@@ -917,4 +917,182 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noticeSomeStop => 'a stop you follow';
+
+  @override
+  String get findQuestion => 'Where do you want to go?';
+
+  @override
+  String get findField => 'Search a stop name';
+
+  @override
+  String get findPrivacy =>
+      'The timetables of whole areas are kept on this phone and searched here. What you type and where you are never leave the phone.';
+
+  @override
+  String get findDestinationTitle => 'Where to?';
+
+  @override
+  String get findStartTitle => 'Where do you get on?';
+
+  @override
+  String findStartIntro(String stop) {
+    return 'Going to “$stop”: choose the stop where you get on';
+  }
+
+  @override
+  String findFromIntro(String stop) {
+    return 'Getting on at “$stop”: choose where you want to go';
+  }
+
+  @override
+  String get findHint => 'Stop name in kanji, kana or romaji';
+
+  @override
+  String findNoMatch(String query) {
+    return 'No stop matches “$query”.';
+  }
+
+  @override
+  String get findInvitedNote =>
+      'Buses you joined with an invite code are never shown in search.';
+
+  @override
+  String findPoles(int count) {
+    return '$count poles';
+  }
+
+  @override
+  String get findTimetableButton => 'Timetable';
+
+  @override
+  String get timetableBadge => 'Timetable';
+
+  @override
+  String timetableIn(int minutes) {
+    return '$minutes min by the timetable';
+  }
+
+  @override
+  String get timetableNow => 'Now by the timetable';
+
+  @override
+  String get timetableNote =>
+      'Buspilot shows the timetable only. Times are as planned; where the bus is and delays are not shown.';
+
+  @override
+  String rideDepart(String time) {
+    return '$time dep.';
+  }
+
+  @override
+  String rideArrive(String time, String stop) {
+    return '$time arr. $stop';
+  }
+
+  @override
+  String rideFrom(String stop) {
+    return 'from $stop';
+  }
+
+  @override
+  String rideNextStop(String stop) {
+    return 'Next stop: $stop';
+  }
+
+  @override
+  String rideToward(String headsign) {
+    return 'To $headsign';
+  }
+
+  @override
+  String rideStopsBetween(int count, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count stops in between',
+      one: '1 stop in between',
+      zero: 'No stops in between',
+    );
+    return '$_temp0 · $minutes min';
+  }
+
+  @override
+  String get rideLater => 'Later';
+
+  @override
+  String get rideNoMoreToday => 'No more buses today.';
+
+  @override
+  String get rideTomorrow => 'Tomorrow';
+
+  @override
+  String get rideNone =>
+      'No bus goes directly between these two stops in the next day. Changing buses is not shown yet.';
+
+  @override
+  String get rideReturn => 'Find the way back';
+
+  @override
+  String get rideBoard => 'Get on';
+
+  @override
+  String get rideAlight => 'Get off';
+
+  @override
+  String get rideDetailTitle => 'This bus';
+
+  @override
+  String get stopDepartures => 'Next buses';
+
+  @override
+  String get stopNoDepartures => 'No bus leaves here in the next day.';
+
+  @override
+  String get stopFindFromHere => 'Find a destination from here';
+
+  @override
+  String get dataTitle => 'Timetable data';
+
+  @override
+  String get dataIntro =>
+      'Open timetables published by bus operators and towns, through the GTFS data repository. Buspilot shows them as timetables; live positions are not included.';
+
+  @override
+  String dataValid(String from, String to) {
+    return 'Timetables for $from to $to';
+  }
+
+  @override
+  String dataAsOf(String date) {
+    return 'As of $date';
+  }
+
+  @override
+  String get dataTimetableOnly => 'Timetable only';
+
+  @override
+  String dataLicence(String licence) {
+    return 'Licence: $licence';
+  }
+
+  @override
+  String dataChecked(String time) {
+    return 'Checked for new timetables at $time';
+  }
+
+  @override
+  String get dataNone => 'No timetable data on this phone yet.';
+
+  @override
+  String attributionLine(String publisher, String licence, String date) {
+    return 'Timetable: $publisher ($licence), as of $date.';
+  }
+
+  @override
+  String attributionSource(String provider, String processedBy) {
+    return 'From the $provider. $processedBy.';
+  }
+
+  @override
+  String get homeInviteTitle => 'Have an invite code?';
 }

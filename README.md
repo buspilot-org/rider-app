@@ -156,6 +156,7 @@ flutter test integration_test -d <device> --dart-define-from-file=config/local.j
 
 | Folder | Content |
 |---|---|
+| `lib/src/area/` | Open timetables of whole areas (server#95 area files): download and cache by version, stop search (kanji, kana, romaji), departures and direct buses planned on the phone |
 | `lib/src/data/` | Read models over the PostgREST JSON, the `BuspilotApi` interface and its Supabase implementation, next-arrival logic (`arrivals.dart`) |
 | `lib/src/state/` | `AppState` and the on-phone store (settings, offline cache) |
 | `lib/src/ui/` | Screens: language, join and QR scan, home, route and map, alert settings, news, calendar, settings |
@@ -205,6 +206,19 @@ The engine's messages are described in buspilot-org/server
 - keeps `device.language` current (the server writes the text in it) and
   registers again when the engine cleared an invalid `push_token`;
 - ignores messages with a `v` other than `1` and unknown `kind` values.
+
+**Open timetables (find a bus):** with `ENGINE_URL` set, the app downloads
+the public area files (`GET <engine>/v1/public/areas`, then
+`/v1/public/areas/<id>/<version>.json`; format in buspilot-org/server
+`docs/area-files.md`): all areas while there are few, never chosen by the
+phone's position. The catalogue is asked at start and on resume, at most every
+5 minutes, with `If-None-Match`; an area file is downloaded only when its
+version changed (it is immutable) and kept in the app's support directory.
+Search and planning run on the phone over these files, so neither what the
+rider types nor where they are reaches a server. Every screen that shows this
+data names the publisher, licence and "as of" date (gtfs-data.jp terms), and
+labels every time "timetable", never live. Screenshot scenes:
+`test/find_scenes_test.dart` (`--dart-define=SCENES=true`).
 
 **Branding:** operator logos and cover images (`branding.logo_url`,
 `cover_url`) load only from the operator's folder in the `operator-branding`

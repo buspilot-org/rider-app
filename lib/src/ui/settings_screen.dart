@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/models.dart';
 import '../state/app_state.dart';
+import 'find/area_data_screen.dart';
 import 'language_screen.dart';
 import 'widgets.dart';
 
@@ -68,6 +69,13 @@ class SettingsScreen extends StatelessWidget {
                 trailing: TextButton(onPressed: () => _removeRoute(context, r), child: Text(l.removeRoute)),
               ),
           ],
+          if (state.areas.catalogue != null)
+            ListTile(
+              key: const ValueKey('area-data'),
+              leading: const Icon(Icons.table_chart_outlined),
+              title: Text(l.dataTitle),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AreaDataScreen())),
+            ),
           header(l.settingsPrivacy),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
