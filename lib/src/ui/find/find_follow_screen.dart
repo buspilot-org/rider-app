@@ -50,22 +50,9 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
     super.didChangeDependencies();
     if (_checked) return;
     _checked = true;
-    final state = AppScope.read(context);
-    final catalog = state.catalog;
-    final now = state.clock();
-    for (final f in catalog.followsAt(_stopId)) {
-      if (f.schedule.days == FollowDays.once || followIsOver(catalog, f, now)) continue;
-      final covers = switch (f.scope) {
-        FollowScope.anyRoute => true,
-        FollowScope.routes => f.routeIds.contains(_run.route.id),
-        FollowScope.trip => f.tripId == _run.trip.id,
-        FollowScope.liveTrip => false,
-      };
-      if (covers) {
-        _existing = f;
-        break;
-      }
-    }
+    _existing = followsCovering(AppScope.read(context), _run, widget.position)
+        .where((f) => f.schedule.days != FollowDays.once)
+        .firstOrNull;
   }
 
   /// Whether the bus runs on any day Monday to Friday at all.
@@ -248,3 +235,25 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
     );
   }
 }
+
+/// The rider's follows of the stop where [run] is at [position] that cover
+/// this bus (any bus there, its route, or this very trip), not over yet.
+List<Subscription> followsCovering(AppState state, TripRun run, int position) {
+  final catalog = state.catalog;
+  final now = state.clock();
+  return [
+    for (final f in catalog.followsAt(run.stopAt(position).id))
+      if (!followIsOver(catalog, f, now) &&
+          switch (f.scope) {
+            FollowScope.anyRoute => true,
+            FollowScope.routes => f.routeIds.contains(run.route.id),
+            FollowScope.trip => f.tripId == run.trip.id,
+            FollowScope.liveTrip => false,
+          })
+        f,
+  ];
+}
+
+/// Whether the rider gets a reminder for [run] at [position] on its day.
+bool hasReminder(AppState state, TripRun run, int position) =>
+    followsCovering(state, run, position).any((f) => f.schedule.covers(run.serviceDate));

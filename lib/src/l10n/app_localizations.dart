@@ -1927,6 +1927,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Bus alert'**
   String get findFollowTitle;
+
+  /// No description provided for @findReminderSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder set for this bus'**
+  String get findReminderSet;
 }
 
 class _AppLocalizationsDelegate
