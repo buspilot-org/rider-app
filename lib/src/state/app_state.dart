@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 
+import '../area/area_nearby.dart';
 import '../area/area_service.dart';
 import '../config.dart';
 import '../data/api.dart';
@@ -41,6 +42,7 @@ class AppState extends ChangeNotifier {
     this.mapStyleUrlDark = AppConfig.mapStyleUrlDark,
     this.installReferrer = const NoInstallReferrer(),
     Areas? areas,
+    this.position = const NoPositionSource(),
   }) : live = live ?? api,
        areas = areas ?? Areas.disabled(),
        clock = clock ?? DateTime.now,
@@ -52,6 +54,10 @@ class AppState extends ChangeNotifier {
 
   /// Open timetables of whole areas (server#95), searched on the phone.
   final Areas areas;
+
+  /// The phone's position for "stops near you", asked only on a tap; it
+  /// never leaves the phone.
+  final PositionSource position;
 
   /// Trip instances, stop events and bus positions from Supabase: which
   /// trips exist, and the live state when the engine is not reachable.

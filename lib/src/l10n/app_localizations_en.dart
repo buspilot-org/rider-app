@@ -1144,4 +1144,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get findFollowExisting => 'You already get alerts for this bus here.';
+
+  @override
+  String get nearbyTitle => 'Stops near you';
+
+  @override
+  String get nearbyUsePosition => 'Use my position';
+
+  @override
+  String get nearbyAskTitle => 'Use your position?';
+
+  @override
+  String get nearbyAskBody =>
+      'Only to find the stops near you, on this phone. Your position is never sent anywhere.';
+
+  @override
+  String get nearbyNoPosition =>
+      'Your position is not known. Pick a stop on the map, or search by name.';
+
+  @override
+  String get nearbyPickOnMap => 'Tap a stop on the map to see its next buses.';
+
+  @override
+  String nearbyDistance(int metres, int minutes) {
+    return '$metres m · about $minutes min on foot';
+  }
+
+  @override
+  String get nearbyNone => 'No stop within 2 km of you.';
 }

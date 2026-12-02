@@ -1873,6 +1873,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You already get alerts for this bus here.'**
   String get findFollowExisting;
+
+  /// No description provided for @nearbyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops near you'**
+  String get nearbyTitle;
+
+  /// No description provided for @nearbyUsePosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Use my position'**
+  String get nearbyUsePosition;
+
+  /// No description provided for @nearbyAskTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your position?'**
+  String get nearbyAskTitle;
+
+  /// No description provided for @nearbyAskBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Only to find the stops near you, on this phone. Your position is never sent anywhere.'**
+  String get nearbyAskBody;
+
+  /// No description provided for @nearbyNoPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Your position is not known. Pick a stop on the map, or search by name.'**
+  String get nearbyNoPosition;
+
+  /// No description provided for @nearbyPickOnMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a stop on the map to see its next buses.'**
+  String get nearbyPickOnMap;
+
+  /// No description provided for @nearbyDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'{metres} m · about {minutes} min on foot'**
+  String nearbyDistance(int metres, int minutes);
+
+  /// No description provided for @nearbyNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No stop within 2 km of you.'**
+  String get nearbyNone;
 }
 
 class _AppLocalizationsDelegate

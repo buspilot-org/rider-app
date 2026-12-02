@@ -1090,4 +1090,30 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get findFollowExisting => 'この停留所のこのバスは、もう通知を受け取る設定になっています。';
+
+  @override
+  String get nearbyTitle => '近くの停留所';
+
+  @override
+  String get nearbyUsePosition => '現在地を使う';
+
+  @override
+  String get nearbyAskTitle => '現在地を使いますか？';
+
+  @override
+  String get nearbyAskBody => '近くの停留所を見つけるためだけに、この端末の中で使います。現在地はどこにも送りません。';
+
+  @override
+  String get nearbyNoPosition => '現在地が分かりません。地図で停留所を選ぶか、名前で探してください。';
+
+  @override
+  String get nearbyPickOnMap => '地図の停留所をタップすると、次のバスが出ます。';
+
+  @override
+  String nearbyDistance(int metres, int minutes) {
+    return '${metres}m・徒歩 約$minutes分';
+  }
+
+  @override
+  String get nearbyNone => '2km以内に停留所はありません。';
 }

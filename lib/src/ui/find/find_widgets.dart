@@ -9,9 +9,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../area/area_data.dart';
 import '../../area/area_search.dart';
+import '../../state/app_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'find_search_screen.dart';
+import 'nearby_screen.dart';
 
 /// "10:30" in the operator's time zone.
 String areaTime(DateTime t, AreaOperator op) => DateFormat.Hm().format(tz.TZDateTime.from(t, op.location));
@@ -180,6 +182,7 @@ class FindCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context);
+    final state = AppScope.of(context);
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       child: Padding(
@@ -213,6 +216,19 @@ class FindCard extends StatelessWidget {
                 ),
               ),
             ),
+            if (state.mapStyleUrl.isNotEmpty || state.position.available) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ActionChip(
+                  key: const ValueKey('find-nearby'),
+                  avatar: const Icon(Icons.near_me_outlined),
+                  label: Text(l.nearbyTitle),
+                  onPressed: () =>
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NearbyScreen())),
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             Text(l.findPrivacy, style: theme.textTheme.bodySmall),
           ],

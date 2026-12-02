@@ -4,6 +4,8 @@ import 'package:buspilot_rider/src/data/api.dart';
 import 'package:buspilot_rider/src/data/ewkb.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 
+import 'fake_areas.dart';
+
 /// Fixed ids, as in the server's seed.
 const opId = 'd0000000-0000-4000-8000-000000000001';
 const routeId = 'd0000000-0000-4000-8000-000000000101';
@@ -58,6 +60,102 @@ Json demoCatalog({
   List<Json> followNotices = const [],
   bool member = true,
   bool publicJoined = false,
+}) => _withImported(_demoCatalog(
+  subscriptions: subscriptions,
+  followNotices: followNotices,
+  member: member,
+  publicJoined: publicJoined,
+), subscriptions);
+
+/// What rpc/my_routes adds for a follow of an imported stop (checked on the
+/// local stack): the imported operator (`source: import`), the routes that
+/// stop there, from the test area file, and their calendars.
+Json _withImported(Json json, List<Json> subscriptions) {
+  final stops = {
+    for (final s in subscriptions)
+      if (s['operator_id'] == toyamaOp) s['stop_id'],
+  };
+  if (stops.isEmpty) return json;
+  // Lists of their own: the demo catalog's literals are typed narrower.
+  for (final k in ['operators', 'routes', 'calendars']) {
+    json[k] = <dynamic>[...json[k] as List];
+  }
+  final file = areaFile(eastStarts: importedEastStarts);
+  final fileStops = (file['stops'] as List).cast<Json>();
+  final routes = (file['routes'] as List).cast<Json>();
+  final patterns = (file['patterns'] as List).cast<Json>();
+  final trips = (file['trips'] as List).cast<Json>();
+  final calendars = (file['calendars'] as List).cast<Json>();
+  (json['operators'] as List).add({
+    'id': toyamaOp,
+    'name': {'ja': '富山市', 'en': 'Toyama City'},
+    'timezone': 'Asia/Tokyo',
+    'languages': ['ja', 'en'],
+    'default_visibility': 'public',
+    'source': 'import',
+  });
+  for (final (ri, r) in routes.indexed) {
+    final mine = [
+      for (final (pi, p) in patterns.indexed)
+        if (p['route'] == ri) (pi, p),
+    ];
+    if (!mine.any((e) => (e.$2['stops'] as List).any((i) => stops.contains(fileStops[i as int]['id'])))) continue;
+    (json['routes'] as List).add({
+      'id': r['id'],
+      'operator_id': toyamaOp,
+      'name': r['name'],
+      'short_name': r['shortName'],
+      'color': r['color'],
+      'text_color': r['textColor'],
+      'visibility': 'public',
+      'sort_order': ri,
+      'trip_pattern': [
+        for (final (pi, p) in mine)
+          {
+            'id': 'pattern-$pi',
+            'name': 'p$pi',
+            'shape_id': null,
+            'pattern_stop': [
+              for (final (pos, i) in (p['stops'] as List).cast<int>().indexed)
+                {
+                  'stop_sequence': pos + 1,
+                  'stop_id': fileStops[i]['id'],
+                  'arrival_offset': (p['times'] as List)[2 * pos],
+                  'stop': {'name': fileStops[i]['name']},
+                },
+            ],
+            'trip': [
+              for (final t in trips)
+                if (t['pattern'] == pi)
+                  {'id': t['id'], 'start_time': t['start'], 'service_calendar_id': 'toyama-cal-${t['calendar']}'},
+            ],
+          },
+      ],
+    });
+  }
+  for (final (ci, c) in calendars.indexed) {
+    (json['calendars'] as List).add({
+      'id': 'toyama-cal-$ci',
+      'operator_id': toyamaOp,
+      'name': 'c$ci',
+      'weekdays': c['weekdays'],
+      'start_date': c['start'],
+      'end_date': c['end'],
+      'skip_national_holidays': false,
+      'calendar_exception': const [],
+    });
+  }
+  return json;
+}
+
+/// Extra east trips of the imported test area (see [areaFile]).
+List<int> importedEastStarts = const [];
+
+Json _demoCatalog({
+  required List<Json> subscriptions,
+  required List<Json> followNotices,
+  required bool member,
+  required bool publicJoined,
 }) => {
   // What the server returns: routes from rpc/my_routes (the operator's
   // routes for members; for others, routes they follow), general posts for
@@ -82,7 +180,7 @@ Json demoCatalog({
     },
   ],
   'routes': [
-    if (member || subscriptions.isNotEmpty || publicJoined) {
+    if (member || subscriptions.any((s) => s['operator_id'] != toyamaOp) || publicJoined) {
       'id': routeId,
       'operator_id': opId,
       'name': {'en': 'Morning route A', 'ja': '朝便A'},

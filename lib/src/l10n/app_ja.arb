@@ -311,5 +311,14 @@
   "findFollowTimetable": "時刻表だけのデータです。通知は予定の時刻をもとに届きます。遅れは分かりません。",
   "findFollowSave": "知らせる",
   "findFollowSaved": "ホームに追加しました",
-  "findFollowExisting": "この停留所のこのバスは、もう通知を受け取る設定になっています。"
+  "findFollowExisting": "この停留所のこのバスは、もう通知を受け取る設定になっています。",
+
+  "nearbyTitle": "近くの停留所",
+  "nearbyUsePosition": "現在地を使う",
+  "nearbyAskTitle": "現在地を使いますか？",
+  "nearbyAskBody": "近くの停留所を見つけるためだけに、この端末の中で使います。現在地はどこにも送りません。",
+  "nearbyNoPosition": "現在地が分かりません。地図で停留所を選ぶか、名前で探してください。",
+  "nearbyPickOnMap": "地図の停留所をタップすると、次のバスが出ます。",
+  "nearbyDistance": "{metres}m・徒歩 約{minutes}分",
+  "nearbyNone": "2km以内に停留所はありません。"
 }
