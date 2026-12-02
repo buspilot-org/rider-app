@@ -302,6 +302,42 @@ abstract class AppLocalizations {
   /// **'{time} · arriving soon'**
   String arrivalDue(String time);
 
+  /// No description provided for @arrivalDueTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} · now by the timetable'**
+  String arrivalDueTimetable(String time);
+
+  /// No description provided for @arrivalDepartsScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Departs {time} · scheduled'**
+  String arrivalDepartsScheduled(String time);
+
+  /// No description provided for @arrivalDepartsInMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Departs {time} · in {minutes} min'**
+  String arrivalDepartsInMinutes(int minutes, String time);
+
+  /// No description provided for @arrivalDepartsSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Departs {time} · soon'**
+  String arrivalDepartsSoon(String time);
+
+  /// No description provided for @arrivalDepartedTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'Departed {time} by the timetable'**
+  String arrivalDepartedTimetable(String time);
+
+  /// No description provided for @arrivalDepartsNowTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'Departs {time} · now by the timetable'**
+  String arrivalDepartsNowTimetable(String time);
+
   /// No description provided for @arrivalDelayed.
   ///
   /// In en, this message translates to:
@@ -950,6 +986,18 @@ abstract class AppLocalizations {
   /// **'Arrives at {stop} at {time}'**
   String etaArrivesAt(String stop, String time);
 
+  /// No description provided for @etaDepartsAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Departs from {stop} at {time}'**
+  String etaDepartsAt(String stop, String time);
+
+  /// No description provided for @etaDepartDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Departing now'**
+  String get etaDepartDue;
+
   /// No description provided for @etaArrivesAround.
   ///
   /// In en, this message translates to:
@@ -979,6 +1027,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Arriving soon · {time}'**
   String stopNextDue(String time);
+
+  /// No description provided for @stopNextDepartIn.
+  ///
+  /// In en, this message translates to:
+  /// **'In about {minutes} min · Departs {time}'**
+  String stopNextDepartIn(int minutes, String time);
+
+  /// No description provided for @stopNextDepartSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Departing soon · {time}'**
+  String stopNextDepartSoon(String time);
+
+  /// No description provided for @stopNextNowTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'Due now by the timetable · {time}'**
+  String stopNextNowTimetable(String time);
+
+  /// No description provided for @stopNextDepartNowTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'Departing now by the timetable · {time}'**
+  String stopNextDepartNowTimetable(String time);
+
+  /// No description provided for @stopNextTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} by the timetable'**
+  String stopNextTimetable(String time);
+
+  /// No description provided for @stopDepartedTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'Departed by the timetable'**
+  String get stopDepartedTimetable;
 
   /// No description provided for @stopMine.
   ///
@@ -1033,6 +1117,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Arriving at {stop} soon'**
   String statusEtaDue(String stop);
+
+  /// No description provided for @statusEtaDepartIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Departs from {stop} in about {minutes} min'**
+  String statusEtaDepartIn(String stop, int minutes);
+
+  /// No description provided for @statusEtaDepartSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Departs from {stop} soon'**
+  String statusEtaDepartSoon(String stop);
 
   /// No description provided for @statusLate.
   ///

@@ -3,7 +3,14 @@ import 'package:buspilot_rider/src/data/ewkb.dart';
 import 'package:buspilot_rider/src/data/line_geometry.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/data/route_progress.dart';
+import 'package:buspilot_rider/src/l10n/app_localizations.dart';
 import 'package:buspilot_rider/src/ui/route_map.dart';
+import 'package:buspilot_rider/src/ui/stop_card.dart' show stopStatus;
+import 'package:buspilot_rider/src/ui/stop_timeline.dart' show RouteStatusLine, nextStopLabel;
+import 'package:buspilot_rider/src/ui/theme.dart' show buildTheme;
+import 'package:buspilot_rider/src/ui/widgets.dart' show visitText;
+import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -72,6 +79,196 @@ void main() {
         terminal: true,
       );
       expect(leftHow(last), LeftHow.arrived);
+    });
+  });
+
+  group('timetable-only status (#78)', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final ja = lookupAppLocalizations(const Locale('ja'));
+
+    /// The demo pattern (07:30 trip: stops at +0, +5, +9, +15, +21, +25
+    /// min), with departures after the arrival where given (seconds after
+    /// the start) and, for a loop, the first stop again at the end.
+    Catalog catalogWith({Map<int, int> departures = const {}, bool loop = false}) {
+      final json = demoCatalog();
+      final pattern = ((json['routes'] as List).first['trip_pattern'] as List).first as Json;
+      final stops = (pattern['pattern_stop'] as List).cast<Json>();
+      for (final s in stops) {
+        final d = departures[s['stop_sequence']];
+        if (d != null) s['departure_offset'] = d;
+      }
+      if (loop) stops.last['stop_id'] = stops.first['stop_id'];
+      return Catalog(json);
+    }
+
+    Visit visitAt(Catalog catalog, int sequence, DateTime now, {List<TripInstance> instances = const []}) {
+      final route = catalog.routes.single;
+      final pattern = route.patterns.single;
+      return visitsAt(
+        catalog: catalog,
+        route: route,
+        pattern: pattern,
+        sequence: sequence,
+        instances: instances,
+        now: now,
+      ).first; // the 07:30 trip
+    }
+
+    DateTime at(int h, int m, [int s = 0]) => kobe(h, m).add(Duration(seconds: s));
+
+    test('a timetable stop is passed 2 min after its departure, not 15', () {
+      // Sannomiya: arrives 07:39, leaves 07:40.
+      final catalog = catalogWith(departures: {3: 600});
+      expect(visitAt(catalog, 3, at(7, 41, 59)).kind, VisitKind.scheduled);
+      final gone = visitAt(catalog, 3, at(7, 42, 1));
+      expect(gone.kind, VisitKind.passed);
+      expect(gone.time!.isAtSameMomentAs(kobe(7, 39)), isTrue);
+      // Without a departure in the data: 2 min after the arrival.
+      expect(visitAt(catalogWith(), 3, at(7, 41, 1)).kind, VisitKind.passed);
+      expect(timetableGoneAfter, const Duration(minutes: 2));
+    });
+
+    test('a planned trip with an instance but no live data keeps 15 min', () {
+      final catalog = catalogWith(departures: {3: 600});
+      final planned = [
+        TripInstance(instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'planned')),
+      ];
+      expect(visitAt(catalog, 3, at(7, 50), instances: planned).kind, VisitKind.scheduled);
+      expect(visitAt(catalog, 3, at(7, 54, 1), instances: planned).kind, VisitKind.passed);
+      // Live behaviour unchanged: an active trip without an event is on its way.
+      final active = [
+        TripInstance(instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'active')),
+      ];
+      expect(visitAt(catalog, 3, at(7, 58), instances: active).kind, VisitKind.onTheWay);
+    });
+
+    test('a time in the past never says arriving or due', () {
+      final catalog = catalogWith(departures: {3: 600});
+      for (final now in [at(7, 39), at(7, 39, 30), at(7, 40, 30), at(7, 41, 59)]) {
+        final v = visitAt(catalog, 3, now);
+        expect(v.kind, VisitKind.scheduled);
+        final label = nextStopLabel(en, v, v.time!, '07:39', now);
+        expect(label, 'Due now by the timetable · 07:39');
+        expect(nextStopLabel(ja, v, v.time!, '07:39', now), '時刻表では まもなく · 07:39');
+        expect(stopStatus(v, now), isNull);
+      }
+      // Still ahead: arriving soon is true.
+      final soon = visitAt(catalog, 3, at(7, 38, 30));
+      expect(nextStopLabel(en, soon, soon.time!, '07:39', at(7, 38, 30)), 'Arriving soon · 07:39');
+      // A planned trip waiting for its bus: only the timetable time.
+      final planned = [
+        TripInstance(instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'planned')),
+      ];
+      final late = visitAt(catalog, 3, at(7, 50), instances: planned);
+      expect(nextStopLabel(en, late, late.time!, '07:39', at(7, 50)), '07:39 by the timetable');
+      expect(nextStopLabel(ja, late, late.time!, '07:39', at(7, 50)), '時刻表では 07:39');
+    });
+
+    test('the first stop departs: its departure time and departure wording', () {
+      // Shin-Kobe: the bus waits a minute, leaves 07:31.
+      final catalog = catalogWith(departures: {1: 60});
+      final v = visitAt(catalog, 1, at(7, 20));
+      expect(v.origin, isTrue);
+      expect(v.terminal, isFalse);
+      expect(v.time!.isAtSameMomentAs(kobe(7, 31)), isTrue);
+      expect(nextStopLabel(en, v, v.time!, '07:31', at(7, 20)), 'In about 11 min · Departs 07:31');
+      expect(nextStopLabel(ja, v, v.time!, '07:31', at(7, 20)), 'あと約11分 · 07:31 発');
+      expect(nextStopLabel(en, v, v.time!, '07:31', at(7, 30, 30)), 'Departing soon · 07:31');
+      expect(nextStopLabel(ja, v, v.time!, '07:31', at(7, 30, 30)), 'まもなく出発 · 07:31');
+      final now = visitAt(catalog, 1, at(7, 32));
+      expect(nextStopLabel(en, now, now.time!, '07:31', at(7, 32)), 'Departing now by the timetable · 07:31');
+      expect(nextStopLabel(ja, now, now.time!, '07:31', at(7, 32)), '時刻表では まもなく出発 · 07:31');
+      expect(visitAt(catalog, 1, at(7, 33, 1)).kind, VisitKind.passed);
+      expect(en.statusEtaDepartSoon('Shin-Kobe Station'), 'Departs from Shin-Kobe Station soon');
+      expect(ja.statusEtaDepartSoon('新神戸駅'), 'まもなく新神戸駅を出発します');
+    });
+
+    test('the last stop arrives: arrival wording and arrival time', () {
+      // School: arrives 07:55; a departure there does not count.
+      final catalog = catalogWith(departures: {6: 1800});
+      final v = visitAt(catalog, 6, at(7, 54, 30));
+      expect(v.terminal, isTrue);
+      expect(v.origin, isFalse);
+      expect(nextStopLabel(en, v, v.time!, '07:55', at(7, 54, 30)), 'Arriving soon · 07:55');
+      expect(nextStopLabel(ja, v, v.time!, '07:55', at(7, 54, 30)), 'まもなく到着 · 07:55');
+      expect(visitAt(catalog, 6, at(7, 57, 1)).kind, VisitKind.passed);
+      expect(leftHow(visitAt(catalog, 6, at(7, 58))), LeftHow.arrived);
+    });
+
+    /// Pumps [child] built with a context in [lang], as the app does.
+    Future<void> pumpIn(WidgetTester tester, String lang, Widget Function(BuildContext) child) => tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        locale: Locale(lang),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        home: Scaffold(body: Builder(builder: child)),
+      ),
+    );
+
+    testWidgets('home card text: past times and the first stop', (tester) async {
+      final catalog = catalogWith(departures: {1: 60, 3: 600});
+      final op = catalog.operator(opId);
+      final cases = <(int, DateTime, String, String)>[
+        // Sannomiya 07:39, leaves 07:40: due now by the timetable, never arriving.
+        (3, at(7, 40, 30), '07:39 · now by the timetable', '07:39 · 時刻表では まもなく'),
+        // Shin-Kobe leaves 07:31.
+        (1, at(7, 20), 'Departs 07:31 · in 11 min', '07:31 発 · あと11分'),
+        (1, at(7, 32), 'Departs 07:31 · now by the timetable', '07:31 発 · 時刻表では まもなく'),
+        // Gone: departed by the timetable, not 通過.
+        (1, at(7, 40), 'Departed 07:31 by the timetable', '時刻表では 07:31 出発済み'),
+        // A middle stop after it has gone: unchanged.
+        (3, at(7, 50), 'Passed 07:39', '07:39 通過'),
+      ];
+      for (final (lang, pick) in [('en', 2), ('ja', 3)]) {
+        final texts = <String>[];
+        await pumpIn(tester, lang, (context) {
+          texts
+            ..clear()
+            ..addAll([for (final c in cases) visitText(context, visitAt(catalog, c.$1, c.$2), op, c.$2)]);
+          return const SizedBox();
+        });
+        expect(texts, [for (final c in cases) pick == 2 ? c.$3 : c.$4]);
+      }
+    });
+
+    testWidgets('status line before the start: the departure from the first stop', (tester) async {
+      // Shin-Kobe: arrives 07:30, leaves 07:31.
+      final catalog = catalogWith(departures: {1: 60});
+      final op = catalog.operator(opId);
+      final pattern = catalog.routes.single.patterns.single;
+      final now = at(7, 0);
+      await pumpIn(
+        tester,
+        'en',
+        (_) => RouteStatusLine(
+          stops: [
+            for (final s in pattern.stops)
+              (name: s.stopId, visit: visitAt(catalog, s.sequence, now), followed: false),
+          ],
+          operator: op,
+          now: now,
+        ),
+      );
+      expect(find.text('Leaves at 07:31'), findsOneWidget);
+    });
+
+    test('a loop: departs at the start of the trip, arrives at its end', () {
+      final catalog = catalogWith(loop: true);
+      final start = visitAt(catalog, 1, at(7, 29, 30));
+      final end = visitAt(catalog, 6, at(7, 54, 30));
+      expect((start.origin, start.terminal), (true, false));
+      expect((end.origin, end.terminal), (false, true));
+      expect(nextStopLabel(en, start, start.time!, '07:30', at(7, 29, 30)), 'Departing soon · 07:30');
+      expect(nextStopLabel(en, end, end.time!, '07:55', at(7, 54, 30)), 'Arriving soon · 07:55');
+      // Same stop, two passes: the first is gone, the last still to come.
+      expect(visitAt(catalog, 1, at(7, 40)).kind, VisitKind.passed);
+      expect(visitAt(catalog, 6, at(7, 40)).kind, VisitKind.scheduled);
     });
   });
 

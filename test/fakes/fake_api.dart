@@ -121,6 +121,7 @@ Json _withImported(Json json, List<Json> subscriptions) {
                   'stop_sequence': pos + 1,
                   'stop_id': fileStops[i]['id'],
                   'arrival_offset': (p['times'] as List)[2 * pos],
+                  'departure_offset': (p['times'] as List)[2 * pos + 1],
                   'stop': {'name': fileStops[i]['name']},
                 },
             ],
@@ -283,10 +284,11 @@ Json _planned(int seq, String stopId, String arrival, String en, String ja) => {
   },
 };
 
-Json _ps(int seq, String stopId, int offset, String en, String ja) => {
+Json _ps(int seq, String stopId, int offset, String en, String ja, {int? departure}) => {
   'stop_sequence': seq,
   'stop_id': stopId,
   'arrival_offset': offset,
+  'departure_offset': departure ?? offset,
   'stop': {
     'name': {'en': en, 'ja': ja},
   },

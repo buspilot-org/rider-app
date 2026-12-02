@@ -135,9 +135,11 @@ String visitText(BuildContext context, Visit? visit, Operator? op, DateTime now)
       return l.arrivalCancelled(t);
     case VisitKind.passed:
       // 出発済み where the bus stood at the stop, 通過 where it went past.
+      // Timetable only at the trip's first stop: left by the timetable.
       return switch (leftHow(visit)) {
         LeftHow.departed => l.arrivalDeparted(t),
         LeftHow.arrived => l.arrivalArrived(t),
+        LeftHow.unknown when visit.origin && visit.instance == null => l.arrivalDepartedTimetable(t),
         _ => l.arrivalPassed(t),
       };
     case VisitKind.atStop:
@@ -148,11 +150,20 @@ String visitText(BuildContext context, Visit? visit, Operator? op, DateTime now)
     case VisitKind.scheduled:
       if (time == null) return t;
       final minutes = (time.difference(now).inSeconds / 60).ceil();
+      // At the trip's first stop the bus departs.
+      final origin = visit.origin;
       if (visit.kind == VisitKind.scheduled && minutes > 60) {
-        return l.arrivalScheduled(t);
+        return origin ? l.arrivalDepartsScheduled(t) : l.arrivalScheduled(t);
       }
-      if (minutes <= 0) return l.arrivalDue(t);
-      return l.arrivalInMinutes(minutes, t);
+      if (minutes <= 0 && visit.kind == VisitKind.scheduled) {
+        // A time already past without live data: never "arriving". Timetable
+        // only: "now by the timetable" until it counts as gone; a planned
+        // trip waiting for its bus: just its time.
+        if (visit.instance != null) return origin ? l.arrivalDepartsScheduled(t) : l.arrivalScheduled(t);
+        return origin ? l.arrivalDepartsNowTimetable(t) : l.arrivalDueTimetable(t);
+      }
+      if (minutes <= 0) return origin ? l.arrivalDepartsSoon(t) : l.arrivalDue(t);
+      return origin ? l.arrivalDepartsInMinutes(minutes, t) : l.arrivalInMinutes(minutes, t);
   }
 }
 

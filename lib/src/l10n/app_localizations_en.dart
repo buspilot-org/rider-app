@@ -136,6 +136,36 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String arrivalDueTimetable(String time) {
+    return '$time · now by the timetable';
+  }
+
+  @override
+  String arrivalDepartsScheduled(String time) {
+    return 'Departs $time · scheduled';
+  }
+
+  @override
+  String arrivalDepartsInMinutes(int minutes, String time) {
+    return 'Departs $time · in $minutes min';
+  }
+
+  @override
+  String arrivalDepartsSoon(String time) {
+    return 'Departs $time · soon';
+  }
+
+  @override
+  String arrivalDepartedTimetable(String time) {
+    return 'Departed $time by the timetable';
+  }
+
+  @override
+  String arrivalDepartsNowTimetable(String time) {
+    return 'Departs $time · now by the timetable';
+  }
+
+  @override
   String arrivalDelayed(int minutes, String time) {
     return 'About $minutes min late · $time';
   }
@@ -519,6 +549,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String etaDepartsAt(String stop, String time) {
+    return 'Departs from $stop at $time';
+  }
+
+  @override
+  String get etaDepartDue => 'Departing now';
+
+  @override
   String etaArrivesAround(String stop, String time, int minutes) {
     return 'Should reach $stop around $time (about $minutes min late)';
   }
@@ -540,6 +578,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String stopNextDue(String time) {
     return 'Arriving soon · $time';
   }
+
+  @override
+  String stopNextDepartIn(int minutes, String time) {
+    return 'In about $minutes min · Departs $time';
+  }
+
+  @override
+  String stopNextDepartSoon(String time) {
+    return 'Departing soon · $time';
+  }
+
+  @override
+  String stopNextNowTimetable(String time) {
+    return 'Due now by the timetable · $time';
+  }
+
+  @override
+  String stopNextDepartNowTimetable(String time) {
+    return 'Departing now by the timetable · $time';
+  }
+
+  @override
+  String stopNextTimetable(String time) {
+    return '$time by the timetable';
+  }
+
+  @override
+  String get stopDepartedTimetable => 'Departed by the timetable';
 
   @override
   String get stopMine => 'My stop';
@@ -576,6 +642,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String statusEtaDue(String stop) {
     return 'Arriving at $stop soon';
+  }
+
+  @override
+  String statusEtaDepartIn(String stop, int minutes) {
+    return 'Departs from $stop in about $minutes min';
+  }
+
+  @override
+  String statusEtaDepartSoon(String stop) {
+    return 'Departs from $stop soon';
   }
 
   @override

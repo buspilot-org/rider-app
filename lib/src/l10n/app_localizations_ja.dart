@@ -130,6 +130,36 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String arrivalDueTimetable(String time) {
+    return '$time · 時刻表では まもなく';
+  }
+
+  @override
+  String arrivalDepartsScheduled(String time) {
+    return '$time 発 · 予定';
+  }
+
+  @override
+  String arrivalDepartsInMinutes(int minutes, String time) {
+    return '$time 発 · あと$minutes分';
+  }
+
+  @override
+  String arrivalDepartsSoon(String time) {
+    return '$time 発 · まもなく出発';
+  }
+
+  @override
+  String arrivalDepartedTimetable(String time) {
+    return '時刻表では $time 出発済み';
+  }
+
+  @override
+  String arrivalDepartsNowTimetable(String time) {
+    return '$time 発 · 時刻表では まもなく';
+  }
+
+  @override
   String arrivalDelayed(int minutes, String time) {
     return '約$minutes分遅れ · $time';
   }
@@ -492,6 +522,14 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String etaDepartsAt(String stop, String time) {
+    return '「$stop」を $time 出発予定';
+  }
+
+  @override
+  String get etaDepartDue => 'まもなく出発します';
+
+  @override
   String etaArrivesAround(String stop, String time, int minutes) {
     return '「$stop」に $time ごろ到着予定（約$minutes分遅れ）';
   }
@@ -513,6 +551,34 @@ class AppLocalizationsJa extends AppLocalizations {
   String stopNextDue(String time) {
     return 'まもなく到着 · $time';
   }
+
+  @override
+  String stopNextDepartIn(int minutes, String time) {
+    return 'あと約$minutes分 · $time 発';
+  }
+
+  @override
+  String stopNextDepartSoon(String time) {
+    return 'まもなく出発 · $time';
+  }
+
+  @override
+  String stopNextNowTimetable(String time) {
+    return '時刻表では まもなく · $time';
+  }
+
+  @override
+  String stopNextDepartNowTimetable(String time) {
+    return '時刻表では まもなく出発 · $time';
+  }
+
+  @override
+  String stopNextTimetable(String time) {
+    return '時刻表では $time';
+  }
+
+  @override
+  String get stopDepartedTimetable => '時刻表では 出発済み';
 
   @override
   String get stopMine => 'マイ停留所';
@@ -549,6 +615,16 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String statusEtaDue(String stop) {
     return 'まもなく$stopに到着します';
+  }
+
+  @override
+  String statusEtaDepartIn(String stop, int minutes) {
+    return '$stopを あと約$minutes分で出発します';
+  }
+
+  @override
+  String statusEtaDepartSoon(String stop) {
+    return 'まもなく$stopを出発します';
   }
 
   @override

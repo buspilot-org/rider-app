@@ -52,7 +52,8 @@ void main() {
     expect(find.text('Should reach Kitano-zaka around 07:55 (about 4 min late)'), findsOneWidget);
     // Shin-Kobe: the 07:30 bus has left, next is the 08:10 trip.
     expect(find.text('in 30 min', findRichText: true), findsOneWidget);
-    expect(find.text('Arrives at Shin-Kobe Station at 08:10'), findsOneWidget);
+    // The first stop of the trip: the bus departs there.
+    expect(find.text('Departs from Shin-Kobe Station at 08:10'), findsOneWidget);
     expect(find.text('As of ${_hm(mondayMorning)}'), findsOneWidget);
   });
 
