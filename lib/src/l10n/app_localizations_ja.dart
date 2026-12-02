@@ -868,4 +868,179 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get noticeSomeStop => 'フォローしていた停留所';
+
+  @override
+  String get findQuestion => 'どこへ行きますか？';
+
+  @override
+  String get findField => '停留所の名前で探す';
+
+  @override
+  String get findPrivacy =>
+      'エリアの時刻表を丸ごとこの端末に入れて、端末の中で探します。入力した文字や現在地は、端末の外に送りません。';
+
+  @override
+  String get findDestinationTitle => '行き先';
+
+  @override
+  String get findStartTitle => 'どこから乗りますか？';
+
+  @override
+  String findStartIntro(String stop) {
+    return '行き先は「$stop」。乗る停留所を選んでください。';
+  }
+
+  @override
+  String findFromIntro(String stop) {
+    return '「$stop」から乗ります。行き先を選んでください。';
+  }
+
+  @override
+  String get findHint => '停留所の名前（漢字・かな・ローマ字）';
+
+  @override
+  String findNoMatch(String query) {
+    return '「$query」に合う停留所はありません。';
+  }
+
+  @override
+  String get findInvitedNote => '招待コードで参加したバスは、検索には出ません。';
+
+  @override
+  String findPoles(int count) {
+    return 'のりば $countか所';
+  }
+
+  @override
+  String get findTimetableButton => '時刻表';
+
+  @override
+  String get timetableBadge => '時刻表';
+
+  @override
+  String timetableIn(int minutes) {
+    return '時刻表では あと$minutes分';
+  }
+
+  @override
+  String get timetableNow => '時刻表では まもなく';
+
+  @override
+  String get timetableNote =>
+      'Buspilot では時刻表だけを表示しています。時刻は予定の時刻で、バスの位置や遅れは表示されません。';
+
+  @override
+  String rideDepart(String time) {
+    return '$time 発';
+  }
+
+  @override
+  String rideArrive(String time, String stop) {
+    return '$time 着 $stop';
+  }
+
+  @override
+  String rideFrom(String stop) {
+    return '$stop から乗る';
+  }
+
+  @override
+  String rideNextStop(String stop) {
+    return '次は「$stop」';
+  }
+
+  @override
+  String rideToward(String headsign) {
+    return '$headsign 行き';
+  }
+
+  @override
+  String rideStopsBetween(int count, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '途中 $count停留所',
+      zero: '途中の停留所なし',
+    );
+    return '$_temp0・$minutes分';
+  }
+
+  @override
+  String get rideLater => 'その後';
+
+  @override
+  String get rideNoMoreToday => '今日はもうありません。';
+
+  @override
+  String get rideTomorrow => '明日';
+
+  @override
+  String get rideNone => 'この2つの停留所を直接結ぶバスは、この先1日ありません。乗り換えの案内はまだありません。';
+
+  @override
+  String get rideReturn => '帰りを探す';
+
+  @override
+  String get rideBoard => '乗る';
+
+  @override
+  String get rideAlight => '降りる';
+
+  @override
+  String get rideDetailTitle => 'このバス';
+
+  @override
+  String get stopDepartures => '次のバス';
+
+  @override
+  String get stopNoDepartures => 'この先1日、ここから出るバスはありません。';
+
+  @override
+  String get stopFindFromHere => 'ここから行き先を探す';
+
+  @override
+  String get dataTitle => '時刻表データ';
+
+  @override
+  String get dataIntro =>
+      'バス事業者や自治体が公開している時刻表です（GTFSデータリポジトリ経由）。Buspilot では時刻表として表示します。バスの現在地は含まれません。';
+
+  @override
+  String dataValid(String from, String to) {
+    return '$from〜$to の時刻表';
+  }
+
+  @override
+  String dataAsOf(String date) {
+    return '$date時点';
+  }
+
+  @override
+  String get dataTimetableOnly => '時刻表のみ';
+
+  @override
+  String dataLicence(String licence) {
+    return 'ライセンス: $licence';
+  }
+
+  @override
+  String dataChecked(String time) {
+    return '新しい時刻表を $time に確認しました';
+  }
+
+  @override
+  String get dataNone => 'この端末には、まだ時刻表データがありません。';
+
+  @override
+  String attributionLine(String publisher, String licence, String date) {
+    return '時刻表: $publisher（$licence）、$date時点。';
+  }
+
+  @override
+  String attributionSource(String provider, String processedBy) {
+    return '$providerより、$processedBy。';
+  }
+
+  @override
+  String get homeInviteTitle => '招待コードをお持ちですか？';
 }

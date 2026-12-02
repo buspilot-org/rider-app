@@ -1,4 +1,5 @@
 import 'package:buspilot_rider/src/app.dart';
+import 'package:buspilot_rider/src/area/area_service.dart';
 import 'package:buspilot_rider/src/data/live_api.dart';
 import 'package:buspilot_rider/src/platform/install_referrer.dart';
 import 'package:buspilot_rider/src/push/push_service.dart';
@@ -42,6 +43,7 @@ Future<AppState> pumpApp(
   String platform = 'android',
   InstallReferrer installReferrer = const NoInstallReferrer(),
   bool splash = false,
+  Areas? areas,
   bool start = true,
   bool settle = true,
 }) async {
@@ -58,6 +60,7 @@ Future<AppState> pumpApp(
     engine: engine,
     platform: platform,
     installReferrer: installReferrer,
+    areas: areas,
   );
   await tester.pumpWidget(RiderApp(state: state, links: links, splash: splash));
   if (start) await tester.runAsync(state.start);

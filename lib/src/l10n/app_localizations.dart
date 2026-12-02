@@ -1531,6 +1531,270 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'a stop you follow'**
   String get noticeSomeStop;
+
+  /// No description provided for @findQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Where do you want to go?'**
+  String get findQuestion;
+
+  /// No description provided for @findField.
+  ///
+  /// In en, this message translates to:
+  /// **'Search a stop name'**
+  String get findField;
+
+  /// No description provided for @findPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'The timetables of whole areas are kept on this phone and searched here. What you type and where you are never leave the phone.'**
+  String get findPrivacy;
+
+  /// No description provided for @findDestinationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Where to?'**
+  String get findDestinationTitle;
+
+  /// No description provided for @findStartTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Where do you get on?'**
+  String get findStartTitle;
+
+  /// No description provided for @findStartIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Going to “{stop}”: choose the stop where you get on'**
+  String findStartIntro(String stop);
+
+  /// No description provided for @findFromIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting on at “{stop}”: choose where you want to go'**
+  String findFromIntro(String stop);
+
+  /// No description provided for @findHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop name in kanji, kana or romaji'**
+  String get findHint;
+
+  /// No description provided for @findNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No stop matches “{query}”.'**
+  String findNoMatch(String query);
+
+  /// No description provided for @findInvitedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Buses you joined with an invite code are never shown in search.'**
+  String get findInvitedNote;
+
+  /// No description provided for @findPoles.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} poles'**
+  String findPoles(int count);
+
+  /// No description provided for @findTimetableButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Timetable'**
+  String get findTimetableButton;
+
+  /// No description provided for @timetableBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Timetable'**
+  String get timetableBadge;
+
+  /// No description provided for @timetableIn.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min by the timetable'**
+  String timetableIn(int minutes);
+
+  /// No description provided for @timetableNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Now by the timetable'**
+  String get timetableNow;
+
+  /// No description provided for @timetableNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Buspilot shows the timetable only. Times are as planned; where the bus is and delays are not shown.'**
+  String get timetableNote;
+
+  /// No description provided for @rideDepart.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} dep.'**
+  String rideDepart(String time);
+
+  /// No description provided for @rideArrive.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} arr. {stop}'**
+  String rideArrive(String time, String stop);
+
+  /// No description provided for @rideFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'from {stop}'**
+  String rideFrom(String stop);
+
+  /// No description provided for @rideNextStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Next stop: {stop}'**
+  String rideNextStop(String stop);
+
+  /// No description provided for @rideToward.
+  ///
+  /// In en, this message translates to:
+  /// **'To {headsign}'**
+  String rideToward(String headsign);
+
+  /// No description provided for @rideStopsBetween.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No stops in between} =1{1 stop in between} other{{count} stops in between}} · {minutes} min'**
+  String rideStopsBetween(int count, int minutes);
+
+  /// No description provided for @rideLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get rideLater;
+
+  /// No description provided for @rideNoMoreToday.
+  ///
+  /// In en, this message translates to:
+  /// **'No more buses today.'**
+  String get rideNoMoreToday;
+
+  /// No description provided for @rideTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow'**
+  String get rideTomorrow;
+
+  /// No description provided for @rideNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No bus goes directly between these two stops in the next day. Changing buses is not shown yet.'**
+  String get rideNone;
+
+  /// No description provided for @rideReturn.
+  ///
+  /// In en, this message translates to:
+  /// **'Find the way back'**
+  String get rideReturn;
+
+  /// No description provided for @rideBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'Get on'**
+  String get rideBoard;
+
+  /// No description provided for @rideAlight.
+  ///
+  /// In en, this message translates to:
+  /// **'Get off'**
+  String get rideAlight;
+
+  /// No description provided for @rideDetailTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This bus'**
+  String get rideDetailTitle;
+
+  /// No description provided for @stopDepartures.
+  ///
+  /// In en, this message translates to:
+  /// **'Next buses'**
+  String get stopDepartures;
+
+  /// No description provided for @stopNoDepartures.
+  ///
+  /// In en, this message translates to:
+  /// **'No bus leaves here in the next day.'**
+  String get stopNoDepartures;
+
+  /// No description provided for @stopFindFromHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a destination from here'**
+  String get stopFindFromHere;
+
+  /// No description provided for @dataTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Timetable data'**
+  String get dataTitle;
+
+  /// No description provided for @dataIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Open timetables published by bus operators and towns, through the GTFS data repository. Buspilot shows them as timetables; live positions are not included.'**
+  String get dataIntro;
+
+  /// No description provided for @dataValid.
+  ///
+  /// In en, this message translates to:
+  /// **'Timetables for {from} to {to}'**
+  String dataValid(String from, String to);
+
+  /// No description provided for @dataAsOf.
+  ///
+  /// In en, this message translates to:
+  /// **'As of {date}'**
+  String dataAsOf(String date);
+
+  /// No description provided for @dataTimetableOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Timetable only'**
+  String get dataTimetableOnly;
+
+  /// No description provided for @dataLicence.
+  ///
+  /// In en, this message translates to:
+  /// **'Licence: {licence}'**
+  String dataLicence(String licence);
+
+  /// No description provided for @dataChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked for new timetables at {time}'**
+  String dataChecked(String time);
+
+  /// No description provided for @dataNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No timetable data on this phone yet.'**
+  String get dataNone;
+
+  /// No description provided for @attributionLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Timetable: {publisher} ({licence}), as of {date}.'**
+  String attributionLine(String publisher, String licence, String date);
+
+  /// No description provided for @attributionSource.
+  ///
+  /// In en, this message translates to:
+  /// **'From the {provider}. {processedBy}.'**
+  String attributionSource(String provider, String processedBy);
+
+  /// No description provided for @homeInviteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Have an invite code?'**
+  String get homeInviteTitle;
 }
 
 class _AppLocalizationsDelegate
