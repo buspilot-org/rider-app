@@ -15,11 +15,7 @@ DateTime toyama(int h, int m, {int day = 23}) => DateTime.utc(2026, 11, day, h -
 
 AreaData _area() => AreaData.fromJson(areaFile(), version: 'v1');
 
-StopGroup _group(AreaData a, String ja) {
-  final g = a.stops.indexWhere((s) => s.name.ja == ja);
-  final group = a.stops[g].group;
-  return StopGroup(area: a, group: group, stopIndexes: a.groups[group]!);
-}
+StopGroup _group(AreaData a, String ja) => StopGroup.named(a, ja);
 
 void main() {
   setUpAll(initTimeZones);
@@ -103,7 +99,10 @@ void main() {
       // The west loop ends at pole 2 at 10:19: no departure there.
       expect(deps.any((d) => d.run.route.id == 'route-west' && d.position == 4), isFalse);
       // The weekday east trip left at 09:00, before now.
-      expect(deps.any((d) => d.run.route.id == 'route-east' && d.run.serviceDate == DateTime.utc(2026, 11, 23)), isFalse);
+      expect(
+        deps.any((d) => d.run.route.id == 'route-east' && d.run.serviceDate == DateTime.utc(2026, 11, 23)),
+        isFalse,
+      );
     });
 
     test('a trip after midnight belongs to the previous service date', () {
@@ -164,6 +163,57 @@ void main() {
       expect(departuresFrom(_group(a, '西町'), toyama(9, 0)), isEmpty);
       // Without the fields: the trip's headsign.
       expect(directRides(_group(_area(), '富山駅前'), _group(_area(), '西町'), toyama(9, 0)).first.headsign!.ja, '富山駅前');
+    });
+
+    test('a stop of the same name served by two operators is one stop, with both their buses', () {
+      // Plain JSON lists, as from the network.
+      final json = jsonDecode(jsonEncode(areaFile())) as Map<String, dynamic>;
+      final ops = json['operators'] as List;
+      ops.add({
+        ...(ops.first as Map),
+        'id': 'op-other',
+        'name': {'ja': '別の事業者', 'en': 'Other'},
+      });
+      (json['stops'] as List).addAll([
+        {
+          'id': 'other-eki',
+          'op': 1,
+          'name': {'ja': '富山駅前'},
+          'lon': 137.21,
+          'lat': 36.70,
+          'group': 6,
+        },
+        {
+          'id': 'other-hosp',
+          'op': 1,
+          'name': {'ja': '市民病院'},
+          'lon': 137.22,
+          'lat': 36.69,
+          'group': 7,
+        },
+      ]);
+      (json['routes'] as List).add({
+        'id': 'route-other',
+        'op': 1,
+        'name': {'ja': '病院線'},
+        'type': 3,
+      });
+      (json['patterns'] as List).add({
+        'route': 2,
+        'stops': [7, 8],
+        'times': [0, 0, 600, 600],
+      });
+      (json['calendars'] as List).add({'op': 1, 'weekdays': 127, 'start': '2026-04-01', 'end': '2027-03-31'});
+      (json['trips'] as List).add({'id': 'trip-other', 'pattern': 2, 'calendar': 2, 'start': 36600});
+      final a = AreaData.fromJson(json, version: 'v1');
+      final hits = StopIndex([a]).search('富山駅前');
+      expect(hits, hasLength(1));
+      expect(hits.single.poles, 3);
+      expect([for (final o in hits.single.operators) o.id], [toyamaOp, 'op-other']);
+      // The other operator's bus is the direct one.
+      final rides = directRides(hits.single, StopIndex([a]).search('市民病院').single, toyama(10, 1));
+      expect(rides.first.departure, toyama(10, 10));
+      expect(rides.first.run.operator.id, 'op-other');
     });
 
     test('nothing runs on removed dates', () {
@@ -237,8 +287,46 @@ void main() {
       final areas2 = fakeAreas(source2, cache: cache2);
       await areas2.start();
       expect(areas2.areas, isEmpty);
-      expect(cache2.catalogue?.etag, isNull);
+      expect(cache2.catalogue, isNull);
       expect(areas2.checkedAt, isNull);
+    });
+
+    test('an update cut off half-way: the phone still starts offline with the previous area', () async {
+      final source = FakeAreaSource();
+      final cache = MemoryAreaCache();
+      final areas = fakeAreas(source, cache: cache);
+      await areas.start();
+      // A new version is published; its download fails.
+      source
+        ..version = 'v2'
+        ..broken.add('/v1/public/areas/jp-16/v2.json');
+      await areas.sync(force: true);
+      expect(areas.areas.single.version, 'v1');
+      expect(areas.checkFailed, isTrue);
+      expect(cache.catalogue?.etag, '"cat-v1"');
+      expect(cache.files.keys, ['jp-16@v1']);
+      // Restart without network.
+      final offline = fakeAreas(FakeAreaSource()..offline = true, cache: cache);
+      await offline.start();
+      expect(offline.areas.single.version, 'v1');
+      // Later the download works: the next check asks in full and updates.
+      source.broken.clear();
+      await areas.sync(force: true);
+      expect(areas.areas.single.version, 'v2');
+      expect(cache.files.keys, ['jp-16@v2']);
+      expect(cache.catalogue?.etag, '"cat-v2"');
+    });
+
+    test('clear drops a running sync instead of waiting for it', () async {
+      final source = FakeAreaSource();
+      final cache = MemoryAreaCache();
+      final areas = fakeAreas(source, cache: cache);
+      final starting = areas.start();
+      await areas.clear();
+      await starting;
+      expect(areas.areas, isEmpty);
+      expect(cache.files, isEmpty);
+      expect(cache.catalogue, isNull);
     });
 
     test('the catalogue is public data: no rider data in any request', () async {

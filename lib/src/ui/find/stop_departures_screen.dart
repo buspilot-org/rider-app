@@ -42,6 +42,14 @@ class StopDeparturesScreen extends StatefulWidget {
 
 class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Ticking {
   @override
+  void initState() {
+    super.initState();
+    // A new timetable may have started (04:00 JST): check, at most every
+    // five minutes. The screen keeps the stops it was opened with.
+    AppScope.read(context).areas.sync();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final lang = context.lang;
@@ -63,9 +71,9 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: Text(
               [
-                stop.operator.name.resolve(lang),
+                for (final op in stop.operators) op.name.resolve(lang),
                 stop.area.name.resolve(lang),
-                if (stop.stopIndexes.length > 1) l.findPoles(stop.stopIndexes.length),
+                if (stop.poles > 1) l.findPoles(stop.poles),
               ].join(' · '),
             ),
           ),
@@ -106,7 +114,7 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
               ),
             _DepartureTile(key: ValueKey('dep-${d.run.key}-${d.position}'), departure: d, now: now),
           ],
-          AttributionBlock(area: stop.area, operators: [for (final d in departures) d.run.operator, stop.operator]),
+          AttributionBlock(area: stop.area, operators: [for (final d in departures) d.run.operator, ...stop.operators]),
         ],
       ),
     );
@@ -132,7 +140,10 @@ class _DepartureTile extends StatelessWidget {
     final headsign = d.headsign;
     final next = d.nextStop;
     return ListTile(
-      leading: SizedBox(width: 80, child: Text(areaTime(d.time, op), style: theme.textTheme.titleLarge, softWrap: false)),
+      leading: SizedBox(
+        width: 80,
+        child: Text(areaTime(d.time, op), style: theme.textTheme.titleLarge, softWrap: false),
+      ),
       title: Wrap(
         spacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,

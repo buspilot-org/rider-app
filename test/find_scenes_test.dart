@@ -63,7 +63,12 @@ Future<void> _app(WidgetTester tester, {required String lang, DateTime? now}) as
     mapStyleUrlDark: '',
     areas: fakeAreas(FakeAreaSource()),
   );
-  await tester.pumpWidget(RepaintBoundary(key: const Key('scene'), child: RiderApp(state: state)));
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: const Key('scene'),
+      child: RiderApp(state: state),
+    ),
+  );
   await tester.runAsync(state.start);
   await tester.pumpAndSettle();
 }

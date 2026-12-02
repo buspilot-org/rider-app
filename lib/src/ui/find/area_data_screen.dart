@@ -1,7 +1,6 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../area/area_data.dart';
 import '../../state/app_state.dart';
@@ -62,9 +61,7 @@ class AreaDataScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
               child: InkWell(
-                onTap: catalogue.credit.providerUrl == null
-                    ? null
-                    : () => launchUrl(Uri.parse(catalogue.credit.providerUrl!), mode: LaunchMode.externalApplication),
+                onTap: catalogue.credit.providerUrl == null ? null : () => openWebLink(catalogue.credit.providerUrl!),
                 child: Text(
                   l.attributionSource(
                     catalogue.credit.providerName.resolve(lang),
@@ -116,12 +113,9 @@ class _OperatorTile extends StatelessWidget {
       ),
       isThreeLine: true,
       trailing: a.licenceUrl == null && a.feedPageUrl == null ? null : const Icon(Icons.open_in_new),
-      onTap: () {
-        final url = a.licenceUrl ?? a.feedPageUrl;
-        final uri = url == null ? null : Uri.tryParse(url);
-        if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
-          launchUrl(uri, mode: LaunchMode.externalApplication);
-        }
+      onTap: switch (a.licenceUrl ?? a.feedPageUrl) {
+        final url? => () => openWebLink(url),
+        null => null,
       },
     );
   }

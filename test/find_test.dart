@@ -33,6 +33,8 @@ void main() {
 
     await _type(tester, 'sogawa');
     expect(find.text('Sogawa'), findsOneWidget);
+    // Search results name who published the stops too.
+    expect(find.textContaining('Timetable: 富山市 (CC0 1.0)', findRichText: true), findsOneWidget);
     // In English, the Japanese name under the romaji (the signs are Japanese).
     expect(find.text('総曲輪'), findsOneWidget);
     await tester.tap(find.text('Sogawa'));
@@ -64,7 +66,7 @@ void main() {
     expect(find.text('Get on'), findsOneWidget);
     expect(find.text('Get off'), findsOneWidget);
     expect(find.text('Grand Plaza'), findsOneWidget);
-    expect(find.textContaining('delays are not known'), findsOneWidget);
+    expect(find.textContaining('where the bus is and delays are not shown'), findsOneWidget);
 
     // Nothing about the search reached the server: only public files.
     expect(source.fileRequests, ['/v1/public/areas/jp-16/v1.json']);

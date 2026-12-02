@@ -205,6 +205,6 @@ class FakeAreaSource implements AreaSource {
   }
 }
 
-/// Areas backed by [source] and an in-memory cache, decoding on this thread.
+/// Areas backed by [source] and an in-memory cache, parsing on this thread.
 Areas fakeAreas(FakeAreaSource source, {MemoryAreaCache? cache, DateTime Function()? clock}) =>
-    Areas(source: source, cache: cache ?? MemoryAreaCache(), clock: clock, decode: decodeHere);
+    Areas(source: source, cache: cache ?? MemoryAreaCache(), clock: clock, parse: parseHere);

@@ -801,7 +801,6 @@ class AppState extends ChangeNotifier {
     // discarded through the generation.
     await _inflight;
     await api.deleteMyData();
-    await areas.clear();
     _erased = true;
     _generation++;
     for (final f in _feeds.values) {
@@ -826,6 +825,7 @@ class AppState extends ChangeNotifier {
     _tokenSub = null;
     await tryTo('push unregister', push.unregister);
     await tryTo('clearing the store', store.clear);
+    await tryTo('clearing the area files', areas.clear);
   }
 
   /// After [eraseMyData], once no page is on top of home: forgets what is

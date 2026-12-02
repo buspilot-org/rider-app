@@ -22,6 +22,14 @@ class RideResultsScreen extends StatefulWidget {
 
 class _RideResultsScreenState extends State<RideResultsScreen> with Ticking {
   @override
+  void initState() {
+    super.initState();
+    // A new timetable may have started (04:00 JST): check, at most every
+    // five minutes. The screen keeps the stops it was opened with.
+    AppScope.read(context).areas.sync();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final lang = context.lang;
@@ -79,7 +87,7 @@ class _RideResultsScreenState extends State<RideResultsScreen> with Ticking {
           ),
           AttributionBlock(
             area: widget.from.area,
-            operators: [for (final r in rides) r.run.operator, widget.from.operator, widget.to.operator],
+            operators: [for (final r in rides) r.run.operator, ...widget.from.operators, ...widget.to.operators],
           ),
         ],
       ),
@@ -165,7 +173,10 @@ class _RideRow extends StatelessWidget {
     final theme = Theme.of(context);
     return ListTile(
       onTap: () => _openDetail(context, ride),
-      leading: SizedBox(width: 80, child: Text(areaTime(ride.departure, op), style: theme.textTheme.titleLarge, softWrap: false)),
+      leading: SizedBox(
+        width: 80,
+        child: Text(areaTime(ride.departure, op), style: theme.textTheme.titleLarge, softWrap: false),
+      ),
       title: Wrap(
         spacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,

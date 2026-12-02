@@ -880,12 +880,6 @@ class AppLocalizationsJa extends AppLocalizations {
       'エリアの時刻表を丸ごとこの端末に入れて、端末の中で探します。入力した文字や現在地は、端末の外に送りません。';
 
   @override
-  String get findPreparing => '時刻表を準備しています…';
-
-  @override
-  String get findNotLoaded => '時刻表を読み込めませんでした。オンラインのときに、もう一度読み込みます。';
-
-  @override
   String get findDestinationTitle => '行き先';
 
   @override
@@ -933,7 +927,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get timetableNote =>
-      'この事業者は時刻表だけを公開していて、バスの位置は出していません。時刻は予定どおりの時刻で、遅れはわかりません。';
+      'Buspilot では時刻表だけを表示しています。時刻は予定の時刻で、バスの位置や遅れは表示されません。';
 
   @override
   String rideDepart(String time) {
@@ -962,7 +956,13 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String rideStopsBetween(int count, int minutes) {
-    return '途中 $count停留所・$minutes分';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '途中 $count停留所',
+      zero: '途中の停留所なし',
+    );
+    return '$_temp0・$minutes分';
   }
 
   @override

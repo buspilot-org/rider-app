@@ -61,7 +61,8 @@ class _FindSearchScreenState extends State<FindSearchScreen> {
     final results = [
       for (final g in areas.index.search(query))
         // Planning stays within one area file; never the fixed stop itself.
-        if (fixed == null || (g.area.id == fixed.area.id && g.group != fixed.group)) g,
+        if (fixed == null || (g.area.id == fixed.area.id && g.area.version == fixed.area.version && g.key != fixed.key))
+          g,
     ];
     final theme = Theme.of(context);
     final small = theme.textTheme.bodySmall;
@@ -116,9 +117,9 @@ class _FindSearchScreenState extends State<FindSearchScreen> {
                 title: StopNameText(g.name, style: theme.textTheme.titleMedium),
                 subtitle: Text(
                   [
-                    g.operator.name.resolve(lang),
+                    for (final op in g.operators) op.name.resolve(lang),
                     g.area.name.resolve(lang),
-                    if (g.stopIndexes.length > 1) l.findPoles(g.stopIndexes.length),
+                    if (g.poles > 1) l.findPoles(g.poles),
                   ].join(' · '),
                 ),
                 trailing: IconButton(
@@ -129,8 +130,17 @@ class _FindSearchScreenState extends State<FindSearchScreen> {
                 ),
                 onTap: () => _pick(g),
               ),
+          // Who published the stops listed (gtfs-data.jp terms).
+          for (final area in {for (final g in results) g.area.id: g.area}.values)
+            AttributionBlock(
+              area: area,
+              operators: [
+                for (final g in results)
+                  if (g.area.id == area.id) ...g.operators,
+              ],
+            ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             child: Text(l.findInvitedNote, style: small),
           ),
         ],

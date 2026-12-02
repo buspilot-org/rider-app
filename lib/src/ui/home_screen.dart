@@ -160,7 +160,8 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
           padding: const EdgeInsets.only(bottom: 88),
           children: [
             const UpdatedLine(),
-            if (state.areas.enabled) const FindCard(),
+            // Once timetables are on the phone: never a card that cannot be used.
+            if (state.areas.areas.isNotEmpty) const FindCard(),
             if (!hasRoutes) const _EmptyState(),
             if (hasRoutes) ...[
               _Header(l.myStops),
@@ -483,8 +484,8 @@ class _EmptyState extends StatelessWidget {
           ],
           // Next to "Where do you want to go?" an empty home is not empty:
           // the invite code is one more way in, not the only one.
-          if (!AppScope.of(context).areas.enabled) ...[const BrandMark(size: 64), const SizedBox(height: 16)],
-          Text(AppScope.of(context).areas.enabled ? l.homeInviteTitle : l.homeEmptyTitle, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+          if (AppScope.of(context).areas.areas.isEmpty) ...[const BrandMark(size: 64), const SizedBox(height: 16)],
+          Text(AppScope.of(context).areas.areas.isNotEmpty ? l.homeInviteTitle : l.homeEmptyTitle, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: 8),
           Text(l.homeEmptyBody, textAlign: TextAlign.center),
           const SizedBox(height: 24),

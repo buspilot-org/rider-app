@@ -9,7 +9,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../area/area_data.dart';
 import '../../area/area_search.dart';
-import '../../state/app_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'find_search_screen.dart';
@@ -139,7 +138,7 @@ class AttributionBlock extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: InkWell(
-                  onTap: op.attribution.licenceUrl == null ? null : () => _open(op.attribution.licenceUrl!),
+                  onTap: op.attribution.licenceUrl == null ? null : () => openWebLink(op.attribution.licenceUrl!),
                   // Tapping the line opens the licence.
                   child: Text(
                     l.attributionLine(
@@ -152,7 +151,7 @@ class AttributionBlock extends StatelessWidget {
                 ),
               ),
           InkWell(
-            onTap: credit.providerUrl == null ? null : () => _open(credit.providerUrl!),
+            onTap: credit.providerUrl == null ? null : () => openWebLink(credit.providerUrl!),
             child: Text(
               l.attributionSource(credit.providerName.resolve(lang), credit.processedBy.resolve(lang)),
               style: style,
@@ -162,12 +161,14 @@ class AttributionBlock extends StatelessWidget {
       ),
     );
   }
+}
 
-  static Future<void> _open(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null || !(uri.scheme == 'https' || uri.scheme == 'http')) return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
+/// Opens a publisher's, licence or repository page in the browser; only
+/// http(s) links from the data are followed.
+Future<void> openWebLink(String url) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null || !(uri.scheme == 'https' || uri.scheme == 'http')) return;
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
 /// Home: "Where do you want to go?" and a search field that opens search.
@@ -178,9 +179,7 @@ class FindCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final areas = AppScope.of(context).areas;
     final theme = Theme.of(context);
-    final ready = areas.areas.isNotEmpty;
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       child: Padding(
@@ -196,7 +195,7 @@ class FindCard extends StatelessWidget {
               child: InkWell(
                 key: const ValueKey('find-field'),
                 borderRadius: BorderRadius.circular(28),
-                onTap: ready ? () => openFind(context) : null,
+                onTap: () => openFind(context),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   child: Row(
@@ -205,7 +204,7 @@ class FindCard extends StatelessWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          ready ? l.findField : (areas.checkFailed ? l.findNotLoaded : l.findPreparing),
+                          l.findField,
                           style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                         ),
                       ),

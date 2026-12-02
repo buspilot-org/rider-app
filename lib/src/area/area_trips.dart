@@ -14,8 +14,10 @@ DateTime serviceDateOf(tz.Location loc, DateTime now) {
 }
 
 /// Midnight of the service date [day] in [loc], as a UTC instant.
-DateTime _midnight(tz.Location loc, DateTime day) =>
-    DateTime.fromMicrosecondsSinceEpoch(tz.TZDateTime(loc, day.year, day.month, day.day).microsecondsSinceEpoch, isUtc: true);
+DateTime _midnight(tz.Location loc, DateTime day) => DateTime.fromMicrosecondsSinceEpoch(
+  tz.TZDateTime(loc, day.year, day.month, day.day).microsecondsSinceEpoch,
+  isUtc: true,
+);
 
 /// One trip of the timetable on one service date.
 class TripRun {
@@ -132,7 +134,7 @@ List<Departure> departuresFrom(StopGroup stop, DateTime now, {Duration within = 
 /// soonest first. A trip that passes [from] twice (a loop) gives the ride
 /// that arrives first, boarding as late as possible.
 List<Ride> directRides(StopGroup from, StopGroup to, DateTime now, {Duration within = const Duration(hours: 30)}) {
-  if (from.area.id != to.area.id || from.area.version != to.area.version || from.group == to.group) return const [];
+  if (from.area.id != to.area.id || from.area.version != to.area.version || from.key == to.key) return const [];
   final area = from.area;
   final end = now.add(within);
   final fromSet = from.stopIndexes.toSet();

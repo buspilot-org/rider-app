@@ -1550,18 +1550,6 @@ abstract class AppLocalizations {
   /// **'The timetables of whole areas are kept on this phone and searched here. What you type and where you are never leave the phone.'**
   String get findPrivacy;
 
-  /// No description provided for @findPreparing.
-  ///
-  /// In en, this message translates to:
-  /// **'Getting the timetables ready…'**
-  String get findPreparing;
-
-  /// No description provided for @findNotLoaded.
-  ///
-  /// In en, this message translates to:
-  /// **'The timetables could not be loaded. The app tries again when you are online.'**
-  String get findNotLoaded;
-
   /// No description provided for @findDestinationTitle.
   ///
   /// In en, this message translates to:
@@ -1637,7 +1625,7 @@ abstract class AppLocalizations {
   /// No description provided for @timetableNote.
   ///
   /// In en, this message translates to:
-  /// **'This operator shares its timetable only, not where the bus is. Times are as planned; delays are not known.'**
+  /// **'Buspilot shows the timetable only. Times are as planned; where the bus is and delays are not shown.'**
   String get timetableNote;
 
   /// No description provided for @rideDepart.

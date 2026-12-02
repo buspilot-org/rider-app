@@ -248,15 +248,22 @@ class MemoryAreaCache implements AreaCache {
   }
 }
 
-/// Decodes JSON text; large files off the UI thread.
+/// Decodes JSON text (the catalogue: small).
 typedef JsonDecoder = Future<Json> Function(String text);
 
-Future<Json> decodeInIsolate(String text) =>
-    text.length < 64 * 1024 ? Future.value(_decode(text)) : Isolate.run(() => _decode(text));
+/// Parses an area file's text.
+typedef AreaParser = Future<AreaData> Function(String text, String version);
 
 Json _decode(String text) => (jsonDecode(text) as Map).cast<String, dynamic>();
 
 Future<Json> decodeHere(String text) async => _decode(text);
+
+/// Decodes and builds an area file off the UI thread: tens of thousands of
+/// rows would otherwise stall the screen.
+Future<AreaData> parseInIsolate(String text, String version) =>
+    Isolate.run(() => AreaData.fromJson(_decode(text), version: version));
+
+Future<AreaData> parseHere(String text, String version) async => AreaData.fromJson(_decode(text), version: version);
 
 /// The areas on this phone: loaded from the cache at start, refreshed from
 /// the catalogue. All areas are kept while there are few (Hyogo and Toyama);
@@ -266,11 +273,13 @@ class Areas extends ChangeNotifier {
     required AreaSource? source,
     required AreaCache cache,
     DateTime Function()? clock,
-    JsonDecoder decode = decodeInIsolate,
+    JsonDecoder decode = decodeHere,
+    AreaParser parse = parseInIsolate,
   }) : _source = source, // ignore: prefer_initializing_formals
        _cache = cache, // ignore: prefer_initializing_formals
        _clock = clock ?? DateTime.now,
-       _decode = decode; // ignore: prefer_initializing_formals
+       _decode = decode, // ignore: prefer_initializing_formals
+       _parse = parse; // ignore: prefer_initializing_formals
 
   /// No engine configured: no open data in this build.
   Areas.disabled() : this(source: null, cache: MemoryAreaCache());
@@ -279,6 +288,7 @@ class Areas extends ChangeNotifier {
   final AreaCache _cache;
   final DateTime Function() _clock;
   final JsonDecoder _decode;
+  final AreaParser _parse;
 
   /// The catalogue answers with `max-age=300`: asking more often than that
   /// would only hit the cache in between.
@@ -292,12 +302,16 @@ class Areas extends ChangeNotifier {
   /// When the catalogue last answered (200 or 304).
   DateTime? checkedAt;
 
-  /// The last check failed (offline or server); the stored areas are used.
+  /// The last check failed (offline, server, or an area did not arrive);
+  /// the stored areas are used.
   bool checkFailed = false;
   bool syncing = false;
   Future<void>? _running;
   bool _started = false;
   StopIndex? _index;
+
+  /// Bumped by [clear]: a sync still running from before must not write.
+  int _generation = 0;
 
   /// Loaded area files, sorted by id.
   List<AreaData> get areas => [for (final id in _loaded.keys.toList()..sort()) _loaded[id]!];
@@ -306,27 +320,37 @@ class Areas extends ChangeNotifier {
 
   StopIndex get index => _index ??= StopIndex(areas);
 
-  /// Loads what is stored, then checks for news. Once.
+  /// Loads what is stored, then checks for news. Once; later calls check
+  /// again (at most every [minInterval]).
   Future<void> start() async {
-    if (_started || !enabled) return;
+    if (!enabled) return;
+    if (_started) return sync();
     _started = true;
+    final gen = _generation;
+    AreaCatalogue? stored;
     try {
-      final stored = await _cache.readCatalogue();
-      if (stored != null) {
-        catalogue = AreaCatalogue.fromJson(await _decode(stored.body));
-        for (final a in catalogue!.areas) {
-          final text = await _cache.readFile(a.id, a.version);
-          if (text != null) _put(AreaData.fromJson(await _decode(text), version: a.version));
-        }
-        notifyListeners();
-      }
+      final c = await _cache.readCatalogue();
+      if (c != null) stored = AreaCatalogue.fromJson(await _decode(c.body));
     } catch (e) {
-      // A damaged cache: start over from the server.
-      debugPrint('Stored areas not read: $e');
-      catalogue = null;
-      _loaded.clear();
-      await _cache.clear();
+      // A damaged catalogue: ask the server in full.
+      debugPrint('Stored area catalogue not read: $e');
     }
+    if (gen != _generation) return;
+    catalogue = stored;
+    for (final a in stored?.areas ?? const <AreaInfo>[]) {
+      try {
+        final text = await _cache.readFile(a.id, a.version);
+        if (text != null) {
+          final data = await _parse(text, a.version);
+          if (gen != _generation) return;
+          _put(data);
+        }
+      } catch (e) {
+        // This one area is downloaded again; the others stay.
+        debugPrint('Stored area ${a.id} not read: $e');
+      }
+    }
+    notifyListeners();
     await sync(force: true);
   }
 
@@ -340,58 +364,76 @@ class Areas extends ChangeNotifier {
   }
 
   Future<void> _sync() async {
+    final gen = _generation;
+    final before = catalogue;
     syncing = true;
     notifyListeners();
+    var failed = false;
     try {
       final stored = await _cache.readCatalogue();
-      var answer = await _source!.fetchCatalogue(etag: _loaded.isEmpty && catalogue == null ? null : stored?.etag);
+      final hasAll = catalogue != null && catalogue!.areas.every((a) => _loaded[a.id]?.version == a.version);
+      // Ask with the ETag only when every area of the stored catalogue is
+      // here: a 304 then really means "nothing to do".
+      var answer = await _source!.fetchCatalogue(etag: hasAll ? stored?.etag : null);
       if (answer.body == null && stored == null) answer = await _source.fetchCatalogue();
       final body = answer.body ?? stored!.body;
       final fresh = AreaCatalogue.fromJson(await _decode(body));
-      if (answer.body != null) await _cache.writeCatalogue(body, answer.etag);
+      if (gen != _generation) return;
       catalogue = fresh;
       checkedAt = _clock();
-      var gone = false;
       for (final a in fresh.areas) {
         if (_loaded[a.id]?.version == a.version) continue;
         try {
           var text = await _cache.readFile(a.id, a.version);
+          final AreaData data;
           if (text == null) {
             text = await _source.fetchAreaFile(a.url);
             // Parsed before it is stored: a broken download is never kept.
-            final data = AreaData.fromJson(await _decode(text), version: a.version);
+            data = await _parse(text, a.version);
+            if (gen != _generation) return;
             await _cache.writeFile(a.id, a.version, text);
-            _put(data);
           } else {
-            _put(AreaData.fromJson(await _decode(text), version: a.version));
+            data = await _parse(text, a.version);
           }
+          if (gen != _generation) return;
+          _put(data);
+          notifyListeners();
         } on AreaFileGone {
-          gone = true;
+          // The catalogue was older than the files: ask again next time.
+          failed = true;
+          checkedAt = null;
+        } catch (e) {
+          // This area keeps its old version; the others go on.
+          debugPrint('Area ${a.id} not updated: $e');
+          failed = true;
         }
       }
-      final keep = {for (final a in fresh.areas) a.id: a.version};
-      final dropped = _loaded.keys.where((id) => !keep.containsKey(id)).toList();
+      if (gen != _generation) return;
+      final keep = {for (final a in fresh.areas) a.id};
+      final dropped = _loaded.keys.where((id) => !keep.contains(id)).toList();
       for (final id in dropped) {
         _loaded.remove(id);
         _index = null;
       }
+      // The catalogue is stored only once every area it names is stored
+      // too: an update cut off half-way leaves the phone with the previous
+      // catalogue and files, which it can still start from offline.
+      if (!failed && answer.body != null) await _cache.writeCatalogue(body, answer.etag);
       // Keep the version still in use when the new one did not arrive.
       await _cache.prune({
         for (final a in _loaded.values) '${a.id}@${a.version}',
-        for (final e in keep.entries) '${e.key}@${e.value}',
+        // What the stored catalogue still names, while it is the old one.
+        for (final a in (failed ? before : fresh)?.areas ?? const <AreaInfo>[]) '${a.id}@${a.version}',
       });
-      if (gone) {
-        // The catalogue was older than the files: ask again in full next time.
-        await _cache.writeCatalogue(body, null);
-        checkedAt = null;
-      }
-      checkFailed = false;
+      checkFailed = failed;
     } catch (e) {
       debugPrint('Areas not updated: $e');
-      checkFailed = true;
+      if (gen == _generation) checkFailed = true;
     } finally {
-      syncing = false;
-      notifyListeners();
+      if (gen == _generation) {
+        syncing = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -401,15 +443,19 @@ class Areas extends ChangeNotifier {
   }
 
   /// Forgets the stored areas (they hold nothing about the rider; this is
-  /// for "delete my data", which empties the app).
+  /// for "delete my data", which empties the app). A sync still running
+  /// is dropped, not waited for.
   Future<void> clear() async {
-    await _running;
-    await _cache.clear();
+    _generation++;
+    _running = null;
+    syncing = false;
     _loaded.clear();
     _index = null;
     catalogue = null;
     checkedAt = null;
+    checkFailed = false;
     _started = false;
     notifyListeners();
+    await _cache.clear();
   }
 }

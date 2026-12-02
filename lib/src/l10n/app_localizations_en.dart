@@ -929,13 +929,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'The timetables of whole areas are kept on this phone and searched here. What you type and where you are never leave the phone.';
 
   @override
-  String get findPreparing => 'Getting the timetables ready…';
-
-  @override
-  String get findNotLoaded =>
-      'The timetables could not be loaded. The app tries again when you are online.';
-
-  @override
   String get findDestinationTitle => 'Where to?';
 
   @override
@@ -984,7 +977,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get timetableNote =>
-      'This operator shares its timetable only, not where the bus is. Times are as planned; delays are not known.';
+      'Buspilot shows the timetable only. Times are as planned; where the bus is and delays are not shown.';
 
   @override
   String rideDepart(String time) {

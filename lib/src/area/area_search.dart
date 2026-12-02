@@ -3,22 +3,44 @@
 
 import 'area_data.dart';
 
-/// A stop as riders see it: one name, one or more poles (a pole group).
+/// A stop as riders see it: one Japanese name in one area, with all its
+/// poles, of every operator that stops there (pole groups in the file are
+/// per operator; a station served by three operators is still one stop to
+/// a rider, and any of their buses may be the direct one).
 class StopGroup {
-  StopGroup({required this.area, required this.group, required this.stopIndexes});
+  StopGroup({required this.area, required this.stopIndexes});
+
+  /// The stops of [area] named [ja].
+  factory StopGroup.named(AreaData area, String ja) => StopGroup(
+    area: area,
+    stopIndexes: [
+      for (var i = 0; i < area.stops.length; i++)
+        if (area.stops[i].name.ja == ja) i,
+    ],
+  );
 
   final AreaData area;
-  final int group;
 
   /// The poles, indexes into [AreaData.stops].
   final List<int> stopIndexes;
 
   AreaStop get first => area.stops[stopIndexes.first];
   AreaName get name => first.name;
-  AreaOperator get operator => area.operators[first.op];
 
-  /// Stable across app starts for the same area version.
-  String get key => '${area.id}:$group';
+  /// Operators stopping here, in file order.
+  List<AreaOperator> get operators => [
+    for (final op in {for (final s in stopIndexes) area.stops[s].op}.toList()..sort()) area.operators[op],
+  ];
+
+  /// For the service day: all operators of one area share a time zone in
+  /// practice (Japan).
+  AreaOperator get operator => operators.first;
+
+  /// Number of poles riders can tell apart (per operator's pole group).
+  int get poles => stopIndexes.length;
+
+  /// Stable across app starts for the same area.
+  String get key => '${area.id}:${name.ja}';
 
   @override
   bool operator ==(Object other) => other is StopGroup && other.key == key && other.area.version == area.version;
@@ -175,8 +197,12 @@ class _Keys {
 class StopIndex {
   StopIndex(List<AreaData> areas) {
     for (final a in areas) {
-      for (final e in a.groups.entries) {
-        final g = StopGroup(area: a, group: e.key, stopIndexes: e.value);
+      final byName = <String, List<int>>{};
+      for (var i = 0; i < a.stops.length; i++) {
+        (byName[a.stops[i].name.ja] ??= []).add(i);
+      }
+      for (final stops in byName.values) {
+        final g = StopGroup(area: a, stopIndexes: stops);
         _entries.add((group: g, keys: _Keys(g.name)));
       }
     }

@@ -69,7 +69,7 @@ class SettingsScreen extends StatelessWidget {
                 trailing: TextButton(onPressed: () => _removeRoute(context, r), child: Text(l.removeRoute)),
               ),
           ],
-          if (state.areas.enabled)
+          if (state.areas.catalogue != null)
             ListTile(
               key: const ValueKey('area-data'),
               leading: const Icon(Icons.table_chart_outlined),
