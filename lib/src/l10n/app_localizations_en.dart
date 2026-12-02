@@ -380,7 +380,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyText =>
-      'Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on) and the stops you follow. It never stores your name, email, phone number or location. Everything is deleted 90 days after you last opened the app. The button below deletes all of it from the server and from this phone right away.';
+      'Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on) and the stops you follow. It never stores your name, email, phone number or location. If you let Buspilot use your position to find stops near you, it is used on this phone only and never sent. Everything is deleted 90 days after you last opened the app. The button below deletes all of it from the server and from this phone right away.';
 
   @override
   String get deleteData => 'Delete my data';
@@ -1160,7 +1160,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get nearbyNoPosition =>
-      'Your position is not known. Pick a stop on the map, or search by name.';
+      'Your position is not known. Pick a stop on the map, or search by name. To use your position, allow location for Buspilot in the phone settings.';
 
   @override
   String get nearbyPickOnMap => 'Tap a stop on the map to see its next buses.';

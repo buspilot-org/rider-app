@@ -120,7 +120,7 @@ void main() {
     expect(find.text('近くの停留所を見つけるためだけに、この端末の中で使います。現在地はどこにも送りません。'), findsOneWidget);
     await tester.tap(find.text('次へ'));
     await tester.pumpAndSettle();
-    expect(find.text('現在地が分かりません。地図で停留所を選ぶか、名前で探してください。'), findsOneWidget);
+    expect(find.text('現在地が分かりません。地図で停留所を選ぶか、名前で探してください。現在地を使うには、端末の設定で Buspilot に位置情報を許可してください。'), findsOneWidget);
     expect(find.byKey(const ValueKey('nearby-search')), findsOneWidget);
   });
 

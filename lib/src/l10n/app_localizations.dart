@@ -719,7 +719,7 @@ abstract class AppLocalizations {
   /// No description provided for @privacyText.
   ///
   /// In en, this message translates to:
-  /// **'Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on) and the stops you follow. It never stores your name, email, phone number or location. Everything is deleted 90 days after you last opened the app. The button below deletes all of it from the server and from this phone right away.'**
+  /// **'Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on) and the stops you follow. It never stores your name, email, phone number or location. If you let Buspilot use your position to find stops near you, it is used on this phone only and never sent. Everything is deleted 90 days after you last opened the app. The button below deletes all of it from the server and from this phone right away.'**
   String get privacyText;
 
   /// No description provided for @deleteData.
@@ -1901,7 +1901,7 @@ abstract class AppLocalizations {
   /// No description provided for @nearbyNoPosition.
   ///
   /// In en, this message translates to:
-  /// **'Your position is not known. Pick a stop on the map, or search by name.'**
+  /// **'Your position is not known. Pick a stop on the map, or search by name. To use your position, allow location for Buspilot in the phone settings.'**
   String get nearbyNoPosition;
 
   /// No description provided for @nearbyPickOnMap.

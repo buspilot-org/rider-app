@@ -363,7 +363,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get privacyText =>
-      'Buspilotにアカウントは必要ありません。サーバーに保存されるのは、この端末の匿名ID、言語、プッシュトークン（通知を有効にした場合）、フォローしている停留所だけです。名前・メールアドレス・電話番号・位置情報は保存しません。最後にアプリを開いてから90日後にすべて削除されます。下のボタンで、これらすべてをサーバーとこの端末からすぐに削除できます。';
+      'Buspilotにアカウントは必要ありません。サーバーに保存されるのは、この端末の匿名ID、言語、プッシュトークン（通知を有効にした場合）、フォローしている停留所だけです。名前・メールアドレス・電話番号・位置情報は保存しません。近くの停留所を探すために現在地を使うことを許可した場合も、現在地はこの端末の中だけで使い、送りません。最後にアプリを開いてから90日後にすべて削除されます。下のボタンで、これらすべてをサーバーとこの端末からすぐに削除できます。';
 
   @override
   String get deleteData => 'データを削除';
@@ -1104,7 +1104,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get nearbyAskBody => '近くの停留所を見つけるためだけに、この端末の中で使います。現在地はどこにも送りません。';
 
   @override
-  String get nearbyNoPosition => '現在地が分かりません。地図で停留所を選ぶか、名前で探してください。';
+  String get nearbyNoPosition =>
+      '現在地が分かりません。地図で停留所を選ぶか、名前で探してください。現在地を使うには、端末の設定で Buspilot に位置情報を許可してください。';
 
   @override
   String get nearbyPickOnMap => '地図の停留所をタップすると、次のバスが出ます。';
