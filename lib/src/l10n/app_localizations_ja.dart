@@ -975,7 +975,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get rideTomorrow => '明日';
 
   @override
-  String get rideNone => 'この2つの停留所を直接結ぶバスは、この先1日ありません。乗り換えの案内はまだありません。';
+  String get rideNone => 'この2つの停留所の間は、この先1日、乗り換え1回でも行けるバスがありません。';
 
   @override
   String get rideReturn => '帰りを探す';
@@ -1043,4 +1043,51 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get homeInviteTitle => '招待コードをお持ちですか？';
+
+  @override
+  String get transferIntro => '直通のバスはありません。1回乗り換えで行けます。';
+
+  @override
+  String transferAt(String stop, int minutes) {
+    return '「$stop」で乗り換え・待ち$minutes分';
+  }
+
+  @override
+  String get transferOtherPole => '次のバスは、同じ名前の別ののりばから出ます。';
+
+  @override
+  String transferTotal(int minutes) {
+    return '全体で$minutes分';
+  }
+
+  @override
+  String get findFollow => 'このバスが近づいたら知らせる';
+
+  @override
+  String findFollowThisBus(String time) {
+    return 'このバスだけ（$time 発）';
+  }
+
+  @override
+  String findFollowRoute(String route) {
+    return 'この停留所の$routeすべて';
+  }
+
+  @override
+  String get findFollowWhen => 'いつ知らせるか';
+
+  @override
+  String get findFollowWeekdays => '月〜金';
+
+  @override
+  String get findFollowTimetable => '時刻表だけのデータです。通知は予定の時刻をもとに届きます。遅れは分かりません。';
+
+  @override
+  String get findFollowSave => '知らせる';
+
+  @override
+  String get findFollowSaved => 'ホームに追加しました';
+
+  @override
+  String get findFollowExisting => 'この停留所のこのバスは、もう通知を受け取る設定になっています。';
 }

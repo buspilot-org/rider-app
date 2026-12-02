@@ -205,7 +205,7 @@ class SupabaseApi implements BuspilotApi {
       client
           .from('operator')
           .select(
-            'id,name,timezone,languages,branding,default_visibility,'
+            'id,name,timezone,languages,branding,default_visibility,source,'
             'operator_link(id,label,url,sort_order)',
           ),
       // Routes of joined operators and followed routes only; reading `route`

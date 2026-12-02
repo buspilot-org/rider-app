@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../area/area_search.dart';
+import '../../area/area_transfers.dart';
 import '../../area/area_trips.dart';
 import '../../state/app_state.dart';
 import '../widgets.dart';
@@ -39,6 +40,8 @@ class _RideResultsScreenState extends State<RideResultsScreen> with Ticking {
     // By service day: tonight's bus after midnight is still today's.
     bool isToday(Ride r) => !r.run.serviceDate.isAfter(today);
 
+    // Only when no bus goes directly: one change at a stop of the same name.
+    final transfers = rides.isEmpty ? oneChangeRides(widget.from, widget.to, now) : const <Transfer>[];
     final todays = rides.where(isToday).toList();
     final later = rides.where((r) => !isToday(r)).take(3).toList();
     final theme = Theme.of(context);
@@ -47,12 +50,25 @@ class _RideResultsScreenState extends State<RideResultsScreen> with Ticking {
       appBar: AppBar(title: Text('${widget.from.name.resolve(lang)} → ${widget.to.name.resolve(lang)}')),
       body: ListView(
         children: [
-          if (rides.isEmpty)
+          if (rides.isEmpty && transfers.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
               child: Text(l.rideNone, style: theme.textTheme.bodyLarge),
             )
-          else if (todays.isNotEmpty) ...[
+          else if (rides.isEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Text(l.transferIntro, style: theme.textTheme.bodyLarge),
+            ),
+            for (final (i, t) in transfers.indexed) ...[
+              if (!isToday(t.first) && (i == 0 || isToday(transfers[i - 1].first)))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Text(l.rideTomorrow, style: header),
+                ),
+              TransferCard(key: ValueKey('transfer-${t.key}'), transfer: t, now: now),
+            ],
+          ] else if (todays.isNotEmpty) ...[
             RideCard(key: ValueKey('ride-${todays.first.run.key}'), ride: todays.first, now: now),
             if (todays.length > 1) ...[
               Padding(
@@ -87,7 +103,12 @@ class _RideResultsScreenState extends State<RideResultsScreen> with Ticking {
           ),
           AttributionBlock(
             area: widget.from.area,
-            operators: [for (final r in rides) r.run.operator, ...widget.from.operators, ...widget.to.operators],
+            operators: [
+              for (final r in rides) r.run.operator,
+              for (final t in transfers) ...[t.first.run.operator, t.second.run.operator],
+              ...widget.from.operators,
+              ...widget.to.operators,
+            ],
           ),
         ],
       ),
@@ -192,6 +213,106 @@ class _RideRow extends StatelessWidget {
         ].join(' · '),
       ),
       trailing: const Icon(Icons.chevron_right),
+    );
+  }
+}
+
+/// Two buses with one change: each leg as when and where to get on and
+/// off, and the change in between with the wait. Tapping a leg opens it.
+class TransferCard extends StatelessWidget {
+  const TransferCard({super.key, required this.transfer, required this.now});
+
+  final Transfer transfer;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final lang = context.lang;
+    final theme = Theme.of(context);
+    final t = transfer;
+    final countdown = timetableCountdown(context, t.departure, now);
+    Widget leg(Ride r, String key) {
+      final op = r.run.operator;
+      final headsign = r.headsign;
+      return InkWell(
+        key: ValueKey(key),
+        onTap: () => _openDetail(context, r),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  AreaRouteChip(route: r.run.route),
+                  if (headsign != null) Text(l.rideToward(headsign.resolve(lang))),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${l.rideDepart(areaTime(r.departure, op))}  ${l.rideFrom(r.fromStop.name.resolve(lang))}',
+                style: theme.textTheme.titleMedium,
+              ),
+              Text(l.rideArrive(areaTime(r.arrival, op), r.toStop.name.resolve(lang))),
+              Text(l.rideNextStop(r.nextStop.name.resolve(lang)), style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            leg(t.first, 'transfer-leg1-${t.key}'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.transfer_within_a_station, size: 20, color: theme.colorScheme.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l.transferAt(t.first.toStop.name.resolve(lang), t.wait.inMinutes),
+                          style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.primary),
+                        ),
+                        if (t.otherPole) Text(l.transferOtherPole, style: theme.textTheme.bodySmall),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            leg(t.second, 'transfer-leg2-${t.key}'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const TimetableBadge(),
+                  if (countdown != null) Text(countdown),
+                  Text(l.transferTotal(t.duration.inMinutes), style: theme.textTheme.bodySmall),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

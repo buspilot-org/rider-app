@@ -4,6 +4,7 @@ import '../data/arrivals.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
+import 'find/find_widgets.dart' show TimetableBadge, timetableCountdown;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -102,9 +103,12 @@ class StopCard extends StatelessWidget {
     final visit = next.next;
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final status = stopStatus(visit, now);
+    // An open timetable (server#46) has no live data: no status, no bus on
+    // its way, only the 時刻表 label.
+    final timetableOnly = op?.isImported ?? false;
+    final status = timetableOnly ? null : stopStatus(visit, now);
     final colors = status == null ? null : stopStatusColors(context, status);
-    final progress = visit == null ? null : tripProgress(visit, op, now);
+    final progress = visit == null || timetableOnly ? null : tripProgress(visit, op, now);
     final offRoute = visit?.instance?.offRouteSince;
 
     return Card(
@@ -129,7 +133,10 @@ class StopCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (status != null) ...[
+                    if (timetableOnly) ...[
+                      const SizedBox(width: 8),
+                      const TimetableBadge(key: ValueKey('card-timetable')),
+                    ] else if (status != null) ...[
                       const SizedBox(width: 8),
                       ConstrainedBox(
                         // Long labels (large text) ellipsize instead of overflowing.
@@ -145,7 +152,14 @@ class StopCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              _Arrival(visit: visit, status: status, stopName: stopName, op: op, now: now),
+              _Arrival(
+                visit: visit,
+                status: status,
+                stopName: stopName,
+                op: op,
+                now: now,
+                timetableOnly: timetableOnly,
+              ),
               // No signal: no bus dot moving on a guess (like the no-signal map marker).
               if (progress != null && status != StopStatus.unknown) ...[
                 const SizedBox(height: 12),
@@ -216,6 +230,7 @@ class _Arrival extends StatelessWidget {
     required this.stopName,
     required this.op,
     required this.now,
+    this.timetableOnly = false,
   });
 
   final Visit? visit;
@@ -223,6 +238,9 @@ class _Arrival extends StatelessWidget {
   final String stopName;
   final Operator? op;
   final DateTime now;
+
+  /// Times are the plan only: say so with the countdown ("時刻表では あと5分").
+  final bool timetableOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -267,6 +285,18 @@ class _Arrival extends StatelessWidget {
 
     final t = formatTime(time, op);
     final minutes = minutesUntil(time, now);
+    if (timetableOnly) {
+      final countdown = timetableCountdown(context, time, now);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(t, style: eta),
+          const SizedBox(height: 6),
+          Text(l.etaArrivesAt(stopName, t), style: lineStyle),
+          if (countdown != null) Text(countdown, key: const ValueKey('card-countdown'), style: lineStyle),
+        ],
+      );
+    }
     final Widget big;
     if (minutes <= 0 && visit.kind == VisitKind.scheduled) {
       // No live data: the timetable time, not "arriving now".

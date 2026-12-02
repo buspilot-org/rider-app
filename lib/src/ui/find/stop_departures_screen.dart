@@ -6,6 +6,7 @@ import '../../area/area_search.dart';
 import '../../area/area_trips.dart';
 import '../../state/app_state.dart';
 import '../widgets.dart';
+import 'find_follow_screen.dart';
 import 'find_search_screen.dart';
 import 'find_widgets.dart';
 
@@ -157,6 +158,16 @@ class _DepartureTile extends StatelessWidget {
           if (next != null) l.rideNextStop(next.name.resolve(lang)),
           ?timetableCountdown(context, d.time, now),
         ].join(' · '),
+      ),
+      trailing: IconButton(
+        key: ValueKey('dep-follow-${d.run.key}-${d.position}'),
+        tooltip: l.findFollow,
+        icon: const Icon(Icons.notifications_none),
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => FindFollowScreen(run: d.run, position: d.position),
+          ),
+        ),
       ),
     );
   }

@@ -1685,7 +1685,7 @@ abstract class AppLocalizations {
   /// No description provided for @rideNone.
   ///
   /// In en, this message translates to:
-  /// **'No bus goes directly between these two stops in the next day. Changing buses is not shown yet.'**
+  /// **'No bus goes between these two stops in the next day, not even with one change.'**
   String get rideNone;
 
   /// No description provided for @rideReturn.
@@ -1795,6 +1795,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Have an invite code?'**
   String get homeInviteTitle;
+
+  /// No description provided for @transferIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'No bus goes directly. With one change:'**
+  String get transferIntro;
+
+  /// No description provided for @transferAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Change at {stop} · wait {minutes} min'**
+  String transferAt(String stop, int minutes);
+
+  /// No description provided for @transferOtherPole.
+  ///
+  /// In en, this message translates to:
+  /// **'The next bus leaves from another pole with the same name.'**
+  String get transferOtherPole;
+
+  /// No description provided for @transferTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min in all'**
+  String transferTotal(int minutes);
+
+  /// No description provided for @findFollow.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify me for this bus'**
+  String get findFollow;
+
+  /// No description provided for @findFollowThisBus.
+  ///
+  /// In en, this message translates to:
+  /// **'Only this bus ({time} dep.)'**
+  String findFollowThisBus(String time);
+
+  /// No description provided for @findFollowRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Every bus of {route} at this stop'**
+  String findFollowRoute(String route);
+
+  /// No description provided for @findFollowWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'When to tell you'**
+  String get findFollowWhen;
+
+  /// No description provided for @findFollowWeekdays.
+  ///
+  /// In en, this message translates to:
+  /// **'Monday to Friday'**
+  String get findFollowWeekdays;
+
+  /// No description provided for @findFollowTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a timetable without live data: you are told by the planned time, and delays are not known.'**
+  String get findFollowTimetable;
+
+  /// No description provided for @findFollowSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify me'**
+  String get findFollowSave;
+
+  /// No description provided for @findFollowSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to home'**
+  String get findFollowSaved;
+
+  /// No description provided for @findFollowExisting.
+  ///
+  /// In en, this message translates to:
+  /// **'You already get alerts for this bus here.'**
+  String get findFollowExisting;
 }
 
 class _AppLocalizationsDelegate

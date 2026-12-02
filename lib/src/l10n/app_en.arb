@@ -360,7 +360,7 @@
   "rideLater": "Later",
   "rideNoMoreToday": "No more buses today.",
   "rideTomorrow": "Tomorrow",
-  "rideNone": "No bus goes directly between these two stops in the next day. Changing buses is not shown yet.",
+  "rideNone": "No bus goes between these two stops in the next day, not even with one change.",
   "rideReturn": "Find the way back",
   "rideBoard": "Get on",
   "rideAlight": "Get off",
@@ -384,5 +384,23 @@
   "@attributionLine": {"placeholders": {"publisher": {"type": "String"}, "licence": {"type": "String"}, "date": {"type": "String"}}},
   "attributionSource": "From the {provider}. {processedBy}.",
   "@attributionSource": {"placeholders": {"provider": {"type": "String"}, "processedBy": {"type": "String"}}},
-  "homeInviteTitle": "Have an invite code?"
+  "homeInviteTitle": "Have an invite code?",
+
+  "transferIntro": "No bus goes directly. With one change:",
+  "transferAt": "Change at {stop} · wait {minutes} min",
+  "@transferAt": {"placeholders": {"stop": {"type": "String"}, "minutes": {"type": "int"}}},
+  "transferOtherPole": "The next bus leaves from another pole with the same name.",
+  "transferTotal": "{minutes} min in all",
+  "@transferTotal": {"placeholders": {"minutes": {"type": "int"}}},
+  "findFollow": "Notify me for this bus",
+  "findFollowThisBus": "Only this bus ({time} dep.)",
+  "@findFollowThisBus": {"placeholders": {"time": {"type": "String"}}},
+  "findFollowRoute": "Every bus of {route} at this stop",
+  "@findFollowRoute": {"placeholders": {"route": {"type": "String"}}},
+  "findFollowWhen": "When to tell you",
+  "findFollowWeekdays": "Monday to Friday",
+  "findFollowTimetable": "This is a timetable without live data: you are told by the planned time, and delays are not known.",
+  "findFollowSave": "Notify me",
+  "findFollowSaved": "Added to home",
+  "findFollowExisting": "You already get alerts for this bus here."
 }

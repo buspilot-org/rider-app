@@ -76,6 +76,10 @@ class Operator {
   String get id => json['id'] as String;
   I18nText get name => I18nText.fromJson(json['name']);
   String get timezone => (json['timezone'] as String?) ?? 'Asia/Tokyo';
+
+  /// An open timetable imported from a GTFS feed (server#46): no live data,
+  /// so every time is labelled 時刻表, never live.
+  bool get isImported => json['source'] == 'import';
   RouteVisibility get defaultVisibility =>
       parseVisibility(json['default_visibility']) ?? RouteVisibility.invitedEta;
   Json get branding => (json['branding'] as Map?)?.cast<String, dynamic>() ?? const {};

@@ -1027,7 +1027,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rideNone =>
-      'No bus goes directly between these two stops in the next day. Changing buses is not shown yet.';
+      'No bus goes between these two stops in the next day, not even with one change.';
 
   @override
   String get rideReturn => 'Find the way back';
@@ -1095,4 +1095,53 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeInviteTitle => 'Have an invite code?';
+
+  @override
+  String get transferIntro => 'No bus goes directly. With one change:';
+
+  @override
+  String transferAt(String stop, int minutes) {
+    return 'Change at $stop · wait $minutes min';
+  }
+
+  @override
+  String get transferOtherPole =>
+      'The next bus leaves from another pole with the same name.';
+
+  @override
+  String transferTotal(int minutes) {
+    return '$minutes min in all';
+  }
+
+  @override
+  String get findFollow => 'Notify me for this bus';
+
+  @override
+  String findFollowThisBus(String time) {
+    return 'Only this bus ($time dep.)';
+  }
+
+  @override
+  String findFollowRoute(String route) {
+    return 'Every bus of $route at this stop';
+  }
+
+  @override
+  String get findFollowWhen => 'When to tell you';
+
+  @override
+  String get findFollowWeekdays => 'Monday to Friday';
+
+  @override
+  String get findFollowTimetable =>
+      'This is a timetable without live data: you are told by the planned time, and delays are not known.';
+
+  @override
+  String get findFollowSave => 'Notify me';
+
+  @override
+  String get findFollowSaved => 'Added to home';
+
+  @override
+  String get findFollowExisting => 'You already get alerts for this bus here.';
 }
