@@ -4,10 +4,11 @@
 #   tool/build_android_release.sh [config/demo.json]
 #
 # The keystore path comes from android/key.properties (git-ignored). The
-# password stays in 1Password: `op run` resolves the secret reference below
-# into the Gradle process only, so it is never written to disk or printed.
-# Override the reference with BUSPILOT_UPLOAD_STORE_PASSWORD if the item lives
-# elsewhere. The script fails unless the bundle is signed with the upload key.
+# password stays in the password manager: `op run` (1Password CLI) resolves
+# the secret reference in BUSPILOT_RIDER_UPLOAD_PASSWORD_REF into the Gradle process only, so it is never
+# written to disk or printed. Set BUSPILOT_RIDER_UPLOAD_PASSWORD_REF once in your shell
+# (e.g. ~/.zshrc) to the item's reference, op://<vault>/<item>/password.
+# The script fails unless the bundle is signed with the upload key.
 set -euo pipefail
 
 # SHA-256 of the upload key certificate (public; README, "Certificates").
@@ -31,7 +32,10 @@ named="dist/buspilot-rider-${version}.aab"
 mkdir -p dist
 rm -f "$named"  # never leave an older bundle under this name if the build fails
 
-export BUSPILOT_UPLOAD_STORE_PASSWORD="${BUSPILOT_UPLOAD_STORE_PASSWORD:-op://Private/Buspilot rider upload key/password}"
+[ -n "${BUSPILOT_RIDER_UPLOAD_PASSWORD_REF:-}" ] || {
+  echo "Set BUSPILOT_RIDER_UPLOAD_PASSWORD_REF to the upload key's secret reference (op://<vault>/<item>/password); README, \"Release\"." >&2
+  exit 1; }
+export BUSPILOT_UPLOAD_STORE_PASSWORD="$BUSPILOT_RIDER_UPLOAD_PASSWORD_REF"
 
 op run -- flutter build appbundle --release --dart-define-from-file="$config"
 

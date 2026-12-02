@@ -213,16 +213,15 @@ an operator picked.
 
 ## Release (Android)
 
-The app is "Buspilot" (`org.buspilot.rider`) in Google Play, in the Karida
-developer account. Google keeps the app signing key (Play App Signing); we
+The app is "Buspilot" (`org.buspilot.rider`) in Google Play. Google keeps the app signing key (Play App Signing); we
 sign uploads with an **upload key**.
 
 **Upload key.** A PKCS12 keystore (alias `upload`, one password for store
 and key, valid until 2054). It lives outside the repository:
 
-- 1Password, vault "Private", item **"Buspilot rider upload key"**: the
-  password, the keystore file as an attachment and its certificate SHA-256;
-- the maintainer's machine: `~/.buspilot/keys/buspilot-rider-upload.jks`.
+- the maintainer's password manager: the password, the keystore file as an
+  attachment and its certificate SHA-256;
+- the maintainer's machine, outside the repository.
 
 The keystore and its password never go into the repository, chat or web
 forms. If the upload key is lost or leaked, the Play Console account owner
@@ -238,10 +237,10 @@ asks Google for an upload key reset (Play Console, "App integrity").
 | `BUSPILOT_UPLOAD_KEY_PASSWORD` | `keyPassword` | default: the store password |
 
 `android/key.properties` is git-ignored. Put only the path in it and leave
-the password in 1Password:
+the password in the password manager:
 
 ```properties
-storeFile=/Users/<you>/.buspilot/keys/buspilot-rider-upload.jks
+storeFile=/path/to/buspilot-rider-upload.jks
 keyAlias=upload
 ```
 
@@ -259,7 +258,7 @@ what riders get changes. Bump the version in a pull request and build from
 `main` after it is merged, so each uploaded bundle matches a commit.
 
 **Build** (needs `config/demo.json`, git-ignored, from the maintainer, and
-the 1Password CLI signed in):
+the 1Password CLI signed in and `BUSPILOT_RIDER_UPLOAD_PASSWORD_REF` set to the upload key's secret reference, `op://<vault>/<item>/password`):
 
 ```bash
 tool/build_android_release.sh config/demo.json
