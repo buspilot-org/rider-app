@@ -300,6 +300,8 @@ class _Arrival extends StatelessWidget {
 
     final t = formatTime(time, op);
     final minutes = minutesUntil(time, now);
+    // At the trip's first stop the bus departs.
+    final line = visit.origin ? l.etaDepartsAt(stopName, t) : l.etaArrivesAt(stopName, t);
     if (timetableOnly) {
       final countdown = timetableCountdown(context, time, now);
       return Column(
@@ -307,7 +309,7 @@ class _Arrival extends StatelessWidget {
         children: [
           Text(t, style: eta),
           const SizedBox(height: 6),
-          Text(l.etaArrivesAt(stopName, t), style: lineStyle),
+          Text(line, style: lineStyle),
           if (countdown != null) Text(countdown, key: const ValueKey('card-countdown'), style: lineStyle),
         ],
       );
@@ -317,7 +319,10 @@ class _Arrival extends StatelessWidget {
       // No live data: the timetable time, not "arriving now".
       big = Text(t, style: eta);
     } else if (minutes <= 0) {
-      big = Text(l.etaDue, style: theme.textTheme.titleLarge?.copyWith(color: etaColor));
+      big = Text(
+        visit.origin ? l.etaDepartDue : l.etaDue,
+        style: theme.textTheme.titleLarge?.copyWith(color: etaColor),
+      );
     } else if (visit.kind == VisitKind.scheduled && minutes > 60) {
       big = Text(t, style: eta);
     } else {
@@ -329,9 +334,7 @@ class _Arrival extends StatelessWidget {
         big,
         const SizedBox(height: 6),
         Text(
-          visit.kind == VisitKind.delayed
-              ? l.etaArrivesAround(stopName, t, visit.delay.inMinutes)
-              : l.etaArrivesAt(stopName, t),
+          visit.kind == VisitKind.delayed ? l.etaArrivesAround(stopName, t, visit.delay.inMinutes) : line,
           style: lineStyle,
         ),
       ],

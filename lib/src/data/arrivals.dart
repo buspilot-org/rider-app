@@ -36,6 +36,8 @@ class Visit {
     this.instance,
     this.event,
     this.terminal = false,
+    this.origin = false,
+    this.departure,
     this.position,
   });
 
@@ -48,6 +50,14 @@ class Visit {
   /// The trip's last stop: the bus arrives there and does not depart, so a
   /// done visit says "arrived", never "departed".
   final bool terminal;
+
+  /// The trip's first stop: the bus departs there (a loop's first pass; its
+  /// last pass at the same stop is [terminal]).
+  final bool origin;
+
+  /// Scheduled departure from the stop (timetable visits; null for live
+  /// trips without a timetable).
+  final DateTime? departure;
 
   /// Scheduled arrival (null for live trips without a timetable).
   final DateTime? scheduled;
@@ -85,8 +95,15 @@ class NextArrival {
 /// Late by at least this much counts as "delayed".
 const delayThreshold = Duration(minutes: 3);
 
-/// A visit without live data counts as passed this long after its time.
+/// A planned trip (a trip instance, no live data yet) counts as passed this
+/// long after its time: its bus may still start late.
 const _assumePassedAfter = Duration(minutes: 15);
+
+/// A timetable-only visit (no trip instance, e.g. an imported open-data
+/// timetable) counts as gone this long after the bus leaves by the
+/// timetable (departure, else arrival). Short: nothing live will come, and
+/// a time already past must not look like a bus still to come.
+const timetableGoneAfter = Duration(minutes: 2);
 
 tz.Location locationOf(Operator? op) {
   try {
@@ -122,6 +139,7 @@ List<Visit> visitsAt({
   final stop = pattern.stopAt(sequence);
   if (stop == null) return const [];
   final terminal = pattern.stops.isNotEmpty && pattern.stops.last.sequence == sequence;
+  final origin = !terminal && pattern.stops.isNotEmpty && pattern.stops.first.sequence == sequence;
   final position = (route: route, pattern: pattern, sequence: sequence);
 
   final todays = instances
@@ -140,12 +158,25 @@ List<Visit> visitsAt({
     if (!runs && instance == null) continue;
     if (instance != null) used.add(instance.id);
     final scheduled = atOffset(loc, day, trip.startTime + stop.arrivalOffset);
-    visits.add(_visit(scheduled, trip, instance, sequence, now, terminal: terminal, position: position));
+    final departure = atOffset(loc, day, trip.startTime + stop.departureOffset);
+    visits.add(
+      _visit(
+        scheduled,
+        trip,
+        instance,
+        sequence,
+        now,
+        terminal: terminal,
+        origin: origin,
+        departure: departure,
+        position: position,
+      ),
+    );
   }
   // Live trips started by a driver, without a timetable entry.
   for (final i in todays) {
     if (used.contains(i.id) || i.tripId != null) continue;
-    visits.add(_visit(null, null, i, sequence, now, terminal: terminal, position: position));
+    visits.add(_visit(null, null, i, sequence, now, terminal: terminal, origin: origin, position: position));
   }
   // By time; visits without one (a live trip without times) after the
   // others, in a fixed order.
@@ -167,6 +198,8 @@ Visit _visit(
   int sequence,
   DateTime now, {
   bool terminal = false,
+  bool origin = false,
+  DateTime? departure,
   StopPosition? position,
 }) {
   final event = instance?.eventAt(sequence);
@@ -178,6 +211,8 @@ Visit _visit(
     instance: instance,
     event: event,
     terminal: terminal,
+    origin: origin,
+    departure: departure,
     position: position,
   );
 
@@ -212,7 +247,17 @@ Visit _visit(
         eta.difference(scheduled) >= delayThreshold;
     return v(late ? VisitKind.delayed : VisitKind.onTheWay, eta);
   }
-  // Planned or no live data yet: after its time, assume it has gone.
+  if (instance == null && scheduled != null) {
+    // Timetable only: gone shortly after the bus leaves by the timetable.
+    // At the first stop the time to show is the departure; at the last
+    // stop the bus only arrives.
+    final leaves = terminal ? scheduled : (departure ?? scheduled);
+    final shown = origin ? leaves : scheduled;
+    if (now.isAfter(leaves.add(timetableGoneAfter))) return v(VisitKind.passed, shown);
+    return v(VisitKind.scheduled, shown);
+  }
+  // A planned trip without live data yet: after its time, assume it has
+  // gone (later: the bus may still start late).
   if (eta != null && now.isAfter(eta.add(_assumePassedAfter))) {
     return v(VisitKind.passed, eta);
   }
@@ -305,7 +350,9 @@ Visit? liveVisitAt(TripInstance trip, int sequence, DateTime now) {
   final stop = trip.plannedStopAt(sequence);
   if (stop == null) return null;
   final stops = trip.plannedStops;
-  return _visit(stop.planned, null, trip, sequence, now, terminal: stops.isNotEmpty && stops.last.sequence == sequence);
+  final terminal = stops.isNotEmpty && stops.last.sequence == sequence;
+  final origin = !terminal && stops.isNotEmpty && stops.first.sequence == sequence;
+  return _visit(stop.planned, null, trip, sequence, now, terminal: terminal, origin: origin);
 }
 
 /// The next stop of a live trip that the bus has not reached yet, with its
@@ -412,7 +459,7 @@ DateTime? nextTripAfterToday({
     for (final trip in pattern.trips) {
       final calendar = catalog.calendar(trip.calendarId);
       if (calendar == null || !catalog.runsOn(calendar, day)) continue;
-      final t = atOffset(loc, day, trip.startTime + first.arrivalOffset);
+      final t = atOffset(loc, day, trip.startTime + first.departureOffset);
       if (best == null || t.isBefore(best)) best = t;
     }
     if (best != null) return best;

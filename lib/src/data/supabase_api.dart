@@ -216,7 +216,7 @@ class SupabaseApi implements BuspilotApi {
           .select(
             'id,operator_id,name,short_name,color,text_color,visibility,sort_order,'
             'trip_pattern(id,name,shape_id,direction,'
-            'pattern_stop(stop_sequence,stop_id,arrival_offset,stop(name)),'
+            'pattern_stop(stop_sequence,stop_id,arrival_offset,departure_offset,stop(name)),'
             'trip(id,start_time,service_calendar_id,headsign))',
           ),
       client.from('audience_route').select('route_id,can_see_map'),

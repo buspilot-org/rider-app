@@ -117,6 +117,10 @@ class PatternStop {
   int get sequence => (json['stop_sequence'] as num).toInt();
   String get stopId => json['stop_id'] as String;
   int get arrivalOffset => (json['arrival_offset'] as num).toInt();
+
+  /// When the bus leaves the stop, seconds after the trip's start; the
+  /// arrival where the data has no departure (an older cached catalogue).
+  int get departureOffset => (json['departure_offset'] as num?)?.toInt() ?? arrivalOffset;
   I18nText get stopName =>
       I18nText.fromJson((json['stop'] as Map?)?['name']);
 }
