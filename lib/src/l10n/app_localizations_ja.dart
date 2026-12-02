@@ -150,6 +150,11 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String arrivalDepartedTimetable(String time) {
+    return '時刻表では $time 出発済み';
+  }
+
+  @override
   String arrivalDepartsNowTimetable(String time) {
     return '$time 発 · 時刻表では まもなく';
   }
@@ -573,7 +578,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get stopDepartedTimetable => '時刻表では出発済み';
+  String get stopDepartedTimetable => '時刻表では 出発済み';
 
   @override
   String get stopMine => 'マイ停留所';

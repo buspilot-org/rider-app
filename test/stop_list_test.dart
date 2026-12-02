@@ -6,7 +6,11 @@ import 'package:buspilot_rider/src/data/route_progress.dart';
 import 'package:buspilot_rider/src/l10n/app_localizations.dart';
 import 'package:buspilot_rider/src/ui/route_map.dart';
 import 'package:buspilot_rider/src/ui/stop_card.dart' show stopStatus;
-import 'package:buspilot_rider/src/ui/stop_timeline.dart' show nextStopLabel;
+import 'package:buspilot_rider/src/ui/stop_timeline.dart' show RouteStatusLine, nextStopLabel;
+import 'package:buspilot_rider/src/ui/theme.dart' show buildTheme;
+import 'package:buspilot_rider/src/ui/widgets.dart' show visitText;
+import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -189,6 +193,69 @@ void main() {
       expect(nextStopLabel(ja, v, v.time!, '07:55', at(7, 54, 30)), 'まもなく到着 · 07:55');
       expect(visitAt(catalog, 6, at(7, 57, 1)).kind, VisitKind.passed);
       expect(leftHow(visitAt(catalog, 6, at(7, 58))), LeftHow.arrived);
+    });
+
+    /// Pumps [child] built with a context in [lang], as the app does.
+    Future<void> pumpIn(WidgetTester tester, String lang, Widget Function(BuildContext) child) => tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        locale: Locale(lang),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        home: Scaffold(body: Builder(builder: child)),
+      ),
+    );
+
+    testWidgets('home card text: past times and the first stop', (tester) async {
+      final catalog = catalogWith(departures: {1: 60, 3: 600});
+      final op = catalog.operator(opId);
+      final cases = <(int, DateTime, String, String)>[
+        // Sannomiya 07:39, leaves 07:40: due now by the timetable, never arriving.
+        (3, at(7, 40, 30), '07:39 · now by the timetable', '07:39 · 時刻表では まもなく'),
+        // Shin-Kobe leaves 07:31.
+        (1, at(7, 20), 'Departs 07:31 · in 11 min', '07:31 発 · あと11分'),
+        (1, at(7, 32), 'Departs 07:31 · now by the timetable', '07:31 発 · 時刻表では まもなく'),
+        // Gone: departed by the timetable, not 通過.
+        (1, at(7, 40), 'Departed 07:31 by the timetable', '時刻表では 07:31 出発済み'),
+        // A middle stop after it has gone: unchanged.
+        (3, at(7, 50), 'Passed 07:39', '07:39 通過'),
+      ];
+      for (final (lang, pick) in [('en', 2), ('ja', 3)]) {
+        final texts = <String>[];
+        await pumpIn(tester, lang, (context) {
+          texts
+            ..clear()
+            ..addAll([for (final c in cases) visitText(context, visitAt(catalog, c.$1, c.$2), op, c.$2)]);
+          return const SizedBox();
+        });
+        expect(texts, [for (final c in cases) pick == 2 ? c.$3 : c.$4]);
+      }
+    });
+
+    testWidgets('status line before the start: the departure from the first stop', (tester) async {
+      // Shin-Kobe: arrives 07:30, leaves 07:31.
+      final catalog = catalogWith(departures: {1: 60});
+      final op = catalog.operator(opId);
+      final pattern = catalog.routes.single.patterns.single;
+      final now = at(7, 0);
+      await pumpIn(
+        tester,
+        'en',
+        (_) => RouteStatusLine(
+          stops: [
+            for (final s in pattern.stops)
+              (name: s.stopId, visit: visitAt(catalog, s.sequence, now), followed: false),
+          ],
+          operator: op,
+          now: now,
+        ),
+      );
+      expect(find.text('Leaves at 07:31'), findsOneWidget);
     });
 
     test('a loop: departs at the start of the trip, arrives at its end', () {

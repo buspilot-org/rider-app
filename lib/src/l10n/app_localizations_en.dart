@@ -152,7 +152,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String arrivalDepartsSoon(String time) {
-    return 'Departs $time · departing soon';
+    return 'Departs $time · soon';
+  }
+
+  @override
+  String arrivalDepartedTimetable(String time) {
+    return 'Departed $time by the timetable';
   }
 
   @override

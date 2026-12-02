@@ -71,7 +71,9 @@ class RouteStatusLine extends StatelessWidget {
       case TripPhase.finished:
         headline = l.statusFinished;
       case TripPhase.notStarted:
-        final start = first.scheduled ?? first.time;
+        // At the first stop the trip starts with the departure (the time a
+        // timetable visit shows there), as in nextTripAfterToday.
+        final start = first.origin ? (first.time ?? first.scheduled) : (first.scheduled ?? first.time);
         headline = start == null
             ? l.phaseNotStarted
             : !start.isAfter(now)

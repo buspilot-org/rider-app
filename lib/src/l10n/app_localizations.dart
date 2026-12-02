@@ -323,8 +323,14 @@ abstract class AppLocalizations {
   /// No description provided for @arrivalDepartsSoon.
   ///
   /// In en, this message translates to:
-  /// **'Departs {time} · departing soon'**
+  /// **'Departs {time} · soon'**
   String arrivalDepartsSoon(String time);
+
+  /// No description provided for @arrivalDepartedTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'Departed {time} by the timetable'**
+  String arrivalDepartedTimetable(String time);
 
   /// No description provided for @arrivalDepartsNowTimetable.
   ///
