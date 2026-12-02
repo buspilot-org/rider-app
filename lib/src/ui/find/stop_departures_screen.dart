@@ -129,7 +129,7 @@ class _DepartureTile extends StatelessWidget {
     final d = departure;
     final op = d.run.operator;
     final theme = Theme.of(context);
-    final headsign = d.run.trip.headsign;
+    final headsign = d.headsign;
     final next = d.nextStop;
     return ListTile(
       leading: SizedBox(width: 80, child: Text(areaTime(d.time, op), style: theme.textTheme.titleLarge, softWrap: false)),

@@ -104,7 +104,7 @@ class RideCard extends StatelessWidget {
     final lang = context.lang;
     final op = ride.run.operator;
     final theme = Theme.of(context);
-    final headsign = ride.run.trip.headsign;
+    final headsign = ride.headsign;
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       child: InkWell(

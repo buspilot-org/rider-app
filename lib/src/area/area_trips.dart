@@ -57,6 +57,9 @@ class Departure {
   /// The stop after this one: tells riders which side of the road (which
   /// pole) and which direction.
   AreaStop? get nextStop => position + 1 < run.pattern.stops.length ? run.stopAt(position + 1) : null;
+
+  /// Where the bus says it goes here.
+  AreaName? get headsign => run.pattern.headsignAt(position, run.trip.headsign);
 }
 
 /// A direct bus from one stop to another.
@@ -74,6 +77,9 @@ class Ride {
   AreaStop get fromStop => run.stopAt(from);
   AreaStop get toStop => run.stopAt(to);
   AreaStop get nextStop => run.stopAt(from + 1);
+
+  /// Where the bus says it goes where the rider gets on.
+  AreaName? get headsign => run.pattern.headsignAt(from, run.trip.headsign);
 
   /// Stops between boarding and getting off.
   int get stopsBetween => to - from - 1;
@@ -112,7 +118,7 @@ List<Departure> departuresFrom(StopGroup stop, DateTime now, {Duration within = 
   for (final run in _runs(area, patterns, now)) {
     final stops = run.pattern.stops;
     for (var pos = 0; pos < stops.length - 1; pos++) {
-      if (!members.contains(stops[pos])) continue;
+      if (!members.contains(stops[pos]) || !run.pattern.canBoard(pos)) continue;
       final d = Departure(run, pos);
       final t = d.time;
       if (!t.isBefore(now) && t.isBefore(end)) out.add(d);
@@ -140,7 +146,7 @@ List<Ride> directRides(StopGroup from, StopGroup to, DateTime now, {Duration wit
     final stops = run.pattern.stops;
     int? board;
     for (var pos = 0; pos < stops.length; pos++) {
-      if (board != null && toSet.contains(stops[pos])) {
+      if (board != null && toSet.contains(stops[pos]) && run.pattern.canAlight(pos)) {
         final ride = Ride(run, board, pos);
         final dep = ride.departure;
         if (!dep.isBefore(now) && dep.isBefore(end)) {
@@ -154,7 +160,7 @@ List<Ride> directRides(StopGroup from, StopGroup to, DateTime now, {Duration wit
         board = null;
       }
       // Board at the latest pass of [from] before reaching [to].
-      if (fromSet.contains(stops[pos]) && pos < stops.length - 1) {
+      if (fromSet.contains(stops[pos]) && run.pattern.canBoard(pos)) {
         final dep = run.departureAt(pos);
         if (!dep.isBefore(now)) board = pos;
       }

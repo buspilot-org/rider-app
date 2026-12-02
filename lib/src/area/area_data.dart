@@ -201,13 +201,26 @@ class AreaStop {
 }
 
 class AreaPattern {
-  const AreaPattern({required this.route, required this.stops, required this.times, this.direction});
+  const AreaPattern({
+    required this.route,
+    required this.stops,
+    required this.times,
+    this.direction,
+    this.noPickup = const {},
+    this.noDropOff = const {},
+    this.headsigns,
+  });
 
   factory AreaPattern.fromJson(Json json) => AreaPattern(
     route: json['route'] as int,
     direction: json['direction'] as int?,
     stops: (json['stops'] as List).cast<int>(),
     times: (json['times'] as List).cast<int>(),
+    noPickup: {...?(json['noPickup'] as List?)?.cast<int>()},
+    noDropOff: {...?(json['noDropOff'] as List?)?.cast<int>()},
+    headsigns: json['headsigns'] is List
+        ? [for (final h in json['headsigns'] as List) h is Map ? AreaName.fromJson(h) : null]
+        : null,
   );
 
   final int route;
@@ -218,6 +231,25 @@ class AreaPattern {
 
   /// Arrival and departure of each stop, seconds from the trip's start.
   final List<int> times;
+
+  /// Positions where riders cannot get on or off (server#114; left out of
+  /// files that do not carry them yet: then only the last stop is not for
+  /// getting on, and the first not for getting off).
+  final Set<int> noPickup;
+  final Set<int> noDropOff;
+
+  /// Headsign per position (stop_headsign; server#114), null where none.
+  final List<AreaName?>? headsigns;
+
+  bool canBoard(int position) => position < stops.length - 1 && !noPickup.contains(position);
+  bool canAlight(int position) => position > 0 && !noDropOff.contains(position);
+
+  /// Where the bus says it goes at [position]: the stop's headsign, else
+  /// the trip's.
+  AreaName? headsignAt(int position, AreaName? trip) {
+    final h = headsigns;
+    return (h != null && position < h.length ? h[position] : null) ?? trip;
+  }
 
   int arrival(int position) => times[2 * position];
   int departure(int position) => times[2 * position + 1];

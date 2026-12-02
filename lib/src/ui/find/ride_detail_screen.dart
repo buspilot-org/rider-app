@@ -27,7 +27,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     final run = ride.run;
     final op = run.operator;
     final theme = Theme.of(context);
-    final headsign = run.trip.headsign;
+    final headsign = ride.headsign;
     final countdown = timetableCountdown(context, ride.departure, now);
     return Scaffold(
       appBar: AppBar(title: Text(l.rideDetailTitle)),

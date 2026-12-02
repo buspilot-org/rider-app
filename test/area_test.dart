@@ -142,6 +142,30 @@ void main() {
       expect(east.first.fromStop.id, 'stop-eki-2');
     });
 
+    test('server#114: no boarding or alighting where the feed says so, headsign per stop', () {
+      final json = areaFile();
+      final loop = (json['patterns'] as List)[0] as Map;
+      loop['noPickup'] = [1]; // 西町: get off only
+      loop['noDropOff'] = [3]; // 総曲輪: get on only
+      loop['headsigns'] = [
+        {'ja': 'アピア方面', 'en': 'For Apia'},
+        null,
+        {'ja': '護国神社方面'},
+        null,
+        null,
+      ];
+      final a = AreaData.fromJson(json, version: 'v1');
+      expect(directRides(_group(a, '西町'), _group(a, 'グランドプラザ前'), toyama(9, 0)), isEmpty);
+      expect(directRides(_group(a, '富山駅前'), _group(a, '総曲輪'), toyama(9, 0)), isEmpty);
+      final ride = directRides(_group(a, '富山駅前'), _group(a, 'グランドプラザ前'), toyama(9, 0)).first;
+      expect(ride.headsign!.ja, 'アピア方面');
+      final grand = departuresFrom(_group(a, 'グランドプラザ前'), toyama(9, 0)).first;
+      expect(grand.headsign!.ja, '護国神社方面');
+      expect(departuresFrom(_group(a, '西町'), toyama(9, 0)), isEmpty);
+      // Without the fields: the trip's headsign.
+      expect(directRides(_group(_area(), '富山駅前'), _group(_area(), '西町'), toyama(9, 0)).first.headsign!.ja, '富山駅前');
+    });
+
     test('nothing runs on removed dates', () {
       final a = _area();
       final rides = directRides(_group(a, '西町'), _group(a, '総曲輪'), DateTime.utc(2026, 12, 31, 0));
