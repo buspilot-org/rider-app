@@ -1177,5 +1177,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get findFollowTitle => 'Bus alert';
 
   @override
-  String get findReminderSet => 'Reminder set for this bus';
+  String get findReminderSet => 'Reminder set for this bus (change or remove)';
+
+  @override
+  String get findReminderPaused =>
+      'Reminder for this bus is paused (change or remove)';
 }

@@ -1931,8 +1931,14 @@ abstract class AppLocalizations {
   /// No description provided for @findReminderSet.
   ///
   /// In en, this message translates to:
-  /// **'Reminder set for this bus'**
+  /// **'Reminder set for this bus (change or remove)'**
   String get findReminderSet;
+
+  /// No description provided for @findReminderPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder for this bus is paused (change or remove)'**
+  String get findReminderPaused;
 }
 
 class _AppLocalizationsDelegate

@@ -1122,5 +1122,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get findFollowTitle => 'バスの通知';
 
   @override
-  String get findReminderSet => 'このバスは通知の設定済み';
+  String get findReminderSet => 'このバスの通知は設定してあります（変更・解除）';
+
+  @override
+  String get findReminderPaused => 'このバスの通知は一時停止中です（変更・解除）';
 }
