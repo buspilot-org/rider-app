@@ -104,7 +104,7 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
     final date = plainDate(_run.serviceDate, lang);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l.findFollow)),
+      appBar: AppBar(title: Text(l.findFollowTitle)),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [

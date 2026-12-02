@@ -1921,6 +1921,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No stop within 2 km of you.'**
   String get nearbyNone;
+
+  /// No description provided for @findFollowTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bus alert'**
+  String get findFollowTitle;
 }
 
 class _AppLocalizationsDelegate

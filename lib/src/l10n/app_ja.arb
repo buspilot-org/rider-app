@@ -320,5 +320,6 @@
   "nearbyNoPosition": "現在地が分かりません。地図で停留所を選ぶか、名前で探してください。",
   "nearbyPickOnMap": "地図の停留所をタップすると、次のバスが出ます。",
   "nearbyDistance": "{metres}m・徒歩 約{minutes}分",
-  "nearbyNone": "2km以内に停留所はありません。"
+  "nearbyNone": "2km以内に停留所はありません。",
+  "findFollowTitle": "バスの通知"
 }

@@ -1172,4 +1172,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get nearbyNone => 'No stop within 2 km of you.';
+
+  @override
+  String get findFollowTitle => 'Bus alert';
 }

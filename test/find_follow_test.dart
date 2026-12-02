@@ -89,7 +89,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ride-follow')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Notify me for this bus'), findsOneWidget);
+    expect(find.text('Bus alert'), findsOneWidget);
     expect(find.text('Only this bus (10:35 dep.)'), findsOneWidget);
     expect(find.text('Every bus of 西 at this stop'), findsOneWidget);
     expect(find.textContaining('delays are not known'), findsOneWidget);

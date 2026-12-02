@@ -1116,4 +1116,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get nearbyNone => '2km以内に停留所はありません。';
+
+  @override
+  String get findFollowTitle => 'バスの通知';
 }
