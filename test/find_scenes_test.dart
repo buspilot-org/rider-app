@@ -1,0 +1,148 @@
+// Screenshot scenes for "find a bus" (rider-app#68), in Japanese and
+// English, rendered with the brand font from the test area file (modelled on
+// Toyama's まいどはやバス). Skipped in normal runs; to write the PNGs to
+// docs/screenshots:
+//
+//   flutter test test/find_scenes_test.dart --dart-define=SCENES=true
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:buspilot_rider/src/app.dart';
+import 'package:buspilot_rider/src/state/app_state.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fakes/fake_api.dart';
+import 'fakes/fake_areas.dart';
+import 'fakes/harness.dart';
+
+const _write = bool.fromEnvironment('SCENES');
+
+/// 2026-11-23 (Monday) hh:mm in Toyama.
+DateTime toyama(int h, int m) => DateTime.utc(2026, 11, 23, h - 9, m);
+
+Future<void> _loadFonts() async {
+  final brand = FontLoader('M PLUS Rounded 1c');
+  for (final w in ['Medium', 'Bold', 'ExtraBold']) {
+    brand.addFont(rootBundle.load('assets/fonts/MPLUSRounded1c-$w.ttf'));
+  }
+  await brand.load();
+  final root = Platform.environment['FLUTTER_ROOT'] ?? '/opt/homebrew/share/flutter';
+  final icons = File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  if (icons.existsSync()) {
+    final loader = FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())));
+    await loader.load();
+  }
+}
+
+void _phone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1080, 2340);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+}
+
+Future<void> _shoot(WidgetTester tester, String name) async {
+  await tester.pumpAndSettle();
+  final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('scene')));
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 3);
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    File('docs/screenshots/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+  });
+}
+
+Future<void> _app(WidgetTester tester, {required String lang, DateTime? now}) async {
+  final state = AppState(
+    api: FakeApi(),
+    store: await freshStore(language: lang),
+    clock: () => now ?? toyama(10, 6),
+    phoneLanguage: () => lang,
+    mapStyleUrl: '',
+    mapStyleUrlDark: '',
+    areas: fakeAreas(FakeAreaSource()),
+  );
+  await tester.pumpWidget(RepaintBoundary(key: const Key('scene'), child: RiderApp(state: state)));
+  await tester.runAsync(state.start);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _search(WidgetTester tester, String q) async {
+  await tester.enterText(find.byKey(const ValueKey('find-query')), q);
+  await tester.pumpAndSettle();
+  // The keyboard is not part of the scene.
+  FocusManager.instance.primaryFocus?.unfocus();
+}
+
+void main() {
+  setUpAll(() async {
+    initTimeZones();
+    if (_write) await _loadFonts();
+  });
+
+  for (final (lang, n) in [('ja', 0), ('en', 1)]) {
+    final ja = lang == 'ja';
+
+    testWidgets('scene: home with the question ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang);
+      await _shoot(tester, '${70 + n}-find-home-$lang');
+    });
+
+    testWidgets('scene: search by reading ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang);
+      await tester.tap(find.byKey(const ValueKey('find-field')));
+      await tester.pumpAndSettle();
+      await _search(tester, ja ? 'とやま' : 'toyama');
+      await _shoot(tester, '${72 + n}-find-search-$lang');
+    });
+
+    Future<void> toResults(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('find-field')));
+      await tester.pumpAndSettle();
+      await _search(tester, ja ? '総曲輪' : 'sogawa');
+      await tester.tap(find.widgetWithText(ListTile, ja ? '総曲輪' : 'Sogawa'));
+      await tester.pumpAndSettle();
+      await _search(tester, ja ? 'にしちょう' : 'nishi');
+      await tester.tap(find.widgetWithText(ListTile, ja ? '西町' : 'Nishicho'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('scene: the next direct bus ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang);
+      await toResults(tester);
+      await _shoot(tester, '${74 + n}-find-results-$lang');
+    });
+
+    testWidgets('scene: the bus in full ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang);
+      await toResults(tester);
+      await tester.tap(find.text(ja ? '10:35 発' : '10:35 dep.'));
+      await _shoot(tester, '${76 + n}-find-detail-$lang');
+    });
+
+    testWidgets('scene: a stop\'s timetable ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang, now: toyama(8, 30));
+      await tester.tap(find.byKey(const ValueKey('find-field')));
+      await tester.pumpAndSettle();
+      await _search(tester, ja ? '富山駅' : 'toyama');
+      await tester.tap(find.byIcon(Icons.schedule).first);
+      await _shoot(tester, '${78 + n}-find-stop-$lang');
+    });
+
+    testWidgets('scene: timetable data ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang);
+      await tester.tap(find.byIcon(Icons.settings_outlined));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('area-data')), 100);
+      await tester.tap(find.byKey(const ValueKey('area-data')));
+      await _shoot(tester, '${80 + n}-find-data-$lang');
+    });
+  }
+}

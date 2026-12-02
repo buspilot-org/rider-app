@@ -1,0 +1,140 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../area/area_search.dart';
+import '../../state/app_state.dart';
+import '../widgets.dart';
+import 'find_widgets.dart';
+import 'ride_results_screen.dart';
+import 'stop_departures_screen.dart';
+
+/// Stop search on the phone. Three uses:
+/// - neither [from] nor [to]: choose where to go, then where to get on;
+/// - [to] set: choose where to get on;
+/// - [from] set (from a stop's timetable): choose where to go.
+class FindSearchScreen extends StatefulWidget {
+  const FindSearchScreen({super.key, this.from, this.to});
+
+  final StopGroup? from;
+  final StopGroup? to;
+
+  @override
+  State<FindSearchScreen> createState() => _FindSearchScreenState();
+}
+
+class _FindSearchScreenState extends State<FindSearchScreen> {
+  final _controller = TextEditingController();
+
+  StopGroup? get _fixed => widget.from ?? widget.to;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _pick(StopGroup g) {
+    final nav = Navigator.of(context);
+    if (widget.from != null) {
+      nav.pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => RideResultsScreen(from: widget.from!, to: g),
+        ),
+      );
+    } else if (widget.to != null) {
+      nav.pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => RideResultsScreen(from: g, to: widget.to!),
+        ),
+      );
+    } else {
+      nav.push(MaterialPageRoute(builder: (_) => FindSearchScreen(to: g)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final lang = context.lang;
+    final areas = AppScope.of(context).areas;
+    final query = _controller.text;
+    final fixed = _fixed;
+    final results = [
+      for (final g in areas.index.search(query))
+        // Planning stays within one area file; never the fixed stop itself.
+        if (fixed == null || (g.area.id == fixed.area.id && g.group != fixed.group)) g,
+    ];
+    final theme = Theme.of(context);
+    final small = theme.textTheme.bodySmall;
+    final intro = switch ((widget.from, widget.to)) {
+      (final f?, _) => l.findFromIntro(f.name.resolve(lang)),
+      (_, final t?) => l.findStartIntro(t.name.resolve(lang)),
+      _ => null,
+    };
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.to != null ? l.findStartTitle : l.findDestinationTitle)),
+      body: ListView(
+        children: [
+          if (intro != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(intro, style: theme.textTheme.bodyLarge),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: TextField(
+              key: const ValueKey('find-query'),
+              controller: _controller,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: l.findHint,
+                border: const OutlineInputBorder(),
+                suffixIcon: query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+                        icon: const Icon(Icons.clear),
+                        onPressed: () => setState(_controller.clear),
+                      ),
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          if (query.trim().isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(l.findPrivacy, style: small),
+            )
+          else if (results.isEmpty)
+            Padding(padding: const EdgeInsets.all(16), child: Text(l.findNoMatch(query.trim())))
+          else
+            for (final g in results)
+              ListTile(
+                key: ValueKey('stop-${g.key}'),
+                leading: const Icon(Icons.signpost_outlined),
+                title: StopNameText(g.name, style: theme.textTheme.titleMedium),
+                subtitle: Text(
+                  [
+                    g.operator.name.resolve(lang),
+                    g.area.name.resolve(lang),
+                    if (g.stopIndexes.length > 1) l.findPoles(g.stopIndexes.length),
+                  ].join(' · '),
+                ),
+                trailing: IconButton(
+                  tooltip: l.findTimetableButton,
+                  icon: const Icon(Icons.schedule),
+                  onPressed: () =>
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => StopDeparturesScreen(stop: g))),
+                ),
+                onTap: () => _pick(g),
+              ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            child: Text(l.findInvitedNote, style: small),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 
+import '../area/area_service.dart';
 import '../config.dart';
 import '../data/api.dart';
 import '../data/arrivals.dart';
@@ -39,11 +40,18 @@ class AppState extends ChangeNotifier {
     this.mapStyleUrl = AppConfig.mapStyleUrl,
     this.mapStyleUrlDark = AppConfig.mapStyleUrlDark,
     this.installReferrer = const NoInstallReferrer(),
+    Areas? areas,
   }) : live = live ?? api,
+       areas = areas ?? Areas.disabled(),
        clock = clock ?? DateTime.now,
-       _phoneLanguage = phoneLanguage ?? _systemLanguage;
+       _phoneLanguage = phoneLanguage ?? _systemLanguage {
+    this.areas.addListener(notifyListeners);
+  }
 
   final BuspilotApi api;
+
+  /// Open timetables of whole areas (server#95), searched on the phone.
+  final Areas areas;
 
   /// Trip instances, stop events and bus positions from Supabase: which
   /// trips exist, and the live state when the engine is not reachable.
@@ -209,6 +217,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _connect({required bool hasCache}) async {
+    // Public files, independent of the device: they load from the phone's
+    // copy even when the server is not reachable.
+    unawaited(areas.start());
     try {
       await api.ensureSignedIn();
       await _touchDevice(force: true);
@@ -289,6 +300,7 @@ class AppState extends ChangeNotifier {
     for (final f in _feeds.values) {
       f.feed.start();
     }
+    unawaited(areas.sync());
     await _touchDevice();
     await refresh();
   }
@@ -789,6 +801,7 @@ class AppState extends ChangeNotifier {
     // discarded through the generation.
     await _inflight;
     await api.deleteMyData();
+    await areas.clear();
     _erased = true;
     _generation++;
     for (final f in _feeds.values) {
@@ -876,6 +889,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    areas.removeListener(notifyListeners);
     for (final f in _feeds.values) {
       f.feed.stop();
     }

@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
 import 'calendar_screen.dart';
+import 'find/find_widgets.dart';
 import 'follow_text.dart';
 import 'join_screen.dart';
 import 'live_trip_screen.dart';
@@ -159,6 +160,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
           padding: const EdgeInsets.only(bottom: 88),
           children: [
             const UpdatedLine(),
+            if (state.areas.enabled) const FindCard(),
             if (!hasRoutes) const _EmptyState(),
             if (hasRoutes) ...[
               _Header(l.myStops),
@@ -479,9 +481,10 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 24),
           ],
-          const BrandMark(size: 64),
-          const SizedBox(height: 16),
-          Text(l.homeEmptyTitle, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+          // Next to "Where do you want to go?" an empty home is not empty:
+          // the invite code is one more way in, not the only one.
+          if (!AppScope.of(context).areas.enabled) ...[const BrandMark(size: 64), const SizedBox(height: 16)],
+          Text(AppScope.of(context).areas.enabled ? l.homeInviteTitle : l.homeEmptyTitle, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: 8),
           Text(l.homeEmptyBody, textAlign: TextAlign.center),
           const SizedBox(height: 24),
