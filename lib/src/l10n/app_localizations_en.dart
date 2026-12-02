@@ -380,7 +380,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyText =>
-      'Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on), the stops you follow, the bus services you joined and the routes you added from QR codes. It never stores your name, email, phone number or location. To look for a bus in the timetables, the app keeps the timetables of whole areas on this phone and searches here. These downloads do not send the anonymous ID, and what you type is never sent to the server. If you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted. The button below deletes all of it from the server and from this phone right away.';
+      'Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on), the stops you follow, the bus services you joined and the routes you added from QR codes. It never stores your name, email, phone number or location. To look for a bus in the timetables, the app keeps the timetables of whole areas on this phone and searches here. These downloads do not send the anonymous ID, and what you type is never sent to the server. If you let Buspilot use your position to find stops near you, it is used on this phone only and never sent. If you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted. The button below deletes all of it from the server and from this phone right away.';
 
   @override
   String get deleteData => 'Delete my data';
@@ -1027,7 +1027,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rideNone =>
-      'No bus goes directly between these two stops in the next day. Changing buses is not shown yet.';
+      'No bus goes between these two stops in the next day, not even with one change.';
 
   @override
   String get rideReturn => 'Find the way back';
@@ -1095,4 +1095,84 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeInviteTitle => 'Have an invite code?';
+
+  @override
+  String get transferIntro => 'No bus goes directly. With one change:';
+
+  @override
+  String transferAt(String stop, int minutes) {
+    return 'Change at $stop · wait $minutes min';
+  }
+
+  @override
+  String get transferOtherPole =>
+      'The next bus leaves from another pole with the same name.';
+
+  @override
+  String transferTotal(int minutes) {
+    return '$minutes min in all';
+  }
+
+  @override
+  String get findFollow => 'Remind me before this bus';
+
+  @override
+  String findFollowThisBus(String time) {
+    return 'Only this bus ($time dep.)';
+  }
+
+  @override
+  String findFollowRoute(String route) {
+    return 'Every bus of $route at this stop';
+  }
+
+  @override
+  String get findFollowWhen => 'When to tell you';
+
+  @override
+  String get findFollowWeekdays => 'Monday to Friday';
+
+  @override
+  String get findFollowTimetable =>
+      'This is a timetable without live data: you are told by the planned time, and delays are not known.';
+
+  @override
+  String get findFollowSave => 'Notify me';
+
+  @override
+  String get findFollowSaved => 'Added to home';
+
+  @override
+  String get findFollowExisting => 'You already get alerts for this bus here.';
+
+  @override
+  String get nearbyTitle => 'Stops near you';
+
+  @override
+  String get nearbyUsePosition => 'Use my position';
+
+  @override
+  String get nearbyAskTitle => 'Use your position?';
+
+  @override
+  String get nearbyAskBody =>
+      'Only to find the stops near you, on this phone. Your position is never sent anywhere.';
+
+  @override
+  String get nearbyNoPosition =>
+      'Your position is not known. Pick a stop on the map, or search by name. To use your position, allow location for Buspilot in the phone settings.';
+
+  @override
+  String get nearbyPickOnMap => 'Tap a stop on the map to see its next buses.';
+
+  @override
+  String nearbyDistance(int metres, int minutes) {
+    return '$metres m · about $minutes min on foot';
+  }
+
+  @override
+  String get nearbyNone => 'No stop within 2 km of you.';
+
+  @override
+  String get findFollowTitle => 'Bus alert';
 }

@@ -21,6 +21,8 @@
 		<string>ja</string>
 		<string>en</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Buspilot uses your position only on this phone, to find the bus stops near you. It is never sent anywhere.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Buspilot uses the camera only to scan QR codes for bus services and stops.</string>
 	<key>NSAppTransportSecurity</key>

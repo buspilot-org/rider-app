@@ -9,10 +9,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timezone/data/latest_10y.dart' as tzdata;
 
 import 'src/app.dart';
+import 'src/area/area_nearby.dart';
 import 'src/area/area_service.dart';
 import 'src/config.dart';
 import 'src/data/live_api.dart';
 import 'src/data/supabase_api.dart';
+import 'src/platform/device_position.dart';
 import 'src/platform/install_referrer.dart';
 import 'src/push/fcm_push_service.dart';
 import 'src/push/push_alert.dart';
@@ -53,6 +55,8 @@ Future<void> main() async {
     areas: AppConfig.engineUrl.isEmpty
         ? null
         : Areas(source: HttpAreaSource(baseUrl: AppConfig.engineUrl), cache: FileAreaCache()),
+    // Only with open timetables: the position sorts their stops.
+    position: AppConfig.engineUrl.isEmpty ? const NoPositionSource() : const DevicePositionSource(),
   );
   final appLinks = AppLinks();
   final initialLink = appLinks.getInitialLink().then<Uri?>(

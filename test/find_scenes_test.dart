@@ -8,6 +8,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:buspilot_rider/src/app.dart';
+import 'package:buspilot_rider/src/area/area_nearby.dart';
+import 'package:buspilot_rider/src/data/ewkb.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -53,7 +55,7 @@ Future<void> _shoot(WidgetTester tester, String name) async {
   });
 }
 
-Future<void> _app(WidgetTester tester, {required String lang, DateTime? now}) async {
+Future<void> _app(WidgetTester tester, {required String lang, DateTime? now, PositionSource? position}) async {
   final state = AppState(
     api: FakeApi(),
     store: await freshStore(language: lang),
@@ -62,6 +64,7 @@ Future<void> _app(WidgetTester tester, {required String lang, DateTime? now}) as
     mapStyleUrl: '',
     mapStyleUrlDark: '',
     areas: fakeAreas(FakeAreaSource()),
+    position: position ?? const NoPositionSource(),
   );
   await tester.pumpWidget(
     RepaintBoundary(
@@ -149,5 +152,67 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('area-data')));
       await _shoot(tester, '${80 + n}-find-data-$lang');
     });
+
+    testWidgets('scene: one change when no bus goes directly ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang, now: toyama(10, 0));
+      await tester.tap(find.byKey(const ValueKey('find-field')));
+      await tester.pumpAndSettle();
+      await _search(tester, ja ? 'にしちょう' : 'nishi');
+      await tester.tap(find.widgetWithText(ListTile, ja ? '西町' : 'Nishicho'));
+      await tester.pumpAndSettle();
+      await _search(tester, ja ? '総曲輪' : 'sogawa');
+      await tester.tap(find.widgetWithText(ListTile, ja ? '総曲輪' : 'Sogawa'));
+      await _shoot(tester, '${82 + n}-find-change-$lang');
+    });
+
+    Future<void> toFollow(WidgetTester tester) async {
+      await toResults(tester);
+      await tester.tap(find.text(ja ? '10:35 発' : '10:35 dep.'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('ride-follow')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('scene: notify me for this bus ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang);
+      await toFollow(tester);
+      await _shoot(tester, '${84 + n}-find-follow-$lang');
+    });
+
+    testWidgets('scene: the followed bus on home, by the timetable ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang);
+      await toFollow(tester);
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('find-follow-save')), 200);
+      await tester.tap(find.byKey(const ValueKey('find-follow-save')));
+      await tester.pumpAndSettle();
+      tester.state<NavigatorState>(find.byType(Navigator).first).popUntil((r) => r.isFirst);
+      await tester.pumpAndSettle();
+      // Past the snack bar.
+      await tester.pump(const Duration(seconds: 5));
+      await _shoot(tester, '${86 + n}-find-home-follow-$lang');
+    });
+
+    testWidgets('scene: stops near you ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang, now: toyama(8, 30), position: _Here());
+      await tester.tap(find.byKey(const ValueKey('find-nearby')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('nearby-use-position')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(ja ? '次へ' : 'Continue'));
+      await _shoot(tester, '${88 + n}-find-nearby-$lang');
+    });
   }
+}
+
+/// Next to 富山駅前, for the nearby scene.
+class _Here implements PositionSource {
+  @override
+  bool get available => true;
+
+  @override
+  Future<LngLat?> current() async => const LngLat(137.2120, 36.6998);
 }

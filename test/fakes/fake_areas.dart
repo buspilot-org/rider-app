@@ -11,7 +11,9 @@ const toyamaOp = 'op-toyama';
 
 /// Stops: 0/1 富山駅前 (two poles), 2 西町, 3 グランドプラザ前, 4 総曲輪,
 /// 5 県庁前, 6 総合病院前.
-Json areaFile({String version = 'v1'}) => {
+/// [eastStarts]: extra daily trips of the east route (seconds after
+/// midnight), so that 西町 → 総合病院前 works with one change at 富山駅前.
+Json areaFile({String version = 'v1', List<int> eastStarts = const []}) => {
   'v': 1,
   'area': {
     'id': 'jp-16',
@@ -129,6 +131,15 @@ Json areaFile({String version = 'v1'}) => {
       'start': 32400,
       'headsign': {'ja': '総合病院', 'en': 'General Hospital'},
     },
+    for (final start in eastStarts)
+      {
+        'id': 'trip-east-$start',
+        'gtfsId': 'east_$start',
+        'pattern': 1,
+        'calendar': 0,
+        'start': start,
+        'headsign': {'ja': '総合病院', 'en': 'General Hospital'},
+      },
   ],
 };
 
@@ -171,9 +182,10 @@ Json catalogue({String version = 'v1'}) {
 /// Answers like the engine: the catalogue with an ETag (304 when it
 /// matches), area files by URL.
 class FakeAreaSource implements AreaSource {
-  FakeAreaSource({this.version = 'v1'});
+  FakeAreaSource({this.version = 'v1', this.eastStarts = const []});
 
   String version;
+  final List<int> eastStarts;
   bool offline = false;
 
   /// URLs that answer 404 (a version the engine no longer keeps).
@@ -201,7 +213,7 @@ class FakeAreaSource implements AreaSource {
     if (offline) throw Exception('offline');
     if (gone.contains(url)) throw AreaFileGone(url);
     if (broken.contains(url)) return '{"v": 1, "area": 3}';
-    return jsonEncode(areaFile(version: version));
+    return jsonEncode(areaFile(version: version, eastStarts: eastStarts));
   }
 }
 
