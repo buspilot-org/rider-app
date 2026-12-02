@@ -363,7 +363,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get privacyText =>
-      'Buspilotにアカウントは必要ありません。サーバーに保存されるのは、この端末の匿名ID、言語、プッシュトークン（通知を有効にした場合）、フォローしている停留所だけです。名前・メールアドレス・電話番号・位置情報は保存しません。最後にアプリを開いてから90日後にすべて削除されます。下のボタンで、これらすべてをサーバーとこの端末からすぐに削除できます。';
+      'Buspilotにアカウントは必要ありません。サーバーに保存されるのは、この端末の匿名ID、言語、プッシュトークン（通知を有効にした場合）、フォローしている停留所、参加しているバスサービス、QRコードから追加した路線だけです。名前・メールアドレス・電話番号・位置情報は保存しません。時刻表からバスを探すときは、エリアの時刻表を丸ごとこの端末に入れて、端末の中で探します。このダウンロードでは匿名IDを送らず、入力した文字もサーバーに送りません。近くの停留所を探すために現在地を使うことを許可した場合も、現在地はこの端末の中だけで使い、送りません。Buspilotを90日間使わないと、これらはすべてサーバーから削除されます。アプリを開いたときや、到着・遅れ・運休のお知らせが届いたときは、使ったことになります。停留所をフォローしているか、バスサービスに参加していて、通知を有効にしている場合は、削除の約1週間前に一度お知らせします。下のボタンで、これらすべてをサーバーとこの端末からすぐに削除できます。';
 
   @override
   String get deleteData => 'データを削除';
@@ -975,7 +975,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get rideTomorrow => '明日';
 
   @override
-  String get rideNone => 'この2つの停留所を直接結ぶバスは、この先1日ありません。乗り換えの案内はまだありません。';
+  String get rideNone => 'この2つの停留所の間は、この先1日、乗り換え1回でも行けるバスがありません。';
 
   @override
   String get rideReturn => '帰りを探す';
@@ -1043,4 +1043,81 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get homeInviteTitle => '招待コードをお持ちですか？';
+
+  @override
+  String get transferIntro => '直通のバスはありません。1回乗り換えで行けます。';
+
+  @override
+  String transferAt(String stop, int minutes) {
+    return '「$stop」で乗り換え・待ち$minutes分';
+  }
+
+  @override
+  String get transferOtherPole => '次のバスは、同じ名前の別ののりばから出ます。';
+
+  @override
+  String transferTotal(int minutes) {
+    return '全体で$minutes分';
+  }
+
+  @override
+  String get findFollow => 'このバスの時刻の前に知らせる';
+
+  @override
+  String findFollowThisBus(String time) {
+    return 'このバスだけ（$time 発）';
+  }
+
+  @override
+  String findFollowRoute(String route) {
+    return 'この停留所の$routeすべて';
+  }
+
+  @override
+  String get findFollowWhen => 'いつ知らせるか';
+
+  @override
+  String get findFollowWeekdays => '月〜金';
+
+  @override
+  String get findFollowTimetable => '時刻表だけのデータです。通知は予定の時刻をもとに届きます。遅れは分かりません。';
+
+  @override
+  String get findFollowSave => '知らせる';
+
+  @override
+  String get findFollowSaved => 'ホームに追加しました';
+
+  @override
+  String get findFollowExisting => 'この停留所のこのバスは、もう通知を受け取る設定になっています。';
+
+  @override
+  String get nearbyTitle => '近くの停留所';
+
+  @override
+  String get nearbyUsePosition => '現在地を使う';
+
+  @override
+  String get nearbyAskTitle => '現在地を使いますか？';
+
+  @override
+  String get nearbyAskBody => '近くの停留所を見つけるためだけに、この端末の中で使います。現在地はどこにも送りません。';
+
+  @override
+  String get nearbyNoPosition =>
+      '現在地が分かりません。地図で停留所を選ぶか、名前で探してください。現在地を使うには、端末の設定で Buspilot に位置情報を許可してください。';
+
+  @override
+  String get nearbyPickOnMap => '地図の停留所をタップすると、次のバスが出ます。';
+
+  @override
+  String nearbyDistance(int metres, int minutes) {
+    return '${metres}m・徒歩 約$minutes分';
+  }
+
+  @override
+  String get nearbyNone => '2km以内に停留所はありません。';
+
+  @override
+  String get findFollowTitle => 'バスの通知';
 }

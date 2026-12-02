@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../area/area_places.dart';
 import '../data/arrivals.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
 import 'calendar_screen.dart';
 import 'find/find_widgets.dart';
+import 'find/stop_departures_screen.dart';
 import 'follow_text.dart';
 import 'join_screen.dart';
 import 'live_trip_screen.dart';
@@ -268,11 +270,20 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
     summary: followSummary(context, sub, catalog, withStop: false),
     next: next,
     now: now,
-    onOpen: () => Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => RouteScreen(routeId: at.route.id, patternId: at.pattern.id, highlightSequence: at.sequence),
-      ),
-    ),
+    onOpen: () {
+      // An open timetable: the stop's next buses by the timetable, with who
+      // published them, not the route's live screen.
+      final place = catalog.operator(at.route.operatorId)?.isImported ?? false
+          ? placeOfStopId(state.areas.areas, stopId)
+          : null;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => place != null
+              ? StopDeparturesScreen(stop: place)
+              : RouteScreen(routeId: at.route.id, patternId: at.pattern.id, highlightSequence: at.sequence),
+        ),
+      );
+    },
   );
 }
 

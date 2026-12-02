@@ -282,22 +282,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       final isNew = await state.saveSubscription(_build(routesHere));
       if (!mounted) return;
       // No push for live trips yet (the engine skips those subscriptions).
-      if (isNew && state.shouldOfferPush && !_isLive) {
-        // Say why before the system asks (concept: rider-app.md).
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (c) => AlertDialog(
-            icon: const Icon(Icons.notifications_active_outlined),
-            title: Text(l.pushAskTitle),
-            content: Text(l.pushAskBody),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.notNow)),
-              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(l.continueButton)),
-            ],
-          ),
-        );
-        if (ok == true) await state.enablePush();
-      }
+      if (isNew && !_isLive) await offerPush(context, state);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(isNew ? l.followSaved : l.alertSaved)));
       Navigator.of(context).pop();
@@ -694,4 +679,25 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     FollowDays.weekdays => weekdaysText(context, _weekdays),
     FollowDays.once => _date == null ? '' : context.l10n.followSumOnce(formatFollowDate(_date!, context.lang)),
   };
+}
+
+/// After a first follow: say why before the system asks for notification
+/// permission (concept: rider-app.md). Nothing when push is off in this
+/// build or the rider already agreed.
+Future<void> offerPush(BuildContext context, AppState state) async {
+  if (!state.shouldOfferPush) return;
+  final l = context.l10n;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      icon: const Icon(Icons.notifications_active_outlined),
+      title: Text(l.pushAskTitle),
+      content: Text(l.pushAskBody),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.notNow)),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(l.continueButton)),
+      ],
+    ),
+  );
+  if (ok == true) await state.enablePush();
 }

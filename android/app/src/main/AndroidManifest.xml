@@ -1,11 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- The app never asks for the location (alerts are computed on the
-         server). maplibre_gl declares these for its "my location" layer,
-         which the app does not use. -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove"/>
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove"/>
+    <!-- Location is optional and only while the app is open: asked when
+         the rider taps "use my position" on "stops near you", after one
+         sentence; it sorts stops on the phone and is never sent. Alerts are
+         computed on the server without it. Never in the background. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove"/>
     <application
         android:label="Buspilot"
         android:name="${applicationName}"

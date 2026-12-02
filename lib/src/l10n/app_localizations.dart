@@ -719,7 +719,7 @@ abstract class AppLocalizations {
   /// No description provided for @privacyText.
   ///
   /// In en, this message translates to:
-  /// **'Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on) and the stops you follow. It never stores your name, email, phone number or location. Everything is deleted 90 days after you last opened the app. The button below deletes all of it from the server and from this phone right away.'**
+  /// **'Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on), the stops you follow, the bus services you joined and the routes you added from QR codes. It never stores your name, email, phone number or location. To look for a bus in the timetables, the app keeps the timetables of whole areas on this phone and searches here. These downloads do not send the anonymous ID, and what you type is never sent to the server. If you let Buspilot use your position to find stops near you, it is used on this phone only and never sent. If you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted. The button below deletes all of it from the server and from this phone right away.'**
   String get privacyText;
 
   /// No description provided for @deleteData.
@@ -1685,7 +1685,7 @@ abstract class AppLocalizations {
   /// No description provided for @rideNone.
   ///
   /// In en, this message translates to:
-  /// **'No bus goes directly between these two stops in the next day. Changing buses is not shown yet.'**
+  /// **'No bus goes between these two stops in the next day, not even with one change.'**
   String get rideNone;
 
   /// No description provided for @rideReturn.
@@ -1795,6 +1795,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Have an invite code?'**
   String get homeInviteTitle;
+
+  /// No description provided for @transferIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'No bus goes directly. With one change:'**
+  String get transferIntro;
+
+  /// No description provided for @transferAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Change at {stop} · wait {minutes} min'**
+  String transferAt(String stop, int minutes);
+
+  /// No description provided for @transferOtherPole.
+  ///
+  /// In en, this message translates to:
+  /// **'The next bus leaves from another pole with the same name.'**
+  String get transferOtherPole;
+
+  /// No description provided for @transferTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min in all'**
+  String transferTotal(int minutes);
+
+  /// No description provided for @findFollow.
+  ///
+  /// In en, this message translates to:
+  /// **'Remind me before this bus'**
+  String get findFollow;
+
+  /// No description provided for @findFollowThisBus.
+  ///
+  /// In en, this message translates to:
+  /// **'Only this bus ({time} dep.)'**
+  String findFollowThisBus(String time);
+
+  /// No description provided for @findFollowRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Every bus of {route} at this stop'**
+  String findFollowRoute(String route);
+
+  /// No description provided for @findFollowWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'When to tell you'**
+  String get findFollowWhen;
+
+  /// No description provided for @findFollowWeekdays.
+  ///
+  /// In en, this message translates to:
+  /// **'Monday to Friday'**
+  String get findFollowWeekdays;
+
+  /// No description provided for @findFollowTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a timetable without live data: you are told by the planned time, and delays are not known.'**
+  String get findFollowTimetable;
+
+  /// No description provided for @findFollowSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify me'**
+  String get findFollowSave;
+
+  /// No description provided for @findFollowSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to home'**
+  String get findFollowSaved;
+
+  /// No description provided for @findFollowExisting.
+  ///
+  /// In en, this message translates to:
+  /// **'You already get alerts for this bus here.'**
+  String get findFollowExisting;
+
+  /// No description provided for @nearbyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops near you'**
+  String get nearbyTitle;
+
+  /// No description provided for @nearbyUsePosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Use my position'**
+  String get nearbyUsePosition;
+
+  /// No description provided for @nearbyAskTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your position?'**
+  String get nearbyAskTitle;
+
+  /// No description provided for @nearbyAskBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Only to find the stops near you, on this phone. Your position is never sent anywhere.'**
+  String get nearbyAskBody;
+
+  /// No description provided for @nearbyNoPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Your position is not known. Pick a stop on the map, or search by name. To use your position, allow location for Buspilot in the phone settings.'**
+  String get nearbyNoPosition;
+
+  /// No description provided for @nearbyPickOnMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a stop on the map to see its next buses.'**
+  String get nearbyPickOnMap;
+
+  /// No description provided for @nearbyDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'{metres} m · about {minutes} min on foot'**
+  String nearbyDistance(int metres, int minutes);
+
+  /// No description provided for @nearbyNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No stop within 2 km of you.'**
+  String get nearbyNone;
+
+  /// No description provided for @findFollowTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bus alert'**
+  String get findFollowTitle;
 }
 
 class _AppLocalizationsDelegate

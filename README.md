@@ -4,7 +4,7 @@ App for parents, students and passengers of [Buspilot](https://buspilot.org), a 
 
 - Know when the bus comes: arrival times for your stops, alerts a few minutes before the bus arrives.
 - One place for everything about the bus: today's status, cancellations, delays, announcements, service calendar.
-- No account and no personal data: join an operator with an invite code or QR code. The app asks for no location permission; alerts are computed on the server.
+- No account and no personal data: join an operator with an invite code or QR code. Alerts are computed on the server without the phone's location. The only location permission is optional and foreground only: asked when the rider taps "use my position" on "stops near you", after one sentence, to sort stops on the phone; the position is never sent.
 
 iOS and Android. The backend is [buspilot-org/server](https://github.com/buspilot-org/server) (Supabase).
 
@@ -217,8 +217,18 @@ version changed (it is immutable) and kept in the app's support directory.
 Search and planning run on the phone over these files, so neither what the
 rider types nor where they are reaches a server. Every screen that shows this
 data names the publisher, licence and "as of" date (gtfs-data.jp terms), and
-labels every time "timetable", never live. Screenshot scenes:
-`test/find_scenes_test.dart` (`--dart-define=SCENES=true`).
+labels every time "timetable", never live. When no bus goes directly, results
+offer one change at a stop of the same name in the same area (at least 3
+minutes, at most 90 minutes of waiting). "Notify me for this bus" makes a
+follow (`rpc/follow_stop`, server#73) of the stop where the rider gets on, with
+the row ids from the area file: that trip only, or every bus of its route
+there; `rpc/my_routes` then returns the imported route, and its home card says
+"timetable" (`operator.source = 'import'`) instead of a live status. "Stops near
+you" shows the areas' stops on a map and, only after the rider taps "use my
+position" and reads one sentence why, the nearest stops with walking minutes
+(`DevicePositionSource`: one fix while the app is open, the platform location
+manager on Android, never in the background, never sent).
+Screenshot scenes: `test/find_scenes_test.dart` (`--dart-define=SCENES=true`).
 
 **Branding:** operator logos and cover images (`branding.logo_url`,
 `cover_url`) load only from the operator's folder in the `operator-branding`

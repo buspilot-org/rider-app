@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../area/area_trips.dart';
 import '../../state/app_state.dart';
 import '../widgets.dart';
+import 'find_follow_screen.dart';
 import 'find_widgets.dart';
 import 'stop_departures_screen.dart';
 
@@ -60,6 +61,19 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Text(l.timetableNote, style: theme.textTheme.bodySmall),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('ride-follow'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => FindFollowScreen(run: run, position: ride.from),
+                ),
+              ),
+              icon: const Icon(Icons.notifications_active_outlined),
+              label: Text(l.findFollow),
+            ),
           ),
           for (var pos = ride.from; pos <= ride.to; pos++)
             _StopRow(
