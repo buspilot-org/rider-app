@@ -449,8 +449,13 @@ class AppState extends ChangeNotifier {
       final routeIds = {for (final r in next.routes) r.id};
       final members = next.memberOperatorIds;
       final seen = <String>{};
+      final yesterdays = {for (final d in days) formatDate(previousDay(d))}.difference(dates.toSet());
       final instanceJson = [
-        ...results[0],
+        // Yesterday's: only trips of a pattern (after midnight on a stop's
+        // list); not live trips with their own stops, which come with
+        // their visibility from fetchLiveTrips.
+        for (final t in results[0])
+          if (t['pattern_id'] != null || !yesterdays.contains(t['service_date'])) t,
         // Live trips of joined operators, and of the device's (followed
         // public) routes; not every live trip a public route has.
         for (final t in results[1])

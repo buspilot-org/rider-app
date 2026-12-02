@@ -172,6 +172,42 @@ void main() {
       expect(late.first.kind, VisitKind.delayed);
     });
 
+    test("a run of the day before that was never ended does not stay on today's lists", () {
+      final catalog = lateCatalog();
+      // The driver never ended last night's 24:30 run, nor yesterday's
+      // 07:30; and a live trip on the pattern without times.
+      final stale = [
+        TripInstance(instance(id: 'ti-late', tripId: late2430, serviceDate: '2026-11-24', status: 'active')),
+        TripInstance(instance(id: 'ti-0730-y', tripId: trip0730, serviceDate: '2026-11-24', status: 'active')),
+        TripInstance({
+          ...instance(id: 'ti-live', tripId: 'x', serviceDate: '2026-11-24', status: 'active'),
+          'trip_id': null,
+        }),
+      ];
+      // At 01:00 the late run is still within its hour after the last stop.
+      expect(visits(catalog, 3, jst(25, 1, 0), instances: stale).map((v) => v.instance?.id), contains('ti-late'));
+      final morning = visits(catalog, 3, jst(25, 7, 0), instances: stale);
+      expect(morning.map(_id), ['$trip0730@2026-11-25', '$trip0810@2026-11-25', '$late2430@2026-11-25']);
+    });
+
+    test('a card on a day without service still says no bus today', () {
+      final catalog = lateCatalog();
+      // Saturday 01:12: Friday's 25:10 bus left Shin-Kobe at 01:10 and is
+      // still on its way (School at 01:35). Saturday has no service.
+      final route = catalog.routes.single;
+      final next = nextArrival(
+        catalog: catalog,
+        route: route,
+        pattern: route.patterns.single,
+        sequence: 1,
+        instances: const [],
+        now: jst(28, 1, 13),
+      );
+      expect(next.noBusToday, isTrue);
+      // The route screen still has the running trip.
+      expect(visits(catalog, 1, jst(28, 1, 13)).map(_id), ['$fri2510@2026-11-27']);
+    });
+
     test("the operator's time zone decides the service day", () {
       // 00:10 in Berlin on 2026-11-25 is 08:10 in Japan.
       final catalog = lateCatalog(timezone: 'Europe/Berlin');
@@ -210,24 +246,33 @@ void main() {
   });
 
   testWidgets("route screen at 00:10: last night's 24:30 bus is running, tonight's run apart", (tester) async {
-    final api = FakeApi(
-      joined: true,
-      instances: [
-        instance(
-          id: 'ti-late',
-          tripId: late2430,
-          serviceDate: '2026-11-24',
-          status: 'active',
-          events: [event(1, 'departed', departed: jst(25, 0, 31)), event(2, 'upcoming', eta: jst(25, 0, 36))],
-        ),
-      ],
-    )..extraTrips = [
-        {'id': late2430, 'start_time': 24 * 3600 + 30 * 60, 'service_calendar_id': calendarId},
-      ];
+    final api =
+        FakeApi(
+            joined: true,
+            instances: [
+              instance(
+                id: 'ti-late',
+                tripId: late2430,
+                serviceDate: '2026-11-24',
+                status: 'active',
+                events: [
+                  event(1, 'departed', departed: jst(25, 0, 31)),
+                  event(2, 'upcoming', eta: jst(25, 0, 36)),
+                ],
+              ),
+            ],
+          )
+          ..extraTrips = [
+            {'id': late2430, 'start_time': 24 * 3600 + 30 * 60, 'service_calendar_id': calendarId},
+          ];
+    // Yesterday's live trip with its own stops, on the route: not from
+    // this fetch (it comes with its visibility from the live trips).
+    api.instances.add({...liveTrip(), 'route_id': routeId, 'service_date': '2026-11-24', 'id': 'live-y'});
     await pumpApp(tester, api: api, now: jst(25, 0, 33));
     // The refresh loads yesterday's trips too.
     final state = AppScope.read(tester.element(find.byType(HomeScreen)));
     expect(state.instances.map((i) => i.id), contains('ti-late'));
+    expect(state.instances.map((i) => i.id), isNot(contains('live-y')));
 
     await tester.tap(find.text('Morning route A'));
     await tester.pumpAndSettle();

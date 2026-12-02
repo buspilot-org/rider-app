@@ -129,6 +129,11 @@ DateTime serviceDay(tz.Location loc, DateTime now) {
 DateTime atOffset(tz.Location loc, DateTime day, int seconds) =>
     tz.TZDateTime(loc, day.year, day.month, day.day).add(Duration(seconds: seconds));
 
+/// A run of the day before is shown at most this long after its bus was
+/// due at the last stop (else its time at the stop), whatever its live
+/// state: a trip the driver never ended must not stay on today's lists.
+const previousDayCap = Duration(hours: 1);
+
 /// The service day before [day] (a UTC midnight date).
 DateTime previousDay(DateTime day) => DateTime.utc(day.year, day.month, day.day - 1);
 
@@ -154,7 +159,7 @@ List<Visit> visitsAt({
   final origin = !terminal && pattern.stops.first.sequence == sequence;
   final position = (route: route, pattern: pattern, sequence: sequence);
 
-  List<({Visit visit, Trip? trip, TripInstance? instance})> runsOn(DateTime day) {
+  List<({Visit visit, Trip? trip, TripInstance? instance})> runsOn(DateTime day, {bool previous = false}) {
     final dayKey = formatDate(day);
     final ofDay = instances.where((i) => i.serviceDate == dayKey && i.patternId == pattern.id).toList();
     final out = <({Visit visit, Trip? trip, TripInstance? instance})>[];
@@ -168,6 +173,11 @@ List<Visit> visitsAt({
       final runs = calendar != null && catalog.runsOn(calendar, day);
       if (!runs && instance == null) continue;
       if (instance != null) used.add(instance.id);
+      // The day before: only runs still due around now.
+      if (previous &&
+          now.isAfter(atOffset(loc, day, trip.startTime + pattern.stops.last.arrivalOffset).add(previousDayCap))) {
+        continue;
+      }
       final scheduled = atOffset(loc, day, trip.startTime + stop.arrivalOffset);
       final departure = atOffset(loc, day, trip.startTime + stop.departureOffset);
       out.add((
@@ -210,8 +220,13 @@ List<Visit> visitsAt({
   }
 
   /// A run of the day before is still on while its visit here has not
-  /// passed or its bus has not reached the last stop.
+  /// passed or its bus has not reached the last stop. A live trip without
+  /// a timetable entry needs a time here, at most [previousDayCap] ago.
   bool stillOn(({Visit visit, Trip? trip, TripInstance? instance}) r, DateTime day) {
+    if (r.trip == null) {
+      final at = r.visit.scheduled ?? r.visit.time;
+      if (at == null || now.isAfter(at.add(previousDayCap))) return false;
+    }
     if (!_over(r.visit, now)) return true;
     if (terminal) return false;
     final trip = r.trip;
@@ -232,7 +247,7 @@ List<Visit> visitsAt({
 
   final yesterday = previousDay(day);
   final visits = <Visit>[
-    for (final r in runsOn(yesterday))
+    for (final r in runsOn(yesterday, previous: true))
       if (stillOn(r, yesterday)) r.visit,
     for (final r in runsOn(day)) r.visit,
   ];
@@ -344,9 +359,21 @@ NextArrival nextArrival({
   required List<TripInstance> instances,
   required DateTime now,
 }) => _pickNext(
-  visitsAt(catalog: catalog, route: route, pattern: pattern, sequence: sequence, instances: instances, now: now),
+  _withoutDoneTail(
+    visitsAt(catalog: catalog, route: route, pattern: pattern, sequence: sequence, instances: instances, now: now),
+    serviceDay(locationOf(catalog.operator(route.operatorId)), now),
+    now,
+  ),
   now,
 );
+
+/// [visits] without the day before's runs that are done at this stop: on a
+/// card they are not news (a day without service still says "no bus
+/// today"). The route screen keeps them while the bus is on its way.
+List<Visit> _withoutDoneTail(List<Visit> visits, DateTime today, DateTime now) => [
+  for (final v in visits)
+    if (!(v.serviceDay != null && v.serviceDay!.isBefore(today) && _over(v, now))) v,
+];
 
 /// Today's visits of a followed stop: the buses its scope covers, each pass
 /// of a loop on its own, on the days of its schedule (a bus after midnight
@@ -395,7 +422,14 @@ NextArrival nextArrivalOfFollow({
   required Subscription follow,
   required List<TripInstance> instances,
   required DateTime now,
-}) => _pickNext(followVisits(catalog: catalog, follow: follow, instances: instances, now: now), now);
+}) => _pickNext(
+  _withoutDoneTail(
+    followVisits(catalog: catalog, follow: follow, instances: instances, now: now),
+    serviceDay(locationOf(catalog.operator(follow.operatorId)), now),
+    now,
+  ),
+  now,
+);
 
 NextArrival _pickNext(List<Visit> visits, DateTime now) {
   Visit? next;
