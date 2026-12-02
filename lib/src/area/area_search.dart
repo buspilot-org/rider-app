@@ -1,12 +1,16 @@
 // Stop search on the phone: kanji, kana (hiragana or katakana) and romaji.
 // What the rider types never leaves the device.
 
+import 'dart:math' as math;
+
 import 'area_data.dart';
 
-/// A stop as riders see it: one Japanese name in one area, with all its
+/// A stop as riders see it: one Japanese name at one place, with all its
 /// poles, of every operator that stops there (pole groups in the file are
 /// per operator; a station served by three operators is still one stop to
-/// a rider, and any of their buses may be the direct one).
+/// a rider, and any of their buses may be the direct one). Stops of the
+/// same name far apart (西町 in Toyama and in Kurobe) are separate stops:
+/// see [stopPlaces].
 class StopGroup {
   StopGroup({required this.area, required this.stopIndexes});
 
@@ -39,14 +43,60 @@ class StopGroup {
   /// Number of poles riders can tell apart (per operator's pole group).
   int get poles => stopIndexes.length;
 
-  /// Stable across app starts for the same area.
-  String get key => '${area.id}:${name.ja}';
+  /// Stable across app starts for the same area version: the name and its
+  /// first pole (same-name places elsewhere are other stops).
+  String get key => '${area.id}:${name.ja}:${first.id}';
 
   @override
   bool operator ==(Object other) => other is StopGroup && other.key == key && other.area.version == area.version;
 
   @override
   int get hashCode => Object.hash(key, area.version);
+}
+
+/// Same-name stops closer than this belong to one place. Poles of one stop
+/// stand on both sides of a road or around a station square, usually well
+/// within 150 m; the bays of a large station bus terminal can be about
+/// 300 m apart. Different places sharing a name within a prefecture (town
+/// districts like 西町, 本町, 駅前) are kilometres apart. 400 m keeps a
+/// terminal together and towns apart.
+const samePlaceMetres = 400.0;
+
+double _metres(AreaStop a, AreaStop b) {
+  const r = 6371000.0;
+  final lat1 = a.lat * math.pi / 180, lat2 = b.lat * math.pi / 180;
+  final dLat = lat2 - lat1, dLon = (b.lon - a.lon) * math.pi / 180;
+  final h = math.pow(math.sin(dLat / 2), 2) + math.cos(lat1) * math.cos(lat2) * math.pow(math.sin(dLon / 2), 2);
+  return 2 * r * math.asin(math.sqrt(h));
+}
+
+/// The stops of [area] as riders see them: same Japanese name and within
+/// [samePlaceMetres] of another pole of the place (transitively), across
+/// operators.
+List<StopGroup> stopPlaces(AreaData area) {
+  final byName = <String, List<int>>{};
+  for (var i = 0; i < area.stops.length; i++) {
+    (byName[area.stops[i].name.ja] ??= []).add(i);
+  }
+  final places = <StopGroup>[];
+  for (final stops in byName.values) {
+    // Union-find over the poles of one name (a handful each).
+    final parent = [for (var i = 0; i < stops.length; i++) i];
+    int root(int i) => parent[i] == i ? i : parent[i] = root(parent[i]);
+    for (var i = 0; i < stops.length; i++) {
+      for (var j = i + 1; j < stops.length; j++) {
+        if (_metres(area.stops[stops[i]], area.stops[stops[j]]) <= samePlaceMetres) parent[root(j)] = root(i);
+      }
+    }
+    final clusters = <int, List<int>>{};
+    for (var i = 0; i < stops.length; i++) {
+      (clusters[root(i)] ??= []).add(stops[i]);
+    }
+    for (final c in clusters.values) {
+      places.add(StopGroup(area: area, stopIndexes: c));
+    }
+  }
+  return places;
 }
 
 /// Full-width ASCII and the ideographic space become half-width; letters
@@ -197,12 +247,7 @@ class _Keys {
 class StopIndex {
   StopIndex(List<AreaData> areas) {
     for (final a in areas) {
-      final byName = <String, List<int>>{};
-      for (var i = 0; i < a.stops.length; i++) {
-        (byName[a.stops[i].name.ja] ??= []).add(i);
-      }
-      for (final stops in byName.values) {
-        final g = StopGroup(area: a, stopIndexes: stops);
+      for (final g in stopPlaces(a)) {
         _entries.add((group: g, keys: _Keys(g.name)));
       }
     }

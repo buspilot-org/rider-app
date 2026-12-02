@@ -216,6 +216,45 @@ void main() {
       expect(rides.first.run.operator.id, 'op-other');
     });
 
+    test('same name far apart is two stops; close poles of two operators are one', () {
+      final json = jsonDecode(jsonEncode(areaFile())) as Map<String, dynamic>;
+      final ops = json['operators'] as List;
+      ops.add({
+        ...(ops.first as Map),
+        'id': 'op-kurobe',
+        'name': {'ja': '黒部市', 'en': 'Kurobe City'},
+      });
+      (json['stops'] as List).addAll([
+        // 西町 in Kurobe, about 25 km from Toyama's.
+        {
+          'id': 'kurobe-nishi',
+          'op': 1,
+          'name': {'ja': '西町', 'en': 'Nishimachi'},
+          'lon': 137.4497,
+          'lat': 36.8710,
+          'group': 6,
+        },
+        // Another operator's pole of Toyama's 西町, across the road (about 30 m).
+        {
+          'id': 'chitetsu-nishi',
+          'op': 1,
+          'name': {'ja': '西町'},
+          'lon': 137.2143,
+          'lat': 36.6892,
+          'group': 7,
+        },
+      ]);
+      final a = AreaData.fromJson(json, version: 'v1');
+      final hits = StopIndex([a]).search('西町');
+      expect(hits, hasLength(2));
+      final toyamaNishi = hits.firstWhere((g) => g.stopIndexes.contains(2));
+      expect([for (final s in toyamaNishi.stopIndexes) a.stops[s].id], ['stop-nishicho', 'chitetsu-nishi']);
+      final kurobe = hits.firstWhere((g) => g != toyamaNishi);
+      expect([for (final o in kurobe.operators) o.id], ['op-kurobe']);
+      expect(kurobe.key, isNot(toyamaNishi.key));
+      expect(samePlaceMetres, 400);
+    });
+
     test('nothing runs on removed dates', () {
       final a = _area();
       final rides = directRides(_group(a, '西町'), _group(a, '総曲輪'), DateTime.utc(2026, 12, 31, 0));

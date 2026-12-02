@@ -936,12 +936,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String findStartIntro(String stop) {
-    return 'To $stop. Choose the stop where you get on.';
+    return 'Going to “$stop”: choose the stop where you get on';
   }
 
   @override
   String findFromIntro(String stop) {
-    return 'From $stop. Choose where you want to go.';
+    return 'Getting on at “$stop”: choose where you want to go';
   }
 
   @override

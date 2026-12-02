@@ -1565,13 +1565,13 @@ abstract class AppLocalizations {
   /// No description provided for @findStartIntro.
   ///
   /// In en, this message translates to:
-  /// **'To {stop}. Choose the stop where you get on.'**
+  /// **'Going to “{stop}”: choose the stop where you get on'**
   String findStartIntro(String stop);
 
   /// No description provided for @findFromIntro.
   ///
   /// In en, this message translates to:
-  /// **'From {stop}. Choose where you want to go.'**
+  /// **'Getting on at “{stop}”: choose where you want to go'**
   String findFromIntro(String stop);
 
   /// No description provided for @findHint.

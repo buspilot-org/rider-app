@@ -41,6 +41,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Where do you get on?'), findsOneWidget);
+    // The name is quoted: a feed name like "Toyama Sta." never gets a second period.
+    expect(find.text('Going to “Sogawa”: choose the stop where you get on'), findsOneWidget);
     await _type(tester, 'にしちょう');
     await tester.tap(find.text('Nishicho'));
     await tester.pumpAndSettle();
@@ -106,7 +108,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('find-from-here')));
     await tester.pumpAndSettle();
-    expect(find.text('From Toyama Station. Choose where you want to go.'), findsOneWidget);
+    expect(find.text('Getting on at “Toyama Station”: choose where you want to go'), findsOneWidget);
     await _type(tester, '病院');
     await tester.tap(find.text('Sogo Byoin-mae'));
     await tester.pumpAndSettle();
