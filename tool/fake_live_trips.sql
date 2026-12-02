@@ -11,10 +11,18 @@
 -- planned stops (a museum tour for the demo audience, starting in 30 minutes,
 -- shown for 6 hours). Running it again replaces them.
 --
--- psql variable `map` (on/off): make route A an invited_map route the demo
--- audience may see on a map, or restore arrival times only.
+-- psql variables:
+--   map (on/off): make route A an invited_map route the demo audience may see
+--     on a map, or restore arrival times only.
+--   clean (on/off): only remove everything this script adds and restore the
+--     seed state of route A.
+-- Everything runs in one transaction: if a statement fails, nothing is written.
 
 \set ON_ERROR_STOP on
+\if :{?clean}
+\else
+  \set clean off
+\endif
 
 begin;
 
@@ -40,6 +48,28 @@ delete from public.trip_instance
  where trip_id in (select id from public.trip where gtfs_id like 'dev-live-%');
 delete from public.trip_instance where id = 'd0000000-0000-4000-8000-0000000009d1';
 delete from public.trip where gtfs_id like 'dev-live-%';
+
+\if :clean
+-- The fake bus position (the seed has none), the calendar, and route A back
+-- to arrival times only.
+delete from public.vehicle_state where vehicle_id = 'd0000000-0000-4000-8000-000000000701';
+delete from public.service_calendar
+ where operator_id = 'd0000000-0000-4000-8000-000000000001' and gtfs_id = 'dev-live';
+update public.route set visibility = null where id = 'd0000000-0000-4000-8000-000000000101';
+update public.audience_route set can_see_map = false where route_id = 'd0000000-0000-4000-8000-000000000101';
+commit;
+\q
+\endif
+
+-- New trips cannot use an archived pattern (server#79): say so plainly.
+do $$
+begin
+  if exists (select 1 from public.trip_pattern
+              where id = 'd0000000-0000-4000-8000-000000000301' and archived_at is not null) then
+    raise exception 'the demo pattern (route A) is archived: use it again in the office app first';
+  end if;
+end;
+$$;
 
 -- A calendar that runs today only.
 insert into public.service_calendar (id, operator_id, gtfs_id, name, weekdays, start_date, end_date, skip_national_holidays)
