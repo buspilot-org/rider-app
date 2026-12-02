@@ -4,7 +4,7 @@
 #   tool/build_android_release.sh [--check] [config/demo.json]
 #
 # --check runs every check below and stops before building: nothing is
-# resolved from the password manager, signed or written.
+# resolved from the password manager, built or signed, and dist/ is not touched.
 #
 # The keystore path comes from android/key.properties (git-ignored). The
 # password stays in the password manager. The script names no vault, item or
@@ -19,8 +19,16 @@ set -euo pipefail
 # SHA-256 of the upload key certificate (public; README, "Certificates").
 upload_sha256="78:91:A7:3B:0C:CE:60:BD:AD:51:0F:14:7C:C9:6E:3C:8A:57:D2:CB:F4:5D:1B:83:C1:87:18:5C:58:42:B7:1E"
 
+usage="Usage: tool/build_android_release.sh [--check] [config/demo.json]"
 check_only=false
-if [ "${1:-}" = --check ]; then check_only=true; shift; fi
+config=""
+for arg in "$@"; do
+  case "$arg" in
+    --check) check_only=true ;;
+    -*) echo "$usage" >&2; exit 1 ;;
+    *) [ -z "$config" ] || { echo "$usage" >&2; exit 1; }; config="$arg" ;;
+  esac
+done
 
 # Only a reference is accepted, never the password itself; the value is not
 # printed in either case.
@@ -34,7 +42,7 @@ case "${BUSPILOT_RIDER_UPLOAD_PASSWORD_REF:-}" in
     exit 1 ;;
 esac
 
-config="${1:-config/demo.json}"
+config="${config:-config/demo.json}"
 [ -f "$config" ] || { echo "Missing $config (git-ignored; see README)." >&2; exit 1; }
 config="$(cd "$(dirname "$config")" && pwd)/$(basename "$config")"
 cd "$(dirname "$0")/.."
@@ -60,7 +68,10 @@ rm -f "$named"  # never leave an older bundle under this name if the build fails
 
 # android/app/build.gradle.kts reads the store password from this variable;
 # `op run` replaces the reference with the password for its child only.
+# Any BUSPILOT_UPLOAD_STORE_PASSWORD already set is replaced on purpose. The
+# reference variable is dropped so the build gets the password only once.
 export BUSPILOT_UPLOAD_STORE_PASSWORD="$BUSPILOT_RIDER_UPLOAD_PASSWORD_REF"
+unset BUSPILOT_RIDER_UPLOAD_PASSWORD_REF
 
 op run -- flutter build appbundle --release --dart-define-from-file="$config"
 
