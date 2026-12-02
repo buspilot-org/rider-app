@@ -165,9 +165,9 @@ void main() {
     final state = await pumpApp(tester, api: api);
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Delete my data'), 100);
-    await tester.ensureVisible(find.text('Delete my data'));
-    await tester.pumpAndSettle();
+    // Scroll on to the next header so the whole row is on screen (the
+    // privacy text above it is long).
+    await tester.scrollUntilVisible(find.text('About'), 100);
     await tester.tap(find.text('Delete my data'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));

@@ -24,7 +24,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.byTooltip('Settings'));
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.scrollUntilVisible(find.text('Delete my data'), 200, scrollable: find.byType(Scrollable).last);
+      // Scroll on to the next header so the whole row is on screen, not just
+      // its top edge (the privacy text above it is long).
+      await tester.scrollUntilVisible(find.text('About'), 200, scrollable: find.byType(Scrollable).last);
       await tester.tap(find.text('Delete my data'));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
@@ -69,7 +71,9 @@ void main() {
       state.addListener(onState);
       addTearDown(() => state.removeListener(onState));
 
-      await tester.scrollUntilVisible(find.text('Delete my data'), 200, scrollable: find.byType(Scrollable).last);
+      // Scroll on to the next header so the whole row is on screen, not just
+      // its top edge (the privacy text above it is long).
+      await tester.scrollUntilVisible(find.text('About'), 200, scrollable: find.byType(Scrollable).last);
       await tester.tap(find.text('Delete my data'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));

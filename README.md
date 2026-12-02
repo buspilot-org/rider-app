@@ -237,16 +237,15 @@ an operator picked.
 
 ## Release (Android)
 
-The app is "Buspilot" (`org.buspilot.rider`) in Google Play, in the Karida
-developer account. Google keeps the app signing key (Play App Signing); we
-sign uploads with an **upload key**.
+The app is "Buspilot" (`org.buspilot.rider`) in Google Play. Google keeps the
+app signing key (Play App Signing); we sign uploads with an **upload key**.
 
 **Upload key.** A PKCS12 keystore (alias `upload`, one password for store
 and key, valid until 2054). It lives outside the repository:
 
-- 1Password, vault "Private", item **"Buspilot rider upload key"**: the
-  password, the keystore file as an attachment and its certificate SHA-256;
-- the maintainer's machine: `~/.buspilot/keys/buspilot-rider-upload.jks`.
+- the maintainer's password manager: the password, the keystore file as an
+  attachment and its certificate SHA-256;
+- a file on the maintainer's machine.
 
 The keystore and its password never go into the repository, chat or web
 forms. If the upload key is lost or leaked, the Play Console account owner
@@ -262,10 +261,10 @@ asks Google for an upload key reset (Play Console, "App integrity").
 | `BUSPILOT_UPLOAD_KEY_PASSWORD` | `keyPassword` | default: the store password |
 
 `android/key.properties` is git-ignored. Put only the path in it and leave
-the password in 1Password:
+the password in the password manager:
 
 ```properties
-storeFile=/Users/<you>/.buspilot/keys/buspilot-rider-upload.jks
+storeFile=/path/to/buspilot-rider-upload.jks
 keyAlias=upload
 ```
 
@@ -282,16 +281,35 @@ each upload, even a rebuild of the same `x.y.z`. Raise `x.y.z` (semver) when
 what riders get changes. Bump the version in a pull request and build from
 `main` after it is merged, so each uploaded bundle matches a commit.
 
-**Build** (needs `config/demo.json`, git-ignored, from the maintainer, and
-the 1Password CLI signed in):
+**Build** (needs `config/demo.json`, git-ignored, from the maintainer, the
+1Password CLI signed in, and the password reference below):
 
 ```bash
 tool/build_android_release.sh config/demo.json
 ```
 
+**Password reference.** The repository doesn't say where the password is
+kept. Point the script at the password manager entry with a 1Password secret
+reference, for example once in your shell profile:
+
+```bash
+export BUSPILOT_RIDER_UPLOAD_PASSWORD_REF='op://<vault>/<item>/<field>'
+```
+
+This is a pointer, not the password. Without it, or with something that is
+not an `op://` reference, the script stops before building. If the 1Password
+CLI is signed in to more than one account, also set `OP_ACCOUNT` to the one
+that holds the entry; the script leaves that choice to `op`. The script sets
+`BUSPILOT_UPLOAD_STORE_PASSWORD` itself from the reference (a value already
+set is replaced); the table above is for builds without the script.
+`tool/build_android_release.sh --check config/demo.json` runs all checks and
+stops before building, without reading the password.
+
 The script runs `flutter build appbundle --release` under `op run`, which
 passes the password from 1Password to Gradle only, and fails (renaming the
-bundle) unless it is signed with the upload key. The bundle to upload is `dist/buspilot-rider-<version>.aab` (git-ignored); the script opens it in Finder on macOS.
+bundle) unless it is signed with the upload key. The bundle to upload is
+`dist/buspilot-rider-<version>.aab` (git-ignored); the script opens it in
+Finder on macOS.
 Check it with `bundletool validate --bundle=<aab>` (`brew install bundletool`).
 
 **Upload.** `tool/play_upload.sh` sends the bundle from `dist/` to internal
