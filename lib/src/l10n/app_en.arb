@@ -136,7 +136,7 @@
   "cancel": "Cancel",
   "delete": "Delete",
   "settingsPrivacy": "Privacy",
-  "privacyText": "Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on) and the stops you follow. It never stores your name, email, phone number or location. Everything is deleted 90 days after you last opened the app. The button below deletes all of it from the server and from this phone right away.",
+  "privacyText": "Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on), the stops you follow, the bus services you joined and the routes you added. It never stores your name, email, phone number or location. If you don't use Buspilot for 90 days, all of this is deleted from the server. Opening the app and receiving an arrival alert both count as use. If you follow a stop or joined a bus service and notifications are on, you get one notification about a week before it is deleted. The button below deletes all of it from the server and from this phone right away.",
   "deleteData": "Delete my data",
   "deleteConfirmTitle": "Delete your data?",
   "deleteConfirmBody": "This removes this phone's anonymous ID, your bus services, followed stops and alert settings from the server and from this phone. You will need the invite codes again to rejoin.",
