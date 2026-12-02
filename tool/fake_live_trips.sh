@@ -16,8 +16,8 @@ esac
 
 here="$(cd "$(dirname "$0")" && pwd)"
 case "${1:-}" in
-  --clean) psql "$DB_URL" -v clean=on -v map=off -f "$here/fake_live_trips.sql" ;;
-  --map) psql "$DB_URL" -v clean=off -v map=on -f "$here/fake_live_trips.sql" ;;
-  "") psql "$DB_URL" -v clean=off -v map=off -f "$here/fake_live_trips.sql" ;;
+  --clean) psql -X "$DB_URL" -v clean=on -f "$here/fake_live_trips.sql" ;;
+  --map) psql -X "$DB_URL" -v clean=off -v map=on -f "$here/fake_live_trips.sql" ;;
+  "") psql -X "$DB_URL" -v clean=off -v map=off -f "$here/fake_live_trips.sql" ;;
   *) echo "usage: $0 [--map|--clean]" >&2; exit 2 ;;
 esac

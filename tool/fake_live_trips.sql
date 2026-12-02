@@ -19,6 +19,10 @@
 -- Everything runs in one transaction: if a statement fails, nothing is written.
 
 \set ON_ERROR_STOP on
+\if :{?clean}
+\else
+  \set clean off
+\endif
 
 begin;
 
