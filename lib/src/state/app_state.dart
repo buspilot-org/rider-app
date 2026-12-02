@@ -432,14 +432,14 @@ class AppState extends ChangeNotifier {
       final catalogJson = visibleCatalog(await api.fetchCatalog());
       catalogJson.addAll(await _serviceDays(catalogJson));
       final next = Catalog(catalogJson);
-      final dates = {
-        for (final op in next.operators)
-          formatDate(serviceDay(locationOf(op), clock())),
-      }.toList();
+      final days = {for (final op in next.operators) serviceDay(locationOf(op), clock())};
+      final dates = [for (final d in days) formatDate(d)];
       final results = await Future.wait([
+        // Yesterday's too: its trips after midnight (times past 24:00) are
+        // still on.
         live.fetchTripInstances(
           routeIds: [for (final r in next.routes) r.id],
-          serviceDates: dates,
+          serviceDates: {...dates, for (final d in days) formatDate(previousDay(d))}.toList(),
         ),
         live.fetchLiveTrips(
           operatorIds: [for (final o in next.operators) o.id],
