@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timezone/data/latest_10y.dart' as tzdata;
 
 import 'src/app.dart';
+import 'src/area/area_service.dart';
 import 'src/config.dart';
 import 'src/data/live_api.dart';
 import 'src/data/supabase_api.dart';
@@ -49,6 +50,9 @@ Future<void> main() async {
     push: push,
     platform: Platform.isIOS ? 'ios' : 'android',
     installReferrer: Platform.isAndroid ? const PlayInstallReferrer() : const NoInstallReferrer(),
+    areas: AppConfig.engineUrl.isEmpty
+        ? null
+        : Areas(source: HttpAreaSource(baseUrl: AppConfig.engineUrl), cache: FileAreaCache()),
   );
   final appLinks = AppLinks();
   final initialLink = appLinks.getInitialLink().then<Uri?>(

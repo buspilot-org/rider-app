@@ -1,0 +1,163 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../area/area_search.dart';
+import '../../area/area_trips.dart';
+import '../../state/app_state.dart';
+import '../widgets.dart';
+import 'find_search_screen.dart';
+import 'find_widgets.dart';
+
+/// Rebuilds every 30 seconds so countdowns stay right (the timetable itself
+/// is on the phone; nothing is fetched).
+mixin Ticking<T extends StatefulWidget> on State<T> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+}
+
+/// The next buses from one stop (all its poles), each with where it goes
+/// and its next stop, so riders know which pole and which direction.
+class StopDeparturesScreen extends StatefulWidget {
+  const StopDeparturesScreen({super.key, required this.stop});
+
+  final StopGroup stop;
+
+  @override
+  State<StopDeparturesScreen> createState() => _StopDeparturesScreenState();
+}
+
+class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Ticking {
+  @override
+  void initState() {
+    super.initState();
+    // A new timetable may have started (04:00 JST): check, at most every
+    // five minutes. The screen keeps the stops it was opened with.
+    AppScope.read(context).areas.sync();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final lang = context.lang;
+    final now = AppScope.of(context).clock();
+    final stop = widget.stop;
+    final departures = departuresFrom(stop, now).take(20).toList();
+    final theme = Theme.of(context);
+    final today = serviceDateOf(stop.operator.location, now);
+    final firstTomorrow = departures.indexWhere((d) => _isAfterToday(d, today));
+    return Scaffold(
+      appBar: AppBar(title: Text(stop.name.resolve(lang))),
+      body: ListView(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: StopNameText(stop.name, style: theme.textTheme.headlineSmall),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Text(
+              [
+                for (final op in stop.operators) op.name.resolve(lang),
+                stop.area.name.resolve(lang),
+                if (stop.poles > 1) l.findPoles(stop.poles),
+              ].join(' · '),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const TimetableBadge(),
+                const SizedBox(width: 8),
+                Expanded(child: Text(l.timetableNote, style: theme.textTheme.bodySmall)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('find-from-here'),
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => FindSearchScreen(from: stop))),
+              icon: const Icon(Icons.search),
+              label: Text(l.stopFindFromHere),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Text(
+              l.stopDepartures,
+              style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
+            ),
+          ),
+          if (departures.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(l.stopNoDepartures)),
+          for (final (i, d) in departures.indexed) ...[
+            if (i == firstTomorrow)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Text(l.rideTomorrow, style: theme.textTheme.labelLarge),
+              ),
+            _DepartureTile(key: ValueKey('dep-${d.run.key}-${d.position}'), departure: d, now: now),
+          ],
+          AttributionBlock(area: stop.area, operators: [for (final d in departures) d.run.operator, ...stop.operators]),
+        ],
+      ),
+    );
+  }
+
+  /// By service day: tonight's bus after midnight is still today's.
+  static bool _isAfterToday(Departure d, DateTime today) => d.run.serviceDate.isAfter(today);
+}
+
+class _DepartureTile extends StatelessWidget {
+  const _DepartureTile({super.key, required this.departure, required this.now});
+
+  final Departure departure;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final lang = context.lang;
+    final d = departure;
+    final op = d.run.operator;
+    final theme = Theme.of(context);
+    final headsign = d.headsign;
+    final next = d.nextStop;
+    return ListTile(
+      leading: SizedBox(
+        width: 80,
+        child: Text(areaTime(d.time, op), style: theme.textTheme.titleLarge, softWrap: false),
+      ),
+      title: Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          AreaRouteChip(route: d.run.route),
+          if (headsign != null) Text(l.rideToward(headsign.resolve(lang))),
+        ],
+      ),
+      subtitle: Text(
+        [
+          if (next != null) l.rideNextStop(next.name.resolve(lang)),
+          ?timetableCountdown(context, d.time, now),
+        ].join(' · '),
+      ),
+    );
+  }
+}

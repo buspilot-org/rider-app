@@ -1,0 +1,395 @@
+// Read models for the public area files (server#95, `docs/area-files.md`,
+// format `v: 1`): the timetable of a whole prefecture, downloaded once and
+// searched on the phone. Nothing in here ever goes back to the server.
+
+import 'package:timezone/timezone.dart' as tz;
+
+import '../data/models.dart' show I18nText, Json, dateOnly, parseDate;
+
+/// The format version this app reads. A file with another `v` is ignored.
+const areaFormatVersion = 1;
+
+/// A stop or route name with its reading: `ja`, `ja-Hrkt` (kana) and `en`
+/// when the feed has them.
+class AreaName {
+  const AreaName({required this.ja, this.reading, this.en});
+
+  factory AreaName.fromJson(Object? json) {
+    final m = json is Map ? json : const {};
+    return AreaName(
+      ja: m['ja'] as String? ?? m['en'] as String? ?? '',
+      reading: _nonEmpty(m['ja-Hrkt']),
+      en: _nonEmpty(m['en']),
+    );
+  }
+
+  final String ja;
+  final String? reading;
+  final String? en;
+
+  /// The name as a rider of [language] reads it: Japanese, or the English
+  /// (romaji) name when there is one.
+  String resolve(String language) => language == 'ja' ? ja : (en ?? ja);
+
+  I18nText get i18n => I18nText({'ja': ja, 'en': ?en});
+}
+
+String? _nonEmpty(Object? v) => v is String && v.isNotEmpty ? v : null;
+
+/// Who published an imported timetable, under which licence, as of when
+/// (gtfs-data.jp terms: name the publisher and the licence).
+class Attribution {
+  const Attribution({
+    required this.publisherName,
+    this.publisherUrl,
+    this.feedName,
+    this.feedPageUrl,
+    required this.licenceId,
+    this.licenceUrl,
+    this.asOf,
+    this.startsOn,
+    this.endsOn,
+  });
+
+  factory Attribution.fromJson(Object? json) {
+    final m = json is Map ? json : const {};
+    DateTime? date(Object? v) => v is String ? DateTime.tryParse(v) : null;
+    return Attribution(
+      publisherName: m['publisherName'] as String? ?? '',
+      publisherUrl: _nonEmpty(m['publisherUrl']),
+      feedName: _nonEmpty(m['feedName']),
+      feedPageUrl: _nonEmpty(m['feedPageUrl']),
+      licenceId: m['licenceId'] as String? ?? '',
+      licenceUrl: _nonEmpty(m['licenceUrl']),
+      asOf: date(m['asOf']),
+      startsOn: m['timetableStartsOn'] is String ? parseDate(m['timetableStartsOn'] as String) : null,
+      endsOn: m['timetableEndsOn'] is String ? parseDate(m['timetableEndsOn'] as String) : null,
+    );
+  }
+
+  final String publisherName;
+  final String? publisherUrl;
+  final String? feedName;
+  final String? feedPageUrl;
+  final String licenceId;
+  final String? licenceUrl;
+
+  /// When the publisher last updated the timetable (an instant).
+  final DateTime? asOf;
+  final DateTime? startsOn;
+  final DateTime? endsOn;
+}
+
+/// The data repository the feeds come from, and the "processed by" line.
+class AreaCredit {
+  const AreaCredit({required this.providerName, this.providerUrl, this.providerLicence, required this.processedBy});
+
+  factory AreaCredit.fromJson(Json json) {
+    final p = json['provider'] is Map ? json['provider'] as Map : const {};
+    return AreaCredit(
+      providerName: I18nText.fromJson(p['name']),
+      providerUrl: _nonEmpty(p['url']),
+      providerLicence: _nonEmpty(p['licenceId']),
+      processedBy: I18nText.fromJson(json['processedBy']),
+    );
+  }
+
+  static const none = AreaCredit(providerName: I18nText({}), processedBy: I18nText({}));
+
+  final I18nText providerName;
+  final String? providerUrl;
+  final String? providerLicence;
+  final I18nText processedBy;
+}
+
+class AreaOperator {
+  const AreaOperator({
+    required this.id,
+    required this.name,
+    required this.timeZone,
+    required this.realtime,
+    required this.attribution,
+    this.slug = '',
+    this.source = 'import',
+  });
+
+  factory AreaOperator.fromJson(Json json) => AreaOperator(
+    id: json['id'] as String,
+    slug: json['slug'] as String? ?? '',
+    name: I18nText.fromJson(json['name']),
+    timeZone: json['timeZone'] as String? ?? 'Asia/Tokyo',
+    source: json['source'] as String? ?? 'import',
+    realtime: json['realtime'] == true,
+    attribution: Attribution.fromJson(json['attribution']),
+  );
+
+  final String id;
+  final String slug;
+  final I18nText name;
+  final String timeZone;
+
+  /// "import" (open data) or, later, "office".
+  final String source;
+
+  /// Buspilot shows live status for this operator. Always false in `v: 1`;
+  /// even then the app has no live data from area files, so it labels
+  /// every time "timetable".
+  final bool realtime;
+  final Attribution attribution;
+
+  tz.Location get location {
+    try {
+      return tz.getLocation(timeZone);
+    } on tz.LocationNotFoundException {
+      return tz.getLocation('Asia/Tokyo');
+    }
+  }
+}
+
+class AreaRoute {
+  const AreaRoute({required this.id, required this.op, required this.name, this.shortName, this.color, this.textColor});
+
+  factory AreaRoute.fromJson(Json json) => AreaRoute(
+    id: json['id'] as String,
+    op: json['op'] as int,
+    name: AreaName.fromJson(json['name']),
+    shortName: _nonEmpty(json['shortName']),
+    color: _nonEmpty(json['color']),
+    textColor: _nonEmpty(json['textColor']),
+  );
+
+  final String id;
+  final int op;
+  final AreaName name;
+  final String? shortName;
+
+  /// Hex without '#', both or neither (checked by the import).
+  final String? color;
+  final String? textColor;
+}
+
+class AreaStop {
+  const AreaStop({
+    required this.id,
+    required this.op,
+    required this.name,
+    required this.lon,
+    required this.lat,
+    required this.group,
+    this.platform,
+  });
+
+  factory AreaStop.fromJson(Json json) => AreaStop(
+    id: json['id'] as String,
+    op: json['op'] as int,
+    name: AreaName.fromJson(json['name']),
+    lon: (json['lon'] as num).toDouble(),
+    lat: (json['lat'] as num).toDouble(),
+    platform: _nonEmpty(json['platform']),
+    group: json['group'] as int,
+  );
+
+  final String id;
+  final int op;
+  final AreaName name;
+  final double lon;
+  final double lat;
+  final String? platform;
+
+  /// Pole group: stops of one operator with the same Japanese name.
+  final int group;
+}
+
+class AreaPattern {
+  const AreaPattern({
+    required this.route,
+    required this.stops,
+    required this.times,
+    this.direction,
+    this.noPickup = const {},
+    this.noDropOff = const {},
+    this.headsigns,
+  });
+
+  factory AreaPattern.fromJson(Json json) => AreaPattern(
+    route: json['route'] as int,
+    direction: json['direction'] as int?,
+    stops: (json['stops'] as List).cast<int>(),
+    times: (json['times'] as List).cast<int>(),
+    noPickup: {...?(json['noPickup'] as List?)?.cast<int>()},
+    noDropOff: {...?(json['noDropOff'] as List?)?.cast<int>()},
+    headsigns: json['headsigns'] is List
+        ? [for (final h in json['headsigns'] as List) h is Map ? AreaName.fromJson(h) : null]
+        : null,
+  );
+
+  final int route;
+  final int? direction;
+
+  /// Indexes into [AreaData.stops], in order; a loop can visit a stop twice.
+  final List<int> stops;
+
+  /// Arrival and departure of each stop, seconds from the trip's start.
+  final List<int> times;
+
+  /// Positions where riders cannot get on or off (server#114; left out of
+  /// files that do not carry them yet: then only the last stop is not for
+  /// getting on, and the first not for getting off).
+  final Set<int> noPickup;
+  final Set<int> noDropOff;
+
+  /// Headsign per position (stop_headsign; server#114), null where none.
+  final List<AreaName?>? headsigns;
+
+  bool canBoard(int position) => position < stops.length - 1 && !noPickup.contains(position);
+  bool canAlight(int position) => position > 0 && !noDropOff.contains(position);
+
+  /// Where the bus says it goes at [position]: the stop's headsign, else
+  /// the trip's.
+  AreaName? headsignAt(int position, AreaName? trip) {
+    final h = headsigns;
+    return (h != null && position < h.length ? h[position] : null) ?? trip;
+  }
+
+  int arrival(int position) => times[2 * position];
+  int departure(int position) => times[2 * position + 1];
+}
+
+class AreaCalendar {
+  const AreaCalendar({required this.weekdays, this.start, this.end, this.added = const [], this.removed = const []});
+
+  factory AreaCalendar.fromJson(Json json) {
+    List<(DateTime, DateTime)> ranges(Object? v) => [
+      if (v is List)
+        for (final r in v)
+          if (r is List && r.length == 2) (parseDate(r[0] as String), parseDate(r[1] as String)),
+    ];
+    return AreaCalendar(
+      weekdays: json['weekdays'] as int? ?? 0,
+      start: json['start'] is String ? parseDate(json['start'] as String) : null,
+      end: json['end'] is String ? parseDate(json['end'] as String) : null,
+      added: ranges(json['added']),
+      removed: ranges(json['removed']),
+    );
+  }
+
+  /// Bit 0 Monday … bit 6 Sunday.
+  final int weekdays;
+  final DateTime? start;
+  final DateTime? end;
+  final List<(DateTime, DateTime)> added;
+  final List<(DateTime, DateTime)> removed;
+
+  static bool _inRanges(List<(DateTime, DateTime)> ranges, DateTime d) =>
+      ranges.any((r) => !d.isBefore(r.$1) && !d.isAfter(r.$2));
+
+  /// Whether trips of this calendar run on the service date [day] (a UTC
+  /// midnight date). Holidays are already in [added] and [removed].
+  bool runsOn(DateTime day) {
+    final d = dateOnly(day);
+    if (_inRanges(added, d)) return true;
+    if (start != null && d.isBefore(start!)) return false;
+    if (end != null && d.isAfter(end!)) return false;
+    if (weekdays & (1 << (d.weekday - 1)) == 0) return false;
+    return !_inRanges(removed, d);
+  }
+}
+
+class AreaTrip {
+  const AreaTrip({required this.id, required this.pattern, required this.calendar, required this.start, this.headsign});
+
+  factory AreaTrip.fromJson(Json json) => AreaTrip(
+    id: json['id'] as String,
+    pattern: json['pattern'] as int,
+    calendar: json['calendar'] as int,
+    start: json['start'] as int,
+    headsign: json['headsign'] is Map ? AreaName.fromJson(json['headsign']) : null,
+  );
+
+  final String id;
+  final int pattern;
+  final int calendar;
+
+  /// Seconds after midnight of the service day; can be 24:00 or later.
+  final int start;
+  final AreaName? headsign;
+}
+
+/// One area file, parsed, with the lookups search and planning need.
+class AreaData {
+  AreaData({
+    required this.id,
+    required this.name,
+    required this.version,
+    required this.credit,
+    required this.operators,
+    required this.routes,
+    required this.stops,
+    required this.patterns,
+    required this.calendars,
+    required this.trips,
+  }) {
+    for (var i = 0; i < stops.length; i++) {
+      (groups[stops[i].group] ??= []).add(i);
+    }
+    for (var p = 0; p < patterns.length; p++) {
+      final s = patterns[p].stops;
+      for (var pos = 0; pos < s.length; pos++) {
+        (visits[s[pos]] ??= []).add((pattern: p, position: pos));
+      }
+    }
+    for (var t = 0; t < trips.length; t++) {
+      (tripsOf[trips[t].pattern] ??= []).add(t);
+    }
+  }
+
+  /// Parses an area file. Throws [FormatException] when it is not one this
+  /// app reads.
+  factory AreaData.fromJson(Json json, {required String version}) {
+    if (json['v'] != areaFormatVersion) throw FormatException('area file v${json['v']}');
+    List<T> list<T>(String key, T Function(Json) parse) => [
+      for (final e in json[key] as List? ?? const []) parse((e as Map).cast<String, dynamic>()),
+    ];
+    try {
+      final area = json['area'] as Map;
+      return AreaData(
+        id: area['id'] as String,
+        name: I18nText.fromJson(area['name']),
+        version: version,
+        credit: AreaCredit.fromJson(json),
+        operators: list('operators', AreaOperator.fromJson),
+        routes: list('routes', AreaRoute.fromJson),
+        stops: list('stops', AreaStop.fromJson),
+        patterns: list('patterns', AreaPattern.fromJson),
+        calendars: list('calendars', AreaCalendar.fromJson),
+        trips: list('trips', AreaTrip.fromJson),
+      );
+    } on TypeError catch (e) {
+      throw FormatException('area file: $e');
+    }
+  }
+
+  final String id;
+  final I18nText name;
+  final String version;
+  final AreaCredit credit;
+  final List<AreaOperator> operators;
+  final List<AreaRoute> routes;
+  final List<AreaStop> stops;
+  final List<AreaPattern> patterns;
+  final List<AreaCalendar> calendars;
+  final List<AreaTrip> trips;
+
+  /// Pole group → its stops (indexes).
+  final Map<int, List<int>> groups = {};
+
+  /// Stop → where patterns visit it.
+  final Map<int, List<({int pattern, int position})>> visits = {};
+
+  /// Pattern → its trips (indexes).
+  final Map<int, List<int>> tripsOf = {};
+
+  AreaOperator operatorOfStop(int stop) => operators[stops[stop].op];
+  AreaRoute routeOf(AreaPattern p) => routes[p.route];
+  AreaOperator operatorOfRoute(AreaRoute r) => operators[r.op];
+}

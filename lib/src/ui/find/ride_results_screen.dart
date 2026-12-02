@@ -1,0 +1,197 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../area/area_search.dart';
+import '../../area/area_trips.dart';
+import '../../state/app_state.dart';
+import '../widgets.dart';
+import 'find_widgets.dart';
+import 'ride_detail_screen.dart';
+import 'stop_departures_screen.dart';
+
+/// Direct buses from one stop to another: the next one in full, then the
+/// later ones; tomorrow's first buses when none is left today.
+class RideResultsScreen extends StatefulWidget {
+  const RideResultsScreen({super.key, required this.from, required this.to});
+
+  final StopGroup from;
+  final StopGroup to;
+
+  @override
+  State<RideResultsScreen> createState() => _RideResultsScreenState();
+}
+
+class _RideResultsScreenState extends State<RideResultsScreen> with Ticking {
+  @override
+  void initState() {
+    super.initState();
+    // A new timetable may have started (04:00 JST): check, at most every
+    // five minutes. The screen keeps the stops it was opened with.
+    AppScope.read(context).areas.sync();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final lang = context.lang;
+    final now = AppScope.of(context).clock();
+    final rides = directRides(widget.from, widget.to, now);
+    final today = serviceDateOf(widget.from.operator.location, now);
+    // By service day: tonight's bus after midnight is still today's.
+    bool isToday(Ride r) => !r.run.serviceDate.isAfter(today);
+
+    final todays = rides.where(isToday).toList();
+    final later = rides.where((r) => !isToday(r)).take(3).toList();
+    final theme = Theme.of(context);
+    final header = theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary);
+    return Scaffold(
+      appBar: AppBar(title: Text('${widget.from.name.resolve(lang)} → ${widget.to.name.resolve(lang)}')),
+      body: ListView(
+        children: [
+          if (rides.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(l.rideNone, style: theme.textTheme.bodyLarge),
+            )
+          else if (todays.isNotEmpty) ...[
+            RideCard(key: ValueKey('ride-${todays.first.run.key}'), ride: todays.first, now: now),
+            if (todays.length > 1) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Text(l.rideLater, style: header),
+              ),
+              for (final r in todays.skip(1).take(8)) _RideRow(key: ValueKey('ride-${r.run.key}'), ride: r, now: now),
+            ],
+          ] else ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+              child: Text(l.rideNoMoreToday, style: theme.textTheme.bodyLarge),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Text(l.rideTomorrow, style: header),
+            ),
+            for (final r in later) _RideRow(key: ValueKey('ride-${r.run.key}'), ride: r, now: now),
+          ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: OutlinedButton.icon(
+              key: const ValueKey('ride-return'),
+              onPressed: () => Navigator.of(context).pushReplacement(
+                MaterialPageRoute(
+                  builder: (_) => RideResultsScreen(from: widget.to, to: widget.from),
+                ),
+              ),
+              icon: const Icon(Icons.swap_horiz),
+              label: Text(l.rideReturn),
+            ),
+          ),
+          AttributionBlock(
+            area: widget.from.area,
+            operators: [for (final r in rides) r.run.operator, ...widget.from.operators, ...widget.to.operators],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+void _openDetail(BuildContext context, Ride ride) =>
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => RideDetailScreen(ride: ride)));
+
+/// The next bus, said in full: route, direction, when and where to get on,
+/// when and where it arrives, by the timetable.
+class RideCard extends StatelessWidget {
+  const RideCard({super.key, required this.ride, required this.now});
+
+  final Ride ride;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final lang = context.lang;
+    final op = ride.run.operator;
+    final theme = Theme.of(context);
+    final headsign = ride.headsign;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      child: InkWell(
+        onTap: () => _openDetail(context, ride),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  AreaRouteChip(route: ride.run.route),
+                  Text(op.name.resolve(lang), style: theme.textTheme.bodyMedium),
+                  if (headsign != null) Text(l.rideToward(headsign.resolve(lang)), style: theme.textTheme.bodyMedium),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(l.rideDepart(areaTime(ride.departure, op)), style: theme.textTheme.headlineMedium),
+              Text(l.rideFrom(ride.fromStop.name.resolve(lang)), style: theme.textTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text(
+                l.rideArrive(areaTime(ride.arrival, op), ride.toStop.name.resolve(lang)),
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const TimetableBadge(),
+                  const SizedBox(width: 8),
+                  if (timetableCountdown(context, ride.departure, now) case final c?) Flexible(child: Text(c)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(l.rideNextStop(ride.nextStop.name.resolve(lang))),
+              Text(l.rideStopsBetween(ride.stopsBetween, ride.duration.inMinutes), style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RideRow extends StatelessWidget {
+  const _RideRow({super.key, required this.ride, required this.now});
+
+  final Ride ride;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final lang = context.lang;
+    final op = ride.run.operator;
+    final theme = Theme.of(context);
+    return ListTile(
+      onTap: () => _openDetail(context, ride),
+      leading: SizedBox(
+        width: 80,
+        child: Text(areaTime(ride.departure, op), style: theme.textTheme.titleLarge, softWrap: false),
+      ),
+      title: Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          AreaRouteChip(route: ride.run.route),
+          Text(l.rideArrive(areaTime(ride.arrival, op), ride.toStop.name.resolve(lang))),
+        ],
+      ),
+      subtitle: Text(
+        [
+          l.rideNextStop(ride.nextStop.name.resolve(lang)),
+          ?timetableCountdown(context, ride.departure, now),
+        ].join(' · '),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+    );
+  }
+}
