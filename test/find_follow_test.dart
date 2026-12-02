@@ -127,6 +127,20 @@ void main() {
     expect(find.byKey(const ValueKey('find-from-here')), findsOneWidget);
     await _home(tester);
 
+    // The stop's timetable marks that bus, on today's and tomorrow's run
+    // (Monday to Friday), and no other bus.
+    await tester.tap(find.byKey(const ValueKey('find-field')));
+    await tester.pumpAndSettle();
+    await _type(tester, 'nishi');
+    await tester.tap(find.byTooltip('Timetable'));
+    await tester.pumpAndSettle();
+    String? tip(String key) => tester.widget<IconButton>(find.byKey(ValueKey(key))).tooltip;
+    expect(tip('dep-follow-trip-west-1@2026-11-23-1'), 'Reminder set for this bus');
+    expect(tip('dep-follow-trip-west-2@2026-11-23-1'), 'Remind me before this bus');
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('dep-follow-trip-west-1@2026-11-24-1')), 200);
+    expect(tip('dep-follow-trip-west-1@2026-11-24-1'), 'Reminder set for this bus');
+    await _home(tester);
+
     // Back on the same bus: already followed, settings instead of a second follow.
     await _search(tester, 'Sogawa', 'Nishicho');
     await tester.tap(find.text('10:35 dep.'));
@@ -162,6 +176,10 @@ void main() {
     ]);
     expect(follow['schedule'], 'service_days');
     expect(follow['trigger_value'], 5);
+
+    // Back on the stop's timetable: every bus of the route shows the reminder.
+    expect(find.byTooltip('このバスは通知の設定済み'), findsWidgets);
+    expect(find.byTooltip('このバスの時刻の前に知らせる'), findsNothing);
 
     await _home(tester);
     expect(find.byKey(const ValueKey('card-timetable')), findsOneWidget);
