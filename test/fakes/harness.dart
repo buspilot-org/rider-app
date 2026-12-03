@@ -6,6 +6,7 @@ import 'package:buspilot_rider/src/platform/install_referrer.dart';
 import 'package:buspilot_rider/src/push/push_service.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:buspilot_rider/src/state/local_store.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -72,4 +73,18 @@ Future<AppState> pumpApp(
   if (start) await tester.runAsync(state.start);
   if (settle) await tester.pumpAndSettle();
   return state;
+}
+
+/// On the route screen: opens today's trips and picks the one at [time],
+/// unfolding the trips that are over when it is one of them.
+Future<void> pickTrip(WidgetTester tester, String time) async {
+  await tester.tap(find.byKey(const Key('other-trips')));
+  await tester.pumpAndSettle();
+  final row = find.descendant(of: find.byKey(const Key('trips-sheet')), matching: find.text(time));
+  if (row.evaluate().isEmpty) {
+    await tester.tap(find.byKey(const Key('trips-over')));
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(row);
+  await tester.pumpAndSettle();
 }

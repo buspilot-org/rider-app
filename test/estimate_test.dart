@@ -118,7 +118,7 @@ void main() {
       expect(at(kobe(7, 58)), isNull);
       // Over: the whole line is behind it.
       final rows = [
-        for (final v in tripVisits(catalog, trip0730, kobe(7, 58))) (name: '', visit: v, followed: false),
+        for (final v in tripVisits(catalog, trip0730, kobe(7, 58))) (name: '', visit: v, followed: false, paused: false),
       ];
       expect(travelledPosition(rows, kobe(7, 58)), 6);
     });
@@ -233,9 +233,9 @@ void main() {
 
     testWidgets('running by the timetable: where the bus should be, hollow, in plain words', (tester) async {
       await openRoute(tester, kobe(7, 38));
-      expect(find.text('By the timetable, between Kitano-zaka and Sannomiya now'), findsOneWidget);
-      expect(find.text('Sannomiya in 1 min by the timetable'), findsNothing);
-      expect(find.text('Sannomiya due now by the timetable'), findsOneWidget);
+      expect(find.text('Between Kitano-zaka and Sannomiya now (estimate)'), findsOneWidget);
+      expect(find.text('Sannomiya in 1 min'), findsNothing);
+      expect(find.text('Sannomiya due now'), findsOneWidget);
       // The hollow bus in the list, never the live look.
       expect(rows(tester).every((r) => r.estimate), isTrue);
       expect(rows(tester).first.travelled, closeTo(1.5, 0.001));
@@ -244,23 +244,23 @@ void main() {
     testWidgets('held at a stop until it is gone', (tester) async {
       await openRoute(tester, kobe(7, 41));
       // Sannomiya 07:39 is gone at 07:41 only.
-      expect(find.text('By the timetable, at Sannomiya now'), findsOneWidget);
+      expect(find.text('At Sannomiya now (estimate)'), findsOneWidget);
       // The headline names the stop; the detail looks on to the next one.
-      expect(find.text('Sannomiya due now by the timetable'), findsNothing);
-      expect(find.text('Motomachi in 4 min by the timetable'), findsOneWidget);
+      expect(find.text('Sannomiya due now'), findsNothing);
+      expect(find.text('Motomachi in 4 min'), findsOneWidget);
       // 07:42: gone, on to Motomachi (07:45).
       await openRoute(tester, kobe(7, 42));
-      expect(find.text('By the timetable, between Sannomiya and Motomachi now'), findsOneWidget);
-      expect(find.text('Motomachi due now by the timetable'), findsOneWidget);
+      expect(find.text('Between Sannomiya and Motomachi now (estimate)'), findsOneWidget);
+      expect(find.text('Motomachi due now'), findsOneWidget);
     });
 
     testWidgets('ja: 時刻表では いま…', (tester) async {
       await openRoute(tester, kobe(7, 47, 30), lang: 'ja');
-      expect(find.text('時刻表では いま元町と北野坂の間'), findsOneWidget);
-      expect(find.text('時刻表では 北野坂まで あと4分'), findsOneWidget);
+      expect(find.text('いま元町と北野坂の間（目安）'), findsOneWidget);
+      expect(find.text('北野坂まで あと4分'), findsOneWidget);
       await openRoute(tester, kobe(7, 30), lang: 'ja');
-      expect(find.text('時刻表では いま新神戸駅に停車中'), findsOneWidget);
-      expect(find.text('時刻表では 北野坂まで あと5分'), findsOneWidget);
+      expect(find.text('いま新神戸駅に停車中（目安）'), findsOneWidget);
+      expect(find.text('北野坂まで あと5分'), findsOneWidget);
     });
 
     testWidgets('before the start and after the trip: no estimate', (tester) async {

@@ -1037,13 +1037,13 @@ abstract class AppLocalizations {
   /// No description provided for @stopNextNowTimetable.
   ///
   /// In en, this message translates to:
-  /// **'Due now by the timetable · {time}'**
+  /// **'Due now · {time}'**
   String stopNextNowTimetable(String time);
 
   /// No description provided for @stopNextDepartNowTimetable.
   ///
   /// In en, this message translates to:
-  /// **'Departing now by the timetable · {time}'**
+  /// **'Departing now · {time}'**
   String stopNextDepartNowTimetable(String time);
 
   /// No description provided for @stopNextTimetable.
@@ -1051,18 +1051,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{time} by the timetable'**
   String stopNextTimetable(String time);
-
-  /// No description provided for @stopDepartedTimetable.
-  ///
-  /// In en, this message translates to:
-  /// **'Departed by the timetable'**
-  String get stopDepartedTimetable;
-
-  /// No description provided for @stopMine.
-  ///
-  /// In en, this message translates to:
-  /// **'My stop'**
-  String get stopMine;
 
   /// No description provided for @routeStart.
   ///
@@ -1244,40 +1232,10 @@ abstract class AppLocalizations {
   /// **'Arrived {time}'**
   String arrivalArrived(String time);
 
-  /// No description provided for @tripRunning.
-  ///
-  /// In en, this message translates to:
-  /// **'Running: {trip}'**
-  String tripRunning(String trip);
-
-  /// No description provided for @tripNext.
-  ///
-  /// In en, this message translates to:
-  /// **'Next: {trip}'**
-  String tripNext(String trip);
-
-  /// No description provided for @tripFinished.
-  ///
-  /// In en, this message translates to:
-  /// **'Finished {trip}'**
-  String tripFinished(String trip);
-
-  /// No description provided for @tripCancelled.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancelled {trip}'**
-  String tripCancelled(String trip);
-
-  /// No description provided for @otherTripsToday.
-  ///
-  /// In en, this message translates to:
-  /// **'Other trips today'**
-  String get otherTripsToday;
-
   /// No description provided for @tripNextOn.
   ///
   /// In en, this message translates to:
-  /// **'Next: {day} {time}'**
+  /// **'Next · {day} {time}'**
   String tripNextOn(String day, String time);
 
   /// No description provided for @dayTomorrow.
@@ -1285,12 +1243,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'tomorrow'**
   String get dayTomorrow;
-
-  /// No description provided for @tripStarted.
-  ///
-  /// In en, this message translates to:
-  /// **'{trip} trip'**
-  String tripStarted(String trip);
 
   /// No description provided for @publicOpening.
   ///
@@ -2057,25 +2009,19 @@ abstract class AppLocalizations {
   /// No description provided for @stopNextInTimetable.
   ///
   /// In en, this message translates to:
-  /// **'{minutes} min by the timetable · {time}'**
+  /// **'In {minutes} min · {time}'**
   String stopNextInTimetable(int minutes, String time);
 
   /// No description provided for @stopNextDepartInTimetable.
   ///
   /// In en, this message translates to:
-  /// **'{minutes} min by the timetable · Departs {time}'**
+  /// **'In {minutes} min · Departs {time}'**
   String stopNextDepartInTimetable(int minutes, String time);
-
-  /// No description provided for @statusTimetableRunning.
-  ///
-  /// In en, this message translates to:
-  /// **'Running by the timetable ({time} trip)'**
-  String statusTimetableRunning(String time);
 
   /// No description provided for @statusTimetableOver.
   ///
   /// In en, this message translates to:
-  /// **'By the timetable, this trip reached its last stop at {time}'**
+  /// **'Last stop: arr. {time}'**
   String statusTimetableOver(String time);
 
   /// No description provided for @timetableAbout.
@@ -2087,31 +2033,31 @@ abstract class AppLocalizations {
   /// No description provided for @statusTimetableBetween.
   ///
   /// In en, this message translates to:
-  /// **'By the timetable, between {from} and {to} now'**
+  /// **'Between {from} and {to} now (estimate)'**
   String statusTimetableBetween(String from, String to);
 
   /// No description provided for @statusTimetableAtStop.
   ///
   /// In en, this message translates to:
-  /// **'By the timetable, at {stop} now'**
+  /// **'At {stop} now (estimate)'**
   String statusTimetableAtStop(String stop);
 
   /// No description provided for @statusTimetableEtaTo.
   ///
   /// In en, this message translates to:
-  /// **'{stop} in {minutes} min by the timetable'**
+  /// **'{stop} in {minutes} min'**
   String statusTimetableEtaTo(String stop, int minutes);
 
   /// No description provided for @statusTimetableDue.
   ///
   /// In en, this message translates to:
-  /// **'{stop} due now by the timetable'**
+  /// **'{stop} due now'**
   String statusTimetableDue(String stop);
 
   /// No description provided for @statusTimetableDepartSoon.
   ///
   /// In en, this message translates to:
-  /// **'Departing {stop} now by the timetable'**
+  /// **'Departing {stop} now'**
   String statusTimetableDepartSoon(String stop);
 
   /// No description provided for @mapEstimateLabel.
@@ -2119,6 +2065,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Timetable position (estimate)'**
   String get mapEstimateLabel;
+
+  /// No description provided for @tripLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{state} · {trip}'**
+  String tripLine(String state, String trip);
+
+  /// No description provided for @tripOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} trip'**
+  String tripOf(String time);
+
+  /// No description provided for @tripStartsIn.
+  ///
+  /// In en, this message translates to:
+  /// **'in {minutes} min'**
+  String tripStartsIn(int minutes);
+
+  /// No description provided for @tripsToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s trips'**
+  String get tripsToday;
+
+  /// No description provided for @tripsFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished ({count})'**
+  String tripsFinished(int count);
+
+  /// No description provided for @tripShown.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown'**
+  String get tripShown;
+
+  /// No description provided for @otherTripsShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Other trips'**
+  String get otherTripsShort;
+
+  /// No description provided for @liveBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Live'**
+  String get liveBadge;
+
+  /// No description provided for @liveAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'About live times'**
+  String get liveAbout;
+
+  /// No description provided for @liveNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows where the bus is and its times as the bus sends them, delays included.'**
+  String get liveNote;
+
+  /// No description provided for @stopFollowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Followed stop, alerts on'**
+  String get stopFollowed;
+
+  /// No description provided for @stopFollowedPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Followed stop, alerts paused'**
+  String get stopFollowedPaused;
+
+  /// No description provided for @tripStateRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get tripStateRunning;
 }
 
 class _AppLocalizationsDelegate

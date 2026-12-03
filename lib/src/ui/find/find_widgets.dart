@@ -87,52 +87,83 @@ class AreaRouteChip extends StatelessWidget {
   }
 }
 
-/// "時刻表": the time is the plan, not where the bus is. The one mark of a
-/// timetable-only trip, the same on every screen (rider-app#79); a tap
-/// opens the short note on what that means ([showTimetableNote]).
-class TimetableBadge extends StatelessWidget {
-  const TimetableBadge({super.key});
+/// Live or timetable: the one mark per trip, the same on every screen
+/// (rider-app#79, #87). Live: a filled badge with the "broadcast" icon
+/// (static, no pulse, D6); timetable: an outlined badge with the clock.
+/// Shape and icon differ, not only the colour. [compact]: the icon alone,
+/// for tight places; the screen reader still hears live or timetable. A
+/// tap opens the short note on what it means ([showSourceNote]).
+class SourceBadge extends StatelessWidget {
+  const SourceBadge({super.key, required this.live, this.compact = false, this.explain = true});
+
+  final bool live;
+  final bool compact;
+
+  /// A tap opens the note. False where the badge sits in a row that has a
+  /// tap of its own: then it is only a mark, read out with the row.
+  final bool explain;
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
+    final bp = context.brand;
+    final color = live ? bp.onPrimaryTint : scheme.onSurfaceVariant;
+    final icon = Icon(live ? Icons.sensors : Icons.schedule, size: compact ? 18 : 14, color: color);
+    if (!explain) return ExcludeSemantics(child: compact ? icon : _box(context, icon, color));
     return Semantics(
       button: true,
-      label: context.l10n.timetableAbout,
+      label: live ? l.liveAbout : l.timetableAbout,
       excludeSemantics: true,
       child: InkWell(
-        onTap: () => showTimetableNote(context),
+        onTap: () => showSourceNote(context, live: live),
+        borderRadius: BorderRadius.circular(compact ? 12 : 4),
+        child: compact ? Padding(padding: const EdgeInsets.all(3), child: icon) : _box(context, icon, color),
+      ),
+    );
+  }
+
+  Widget _box(BuildContext context, Widget icon, Color color) {
+    final scheme = Theme.of(context).colorScheme;
+    final bp = context.brand;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: live ? bp.primaryTint : null,
+        border: Border.all(color: live ? bp.primaryTint : scheme.outline),
         borderRadius: BorderRadius.circular(4),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-          decoration: BoxDecoration(
-            border: Border.all(color: scheme.outline),
-            borderRadius: BorderRadius.circular(4),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          icon,
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              live ? context.l10n.liveBadge : context.l10n.timetableBadge,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium
+                  ?.copyWith(color: color, fontWeight: live ? FontWeight.w700 : null),
+            ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.schedule, size: 14, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 3),
-              Flexible(
-                child: Text(
-                  context.l10n.timetableBadge,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
 }
 
+/// "時刻表": the time is the plan, not where the bus is ([SourceBadge]).
+class TimetableBadge extends SourceBadge {
+  const TimetableBadge({super.key, super.compact}) : super(live: false);
+}
+
 /// The one short explanation of 時刻表 (D5): from a tap on the badge, and
 /// once by itself the first time a timetable-only route is opened.
-Future<void> showTimetableNote(BuildContext context) => showModalBottomSheet<void>(
+Future<void> showTimetableNote(BuildContext context) => showSourceNote(context, live: false);
+
+/// The short explanation of a [SourceBadge]: live or timetable.
+Future<void> showSourceNote(BuildContext context, {required bool live}) => showModalBottomSheet<void>(
   context: context,
   showDragHandle: true,
   builder: (context) {
@@ -140,7 +171,7 @@ Future<void> showTimetableNote(BuildContext context) => showModalBottomSheet<voi
     final theme = Theme.of(context);
     return SafeArea(
       child: Padding(
-        key: const ValueKey('timetable-note'),
+        key: ValueKey(live ? 'live-note' : 'timetable-note'),
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -148,18 +179,18 @@ Future<void> showTimetableNote(BuildContext context) => showModalBottomSheet<voi
           children: [
             Row(
               children: [
-                Icon(Icons.schedule, color: theme.colorScheme.onSurfaceVariant),
+                Icon(live ? Icons.sensors : Icons.schedule, color: theme.colorScheme.onSurfaceVariant),
                 const SizedBox(width: 8),
-                Text(l.timetableBadge, style: theme.textTheme.titleMedium),
+                Text(live ? l.liveBadge : l.timetableBadge, style: theme.textTheme.titleMedium),
               ],
             ),
             const SizedBox(height: 12),
-            Text(l.timetableNote, style: theme.textTheme.bodyLarge),
+            Text(live ? l.liveNote : l.timetableNote, style: theme.textTheme.bodyLarge),
             const SizedBox(height: 16),
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: FilledButton.tonal(
-                key: const ValueKey('timetable-note-ok'),
+                key: ValueKey(live ? 'live-note-ok' : 'timetable-note-ok'),
                 onPressed: () => Navigator.of(context).pop(),
                 child: Text(l.noticeClose),
               ),

@@ -98,7 +98,24 @@ class OperatorCover extends StatelessWidget {
   }
 }
 
-/// Short route name on the route colour.
+/// The same words, apart from spaces and full-width letters or digits
+/// (imported routes often have the same short and long name, written a
+/// little differently).
+bool sameText(String a, String b) => _plain(a) == _plain(b);
+
+String _plain(String s) => String.fromCharCodes([
+  // Full-width letters and digits as half-width (「１系統」 = "1系統").
+  for (final c in s.replaceAll(RegExp(r'[\s\u3000]+'), '').runes) c >= 0xFF01 && c <= 0xFF5E ? c - 0xFEE0 : c,
+]);
+
+/// The route's name on its chip: the short name, else the name.
+String routeChipLabel(BusRoute route, String lang) {
+  final short = route.shortName?.trim();
+  return short == null || short.isEmpty ? route.name.resolve(lang) : short;
+}
+
+/// Short route name on the route colour. A long name fades out rather than
+/// ending in "…" mid-word (rider-app#86).
 class RouteBadge extends StatelessWidget {
   const RouteBadge({super.key, required this.route});
 
@@ -107,7 +124,7 @@ class RouteBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = routeColors(route.color, route.textColor, Theme.of(context).colorScheme);
-    final label = route.shortName ?? route.name.resolve(context.lang);
+    final label = routeChipLabel(route, context.lang);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
@@ -117,7 +134,8 @@ class RouteBadge extends StatelessWidget {
       child: Text(
         label,
         maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        softWrap: false,
+        overflow: TextOverflow.fade,
         style: Theme.of(context).textTheme.labelLarge?.copyWith(color: colors.foreground),
       ),
     );
@@ -187,7 +205,11 @@ String phaseText(BuildContext context, TripPhase phase) => switch (phase) {
 
 /// "As of 07:31", or why the data is older: offline or not updated.
 class UpdatedLine extends StatelessWidget {
-  const UpdatedLine({super.key});
+  const UpdatedLine({super.key, this.onlyWhenOld = false});
+
+  /// Nothing while the data is fresh; only offline or not updated
+  /// (rider-app#87: no permanent "as of" row on the route screen).
+  final bool onlyWhenOld;
 
   @override
   Widget build(BuildContext context) {
@@ -196,6 +218,7 @@ class UpdatedLine extends StatelessWidget {
     if (fetchedAt == null) return const SizedBox.shrink();
     final t = formatLocalTime(fetchedAt);
     final stale = state.offline || state.serverError;
+    if (onlyWhenOld && !stale) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final l = context.l10n;
     // Calm, not red: the data is only older. The text stays muted; the icon

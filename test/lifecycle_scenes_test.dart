@@ -1,5 +1,6 @@
-// Screenshot scenes for "live or timetable at a glance" (rider-app#79) and
-// the timetable route headline (#83), in Japanese and English, with the
+// Screenshot scenes for "live or timetable at a glance" (rider-app#79), the
+// timetable route headline (#83) and the top of the route screen (#86-#88),
+// in Japanese and English, with the
 // brand font. Skipped in normal runs; to write the PNGs to docs/screenshots:
 //
 //   flutter test test/lifecycle_scenes_test.dart --dart-define=SCENES=true
@@ -163,6 +164,25 @@ void main() {
       _phone(tester);
       await _app(tester, lang: lang, now: kobe(10, 0), follows: [1, 6]);
       await _shoot(tester, '${100 + n}-last-bus-today-$lang');
+    });
+
+    // The top of the route screen (rider-app#86, #87, #88).
+    testWidgets('scene: a live route, one line and one mark ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang, now: kobe(7, 40), instances: live, follows: [4]);
+      await tester.tap(find.text(title));
+      await _shoot(tester, '${120 + n}-route-live-$lang');
+    });
+
+    testWidgets('scene: the trips sheet ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang, now: kobe(7, 58));
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('other-trips')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('trips-over')));
+      await _shoot(tester, '${122 + n}-trips-sheet-$lang');
     });
   }
 }

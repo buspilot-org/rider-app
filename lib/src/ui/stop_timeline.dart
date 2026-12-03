@@ -36,8 +36,9 @@ String nextStopLabel(AppLocalizations l, Visit visit, DateTime time, String t, D
 /// The route is a loop: the first and the last stop are the same stop.
 bool isLoopRoute(List<String> stopIds) => stopIds.length > 1 && stopIds.first == stopIds.last;
 
-/// One stop of a trip, for [StopTimeline] and [RouteStatusLine].
-typedef TimelineStop = ({String name, Visit? visit, bool followed});
+/// One stop of a trip, for [StopTimeline] and [RouteStatusLine]. [paused]:
+/// the rider follows it but has paused its alerts.
+typedef TimelineStop = ({String name, Visit? visit, bool followed, bool paused});
 
 /// The bus along [stops]: from the live trip, or a whole line for a
 /// finished trip; -1 (nothing travelled) before the start.
@@ -73,7 +74,7 @@ class RouteStatusLine extends StatelessWidget {
     final first = visits.firstWhere((v) => v != null, orElse: () => null);
     if (first == null) return const SizedBox.shrink();
     final instance = first.instance;
-    String headline;
+    String? headline;
     String? detail;
     final notes = <(String, Color)>[];
     switch (first.tripPhase) {
@@ -99,9 +100,9 @@ class RouteStatusLine extends StatelessWidget {
               ? l.statusTimetableAtStop(stops[p.from].name)
               : l.statusTimetableBetween(stops[p.from].name, stops[(p.from + 1).clamp(0, stops.length - 1)].name);
           detail = _timetableDetail(l, visits, now, p);
-        } else {
-          headline = l.statusTimetableRunning(start == null ? '' : formatTime(start, operator));
         }
+      // Else nothing more to say: the trip line above already says that
+      // it runs, by the timetable (rider-app#87).
       case TripPhase.notStarted:
         // At the first stop the trip starts with the departure (the time a
         // timetable visit shows there), as in nextTripAfterToday.
@@ -161,14 +162,16 @@ class RouteStatusLine extends StatelessWidget {
           if (minutes != null && minutes >= 2) notes.add((l.statusNoPosition(minutes), bp.unknownText));
         }
     }
+    if (headline == null && detail == null && notes.isEmpty) return const SizedBox.shrink();
     return Semantics(
       container: true,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(headline, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            if (headline != null)
+              Text(headline, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             if (detail != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
@@ -290,9 +293,10 @@ class StopTimelineRow extends StatelessWidget {
           LeftHow.departed => l.stopDeparted,
           LeftHow.passedBy => l.stopPassed,
           LeftHow.arrived => l.stopArrived,
-          // Timetable only: the first stop says when it left by the plan;
-          // other stops are grey without a label (we cannot know).
-          LeftHow.unknown => visit.origin && visit.timetableOnly ? l.stopDepartedTimetable : null,
+          // Timetable only: the first stop says it left by the plan (the
+          // trip's 時刻表 badge says so, rider-app#87); other stops are grey
+          // without a label (we cannot know).
+          LeftHow.unknown => visit.origin && visit.timetableOnly ? l.stopDeparted : null,
         };
       case VisitKind.atStop:
         label = l.stopAtStop;
@@ -327,7 +331,7 @@ class StopTimelineRow extends StatelessWidget {
     final semantics = [
       stop.name,
       ?endTag,
-      if (stop.followed) l.stopMine,
+      if (stop.followed) stop.paused ? l.stopFollowedPaused : l.stopFollowed,
       ?label,
       ?late,
       if (!isNext && time != null) formatTime(time, op),
@@ -400,12 +404,6 @@ class StopTimelineRow extends StatelessWidget {
                               const SizedBox(width: 8),
                               _Chip(text: endTag, color: bp.onPrimaryTint, background: bp.primaryTint),
                             ],
-                            if (stop.followed) ...[
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: _Chip(text: l.stopMine, color: bp.onPrimaryTint, background: bp.primaryTint),
-                              ),
-                            ],
                           ],
                         ),
                         if (label != null || late != null)
@@ -430,10 +428,19 @@ class StopTimelineRow extends StatelessWidget {
                       ),
                     ),
                   ),
+                // The filled bell and the row's tint mark a followed stop
+                // (no "my stop" chip, rider-app#88); a paused alert shows
+                // the paused bell, as in find-a-bus.
                 IconButton(
                   tooltip: stop.followed ? l.alertSettings : l.followStop,
-                  icon: Icon(stop.followed ? Icons.notifications_active : Icons.notifications_none),
-                  color: stop.followed ? scheme.primary : null,
+                  icon: Icon(
+                    !stop.followed
+                        ? Icons.notifications_none
+                        : stop.paused
+                        ? Icons.notifications_paused_outlined
+                        : Icons.notifications_active,
+                  ),
+                  color: stop.followed && !stop.paused ? scheme.primary : null,
                   onPressed: onOpen,
                 ),
                 const SizedBox(width: 4),
