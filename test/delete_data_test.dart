@@ -1,5 +1,6 @@
 // "Delete my data" goes back to the language screen (#57, #59).
 import 'package:buspilot_rider/src/state/app_state.dart';
+import 'package:buspilot_rider/src/ui/privacy_screen.dart';
 import 'package:buspilot_rider/src/ui/settings_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,9 +25,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.byTooltip('Settings'));
       await tester.pump(const Duration(milliseconds: 100));
-      // Scroll on to the next header so the whole row is on screen, not just
-      // its top edge (the privacy text above it is long).
-      await tester.scrollUntilVisible(find.text('About'), 200, scrollable: find.byType(Scrollable).last);
+      // "Delete my data" is on the privacy page (#103).
+      // A page takes no taps while it slides in: wait for settings, and
+      // then for the privacy page (the snack bar is still up).
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('privacy')), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.byKey(const ValueKey('privacy')));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      await tester.scrollUntilVisible(
+        find.text('Delete my data'),
+        200,
+        scrollable: find.descendant(of: find.byType(PrivacyScreen), matching: find.byType(Scrollable)).first,
+      );
       await tester.tap(find.text('Delete my data'));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
@@ -71,9 +83,15 @@ void main() {
       state.addListener(onState);
       addTearDown(() => state.removeListener(onState));
 
-      // Scroll on to the next header so the whole row is on screen, not just
-      // its top edge (the privacy text above it is long).
-      await tester.scrollUntilVisible(find.text('About'), 200, scrollable: find.byType(Scrollable).last);
+      // "Delete my data" is on the privacy page (#103), above settings.
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('privacy')), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.byKey(const ValueKey('privacy')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Delete my data'),
+        200,
+        scrollable: find.descendant(of: find.byType(PrivacyScreen), matching: find.byType(Scrollable)).first,
+      );
       await tester.tap(find.text('Delete my data'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));

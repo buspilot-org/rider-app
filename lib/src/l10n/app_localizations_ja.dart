@@ -364,7 +364,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get themeAutoHint => '自動は端末の設定に合わせます。';
 
   @override
-  String get settingsOperators => 'バスサービス';
+  String get settingsYourBuses => '利用中のバス';
 
   @override
   String get leave => '退出';
@@ -384,11 +384,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get delete => '削除';
 
   @override
-  String get settingsPrivacy => 'プライバシー';
+  String get settingsPrivacy => 'プライバシーとデータ';
 
   @override
   String get privacyText =>
-      'Buspilotにアカウントは必要ありません。サーバーに保存されるのは、この端末の匿名ID、言語、プッシュトークン（通知を有効にした場合）、フォローしている停留所、参加しているバスサービス、QRコードから追加した路線だけです。名前・メールアドレス・電話番号・位置情報は保存しません。時刻表からバスを探すときは、エリアの時刻表を丸ごとこの端末に入れて、端末の中で探します。このダウンロードでは匿名IDを送らず、入力した文字もサーバーに送りません。近くの停留所を探すために現在地を使うことを許可した場合も、現在地はこの端末の中だけで使い、送りません。Buspilotを90日間使わないと、これらはすべてサーバーから削除されます。アプリを開いたときや、到着・遅れ・運休のお知らせが届いたときは、使ったことになります。停留所をフォローしているか、バスサービスに参加していて、通知を有効にしている場合は、削除の約1週間前に一度お知らせします。下のボタンで、これらすべてをサーバーとこの端末からすぐに削除できます。';
+      'Buspilotにアカウントは必要ありません。サーバーに保存されるのは、この端末の匿名ID、言語、プッシュトークン（通知を有効にした場合）、フォローしている停留所、参加しているバスサービス、QRコードから追加した路線だけです。名前・メールアドレス・電話番号・位置情報は保存しません。\n\n時刻表からバスを探すときは、エリアの時刻表を丸ごとこの端末に入れて、端末の中で探します。このダウンロードでは匿名IDを送らず、入力した文字もサーバーに送りません。近くの停留所を探すために現在地を使うことを許可した場合も、現在地はこの端末の中だけで使い、送りません。\n\nBuspilotを90日間使わないと、これらはすべてサーバーから削除されます。アプリを開いたときや、到着・遅れ・運休のお知らせが届いたときは、使ったことになります。停留所をフォローしているか、バスサービスに参加していて、通知を有効にしている場合は、削除の約1週間前に一度お知らせします。\n\n下のボタンで、これらすべてをサーバーとこの端末からすぐに削除できます。';
 
   @override
   String get deleteData => 'データを削除';
@@ -401,13 +401,54 @@ class AppLocalizationsJa extends AppLocalizations {
       'この端末の匿名ID、バスサービス、フォロー中の停留所、通知設定をサーバーとこの端末から削除します。再度参加するには招待コードが必要です。';
 
   @override
-  String get settingsAbout => 'このアプリについて';
+  String get settingsAbout => 'バスパイロットについて';
 
   @override
   String get sourceCode => 'ソースコード（AGPL-3.0）';
 
   @override
   String get licenses => 'オープンソースライセンス';
+
+  @override
+  String get settingsNoBusesBody => '招待コードかQRコードで参加できます。';
+
+  @override
+  String get settingsTimetableData => '時刻表データと出典';
+
+  @override
+  String get privacyRowTitle => 'プライバシー';
+
+  @override
+  String get privacyRowSubtitle => '保存する情報と、データの削除';
+
+  @override
+  String get privacyPolicyLink => 'プライバシーポリシー全文（ウェブサイト）';
+
+  @override
+  String get websiteLink => 'バスパイロットのウェブサイト';
+
+  @override
+  String get feedback => 'ご意見・ご感想を送る';
+
+  @override
+  String get feedbackHint => 'メールを作成します。入るのはアプリのバージョンとスマホのシステムだけです。';
+
+  @override
+  String get feedbackSubject => 'バスパイロットへのご意見';
+
+  @override
+  String feedbackBodyInfo(String version, String system) {
+    return 'アプリのバージョン: $version\nスマホのシステム: $system';
+  }
+
+  @override
+  String get appVersion => 'アプリのバージョン';
+
+  @override
+  String get operatorAllNews => 'お知らせをすべて見る';
+
+  @override
+  String get leaveService => 'このバスサービスから退出';
 
   @override
   String get startOfflineTitle => '接続できません';

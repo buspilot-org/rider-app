@@ -280,6 +280,12 @@ Future<void> openOperatorLink(BuildContext context, OperatorLink link) async {
   final uri = Uri.tryParse(link.url);
   // The server allows only https, mailto and tel; check again here.
   if (uri == null || !{'https', 'mailto', 'tel'}.contains(uri.scheme)) return;
+  await openExternalUri(context, uri);
+}
+
+/// Opens [uri] in the phone's app for it (browser, mail, phone); a short
+/// note when there is none.
+Future<void> openExternalUri(BuildContext context, Uri uri) async {
   bool ok;
   try {
     ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
