@@ -8,6 +8,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../area/area_data.dart';
+import '../../data/arrivals.dart' show soonWithinMinutes;
 import '../../area/area_search.dart';
 import '../../state/app_state.dart';
 import '../theme.dart';
@@ -28,12 +29,13 @@ String plainDate(DateTime day, String lang) => DateFormat.yMMMd(lang).format(day
 /// Minutes until [t], rounded up.
 int minutesUntil(DateTime t, DateTime now) => (t.difference(now).inSeconds / 60).ceil();
 
-/// "あと26分" said honestly: by the timetable, never as live. Null when the
-/// bus is more than an hour away (the time says enough).
+/// "あと26分" said honestly: by the timetable, never as live; 「時刻表では
+/// まもなく」 from [soonWithinMinutes] before. Null when the bus is more than
+/// an hour away (the time says enough).
 String? timetableCountdown(BuildContext context, DateTime t, DateTime now) {
   final m = minutesUntil(t, now);
   if (m > 60) return null;
-  return m <= 0 ? context.l10n.timetableNow : context.l10n.timetableIn(m);
+  return m <= soonWithinMinutes ? context.l10n.timetableNow : context.l10n.timetableIn(m);
 }
 
 /// A stop name as the rider reads it: Japanese with the reading under it;
@@ -85,33 +87,89 @@ class AreaRouteChip extends StatelessWidget {
   }
 }
 
-/// "時刻表": the time is the plan, not where the bus is.
+/// "時刻表": the time is the plan, not where the bus is. The one mark of a
+/// timetable-only trip, the same on every screen (rider-app#79); a tap
+/// opens the short note on what that means ([showTimetableNote]).
 class TimetableBadge extends StatelessWidget {
   const TimetableBadge({super.key});
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        border: Border.all(color: scheme.outline),
+    return Semantics(
+      button: true,
+      label: context.l10n.timetableAbout,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: () => showTimetableNote(context),
         borderRadius: BorderRadius.circular(4),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.schedule, size: 14, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 3),
-          Text(
-            context.l10n.timetableBadge,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+          decoration: BoxDecoration(
+            border: Border.all(color: scheme.outline),
+            borderRadius: BorderRadius.circular(4),
           ),
-        ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.schedule, size: 14, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 3),
+              Flexible(
+                child: Text(
+                  context.l10n.timetableBadge,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
+
+/// The one short explanation of 時刻表 (D5): from a tap on the badge, and
+/// once by itself the first time a timetable-only route is opened.
+Future<void> showTimetableNote(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: true,
+  builder: (context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: Padding(
+        key: const ValueKey('timetable-note'),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.schedule, color: theme.colorScheme.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Text(l.timetableBadge, style: theme.textTheme.titleMedium),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(l.timetableNote, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: 16),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FilledButton.tonal(
+                key: const ValueKey('timetable-note-ok'),
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(l.noticeClose),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  },
+);
 
 /// The publisher, licence (linked) and "as of" date of each operator, and
 /// the repository and "processed by" line (gtfs-data.jp terms).

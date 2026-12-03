@@ -156,11 +156,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String arrivalDepartedTimetable(String time) {
-    return 'Departed $time by the timetable';
-  }
-
-  @override
   String arrivalDepartsNowTimetable(String time) {
     return 'Departs $time · now by the timetable';
   }
@@ -1258,4 +1253,45 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get findReminderPaused =>
       'Reminder for this bus is paused (change or remove)';
+
+  @override
+  String get statusDeparting => 'Departing soon';
+
+  @override
+  String etaDepartsAround(String stop, String time, int minutes) {
+    return 'Should leave $stop around $time (about $minutes min late)';
+  }
+
+  @override
+  String arrivalLastTimetable(String time) {
+    return 'Last bus today: $time by the timetable';
+  }
+
+  @override
+  String arrivalLastArrTimetable(String time) {
+    return 'Last bus today: arr. $time by the timetable';
+  }
+
+  @override
+  String stopNextInTimetable(int minutes, String time) {
+    return '$minutes min by the timetable · $time';
+  }
+
+  @override
+  String stopNextDepartInTimetable(int minutes, String time) {
+    return '$minutes min by the timetable · Departs $time';
+  }
+
+  @override
+  String statusTimetableRunning(String time) {
+    return 'Running by the timetable ($time trip)';
+  }
+
+  @override
+  String statusTimetableOver(String time) {
+    return 'By the timetable, this trip reached its last stop at $time';
+  }
+
+  @override
+  String get timetableAbout => 'About the timetable';
 }

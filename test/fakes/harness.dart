@@ -18,10 +18,13 @@ final mondayMorning = DateTime.utc(2026, 11, 22, 22, 40);
 
 void initTimeZones() => tzdata.initializeTimeZones();
 
-Future<LocalStore> freshStore({bool onboarded = true, String? language = 'en'}) async {
+/// [timetableNoteSeen]: the one-time 時刻表 note was already shown, so it
+/// does not open over the screens of tests that are not about it.
+Future<LocalStore> freshStore({bool onboarded = true, String? language = 'en', bool timetableNoteSeen = true}) async {
   SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
   final store = await LocalStore.open();
   if (onboarded) await store.setOnboarded();
+  if (timetableNoteSeen) await store.setTimetableNoteSeen();
   await store.setLanguage(language);
   return store;
 }

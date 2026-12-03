@@ -9,18 +9,25 @@ import 'theme.dart';
 import 'widgets.dart';
 
 /// The label of the next stop in the list: how soon, by the timetable where
-/// nothing live is known, "departs" at the trip's first stop. A time already
-/// past never says "arriving" without live data: within
-/// [timetableGoneAfter] it is "now by the timetable", and a planned trip
-/// still waiting for its bus shows just the timetable time.
+/// nothing live is known, "departs" at the trip's first stop. "Soon" from
+/// [soonWithinMinutes] before (D2). A time already past never says
+/// "arriving" without live data: until [timetableGoneAfter] it is "soon by
+/// the timetable", and a planned trip still waiting for its bus shows just
+/// the timetable time.
 String nextStopLabel(AppLocalizations l, Visit visit, DateTime time, String t, DateTime now) {
   final origin = visit.origin;
   final minutes = minutesUntil(time, now);
-  if (visit.kind == VisitKind.scheduled && !time.isAfter(now)) {
-    if (visit.instance != null) return l.stopNextTimetable(t);
-    return origin ? l.stopNextDepartNowTimetable(t) : l.stopNextNowTimetable(t);
+  if (visit.timetableOnly) {
+    if (minutes <= soonWithinMinutes) return origin ? l.stopNextDepartNowTimetable(t) : l.stopNextNowTimetable(t);
+    return origin ? l.stopNextDepartInTimetable(minutes, t) : l.stopNextInTimetable(minutes, t);
   }
-  if (minutes <= 1 || visit.event?.state == StopState.approaching) {
+  if (visit.kind == VisitKind.scheduled) {
+    // A planned trip (its bus has not started): never "soon", as on the
+    // card (運行前).
+    if (!time.isAfter(now)) return l.stopNextTimetable(t);
+    return origin ? l.stopNextDepartIn(minutes, t) : l.stopNextIn(minutes, t);
+  }
+  if (minutes <= soonWithinMinutes || visit.event?.state == StopState.approaching) {
     return origin ? l.stopNextDepartSoon(t) : l.stopNextDue(t);
   }
   return origin ? l.stopNextDepartIn(minutes, t) : l.stopNextIn(minutes, t);
@@ -70,6 +77,21 @@ class RouteStatusLine extends StatelessWidget {
         headline = l.statusCancelled;
       case TripPhase.finished:
         headline = l.statusFinished;
+      case TripPhase.notStarted when first.timetableOnly && first.trip != null:
+        // Timetable only (rider-app#83): by the clock and the visit's service
+        // date, there is no trip state. Before the start, while it runs by
+        // the timetable, and once it is over (the last stop is gone, 2 min
+        // after its arrival).
+        final start = first.time ?? first.scheduled;
+        final last = visits.last;
+        final end = last?.scheduled;
+        if (last != null && last.kind == VisitKind.passed && end != null) {
+          headline = l.statusTimetableOver(formatTime(end, operator));
+        } else if (start != null && start.isAfter(now)) {
+          headline = l.statusBeforeStart(formatTime(start, operator));
+        } else {
+          headline = l.statusTimetableRunning(start == null ? '' : formatTime(start, operator));
+        }
       case TripPhase.notStarted:
         // At the first stop the trip starts with the departure (the time a
         // timetable visit shows there), as in nextTripAfterToday.
@@ -109,9 +131,10 @@ class RouteStatusLine extends StatelessWidget {
           final minutes = minutesUntil(time, now);
           final approaching = v.event?.state == StopState.approaching;
           final name = stops[target].name;
-          // At the trip's first stop the bus departs. A live ETA already
-          // past still means the bus is about to come (unchanged).
-          detail = minutes <= 1 || approaching
+          // At the trip's first stop the bus departs. "Soon" from 3 min
+          // (D2); a live ETA already past still means the bus is about to
+          // come.
+          detail = minutes <= soonWithinMinutes || approaching
               ? (v.origin ? l.statusEtaDepartSoon(name) : l.statusEtaDue(name))
               : (v.origin ? l.statusEtaDepartIn(name, minutes) : l.statusEtaTo(name, minutes));
         }
@@ -224,8 +247,9 @@ class StopTimelineRow extends StatelessWidget {
           LeftHow.departed => l.stopDeparted,
           LeftHow.passedBy => l.stopPassed,
           LeftHow.arrived => l.stopArrived,
-          // Timetable only: the first stop says when it left by the plan.
-          LeftHow.unknown => visit.origin && visit.instance == null ? l.stopDepartedTimetable : null,
+          // Timetable only: the first stop says when it left by the plan;
+          // other stops are grey without a label (we cannot know).
+          LeftHow.unknown => visit.origin && visit.timetableOnly ? l.stopDepartedTimetable : null,
         };
       case VisitKind.atStop:
         label = l.stopAtStop;

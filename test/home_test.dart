@@ -51,7 +51,10 @@ void main() {
     expect(find.text('in 15 min', findRichText: true), findsOneWidget);
     expect(find.text('Should reach Kitano-zaka around 07:55 (about 4 min late)'), findsOneWidget);
     // Shin-Kobe: the 07:30 bus has left, next is the 08:10 trip.
-    expect(find.text('in 30 min', findRichText: true), findsOneWidget);
+    // No trip instance: by the timetable (rider-app#79), the clock time and
+    // the countdown in words.
+    expect(find.text('08:10'), findsOneWidget);
+    expect(find.text('30 min by the timetable'), findsOneWidget);
     // The first stop of the trip: the bus departs there.
     expect(find.text('Departs from Shin-Kobe Station at 08:10'), findsOneWidget);
     expect(find.text('As of ${_hm(mondayMorning)}'), findsOneWidget);
@@ -82,7 +85,7 @@ void main() {
     expect(find.text('Cancelled (07:39)'), findsOneWidget);
     // 08:00: the 07:30 trip (07:39 at Sannomiya) is over; 08:10 is next.
     await pumpApp(tester, api: api, now: kobe(8, 0));
-    expect(find.text('in 19 min', findRichText: true), findsOneWidget);
+    expect(find.text('19 min by the timetable'), findsOneWidget);
     expect(find.text('Arrives at Sannomiya at 08:19'), findsOneWidget);
   });
 
@@ -124,12 +127,14 @@ void main() {
     api.subscriptions.add(_sub(4));
     await pumpApp(tester, api: api, language: 'ja');
     expect(find.text('今日のマイ停留所'), findsOneWidget);
-    expect(find.text('あと 5分', findRichText: true), findsOneWidget);
+    expect(find.text('07:45'), findsOneWidget);
+    expect(find.text('時刻表では あと5分'), findsOneWidget);
     expect(find.text('「元町」に 07:45 到着予定'), findsOneWidget);
     // The follow in one plain line.
     expect(find.text('朝便A・毎日・5分前'), findsOneWidget);
-    // Timetable only, no live tracking: no status chip.
+    // Timetable only, no live tracking: no status chip, the 時刻表 badge.
     expect(find.byKey(const ValueKey('stop-status')), findsNothing);
+    expect(find.byKey(const ValueKey('card-timetable')), findsOneWidget);
   });
 }
 

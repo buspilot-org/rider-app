@@ -150,11 +150,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String arrivalDepartedTimetable(String time) {
-    return '時刻表では $time 出発済み';
-  }
-
-  @override
   String arrivalDepartsNowTimetable(String time) {
     return '$time 発 · 時刻表では まもなく';
   }
@@ -1202,4 +1197,45 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get findReminderPaused => 'このバスの通知は一時停止中です（変更・解除）';
+
+  @override
+  String get statusDeparting => 'まもなく出発';
+
+  @override
+  String etaDepartsAround(String stop, String time, int minutes) {
+    return '「$stop」を $time ごろ出発予定（約$minutes分遅れ）';
+  }
+
+  @override
+  String arrivalLastTimetable(String time) {
+    return '今日の最終: 時刻表では $time 発';
+  }
+
+  @override
+  String arrivalLastArrTimetable(String time) {
+    return '今日の最終: 時刻表では $time 着';
+  }
+
+  @override
+  String stopNextInTimetable(int minutes, String time) {
+    return '時刻表では あと$minutes分 · $time';
+  }
+
+  @override
+  String stopNextDepartInTimetable(int minutes, String time) {
+    return '時刻表では あと$minutes分 · $time 発';
+  }
+
+  @override
+  String statusTimetableRunning(String time) {
+    return '時刻表では 運行中（$time発の便）';
+  }
+
+  @override
+  String statusTimetableOver(String time) {
+    return '時刻表では この便は$timeに終点に着いています';
+  }
+
+  @override
+  String get timetableAbout => '時刻表について';
 }
