@@ -305,6 +305,7 @@
   "@followTeamNote": {"placeholders": {"team": {"type": "String"}}},
   "followSumTeam": "Trips of {team}",
   "@followSumTeam": {"placeholders": {"team": {"type": "String"}}},
+  "followSomeStop": "A stop you follow",
   "followTeamStop": "A stop of {team}",
   "@followTeamStop": {"placeholders": {"team": {"type": "String"}}},
   "noticeTeamEnded": "You are no longer in {team}. Alerts for its trips at {stop} have stopped.",

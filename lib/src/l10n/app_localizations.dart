@@ -1448,6 +1448,12 @@ abstract class AppLocalizations {
   /// **'Trips of {team}'**
   String followSumTeam(String team);
 
+  /// No description provided for @followSomeStop.
+  ///
+  /// In en, this message translates to:
+  /// **'A stop you follow'**
+  String get followSomeStop;
+
   /// No description provided for @followTeamStop.
   ///
   /// In en, this message translates to:

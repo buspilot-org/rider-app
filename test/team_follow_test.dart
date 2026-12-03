@@ -140,6 +140,62 @@ void main() {
     expect(row['audience_id'], isNull);
   });
 
+  testWidgets('changing the alert of a followed trip stop keeps the follow', (tester) async {
+    _phoneSize(tester);
+    final api = FakeApi(joined: true)..liveTrips = [liveTrip()];
+    await pumpApp(tester, api: api);
+    await _openStop(tester);
+    await tester.tap(find.byKey(const Key('save-alert')));
+    await _settle(tester);
+    final id = api.subscriptions.single['id'];
+    // The server filled in the stop.
+    expect(api.subscriptions.single['stop_id'], 's3');
+    await tester.tap(find.byKey(const ValueKey('live-stop-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('3 min away'));
+    await tester.tap(find.byKey(const Key('save-alert')));
+    await _settle(tester);
+    expect(api.subscriptions.single['id'], id);
+    expect(api.subscriptions.single['trigger_value'], 3);
+  });
+
+  testWidgets('a team follow replaces follows of single trips of the team at that stop', (tester) async {
+    _phoneSize(tester);
+    final api = FakeApi(joined: true)
+      ..liveTrips = [
+        liveTrip(audienceIds: ['a1']),
+        liveTrip(id: 'live-2', audienceIds: ['a1']),
+      ];
+    // The outbound and the return, each followed at Sannomiya.
+    for (final t in ['live-1', 'live-2']) {
+      api.subscriptions.add({
+        'id': 'sub-$t',
+        'operator_id': opId,
+        'scope': 'live_trip',
+        'stop_id': 's3',
+        'trip_instance_id': t,
+        'stop_sequence': 2,
+        'trigger': 'minutes',
+        'trigger_value': 5,
+        'notify_passed': false,
+        'muted_until': null,
+      });
+    }
+    final state = await pumpApp(tester, api: api);
+    await tester.tap(find.text('Museum tour').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('live-stop-2')));
+    await tester.pumpAndSettle();
+    expect(_chosenTrips(tester), '');
+    await tester.tap(find.byKey(const Key('trips-team-a1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-alert')));
+    await _settle(tester);
+    final sub = state.catalog.subscriptions.single;
+    expect(sub.isTeam, isTrue);
+    expect(sub.stopId, 's3');
+  });
+
   testWidgets('a trip of another team: no choice of trips', (tester) async {
     _phoneSize(tester);
     final api = FakeApi(joined: true)

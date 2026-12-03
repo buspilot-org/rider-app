@@ -239,6 +239,7 @@
   "followTeamTrips": "ここに止まる{team}の便すべて",
   "followTeamNote": "次回からも、{team}の便がここに止まるときにお知らせします。",
   "followSumTeam": "{team}の便",
+  "followSomeStop": "フォローしている停留所",
   "followTeamStop": "{team}の停留所",
   "noticeTeamEnded": "{team}のメンバーではなくなりました。「{stop}」に止まる{team}の便の通知を止めました。",
   "weekdayNames": "月,火,水,木,金,土,日",

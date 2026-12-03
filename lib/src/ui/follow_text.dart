@@ -73,7 +73,7 @@ String teamStopName(BuildContext context, AppState state, Subscription s) {
   final known = s.stopId == null ? null : state.catalog.stopName(s.stopId!)?.resolve(lang);
   if (known != null && known.isNotEmpty) return known;
   final team = teamName(s.audienceId, state.catalog, lang);
-  return team.isEmpty ? context.l10n.noticeSomeStop : context.l10n.followTeamStop(team);
+  return team.isEmpty ? context.l10n.followSomeStop : context.l10n.followTeamStop(team);
 }
 
 /// The name of an audience the device is in ("U-10"); empty if unknown.

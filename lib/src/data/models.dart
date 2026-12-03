@@ -454,7 +454,9 @@ class Subscription {
   /// Whether [other] follows the same thing (stop, routes, departure, live
   /// stop): then it can be updated in place.
   bool sameTarget(Subscription other) =>
-      stopId == other.stopId &&
+      // The server fills in the stop of a live trip follow; the app's draft
+      // has none.
+      (isLive && other.isLive || stopId == other.stopId) &&
       tripId == other.tripId &&
       tripInstanceId == other.tripInstanceId &&
       stopSequence == other.stopSequence &&

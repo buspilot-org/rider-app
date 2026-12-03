@@ -66,7 +66,7 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
           visit: liveVisitAt(trip, s.sequence, now),
           // Of this trip, or every trip of the rider's team at the stop.
           followed: catalog.followOfLiveStop(trip, s.sequence) != null,
-          paused: false,
+          paused: catalog.followOfLiveStop(trip, s.sequence)?.isMuted(now) ?? false,
         ),
     ];
     final nextIndex = nextStopIndex([for (final r in rows) r.visit]);

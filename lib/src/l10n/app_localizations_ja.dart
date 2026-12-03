@@ -820,6 +820,9 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get followSomeStop => 'フォローしている停留所';
+
+  @override
   String followTeamStop(String team) {
     return '$teamの停留所';
   }

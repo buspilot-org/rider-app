@@ -861,6 +861,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get followSomeStop => 'A stop you follow';
+
+  @override
   String followTeamStop(String team) {
     return 'A stop of $team';
   }

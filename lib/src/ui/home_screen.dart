@@ -301,7 +301,6 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
 /// bus, so the rider sees it is still on.
 StopCard? _teamCard(BuildContext context, AppState state, Subscription sub, DateTime now) {
   final catalog = state.catalog;
-  if (followIsOver(catalog, sub, now)) return null;
   final visits = <({TripInstance trip, int sequence, Visit visit})>[];
   for (final t in state.liveTrips) {
     if (!t.audienceIds.contains(sub.audienceId)) continue;
@@ -313,6 +312,13 @@ StopCard? _teamCard(BuildContext context, AppState state, Subscription sub, Date
   }
   final upcoming = visits.where((v) => v.visit.kind != VisitKind.passed && v.visit.kind != VisitKind.cancelled).toList()
     ..sort((a, b) => _at(a.visit).compareTo(_at(b.visit)));
+  // A one-time follow whose day is over: gone, unless a trip of that day
+  // still comes (after midnight).
+  final today = serviceDay(locationOf(catalog.operator(sub.operatorId)), now);
+  if (sub.schedule.isOver(today) &&
+      !upcoming.any((v) => sub.schedule.date == previousDay(today) && v.trip.serviceDate == formatDate(sub.schedule.date!))) {
+    return null;
+  }
   final next = upcoming.firstOrNull;
   final trip = next?.trip;
   return StopCard(
