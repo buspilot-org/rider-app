@@ -12,9 +12,10 @@ on:
 
 permissions: {}
 
+# A new push to a pull request cancels its older run; runs on main all finish.
 concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
