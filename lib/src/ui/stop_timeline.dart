@@ -87,7 +87,7 @@ class RouteStatusLine extends StatelessWidget {
         // the timetable, and once it is over (the last stop is gone, 2 min
         // after its arrival).
         final start = first.time ?? first.scheduled;
-        final last = visits.last;
+        final last = visits.lastWhere((v) => v != null, orElse: () => null);
         final end = last?.scheduled;
         if (last != null && last.kind == VisitKind.passed && end != null) {
           headline = l.statusTimetableOver(formatTime(end, operator));
@@ -98,7 +98,7 @@ class RouteStatusLine extends StatelessWidget {
           headline = p.atStop
               ? l.statusTimetableAtStop(stops[p.from].name)
               : l.statusTimetableBetween(stops[p.from].name, stops[(p.from + 1).clamp(0, stops.length - 1)].name);
-          detail = _timetableDetail(l, visits, now);
+          detail = _timetableDetail(l, visits, now, p);
         } else {
           headline = l.statusTimetableRunning(start == null ? '' : formatTime(start, operator));
         }
@@ -188,10 +188,15 @@ class RouteStatusLine extends StatelessWidget {
     );
   }
 
-  /// How long by the timetable to the rider's stop ahead, else the next stop.
-  String? _timetableDetail(AppLocalizations l, List<Visit?> visits, DateTime now) {
-    final next = nextStopIndex(visits);
+  /// How long by the timetable to the rider's stop ahead, else the next stop
+  /// (past the one the bus is held at, which the headline already names).
+  String? _timetableDetail(AppLocalizations l, List<Visit?> visits, DateTime now, BusProgress p) {
+    var next = nextStopIndex(visits);
     if (next < 0) return null;
+    if (p.atStop && next == p.from && !stops[next].followed) {
+      final after = visits.indexWhere((v) => v != null, next + 1);
+      if (after >= 0) next = after;
+    }
     var target = next;
     for (var i = next; i < stops.length; i++) {
       if (stops[i].followed) {

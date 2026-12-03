@@ -6,7 +6,10 @@
 // (follow mode, pan) in the simulator:
 //
 //   flutter test integration_test/estimate_scene_test.dart -d <simulator> \
-//     --dart-define=START=07:37 --dart-define=LANG=ja
+//     --dart-define=SCENE=true --dart-define=START=07:37 --dart-define=LANG=ja
+//
+// Without SCENE=true it is skipped, so a run of all integration tests does
+// not hold the screen for minutes.
 import 'package:buspilot_rider/src/app.dart';
 import 'package:buspilot_rider/src/config.dart';
 import 'package:buspilot_rider/src/data/ewkb.dart';
@@ -20,6 +23,7 @@ import '../test/fakes/harness.dart';
 const _start = String.fromEnvironment('START', defaultValue: '07:37');
 const _lang = String.fromEnvironment('LANG', defaultValue: 'ja');
 const _hold = int.fromEnvironment('HOLD', defaultValue: 180);
+const _scene = bool.fromEnvironment('SCENE');
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -56,5 +60,5 @@ void main() {
     for (var i = 0; i < _hold * 5; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
-  }, timeout: const Timeout(Duration(minutes: 10)));
+  }, skip: !_scene, timeout: const Timeout(Duration(minutes: 10)));
 }

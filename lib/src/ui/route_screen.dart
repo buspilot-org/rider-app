@@ -129,6 +129,10 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   /// list; off with a map until the rider turns it on).
   bool? _follow;
 
+  /// The map shows a bus (live or estimated) and with it its follow
+  /// control; else the list has its own switch.
+  bool _mapShowsBus = false;
+
   /// Stops the rider opened in the compact list (indices); they stay shown
   /// while the bus moves on.
   final Set<int> _expandedGaps = {};
@@ -342,11 +346,12 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     if (timetableOnly && !state.offline && !state.serverError) _maybeShowTimetableNote(state);
     final active = instance?.status == TripStatus.active;
     final travelled = travelledPosition(rows, now);
-    // A timetable-only trip running by the timetable: where its bus should
-    // be (rider-app#80), on the map and in the list, hollow.
-    final estimate = timetableOnly && busProgress(visits, now) != null;
+    // A timetable-only trip: where its bus should be by the timetable
+    // (rider-app#80), on the map and in the list, hollow and dashed (also
+    // once it is over: nothing is known to be travelled).
+    final estimate = timetableOnly;
     // A bus on its way, live or by the timetable: follow mode applies.
-    final running = active || estimate;
+    final running = active || (timetableOnly && busProgress(visits, now) != null);
     final busStale = (instance?.live?.stale ?? false) || instance?.offRouteSince != null;
     final labels = active
         ? mapBusLabels(
@@ -398,6 +403,9 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
       estimate: estimate,
       follow: follow,
       onFollowChanged: _setFollow,
+      onBusShown: (shown) {
+        if (mounted && shown != _mapShowsBus) setState(() => _mapShowsBus = shown);
+      },
       // About to reach a stop the rider follows.
       arriving: active && rows.any((r) => r.visit?.event?.state == StopState.approaching && r.followed),
     );
@@ -546,7 +554,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
           // The list has its own follow switch wherever the map's control
           // is not there (no visible map, or no bus on it), so a compact
           // list can always be opened.
-          if (running && nextIndex >= 0 && (!mapVisible || (!estimate && instance?.live?.vehicle == null)))
+          if (running && nextIndex >= 0 && (!mapVisible || !_mapShowsBus))
             Align(
               alignment: Alignment.centerRight,
               child: Padding(

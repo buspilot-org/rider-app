@@ -203,6 +203,8 @@ void main() {
       expect(estimatedPosition(travelled: 1, stops: const [a, b, c]), b);
       expect(estimatedPosition(travelled: 2, stops: const [a, b, c]), c);
       expect(estimatedPosition(travelled: -1, stops: const [a, b, c]), isNull);
+      // The trip is over (past the last stop): no bus.
+      expect(estimatedPosition(travelled: 3, stops: const [a, b, c]), isNull);
       // The stop it comes from has no place: no bus.
       expect(estimatedPosition(travelled: 0.5, stops: const [null, b, c]), isNull);
     });
@@ -243,7 +245,9 @@ void main() {
       await openRoute(tester, kobe(7, 41));
       // Sannomiya 07:39 is gone at 07:41 only.
       expect(find.text('By the timetable, at Sannomiya now'), findsOneWidget);
-      expect(find.text('Sannomiya due now by the timetable'), findsOneWidget);
+      // The headline names the stop; the detail looks on to the next one.
+      expect(find.text('Sannomiya due now by the timetable'), findsNothing);
+      expect(find.text('Motomachi in 4 min by the timetable'), findsOneWidget);
       // 07:42: gone, on to Motomachi (07:45).
       await openRoute(tester, kobe(7, 42));
       expect(find.text('By the timetable, between Sannomiya and Motomachi now'), findsOneWidget);
@@ -256,13 +260,14 @@ void main() {
       expect(find.text('時刻表では 北野坂まで あと4分'), findsOneWidget);
       await openRoute(tester, kobe(7, 30), lang: 'ja');
       expect(find.text('時刻表では いま新神戸駅に停車中'), findsOneWidget);
-      expect(find.text('時刻表では まもなく新神戸駅を出発'), findsOneWidget);
+      expect(find.text('時刻表では 北野坂まで あと5分'), findsOneWidget);
     });
 
     testWidgets('before the start and after the trip: no estimate', (tester) async {
       await openRoute(tester, kobe(7, 20));
       expect(find.text('Leaves at 07:30'), findsOneWidget);
-      expect(rows(tester).any((r) => r.estimate), isFalse);
+      // The timetable look (dashed, nothing travelled), but no bus yet.
+      expect(rows(tester).first.travelled, lessThan(0));
       expect(find.byKey(const Key('list-follow')), findsNothing);
     });
 

@@ -38,6 +38,7 @@ class RouteMap extends StatefulWidget {
     this.estimate = false,
     this.follow = false,
     this.onFollowChanged,
+    this.onBusShown,
   });
 
   final BusRoute route;
@@ -92,6 +93,11 @@ class RouteMap extends StatefulWidget {
   /// by hand only pauses the camera (the list keeps following), as in
   /// navigation apps; the control then brings the camera back to the bus.
   final ValueChanged<bool>? onFollowChanged;
+
+  /// Whether the map shows a bus (live or estimated) and so its follow
+  /// control, after each change; the stop list offers its own switch
+  /// otherwise (no map data, no place for the bus).
+  final ValueChanged<bool>? onBusShown;
 
   @override
   State<RouteMap> createState() => _RouteMapState();
@@ -214,6 +220,10 @@ class _RouteMapState extends State<RouteMap> {
 
   /// The estimated bus carries its label (first time per route).
   bool? _estimateLabel;
+
+  /// Last reported to [RouteMap.onBusShown] (null: not yet, so a new map
+  /// always reports).
+  bool? _busShown;
 
   /// The bus the camera follows: the live one, else the estimate.
   LngLat? get _busPosition => _vehicle?.position ?? _estimated;
@@ -636,6 +646,7 @@ class _RouteMapState extends State<RouteMap> {
       }
     }
     if (v != null) {
+      _setEstimated(null);
       final base = busMarkerFor(v, now: now, arriving: widget.arriving);
       await _addMarker(c, base);
       final icon = await _busIcon(c, base, bp, l);
@@ -682,10 +693,7 @@ class _RouteMapState extends State<RouteMap> {
   Future<String> _estimateIcon(MapLibreMapController c, BuspilotColors bp, AppLocalizations l) async {
     final store = AppScope.read(context).store;
     final routeId = widget.route.id;
-    if (_estimateLabel == null) {
-      _estimateLabel = !store.estimateLabelSeen(routeId);
-      if (_estimateLabel!) unawaited(store.setEstimateLabelSeen(routeId));
-    }
+    _estimateLabel ??= !store.estimateLabelSeen(routeId);
     final label = _estimateLabel! ? l.mapEstimateLabel : null;
     final name = 'estimate|$_dark|${label ?? ''}';
     if (_images.add(name)) {
@@ -701,6 +709,8 @@ class _RouteMapState extends State<RouteMap> {
         rethrow;
       }
     }
+    // Seen once it is on the map.
+    if (label != null) unawaited(store.setEstimateLabelSeen(routeId));
     return name;
   }
 
@@ -836,6 +846,10 @@ class _RouteMapState extends State<RouteMap> {
         // Always a Stack, so the map view is not rebuilt when the control
         // comes and goes.
         final showFollow = (_vehicle != null && widget.tripInstanceId != null) || _estimated != null;
+        if (showFollow != _busShown) {
+          _busShown = showFollow;
+          WidgetsBinding.instance.addPostFrameCallback((_) => widget.onBusShown?.call(showFollow));
+        }
         final l = context.l10n;
         return Stack(
           children: [

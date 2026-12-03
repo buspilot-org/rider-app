@@ -164,7 +164,8 @@ LngLat? estimatedPosition({
   MeasuredLine? line,
   List<double?> stopMeasures = const [],
 }) {
-  if (travelled < 0 || stops.isEmpty) return null;
+  // Before the start, or past the last stop (the trip is over): no bus.
+  if (travelled < 0 || travelled > stops.length - 1) return null;
   final i = travelled.floor().clamp(0, stops.length - 1);
   final share = (travelled - i).clamp(0.0, 1.0);
   final a = stops[i];
