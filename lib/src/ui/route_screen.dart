@@ -337,7 +337,9 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         : l.tripNextOn(dayLabel(context, nextDay, now, op), formatTime(nextDay, op));
     final instance = selectedVisit?.instance;
     final timetableOnly = selectedVisit?.timetableOnly ?? false;
-    if (timetableOnly) _maybeShowTimetableNote(state);
+    // Not on data that may only be missing (offline, or the server did not
+    // answer): a live operator's trips must not be explained as timetable.
+    if (timetableOnly && !state.offline && !state.serverError) _maybeShowTimetableNote(state);
     final active = instance?.status == TripStatus.active;
     final travelled = travelledPosition(rows, now);
     final busStale = (instance?.live?.stale ?? false) || instance?.offRouteSince != null;

@@ -299,11 +299,11 @@ class _Arrival extends StatelessWidget {
         visit != null &&
         time != null &&
         (visit.kind == VisitKind.scheduled || visit.kind == VisitKind.onTheWay || visit.kind == VisitKind.delayed);
-    if (visit != null && visit.kind == VisitKind.atStop && visit.origin) {
+    if (visit != null && visit.kind == VisitKind.atStop && visit.origin && visit.leaves != null) {
       // Waiting at the first stop: when it leaves (the scheduled departure),
       // then "departing now"; never a time already past.
-      final leaves = visit.leaves;
-      final waiting = leaves != null && leaves.isAfter(now);
+      final leaves = visit.leaves!;
+      final waiting = leaves.isAfter(now);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

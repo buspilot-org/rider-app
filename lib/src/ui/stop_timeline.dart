@@ -21,7 +21,12 @@ String nextStopLabel(AppLocalizations l, Visit visit, DateTime time, String t, D
     if (minutes <= soonWithinMinutes) return origin ? l.stopNextDepartNowTimetable(t) : l.stopNextNowTimetable(t);
     return origin ? l.stopNextDepartInTimetable(minutes, t) : l.stopNextInTimetable(minutes, t);
   }
-  if (visit.kind == VisitKind.scheduled && !time.isAfter(now)) return l.stopNextTimetable(t);
+  if (visit.kind == VisitKind.scheduled) {
+    // A planned trip (its bus has not started): never "soon", as on the
+    // card (運行前).
+    if (!time.isAfter(now)) return l.stopNextTimetable(t);
+    return origin ? l.stopNextDepartIn(minutes, t) : l.stopNextIn(minutes, t);
+  }
   if (minutes <= soonWithinMinutes || visit.event?.state == StopState.approaching) {
     return origin ? l.stopNextDepartSoon(t) : l.stopNextDue(t);
   }

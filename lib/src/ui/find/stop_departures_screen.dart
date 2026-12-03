@@ -47,7 +47,11 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     super.initState();
     // A new timetable may have started (04:00 JST): check, at most every
     // five minutes. The screen keeps the stops it was opened with.
-    AppScope.read(context).areas.sync();
+    final state = AppScope.read(context);
+    state.areas.sync();
+    // This screen shows the 時刻表 note itself (D5): the route screen need
+    // not show it again.
+    if (!state.store.timetableNoteSeen) state.store.setTimetableNoteSeen();
   }
 
   @override

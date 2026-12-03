@@ -476,7 +476,16 @@ Visit? liveVisitAt(TripInstance trip, int sequence, DateTime now) {
   final stops = trip.plannedStops;
   final terminal = stops.isNotEmpty && stops.last.sequence == sequence;
   final origin = !terminal && stops.isNotEmpty && stops.first.sequence == sequence;
-  return _visit(stop.planned, null, trip, sequence, now, terminal: terminal, origin: origin);
+  return _visit(
+    stop.planned,
+    null,
+    trip,
+    sequence,
+    now,
+    terminal: terminal,
+    origin: origin,
+    departure: stop.plannedDeparture,
+  );
 }
 
 /// The next stop of a live trip that the bus has not reached yet, with its

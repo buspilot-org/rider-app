@@ -215,6 +215,37 @@ void main() {
       expect(nextStopLabel(ja, v, v.time!, '07:39', kobe(7, 36)), 'まもなく到着 · 07:39');
     });
 
+    test('a planned trip is never "soon" in the list, as on its card (D11)', () {
+      final planned = TripInstance(
+        instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'planned'),
+      );
+      final v = Visit(kind: VisitKind.scheduled, scheduled: kobe(7, 39), time: kobe(7, 39), instance: planned);
+      expect(nextStopLabel(en, v, v.time!, '07:39', kobe(7, 37)), 'In about 2 min · 07:39');
+      expect(nextStopLabel(ja, v, v.time!, '07:39', kobe(7, 40)), '時刻表では 07:39');
+      final first = Visit(
+        kind: VisitKind.scheduled,
+        scheduled: kobe(7, 30),
+        time: kobe(7, 30),
+        instance: planned,
+        origin: true,
+      );
+      expect(nextStopLabel(ja, first, first.time!, '07:30', kobe(7, 28)), 'あと約2分 · 07:30 発');
+    });
+
+    test('a live trip without a timetable departs at its planned departure', () {
+      // The tour's first stop: arrives 10:00, leaves 10:10.
+      final json = liveTrip(
+        status: 'active',
+        events: [event(1, 'arrived', arrived: kobe(9, 58))],
+      );
+      (json['trip_instance_stop'] as List).cast<Json>().first['planned_departure'] = '2026-11-23T01:10:00Z';
+      final trip = TripInstance(json);
+      final v = liveVisitAt(trip, 1, kobe(10, 2))!;
+      expect(v.origin, isTrue);
+      expect(v.kind, VisitKind.atStop);
+      expect(v.leaves, kobe(10, 10));
+    });
+
     testWidgets('the card: 「時刻表では まもなく」 from 3 min before', (tester) async {
       // Motomachi 07:45: 3 min before, soon; 4 min before, the countdown.
       await _card(tester, const [], kobe(7, 42), seq: 4, lang: 'ja');
@@ -222,6 +253,47 @@ void main() {
       await _card(tester, const [], kobe(7, 41), seq: 4, lang: 'ja');
       expect(find.text('時刻表では あと4分'), findsOneWidget);
     });
+  });
+
+  testWidgets('a live last stop still says arrived, in the list', (tester) async {
+    final api = FakeApi(
+      joined: true,
+      instances: [
+        instance(
+          id: 'ti-0730',
+          tripId: trip0730,
+          serviceDate: '2026-11-23',
+          status: 'completed',
+          events: [
+            for (var s = 1; s <= 6; s++) event(s, 'departed', arrived: kobe(7, 30 + s), departed: kobe(7, 31 + s)),
+          ],
+        ),
+      ],
+    );
+    await pumpApp(tester, api: api, now: kobe(8, 50));
+    await tester.tap(find.text('Morning route A'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('other-trips')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Finished 07:30'));
+    await tester.pumpAndSettle();
+    expect(find.text('Arrived'), findsOneWidget);
+    expect(find.text('This trip has ended'), findsOneWidget);
+  });
+
+  testWidgets('the stop timetable shows the note itself: the route screen does not repeat it (D5)', (tester) async {
+    final store = await freshStore(timetableNoteSeen: false);
+    expect(store.timetableNoteSeen, isFalse);
+    // Offline (data may only be missing): no note by itself either.
+    final api = FakeApi(joined: true);
+    await pumpApp(tester, api: api, now: kobe(7, 0), store: store);
+    api.offline = true;
+    final state = await pumpApp(tester, api: api, now: kobe(7, 0), store: store);
+    expect(state.offline, isTrue);
+    await tester.tap(find.text('Morning route A'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('timetable-note')), findsNothing);
+    expect(store.timetableNoteSeen, isFalse);
   });
 
   group('end of the day on a timetable card (D14)', () {
