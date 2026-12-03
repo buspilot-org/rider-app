@@ -113,7 +113,12 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     super.dispose();
   }
 
-  static String? _keyOf(Visit v) => v.trip?.id ?? v.instance?.id;
+  /// A timetable trip on its service date (a trip after midnight of the day
+  /// before can be on the list with today's run of it), else the instance.
+  static String? _keyOf(Visit v) => switch (v) {
+    Visit(:final trip?, :final serviceDay?) => '${trip.id}@${formatDate(serviceDay)}',
+    _ => v.trip?.id ?? v.instance?.id,
+  };
 
   /// The map fills the screen (until closed or back); not remembered.
   bool _fullscreen = false;

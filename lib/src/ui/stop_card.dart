@@ -203,7 +203,7 @@ class StopCard extends StatelessWidget {
                         if (visit != null && status == null && visit.kind != VisitKind.scheduled)
                           phaseText(context, visit.tripPhase),
                         if (visit case Visit(:final trip?, :final instance))
-                          l.tripAt(formatTime(scheduledStart(trip, instance, op, now), op)),
+                          l.tripAt(formatTime(scheduledStart(trip, instance, op, now, day: visit.serviceDay), op)),
                         if (subscription.isMuted(now))
                           l.alertPausedThrough(formatPausedThrough(subscription.mutedUntil!, op, context.lang)),
                       ].join(' · '),

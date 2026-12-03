@@ -353,6 +353,9 @@ class FakeApi implements BuspilotApi {
   /// Calendar exceptions staff added to the demo calendar.
   List<Json> extraExceptions = [];
 
+  /// More timetable trips of the demo pattern (e.g. after midnight).
+  List<Json> extraTrips = [];
+
   /// Posts the server returns (null: the demo catalog's).
   List<Json>? posts;
 
@@ -439,6 +442,13 @@ class FakeApi implements BuspilotApi {
       ),
     );
     if (posts != null && _member) json['posts'] = List.of(posts!);
+    if (extraTrips.isNotEmpty) {
+      for (final r in json['routes'] as List) {
+        if ((r as Json)['id'] != routeId) continue;
+        final pattern = (r['trip_pattern'] as List).first as Json;
+        pattern['trip'] = <dynamic>[...(pattern['trip'] as List), ...extraTrips];
+      }
+    }
     final visibility = routeVisibility ?? (publicJoined ? 'public' : null);
     if (visibility != null) {
       for (final r in json['routes'] as List) {

@@ -256,8 +256,9 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
         p,
   ];
   if (covered.isEmpty) return null;
-  final today = serviceDay(locationOf(catalog.operator(covered.first.route.operatorId)), now);
-  if (sub.schedule.isOver(today)) return null;
+  // A one-time follow of yesterday stays while yesterday's buses after
+  // midnight still come.
+  if (followIsOver(catalog, sub, now, instances: state.instances)) return null;
   final next = nextArrivalOfFollow(catalog: catalog, follow: sub, instances: state.instances, now: now);
   final at = next.next?.position ?? covered.first;
   final stopName = catalog.stopName(stopId)?.resolve(context.lang) ?? '';

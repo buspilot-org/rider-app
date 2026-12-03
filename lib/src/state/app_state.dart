@@ -432,14 +432,14 @@ class AppState extends ChangeNotifier {
       final catalogJson = visibleCatalog(await api.fetchCatalog());
       catalogJson.addAll(await _serviceDays(catalogJson));
       final next = Catalog(catalogJson);
-      final dates = {
-        for (final op in next.operators)
-          formatDate(serviceDay(locationOf(op), clock())),
-      }.toList();
+      final days = {for (final op in next.operators) serviceDay(locationOf(op), clock())};
+      final dates = [for (final d in days) formatDate(d)];
       final results = await Future.wait([
+        // Yesterday's too: its trips after midnight (times past 24:00) are
+        // still on.
         live.fetchTripInstances(
           routeIds: [for (final r in next.routes) r.id],
-          serviceDates: dates,
+          serviceDates: {...dates, for (final d in days) formatDate(previousDay(d))}.toList(),
         ),
         live.fetchLiveTrips(
           operatorIds: [for (final o in next.operators) o.id],
@@ -449,8 +449,13 @@ class AppState extends ChangeNotifier {
       final routeIds = {for (final r in next.routes) r.id};
       final members = next.memberOperatorIds;
       final seen = <String>{};
+      final yesterdays = {for (final d in days) formatDate(previousDay(d))}.difference(dates.toSet());
       final instanceJson = [
-        ...results[0],
+        // Yesterday's: only trips of a pattern (after midnight on a stop's
+        // list); not live trips with their own stops, which come with
+        // their visibility from fetchLiveTrips.
+        for (final t in results[0])
+          if (t['pattern_id'] != null || !yesterdays.contains(t['service_date'])) t,
         // Live trips of joined operators, and of the device's (followed
         // public) routes; not every live trip a public route has.
         for (final t in results[1])
