@@ -24,6 +24,7 @@ class LocalStore {
   static const _routeMapHidden = 'route_map_hidden';
   static const _installReferrerRead = 'install_referrer_read';
   static const _timetableNoteSeen = 'timetable_note_seen';
+  static const _estimateLabelRoutes = 'estimate_label_routes';
 
   static const keys = {
     _language,
@@ -39,6 +40,7 @@ class LocalStore {
     _routeMapHidden,
     _installReferrerRead,
     _timetableNoteSeen,
+    _estimateLabelRoutes,
   };
 
   static Future<LocalStore> open() async => LocalStore(
@@ -76,6 +78,17 @@ class LocalStore {
   /// D5); afterwards only a tap on the badge opens it.
   bool get timetableNoteSeen => _prefs.getBool(_timetableNoteSeen) ?? false;
   Future<void> setTimetableNoteSeen() => _prefs.setBool(_timetableNoteSeen, true);
+
+  /// Routes whose map already showed the label 「時刻表での位置（目安）」
+  /// under the estimated bus (rider-app#80): it is shown the first time per
+  /// route only.
+  bool estimateLabelSeen(String routeId) =>
+      (_prefs.getStringList(_estimateLabelRoutes) ?? const <String>[]).contains(routeId);
+  Future<void> setEstimateLabelSeen(String routeId) async {
+    final seen = _prefs.getStringList(_estimateLabelRoutes) ?? const <String>[];
+    if (seen.contains(routeId)) return;
+    await _prefs.setStringList(_estimateLabelRoutes, [...seen, routeId]);
+  }
 
   /// The user agreed to push notifications in the app's explanation.
   bool get pushOptedIn => _prefs.getBool(_pushOptedIn) ?? false;

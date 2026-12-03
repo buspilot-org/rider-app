@@ -436,8 +436,8 @@ void main() {
       await pumpApp(tester, api: FakeApi(joined: true), now: kobe(7, 50));
       await openRoute(tester);
       expect(find.textContaining('Leaves at'), findsNothing);
-      // Running by the timetable (#83), until the estimated position (#80).
-      expect(find.text('Running by the timetable (07:30 trip)'), findsOneWidget);
+      // Running by the timetable: where the bus should be (#80).
+      expect(find.text('By the timetable, between Motomachi and Kitano-zaka now'), findsOneWidget);
       expect(find.text('Scheduled to leave at 07:30. No live information yet.'), findsNothing);
       // The trip line carries the 時刻表 badge.
       expect(find.byKey(const Key('route-timetable')), findsOneWidget);

@@ -342,6 +342,11 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     if (timetableOnly && !state.offline && !state.serverError) _maybeShowTimetableNote(state);
     final active = instance?.status == TripStatus.active;
     final travelled = travelledPosition(rows, now);
+    // A timetable-only trip running by the timetable: where its bus should
+    // be (rider-app#80), on the map and in the list, hollow.
+    final estimate = timetableOnly && busProgress(visits, now) != null;
+    // A bus on its way, live or by the timetable: follow mode applies.
+    final running = active || estimate;
     final busStale = (instance?.live?.stale ?? false) || instance?.offRouteSince != null;
     final labels = active
         ? mapBusLabels(
@@ -358,7 +363,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final mapVisible = showMap && !mapHidden;
     final follow = _follow ?? !mapVisible;
     // Compact only while the bus is on its way and has stops ahead.
-    final compact = follow && active && nextIndex >= 0;
+    final compact = follow && running && nextIndex >= 0;
     final listRows = compact
         ? compactStops(
             count: rows.length,
@@ -390,6 +395,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
           if (rows[i].followed) stops[i].sequence,
       },
       travelled: travelled,
+      estimate: estimate,
       follow: follow,
       onFollowChanged: _setFollow,
       // About to reach a stop the rider follows.
@@ -540,7 +546,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
           // The list has its own follow switch wherever the map's control
           // is not there (no visible map, or no bus on it), so a compact
           // list can always be opened.
-          if (active && nextIndex >= 0 && (!mapVisible || instance?.live?.vehicle == null))
+          if (running && nextIndex >= 0 && (!mapVisible || (!estimate && instance?.live?.vehicle == null)))
             Align(
               alignment: Alignment.centerRight,
               child: Padding(
@@ -570,6 +576,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                 loop: loop,
                 highlighted: stops[i].sequence == widget.highlightSequence,
                 travelled: travelled,
+                estimate: estimate,
                 busStale: busStale,
                 now: now,
                 onOpen: () => Navigator.of(context).push(

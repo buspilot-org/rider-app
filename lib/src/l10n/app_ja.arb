@@ -284,7 +284,7 @@
   "timetableBadge": "時刻表",
   "timetableIn": "時刻表では あと{minutes}分",
   "timetableNow": "時刻表では まもなく",
-  "timetableNote": "Buspilot では時刻表だけを表示しています。時刻は予定の時刻で、バスの位置や遅れは表示されません。",
+  "timetableNote": "Buspilot では時刻表だけを表示しています。時刻は予定の時刻です。バスの位置は時刻表から計算した目安で、遅れは分かりません。",
   "rideDepart": "{time} 発",
   "rideArrive": "{time} 着 {stop}",
   "rideFrom": "{stop} から乗る",
@@ -347,5 +347,11 @@
   "stopNextDepartInTimetable": "時刻表では あと{minutes}分 · {time} 発",
   "statusTimetableRunning": "時刻表では 運行中（{time}発の便）",
   "statusTimetableOver": "時刻表では この便は{time}に終点に着いています",
-  "timetableAbout": "時刻表について"
+  "timetableAbout": "時刻表について",
+  "statusTimetableBetween": "時刻表では いま{from}と{to}の間",
+  "statusTimetableAtStop": "時刻表では いま{stop}に停車中",
+  "statusTimetableEtaTo": "時刻表では {stop}まで あと{minutes}分",
+  "statusTimetableDue": "時刻表では まもなく{stop}",
+  "statusTimetableDepartSoon": "時刻表では まもなく{stop}を出発",
+  "mapEstimateLabel": "時刻表での位置（目安）"
 }

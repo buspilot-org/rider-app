@@ -1715,7 +1715,7 @@ abstract class AppLocalizations {
   /// No description provided for @timetableNote.
   ///
   /// In en, this message translates to:
-  /// **'Buspilot shows the timetable only. Times are as planned; where the bus is and delays are not shown.'**
+  /// **'Buspilot shows the timetable only. Times are as planned. The bus on the map is an estimate from the timetable; delays are not known.'**
   String get timetableNote;
 
   /// No description provided for @rideDepart.
@@ -2083,6 +2083,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'About the timetable'**
   String get timetableAbout;
+
+  /// No description provided for @statusTimetableBetween.
+  ///
+  /// In en, this message translates to:
+  /// **'By the timetable, between {from} and {to} now'**
+  String statusTimetableBetween(String from, String to);
+
+  /// No description provided for @statusTimetableAtStop.
+  ///
+  /// In en, this message translates to:
+  /// **'By the timetable, at {stop} now'**
+  String statusTimetableAtStop(String stop);
+
+  /// No description provided for @statusTimetableEtaTo.
+  ///
+  /// In en, this message translates to:
+  /// **'{stop} in {minutes} min by the timetable'**
+  String statusTimetableEtaTo(String stop, int minutes);
+
+  /// No description provided for @statusTimetableDue.
+  ///
+  /// In en, this message translates to:
+  /// **'{stop} due now by the timetable'**
+  String statusTimetableDue(String stop);
+
+  /// No description provided for @statusTimetableDepartSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Departing {stop} now by the timetable'**
+  String statusTimetableDepartSoon(String stop);
+
+  /// No description provided for @mapEstimateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Timetable position (estimate)'**
+  String get mapEstimateLabel;
 }
 
 class _AppLocalizationsDelegate

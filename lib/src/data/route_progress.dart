@@ -8,12 +8,16 @@ import 'models.dart';
 /// stop to the ETA at the next), so it needs no coordinates and works for
 /// arrival-only riders too. The map places the bus at its real position.
 class BusProgress {
-  const BusProgress(this.position, {required this.atStop});
+  const BusProgress(this.position, {required this.atStop, this.estimate = false});
 
   final double position;
 
   /// The bus stands at stop [from].
   final bool atStop;
+
+  /// Where the bus should be by the timetable ([timetableProgress]), not
+  /// where it is: drawn hollow, worded 時刻表では (rider-app#80).
+  final bool estimate;
 
   /// The last stop the bus reached.
   int get from => position.floor();
@@ -28,10 +32,10 @@ const _maxShare = 0.9;
 
 /// The bus along [visits] (one per stop, in route order, of one trip) at
 /// [now]; null when the trip is not on its way or has not reached its first
-/// stop yet.
+/// stop yet. A timetable-only trip gets its estimate ([timetableProgress]).
 BusProgress? busProgress(List<Visit?> visits, DateTime now) {
   final active = visits.any((v) => v?.instance?.status == TripStatus.active);
-  if (!active) return null;
+  if (!active) return timetableProgress(visits, now);
   var reached = -1;
   for (var i = 0; i < visits.length; i++) {
     final kind = visits[i]?.kind;
@@ -49,6 +53,49 @@ BusProgress? busProgress(List<Visit?> visits, DateTime now) {
     share = now.difference(start).inMilliseconds / end.difference(start).inMilliseconds;
   }
   return BusProgress(reached + share.clamp(0.0, _maxShare), atStop: false);
+}
+
+/// Where a timetable-only bus should be along [visits] (one per stop, in
+/// route order, of one trip) at [now], by the timetable (rider-app#80): null
+/// before its first departure, once its last stop is gone, and for trips
+/// with a trip instance (D7: a Buspilot bus that does not report gets no
+/// estimate).
+///
+/// The bus waits at a stop until that stop is gone ([timetableGoneAfter]
+/// after the departure, D3/D10), so it never passes a stop that the list
+/// and the card still call 「時刻表では まもなく」. Then it moves on by time
+/// and reaches the next stop at that stop's scheduled arrival (at once, if
+/// that time is already past). The times are those of the visits, on their
+/// service date, so trips after midnight work as any other (rider-app#84).
+BusProgress? timetableProgress(List<Visit?> visits, DateTime now) {
+  final first = visits.firstOrNull;
+  if (first == null || !first.timetableOnly || first.scheduled == null) return null;
+  if (visits.any((v) => v != null && !v.timetableOnly)) return null;
+  final lastIndex = visits.lastIndexWhere((v) => v != null);
+  if (visits[lastIndex]!.kind == VisitKind.passed) return null;
+  // The last stop that is gone (the list shows it grey).
+  var gone = -1;
+  for (var i = 0; i < visits.length; i++) {
+    if (visits[i]?.kind == VisitKind.passed) gone = i;
+  }
+  if (gone < 0) {
+    final leaves = first.leaves!;
+    if (now.isBefore(leaves)) return null;
+    return const BusProgress(0, atStop: true, estimate: true);
+  }
+  var next = gone + 1;
+  while (next < visits.length && visits[next] == null) {
+    next++;
+  }
+  if (next >= visits.length) return null;
+  final from = visits[gone]!;
+  final start = (from.terminal ? from.scheduled : from.leaves)?.add(timetableGoneAfter);
+  final end = visits[next]!.scheduled;
+  if (start == null || end == null || !now.isBefore(end) || !end.isAfter(start)) {
+    return BusProgress(next.toDouble(), atStop: true, estimate: true);
+  }
+  final share = (now.difference(start).inMilliseconds / end.difference(start).inMilliseconds).clamp(0.0, 1.0);
+  return BusProgress(gone + share * (next - gone), atStop: false, estimate: true);
 }
 
 /// The index of the next stop the bus has not reached (or is approaching),

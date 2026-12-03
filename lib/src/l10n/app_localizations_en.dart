@@ -1048,7 +1048,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get timetableNote =>
-      'Buspilot shows the timetable only. Times are as planned; where the bus is and delays are not shown.';
+      'Buspilot shows the timetable only. Times are as planned. The bus on the map is an estimate from the timetable; delays are not known.';
 
   @override
   String rideDepart(String time) {
@@ -1294,4 +1294,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get timetableAbout => 'About the timetable';
+
+  @override
+  String statusTimetableBetween(String from, String to) {
+    return 'By the timetable, between $from and $to now';
+  }
+
+  @override
+  String statusTimetableAtStop(String stop) {
+    return 'By the timetable, at $stop now';
+  }
+
+  @override
+  String statusTimetableEtaTo(String stop, int minutes) {
+    return '$stop in $minutes min by the timetable';
+  }
+
+  @override
+  String statusTimetableDue(String stop) {
+    return '$stop due now by the timetable';
+  }
+
+  @override
+  String statusTimetableDepartSoon(String stop) {
+    return 'Departing $stop now by the timetable';
+  }
+
+  @override
+  String get mapEstimateLabel => 'Timetable position (estimate)';
 }

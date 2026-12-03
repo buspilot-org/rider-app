@@ -38,6 +38,28 @@ void main() {
     await loader.load();
   });
 
+  testWidgets('the estimated bus (#80): hollow, the label under it, the bus in the centre', (tester) async {
+    await tester.runAsync(() async {
+      final plain = await _decode(await paintEstimatedBusMarker(colors: BuspilotColors.light, casing: Colors.white));
+      expect(plain.width, plain.height);
+      final cx = plain.width ~/ 2, cy = plain.height ~/ 2;
+      // Hollow: the middle shows the map through it (semi-transparent),
+      // unlike the live tile.
+      expect((await _pixel(plain, cx, cy)).a, lessThan(0.8));
+      final png = await paintEstimatedBusMarker(
+        colors: BuspilotColors.light,
+        casing: Colors.white,
+        label: '時刻表での位置（目安）',
+      );
+      final out = Platform.environment['BUS_MARKER_PNG'];
+      if (out != null) File('$out-estimate.png').writeAsBytesSync(png);
+      final labelled = await _decode(png);
+      // Taller (the label below), symmetric, so the centre stays the bus.
+      expect(labelled.height, greaterThan(plain.height));
+      expect(await _pixel(labelled, labelled.width ~/ 2, labelled.height ~/ 2), await _pixel(plain, cx, cy));
+    });
+  });
+
   testWidgets('the plain marker without labels keeps its size', (tester) async {
     await tester.runAsync(() async {
       final png = await paintBusMarker(markerAsset: 'assets/markers/bus-marker.png', colors: BuspilotColors.light);

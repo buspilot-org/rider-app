@@ -25,7 +25,8 @@ void main() {
     phoneSize(tester);
     final api = FakeApi(joined: true);
     final push = FakePush(osAllowed: true);
-    await pumpApp(tester, api: api, push: push);
+    // Before the 07:30 trip: the whole stop list (no compact list).
+    await pumpApp(tester, api: api, push: push, now: DateTime.utc(2026, 11, 22, 22, 0));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     expect(push.tokenCalls, 0);
     expect(api.calls.where((c) => c.startsWith('pushToken')), isEmpty);
@@ -50,7 +51,7 @@ void main() {
     phoneSize(tester);
     final api = FakeApi(joined: true);
     final push = FakePush(osAllowed: false);
-    final state = await pumpApp(tester, api: api, push: push);
+    final state = await pumpApp(tester, api: api, push: push, now: DateTime.utc(2026, 11, 22, 22, 0));
     await tester.tap(find.text('Morning route A'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('stop-2')));

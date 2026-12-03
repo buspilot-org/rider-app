@@ -68,7 +68,7 @@ void main() {
     expect(find.text('Get on'), findsOneWidget);
     expect(find.text('Get off'), findsOneWidget);
     expect(find.text('Grand Plaza'), findsOneWidget);
-    expect(find.textContaining('where the bus is and delays are not shown'), findsOneWidget);
+    expect(find.textContaining('an estimate from the timetable; delays are not known'), findsOneWidget);
 
     // Nothing about the search reached the server: only public files.
     expect(source.fileRequests, ['/v1/public/areas/jp-16/v1.json']);
