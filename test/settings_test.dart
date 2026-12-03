@@ -5,6 +5,7 @@ import 'package:buspilot_rider/src/ui/join_screen.dart';
 import 'package:buspilot_rider/src/ui/operator_screen.dart';
 import 'package:buspilot_rider/src/ui/privacy_screen.dart';
 import 'package:buspilot_rider/src/ui/route_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -18,6 +19,9 @@ import 'fakes/harness.dart';
 class _FakeLauncher extends UrlLauncherPlatform {
   final opened = <String>[];
 
+  /// Schemes with no app on this phone.
+  final missing = <String>{};
+
   @override
   LinkDelegate? get linkDelegate => null;
 
@@ -27,7 +31,7 @@ class _FakeLauncher extends UrlLauncherPlatform {
   @override
   Future<bool> launchUrl(String url, LaunchOptions options) async {
     opened.add(url);
-    return true;
+    return !missing.contains(Uri.parse(url).scheme);
   }
 }
 
@@ -38,7 +42,12 @@ Future<void> _openSettings(WidgetTester tester) async {
 
 Future<void> _tapRow(WidgetTester tester, String key) async {
   await tester.scrollUntilVisible(find.byKey(ValueKey(key)), 100, scrollable: find.byType(Scrollable).last);
+  // Wholly on screen, not just its top edge.
+  await tester.ensureVisible(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
   await tester.tap(find.byKey(ValueKey(key)));
+  // Platform answers (package info, the OS channel) come outside fake time.
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
   await tester.pumpAndSettle();
 }
 
@@ -50,6 +59,11 @@ void main() {
     launcher = _FakeLauncher();
     UrlLauncherPlatform.instance = launcher;
     AppInfo.debugReset();
+    // MainActivity's answer (tests run as Android).
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('org.buspilot.rider/system'),
+      (call) async => '15',
+    );
     PackageInfo.setMockInitialValues(
       appName: 'Buspilot',
       packageName: 'org.buspilot.rider',
@@ -169,9 +183,66 @@ void main() {
     expect(info, hasLength(3));
     expect(info[0], '---');
     expect(info[1], 'App version: 1.2.3 (45)');
-    expect(info[2], startsWith('Phone system: '));
+    expect(info[2], 'Phone OS and version: Android 15');
     // Spaces as %20, not "+" (mail apps would show the plus signs).
     expect(launcher.opened.last, isNot(contains('+')));
+  });
+
+  testWidgets('Send feedback with no mail app: says where to write', (tester) async {
+    launcher.missing.add('mailto');
+    await pumpApp(tester, api: FakeApi(joined: true));
+    await _openSettings(tester);
+    await _tapRow(tester, 'feedback');
+    expect(find.text('No email app found. Please write to hello@buspilot.org.'), findsOneWidget);
+  });
+
+  testWidgets('after leaving, the page slides out still showing the service', (tester) async {
+    final api = FakeApi(joined: true);
+    await pumpApp(tester, api: api);
+    await _openSettings(tester);
+    await _tapRow(tester, 'operator-$opId');
+    await _tapRow(tester, 'operator-leave');
+    await tester.tap(find.widgetWithText(FilledButton, 'Leave'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    // Frame by frame while the page goes: never blank.
+    var frames = 0;
+    while (find.byType(OperatorScreen).evaluate().isNotEmpty && frames < 60) {
+      expect(
+        find.descendant(of: find.byType(OperatorScreen), matching: find.text('Kitano Demo International School')),
+        findsWidgets,
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      frames++;
+    }
+    expect(find.byType(OperatorScreen), findsNothing);
+    expect(api.calls, contains('leave:$opId'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('operator-$opId')), findsNothing);
+  });
+
+  testWidgets('the page closes when the service goes away while it is open', (tester) async {
+    final state = await pumpApp(tester, api: FakeApi(joined: true));
+    await _openSettings(tester);
+    await _tapRow(tester, 'operator-$opId');
+    // Left elsewhere (or removed on the server) while the page is open.
+    await tester.runAsync(() => state.leaveOperator(opId));
+    await tester.pump();
+    expect(find.text('Kitano Demo International School'), findsWidgets, reason: 'not blank while it goes');
+    await tester.pumpAndSettle();
+    expect(find.byType(OperatorScreen), findsNothing);
+    expect(find.text('No bus services yet'), findsOneWidget);
+  });
+
+  testWidgets('the page under a route screen is taken out when the service goes away', (tester) async {
+    final state = await pumpApp(tester, api: FakeApi(joined: true));
+    await _openSettings(tester);
+    await _tapRow(tester, 'operator-$opId');
+    await tester.tap(find.byKey(const ValueKey('operator-route-$routeId')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => state.leaveOperator(opId));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(OperatorScreen, skipOffstage: false), findsNothing);
   });
 
   testWidgets('a route from a QR code opens its route screen', (tester) async {

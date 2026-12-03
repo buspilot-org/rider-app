@@ -1,10 +1,12 @@
-import 'dart:io';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-/// The app version and the phone's system, for the settings screen and the
-/// feedback email (rider-app#103). Nothing else: no IDs, no device model.
+/// The app version and the phone's OS and version, for the settings screen
+/// and the feedback email (rider-app#103). Nothing else: no IDs, no device
+/// model.
 class AppInfo {
   const AppInfo({required this.version, required this.system});
 
@@ -28,24 +30,33 @@ class AppInfo {
     final info = await PackageInfo.fromPlatform();
     final build = info.buildNumber;
     final version = build.isEmpty ? info.version : '${info.version} ($build)';
-    return AppInfo(version: version, system: await _system());
+    return AppInfo(version: version, system: await readSystem());
   }
 
-  static Future<String> _system() async {
-    if (Platform.isAndroid) {
-      // Dart only knows the kernel here; MainActivity answers the Android
-      // release ("15").
-      try {
-        final release = await _channel.invokeMethod<String>('osVersion');
-        if (release != null && release.isNotEmpty) return 'Android $release';
-      } catch (_) {}
-      return 'Android';
+  /// The OS and its version. [defaultTargetPlatform] rather than dart:io's
+  /// Platform, so tests can choose the platform (#103).
+  @visibleForTesting
+  static Future<String> readSystem() async {
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        // Dart only knows the kernel here; MainActivity answers the Android
+        // release ("15").
+        try {
+          final release = await _channel.invokeMethod<String>('osVersion');
+          if (release != null && release.isNotEmpty) return 'Android $release';
+        } catch (_) {}
+        return 'Android';
+      case TargetPlatform.iOS:
+        return iosSystem(Platform.operatingSystemVersion);
+      default:
+        return defaultTargetPlatform.name;
     }
-    if (Platform.isIOS) {
-      // "Version 18.1 (Build 22B83)": the version number only.
-      final m = RegExp(r'\d+(\.\d+)*').firstMatch(Platform.operatingSystemVersion);
-      return m == null ? 'iOS' : 'iOS ${m[0]}';
-    }
-    return Platform.operatingSystem;
+  }
+
+  /// "Version 18.1 (Build 22B83)" → "iOS 18.1": the version number only.
+  @visibleForTesting
+  static String iosSystem(String operatingSystemVersion) {
+    final m = RegExp(r'\d+(\.\d+)*').firstMatch(operatingSystemVersion);
+    return m == null ? 'iOS' : 'iOS ${m[0]}';
   }
 }

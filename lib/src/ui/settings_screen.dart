@@ -50,7 +50,11 @@ class SettingsScreen extends StatelessWidget {
 
     Widget header(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
-      child: Text(text, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+      // Screen readers can jump from group to group (#103).
+      child: Semantics(
+        header: true,
+        child: Text(text, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+      ),
     );
 
     return Scaffold(
@@ -129,6 +133,7 @@ class SettingsScreen extends StatelessWidget {
             leading: const Icon(Icons.public),
             title: Text(l.websiteLink),
             subtitle: const Text('buspilot.org'),
+            trailing: const Icon(Icons.open_in_new),
             onTap: () => openExternalUri(context, websiteUri(context.lang)),
           ),
           ListTile(
@@ -136,12 +141,14 @@ class SettingsScreen extends StatelessWidget {
             leading: const Icon(Icons.mail_outline),
             title: Text(l.feedback),
             subtitle: Text(l.feedbackHint),
+            trailing: const Icon(Icons.open_in_new),
             onTap: () => _sendFeedback(context),
           ),
           ListTile(
             leading: const Icon(Icons.code),
             title: Text(l.sourceCode),
             subtitle: const Text(sourceCodeUrl),
+            trailing: const Icon(Icons.open_in_new),
             onTap: () => openExternalUri(context, Uri.parse(sourceCodeUrl)),
           ),
           ListTile(
@@ -168,7 +175,8 @@ class SettingsScreen extends StatelessWidget {
       subject: l.feedbackSubject,
       info: l.feedbackBodyInfo(info?.version ?? '?', info?.system ?? '?'),
     );
-    await openExternalUri(context, uri);
+    // No mail app: say where to write instead (#103).
+    await openExternalUri(context, uri, failMessage: l.feedbackNoMailApp(feedbackEmail));
   }
 
   Future<void> _removeRoute(BuildContext context, BusRoute route) async {

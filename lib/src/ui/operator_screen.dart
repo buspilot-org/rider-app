@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/models.dart';
 import '../state/app_state.dart';
 import 'news_screen.dart';
 import 'route_screen.dart';
@@ -12,32 +13,68 @@ const _newsShown = 3;
 /// One joined bus service (rider-app#103): its name and logo, its routes,
 /// its newest news, its links, and "Leave" at the bottom, away from the
 /// list in settings where it was easy to hit by mistake.
-class OperatorScreen extends StatelessWidget {
+class OperatorScreen extends StatefulWidget {
   const OperatorScreen({super.key, required this.operatorId});
 
   final String operatorId;
+
+  @override
+  State<OperatorScreen> createState() => _OperatorScreenState();
+}
+
+class _OperatorScreenState extends State<OperatorScreen> {
+  // The last known service, its routes and news: still shown while the page
+  // slides out after leaving (#103), instead of a blank page.
+  Operator? _op;
+  List<BusRoute> _routes = const [];
+  List<Post> _posts = const [];
+  bool _closing = false;
+
+  /// The service is no longer joined (left here, or elsewhere while this
+  /// page is open): close the page, once.
+  void _close() {
+    if (_closing) return;
+    _closing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route == null || !route.isActive) return;
+      final navigator = Navigator.of(context);
+      // Covered by another page (a route screen): take this one out below it.
+      route.isCurrent ? navigator.pop() : navigator.removeRoute(route);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final l = context.l10n;
     final catalog = state.catalog;
-    final op = catalog.operator(operatorId);
     final theme = Theme.of(context);
     final lang = context.lang;
 
-    // Gone (left, or removed on the server): nothing to show.
-    if (op == null || !catalog.memberOperatorIds.contains(operatorId)) {
-      return Scaffold(appBar: AppBar());
+    final live = catalog.operator(widget.operatorId);
+    if (live != null && catalog.memberOperatorIds.contains(widget.operatorId)) {
+      _op = live;
+      _routes = catalog.routes.where((r) => r.operatorId == live.id).toList();
+      _posts = state.shownPosts.where((p) => p.operatorId == live.id).toList();
+    } else {
+      _close();
     }
+    final op = _op;
+    if (op == null) return Scaffold(appBar: AppBar());
     final name = op.name.resolve(lang);
-    final routes = catalog.routes.where((r) => r.operatorId == op.id).toList();
-    final posts = state.shownPosts.where((p) => p.operatorId == op.id).toList();
+    final routes = _routes;
+    final posts = _posts;
     final links = op.links;
 
     Widget header(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
-      child: Text(text, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+      // Screen readers can jump from group to group (#103).
+      child: Semantics(
+        header: true,
+        child: Text(text, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+      ),
     );
 
     return Scaffold(
@@ -91,7 +128,7 @@ class OperatorScreen extends StatelessWidget {
             child: OutlinedButton.icon(
               key: const ValueKey('operator-leave'),
               style: OutlinedButton.styleFrom(foregroundColor: theme.colorScheme.error),
-              onPressed: () => _leave(context, op.id, name),
+              onPressed: _closing ? null : () => _leave(context, op.id, name),
               icon: const Icon(Icons.logout),
               label: Text(l.leaveService),
             ),
@@ -122,6 +159,6 @@ class OperatorScreen extends StatelessWidget {
       return;
     }
     // Back to settings: this service is no longer joined.
-    if (context.mounted) Navigator.of(context).maybePop();
+    if (mounted) _close();
   }
 }

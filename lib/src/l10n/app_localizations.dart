@@ -833,7 +833,7 @@ abstract class AppLocalizations {
   /// No description provided for @feedbackHint.
   ///
   /// In en, this message translates to:
-  /// **'Opens an email with only the app version and phone system filled in.'**
+  /// **'Opens an email with only the app version and your phone\'s OS and version filled in.'**
   String get feedbackHint;
 
   /// Subject of the feedback email to hello@buspilot.org (rider-app#103).
@@ -845,8 +845,14 @@ abstract class AppLocalizations {
   /// The only data in the feedback email, below the space for the rider's message.
   ///
   /// In en, this message translates to:
-  /// **'App version: {version}\nPhone system: {system}'**
+  /// **'App version: {version}\nPhone OS and version: {system}'**
   String feedbackBodyInfo(String version, String system);
+
+  /// Send feedback when the phone has no email app (rider-app#103).
+  ///
+  /// In en, this message translates to:
+  /// **'No email app found. Please write to {address}.'**
+  String feedbackNoMailApp(String address);
 
   /// No description provided for @appVersion.
   ///

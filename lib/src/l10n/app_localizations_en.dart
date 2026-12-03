@@ -449,14 +449,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get feedbackHint =>
-      'Opens an email with only the app version and phone system filled in.';
+      'Opens an email with only the app version and your phone\'s OS and version filled in.';
 
   @override
   String get feedbackSubject => 'Feedback on Buspilot';
 
   @override
   String feedbackBodyInfo(String version, String system) {
-    return 'App version: $version\nPhone system: $system';
+    return 'App version: $version\nPhone OS and version: $system';
+  }
+
+  @override
+  String feedbackNoMailApp(String address) {
+    return 'No email app found. Please write to $address.';
   }
 
   @override

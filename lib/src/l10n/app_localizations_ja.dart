@@ -431,14 +431,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get feedback => 'ご意見・ご感想を送る';
 
   @override
-  String get feedbackHint => 'メールを作成します。入るのはアプリのバージョンとスマホのシステムだけです。';
+  String get feedbackHint => 'メールを作成します。入るのはアプリのバージョンと、端末のOSとバージョンだけです。';
 
   @override
   String get feedbackSubject => 'バスパイロットへのご意見';
 
   @override
   String feedbackBodyInfo(String version, String system) {
-    return 'アプリのバージョン: $version\nスマホのシステム: $system';
+    return 'アプリのバージョン: $version\n端末のOSとバージョン: $system';
+  }
+
+  @override
+  String feedbackNoMailApp(String address) {
+    return 'メールアプリが見つかりません。$address までメールでお送りください。';
   }
 
   @override

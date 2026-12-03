@@ -284,8 +284,8 @@ Future<void> openOperatorLink(BuildContext context, OperatorLink link) async {
 }
 
 /// Opens [uri] in the phone's app for it (browser, mail, phone); a short
-/// note when there is none.
-Future<void> openExternalUri(BuildContext context, Uri uri) async {
+/// note when there is none: [failMessage], or the generic one.
+Future<void> openExternalUri(BuildContext context, Uri uri, {String? failMessage}) async {
   bool ok;
   try {
     ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -293,6 +293,6 @@ Future<void> openExternalUri(BuildContext context, Uri uri) async {
     ok = false; // No app for mailto: or tel:, for example.
   }
   if (!ok && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.genericError)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failMessage ?? context.l10n.genericError)));
   }
 }
