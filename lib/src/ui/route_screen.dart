@@ -68,6 +68,14 @@ String dayLabel(BuildContext context, DateTime t, DateTime now, Operator? op) {
   return DateFormat.MMMd(lang).format(local);
 }
 
+/// The key of a visit's trip on the route screen: a timetable trip on its
+/// service date (a trip after midnight of the day before can be on the list
+/// with today's run of it), else the instance.
+String? tripKeyOf(Visit v) => switch (v) {
+  Visit(:final trip?, :final serviceDay?) => '${trip.id}@${formatDate(serviceDay)}',
+  _ => v.trip?.id ?? v.instance?.id,
+};
+
 class RouteScreen extends StatefulWidget {
   const RouteScreen({
     super.key,
@@ -75,6 +83,7 @@ class RouteScreen extends StatefulWidget {
     this.patternId,
     this.highlightSequence,
     this.tripInstanceId,
+    this.tripKey,
     this.showStopFirst = false,
   });
 
@@ -84,6 +93,10 @@ class RouteScreen extends StatefulWidget {
 
   /// The trip to show first (from a notification), if it is one of today's.
   final String? tripInstanceId;
+
+  /// The trip to show first, as [tripKeyOf] of one of its visits (a
+  /// timetable trip from a stop card, #102), if it is one of today's.
+  final String? tripKey;
 
   /// Opened from a stop's QR code: the next bus at [highlightSequence]
   /// comes first, above the map and the list.
@@ -115,12 +128,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     super.dispose();
   }
 
-  /// A timetable trip on its service date (a trip after midnight of the day
-  /// before can be on the list with today's run of it), else the instance.
-  static String? _keyOf(Visit v) => switch (v) {
-    Visit(:final trip?, :final serviceDay?) => '${trip.id}@${formatDate(serviceDay)}',
-    _ => v.trip?.id ?? v.instance?.id,
-  };
+  static String? _keyOf(Visit v) => tripKeyOf(v);
 
   /// The map fills the screen (until closed or back); not remembered.
   bool _fullscreen = false;
@@ -218,10 +226,12 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             instances: state.instances,
             now: now,
           );
-    // From a notification: that trip, while it is one of today's.
+    // From a notification or a stop card (#102): that trip, while it is
+    // one of today's.
     String? fromAlert;
     for (final v in tripVisits) {
-      if (widget.tripInstanceId != null && v.instance?.id == widget.tripInstanceId) {
+      if ((widget.tripInstanceId != null && v.instance?.id == widget.tripInstanceId) ||
+          (widget.tripKey != null && _keyOf(v) == widget.tripKey)) {
         fromAlert = _keyOf(v);
       }
     }
@@ -471,7 +481,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final linkStop = linkSeq == null ? null : pattern.stopAt(linkSeq);
     void openAlerts() => Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => AlertSettingsScreen(stopId: linkStop!.stopId, routeId: route.id),
+        builder: (_) => AlertSettingsScreen(stopId: linkStop!.stopId, routeId: route.id, linkRoute: false),
       ),
     );
     final stopFirst = linkStop == null
@@ -564,7 +574,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                 now: now,
                 onOpen: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => AlertSettingsScreen(stopId: stops[i].stopId, routeId: route.id),
+                    builder: (_) => AlertSettingsScreen(stopId: stops[i].stopId, routeId: route.id, linkRoute: false),
                   ),
                 ),
               )

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../area/area_trips.dart';
 import '../../state/app_state.dart';
+import '../route_link.dart';
 import '../widgets.dart';
 import 'find_follow_screen.dart';
 import 'find_widgets.dart';
@@ -42,7 +43,11 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                AreaRouteChip(route: run.route),
+                // A route the rider also has (same row id): its chip opens it (#102).
+                if (AppScope.of(context).catalog.route(run.route.id) case final r?)
+                  RouteLink(route: r)
+                else
+                  AreaRouteChip(route: run.route),
                 Text(run.route.name.resolve(lang), style: theme.textTheme.titleMedium),
                 if (headsign != null) Text(l.rideToward(headsign.resolve(lang))),
               ],

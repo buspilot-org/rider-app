@@ -6,6 +6,8 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
 import 'find/find_widgets.dart' show TimetableBadge, areaDate, timetableCountdown;
+import 'route_link.dart';
+import 'route_screen.dart' show tripKeyOf;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -83,6 +85,7 @@ class StopCard extends StatelessWidget {
     required this.onOpen,
     this.tripTitle,
     this.summary,
+    this.position,
   });
 
   final Subscription subscription;
@@ -95,6 +98,10 @@ class StopCard extends StatelessWidget {
 
   /// The follow in one plain line (which buses, days, alert time).
   final String? summary;
+
+  /// Where the followed stop is on [route]: the chip marks it when no bus
+  /// is shown (#102).
+  final StopPosition? position;
   final NextArrival next;
   final DateTime now;
   final VoidCallback onOpen;
@@ -216,11 +223,22 @@ class StopCard extends StatelessWidget {
                       style: muted,
                     ),
                   ),
-                  if (route != null)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 140),
-                      child: RouteBadge(route: route!),
-                    ),
+                  // The route with this trip (#102): its own tap target
+                  // next to the bell, since the card itself may open the
+                  // live trip or the stop's timetable instead.
+                  if (route case final r?)
+                    if ([visit?.position, position].firstWhere((p) => p?.route.id == r.id, orElse: () => null)
+                        case final at)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 148),
+                        child: RouteLink(
+                          route: r,
+                          patternId: at?.pattern.id,
+                          highlightSequence: at?.sequence,
+                          tripInstanceId: visit?.instance?.id,
+                          tripKey: visit == null ? null : tripKeyOf(visit),
+                        ),
+                      ),
                   IconButton(
                     tooltip: l.alertSettings,
                     visualDensity: VisualDensity.compact,

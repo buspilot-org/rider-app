@@ -79,6 +79,8 @@
   "positionUnknownSince": "We are checking where the bus is (since {time}). Please wait a moment.",
   "@positionUnknownSince": {"placeholders": {"time": {"type": "String"}}},
   "routeGone": "This route can no longer be shown. Please go back.",
+  "routeOpen": "See route {route}",
+  "@routeOpen": {"description": "Tooltip and screen reader label of a route chip that opens the route (#102)", "placeholders": {"route": {"type": "String"}}},
   "mapUnavailable": "There is no map for this route. Arrival times are listed below.",
   "mapFailed": "The map could not be shown. Please try again.",
   "mapDelayBadge": "+{minutes} min",

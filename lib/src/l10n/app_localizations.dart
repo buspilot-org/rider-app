@@ -416,6 +416,12 @@ abstract class AppLocalizations {
   /// **'This route can no longer be shown. Please go back.'**
   String get routeGone;
 
+  /// Tooltip and screen reader label of a route chip that opens the route (#102)
+  ///
+  /// In en, this message translates to:
+  /// **'See route {route}'**
+  String routeOpen(String route);
+
   /// No description provided for @mapUnavailable.
   ///
   /// In en, this message translates to:

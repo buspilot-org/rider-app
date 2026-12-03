@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../state/app_state.dart';
+import 'route_link.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -192,7 +193,8 @@ class _PostCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                if (route != null) ...[RouteBadge(route: route), const SizedBox(width: 8)],
+                // The post is about this route: open it (#102).
+                if (route != null) ...[RouteLink(route: route), const SizedBox(width: 4)],
                 Text(
                   DateFormat.MMMd(lang).add_Hm().format(p.publishedAt.toLocal()),
                   style: theme.textTheme.bodySmall,

@@ -5,6 +5,7 @@ import '../data/arrivals.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'follow_text.dart';
+import 'route_link.dart';
 import 'stop_mini_map.dart';
 import 'widgets.dart';
 
@@ -32,6 +33,7 @@ class AlertSettingsScreen extends StatefulWidget {
     this.tripInstanceId,
     this.stopSequence,
     this.another = false,
+    this.linkRoute = true,
   }) : assert(stopId != null || subscription != null || (tripInstanceId != null && stopSequence != null));
 
   final String? stopId;
@@ -40,6 +42,10 @@ class AlertSettingsScreen extends StatefulWidget {
   final String? tripInstanceId;
   final int? stopSequence;
   final bool another;
+
+  /// The route at the top opens the route screen (#102); off where this
+  /// screen was opened from that route screen.
+  final bool linkRoute;
 
   @override
   State<AlertSettingsScreen> createState() => _AlertSettingsScreenState();
@@ -132,6 +138,23 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       stopId: stop?.stopId,
       routes: const [],
     );
+  }
+
+  bool _linksRoute(AppState state, BusRoute route) => widget.linkRoute && canOpenRoute(state.catalog, route.id);
+
+  /// The route at this stop (#102): a live trip's route with that trip,
+  /// else the route with this stop marked.
+  void _openRoute(AppState state, BusRoute route, String? stopId) {
+    if (_isLive) {
+      // The trip's own pattern: a return trip is not the first one.
+      final trip = state.liveTrip(_tripInstanceId!);
+      openRoute(context, route.id, patternId: trip?.patternId, tripInstanceId: _tripInstanceId);
+      return;
+    }
+    final at = stopId == null
+        ? null
+        : state.catalog.positionsOf(stopId).where((p) => p.route.id == route.id).firstOrNull;
+    openRoute(context, route.id, patternId: at?.pattern.id, highlightSequence: at?.sequence);
   }
 
   Subscription? _find(AppState state) {
@@ -392,7 +415,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   void _addAnother() {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => AlertSettingsScreen(stopId: _stopId, routeId: _routeId, another: true),
+        builder: (_) => AlertSettingsScreen(stopId: _stopId, routeId: _routeId, another: true, linkRoute: widget.linkRoute),
       ),
     );
   }
@@ -438,11 +461,17 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
         children: [
           if (target == null)
             ListTile(leading: const Icon(Icons.info_outline), title: Text(_isLive ? l.liveTripGone : l.routeGone))
-          else if (target.route != null)
+          else if (target.route case final route?)
             ListTile(
-              leading: RouteBadge(route: target.route!),
-              title: Text(target.route!.name.resolve(context.lang)),
+              key: const Key('alert-route'),
+              leading: RouteBadge(route: route),
+              title: Text(route.name.resolve(context.lang)),
               subtitle: target.subtitle.isEmpty ? null : Text(target.subtitle),
+              trailing: _linksRoute(state, route)
+                  // Decorative: the tile already says the route.
+                  ? const ExcludeSemantics(child: Icon(Icons.chevron_right))
+                  : null,
+              onTap: _linksRoute(state, route) ? () => _openRoute(state, route, target.stopId) : null,
             )
           else
             ListTile(

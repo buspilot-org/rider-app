@@ -15,6 +15,7 @@ import 'join_screen.dart';
 import 'live_trip_screen.dart';
 import 'news_screen.dart';
 import 'public_link_screen.dart';
+import 'route_link.dart';
 import 'route_screen.dart';
 import 'settings_screen.dart';
 import 'stop_card.dart';
@@ -277,6 +278,7 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
     route: at.route,
     stopName: stopName,
     summary: followSummary(context, sub, catalog, withStop: false),
+    position: at,
     next: next,
     now: now,
     onOpen: () {
@@ -289,7 +291,13 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
         MaterialPageRoute(
           builder: (_) => place != null
               ? StopDeparturesScreen(stop: place)
-              : RouteScreen(routeId: at.route.id, patternId: at.pattern.id, highlightSequence: at.sequence),
+              : RouteScreen(
+                  routeId: at.route.id,
+                  patternId: at.pattern.id,
+                  highlightSequence: at.sequence,
+                  // The bus the card shows (#102).
+                  tripKey: next.next == null ? null : tripKeyOf(next.next!),
+                ),
         ),
       );
     },
@@ -491,7 +499,9 @@ class _LiveTripTile extends StatelessWidget {
       title: Text(liveTripTitle(context, trip)),
       subtitle: Text([op?.name.resolve(context.lang) ?? '', status].where((t) => t.isNotEmpty).join('\n')),
       isThreeLine: status.isNotEmpty,
-      trailing: route == null ? null : RouteBadge(route: route),
+      // The tile opens the trip's stops; the chip its route with the map
+      // (#102).
+      trailing: route == null ? null : RouteLink(route: route, patternId: trip.patternId, tripInstanceId: trip.id),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => LiveTripScreen(tripInstanceId: trip.id)),
       ),

@@ -209,6 +209,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get routeGone => 'この路線は表示できなくなりました。前の画面に戻ってください。';
 
   @override
+  String routeOpen(String route) {
+    return '$routeの路線を見る';
+  }
+
+  @override
   String get mapUnavailable => 'この路線の地図はありません。到着予定は下の一覧で確認できます。';
 
   @override
