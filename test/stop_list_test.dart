@@ -204,7 +204,8 @@ void main() {
       expect(v.origin, isFalse);
       expect(nextStopLabel(en, v, v.time!, '07:55', at(7, 54, 30)), 'Due now · 07:55');
       expect(nextStopLabel(ja, v, v.time!, '07:55', at(7, 54, 30)), 'まもなく · 07:55');
-      expect(visitAt(catalog, 6, at(7, 57, 1)).kind, VisitKind.passed);
+      expect(visitAt(catalog, 6, at(7, 55, 14)).kind, isNot(VisitKind.passed));
+      expect(visitAt(catalog, 6, at(7, 55, 16)).kind, VisitKind.passed);
       // Gone: grey without a label, never "arrived" (#79).
       expect(leftHow(visitAt(catalog, 6, at(7, 58))), LeftHow.unknown);
     });
