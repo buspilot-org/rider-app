@@ -36,5 +36,14 @@ class AppConfig {
   /// local engine. Empty: live data from Supabase only (polling).
   static const engineUrl = String.fromEnvironment('ENGINE_URL');
 
+  /// Cloudflare Turnstile site key (public) of the Supabase project's
+  /// captcha (server#10). Set: the first anonymous sign-in sends a captcha
+  /// token. Empty: no captcha (local stack, or a project without one).
+  static const turnstileSiteKey = String.fromEnvironment('TURNSTILE_SITE_KEY');
+
+  /// The address the captcha page is loaded as; its host must be one of the
+  /// Turnstile widget's hostnames in Cloudflare.
+  static const captchaPageUrl = 'https://buspilot.org/';
+
   static bool get isConfigured => supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty;
 }

@@ -36,6 +36,27 @@ local preview of the brand styles; `MAP_STYLE_OVERRIDE_DARK` is its dark
 counterpart (empty: the override style in both themes). `"MAP_STYLE_OVERRIDE":
 "none"` builds without maps (arrival times only).
 
+**Captcha** (server#10). When the Supabase project requires a captcha
+for sign-ins (Supabase Auth with Cloudflare Turnstile), set
+`TURNSTILE_SITE_KEY` to the widget's site key (public). Every anonymous
+sign-in then gets a Turnstile token first: the first start after the language
+choice, and a join or public link that finds the session gone. Turnstile
+runs in a web view that stays invisible unless Cloudflare asks the person to
+tick the box (appearance "interaction-only"; the box and a line of text then
+show at the bottom of the screen, above the splash). The page is loaded with
+the address `https://buspilot.org/`, so the widget's hostnames in Cloudflare
+must include `buspilot.org`; links in the widget open in the browser. No
+token within 30 seconds, or within 3 minutes once the box shows (offline,
+blocked, a Turnstile error) fails the sign-in like being offline (at the
+start: the start screen with "Try again"); a
+token Supabase refuses (expired, used) is replaced once. A device that is signed
+in already never sees it: refreshing a session needs no captcha. Empty
+(default): no captcha, for the local stack and projects without one. To try
+it locally, turn on `[auth.captcha]` in the server's `config.toml` with
+Cloudflare's test secret `1x0000000000000000000000000000000AA` (always
+passes) and use the test site key `1x00000000000000000000AA` (passes,
+visible) or `3x00000000000000000000FF` (forces the interactive box).
+
 ```bash
 flutter pub get
 flutter run --dart-define-from-file=config/local.json

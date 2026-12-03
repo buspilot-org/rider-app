@@ -364,5 +364,6 @@
   "liveNote": "バスから届いた位置と時刻を表示しています。遅れも分かります。",
   "stopFollowed": "通知を受け取る停留所",
   "stopFollowedPaused": "通知を一時停止中の停留所",
-  "tripStateRunning": "運行中"
+  "tripStateRunning": "運行中",
+  "captchaHint": "ロボットではないことを確かめるため、チェックを入れてください。"
 }

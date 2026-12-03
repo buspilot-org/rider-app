@@ -395,11 +395,33 @@ class FakeApi implements BuspilotApi {
   /// (s2) and Sannomiya (s3): "Evening route B", 17:00 and 18:00.
   bool withSecondRoute = false;
 
+  /// Whether a session exists; the first sign-in sets it.
+  bool hasSession = false;
+
+  /// Captcha tokens Supabase Auth would refuse (expired or used).
+  final Set<String> rejectedCaptchaTokens = {};
+
+  @override
+  set captchaToken(CaptchaTokenSource? source) => _captchaToken = source;
+  CaptchaTokenSource? _captchaToken;
+
   @override
   Future<String> ensureSignedIn() async {
     _check();
-    calls.add('signIn');
-    return 'user-1';
+    if (hasSession) {
+      calls.add('signIn');
+      return 'user-1';
+    }
+    return signInWithCaptcha(_captchaToken, (token) async {
+      _check();
+      if (token != null && rejectedCaptchaTokens.contains(token)) {
+        calls.add('signIn:rejected:$token');
+        throw CaptchaRejectedException(token);
+      }
+      calls.add(token == null ? 'signIn' : 'signIn:$token');
+      hasSession = true;
+      return 'user-1';
+    });
   }
 
   @override

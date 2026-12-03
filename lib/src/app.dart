@@ -9,6 +9,7 @@ import 'data/public_link.dart';
 import 'l10n/app_localizations.dart';
 import 'push/push_alert.dart';
 import 'state/app_state.dart';
+import 'ui/captcha_view.dart';
 import 'ui/home_screen.dart';
 import 'ui/join_screen.dart';
 import 'ui/language_screen.dart';
@@ -20,9 +21,18 @@ import 'ui/theme.dart';
 import 'ui/widgets.dart';
 
 class RiderApp extends StatefulWidget {
-  const RiderApp({super.key, required this.state, this.links, this.splash = false});
+  const RiderApp({
+    super.key,
+    required this.state,
+    this.links,
+    this.splash = false,
+    this.captchaView = turnstileViewBuilder,
+  });
 
   final AppState state;
+
+  /// The captcha before the first anonymous sign-in ([TurnstileView]).
+  final CaptchaViewBuilder captchaView;
 
   /// Show the animated splash ([SplashOverlay]): on a plain cold start, not
   /// when opened from a link or a notification ([splashOnStart]).
@@ -288,6 +298,10 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
                     child: ExcludeSemantics(excluding: _splash, child: child),
                   ),
                 if (_splash) SplashOverlay(ready: state.startup != StartupState.loading, onDone: _endSplash),
+                // Above everything, splash included: a sign-in can need it at
+                // the start or later (a join that finds the session gone).
+                if (state.captchaPending)
+                  _Captcha(key: ValueKey(state.captchaAttempt), captchaView: widget.captchaView),
               ],
             ),
           );
@@ -307,6 +321,36 @@ class _Root extends StatelessWidget {
     StartupState.offlineNoData => const _OfflineStart(),
     StartupState.ready => const HomeScreen(),
   };
+}
+
+/// The captcha at the bottom of the screen while a sign-in waits for a
+/// token: invisible unless Cloudflare asks the person to tick the box.
+class _Captcha extends StatelessWidget {
+  const _Captcha({super.key, required this.captchaView});
+
+  final CaptchaViewBuilder captchaView;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.read(context);
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: SafeArea(
+        minimum: const EdgeInsets.only(bottom: 32),
+        child: Material(
+          type: MaterialType.transparency,
+          child: captchaView(
+            context,
+            siteKey: state.captchaSiteKey,
+            language: Localizations.localeOf(context).languageCode,
+            dark: Theme.of(context).brightness == Brightness.dark,
+            onToken: state.captchaSolved,
+            onFailed: state.captchaFailed,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _OfflineStart extends StatelessWidget {
