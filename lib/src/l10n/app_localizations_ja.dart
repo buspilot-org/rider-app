@@ -559,24 +559,18 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String stopNextNowTimetable(String time) {
-    return '時刻表では まもなく · $time';
+    return 'まもなく · $time';
   }
 
   @override
   String stopNextDepartNowTimetable(String time) {
-    return '時刻表では まもなく出発 · $time';
+    return 'まもなく出発 · $time';
   }
 
   @override
   String stopNextTimetable(String time) {
     return '時刻表では $time';
   }
-
-  @override
-  String get stopDepartedTimetable => '時刻表では 出発済み';
-
-  @override
-  String get stopMine => 'マイ停留所';
 
   @override
   String get routeStart => '始発';
@@ -699,40 +693,15 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String tripRunning(String trip) {
-    return '運行中: $trip';
-  }
-
-  @override
-  String tripNext(String trip) {
-    return '次の便: $trip';
-  }
-
-  @override
-  String tripFinished(String trip) {
-    return '運行終了: $trip';
-  }
-
-  @override
-  String tripCancelled(String trip) {
-    return '運休: $trip';
-  }
-
-  @override
   String get otherTripsToday => '今日のほかの便';
 
   @override
   String tripNextOn(String day, String time) {
-    return '次の便: $day $time';
+    return '次の便 · $day $time';
   }
 
   @override
   String get dayTomorrow => '明日';
-
-  @override
-  String tripStarted(String trip) {
-    return '$trip発の便';
-  }
 
   @override
   String get publicOpening => 'バスの時刻を開いています…';
@@ -1218,22 +1187,17 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String stopNextInTimetable(int minutes, String time) {
-    return '時刻表では あと$minutes分 · $time';
+    return 'あと$minutes分 · $time';
   }
 
   @override
   String stopNextDepartInTimetable(int minutes, String time) {
-    return '時刻表では あと$minutes分 · $time 発';
-  }
-
-  @override
-  String statusTimetableRunning(String time) {
-    return '時刻表では 運行中（$time発の便）';
+    return 'あと$minutes分 · $time 発';
   }
 
   @override
   String statusTimetableOver(String time) {
-    return '時刻表では この便は$timeに終点に着いています';
+    return '終点 $time 着';
   }
 
   @override
@@ -1241,29 +1205,76 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String statusTimetableBetween(String from, String to) {
-    return '時刻表では いま$fromと$toの間';
+    return 'いま$fromと$toの間（目安）';
   }
 
   @override
   String statusTimetableAtStop(String stop) {
-    return '時刻表では いま$stopに停車中';
+    return 'いま$stopに停車中（目安）';
   }
 
   @override
   String statusTimetableEtaTo(String stop, int minutes) {
-    return '時刻表では $stopまで あと$minutes分';
+    return '$stopまで あと$minutes分';
   }
 
   @override
   String statusTimetableDue(String stop) {
-    return '時刻表では まもなく$stop';
+    return 'まもなく$stop';
   }
 
   @override
   String statusTimetableDepartSoon(String stop) {
-    return '時刻表では まもなく$stopを出発';
+    return 'まもなく$stopを出発';
   }
 
   @override
   String get mapEstimateLabel => '時刻表での位置（目安）';
+
+  @override
+  String tripLine(String state, String trip) {
+    return '$state · $trip';
+  }
+
+  @override
+  String tripOf(String time) {
+    return '$timeの便';
+  }
+
+  @override
+  String tripStartsIn(int minutes) {
+    return 'あと$minutes分';
+  }
+
+  @override
+  String get tripsToday => '今日の便';
+
+  @override
+  String tripsFinished(int count) {
+    return '終わった便（$count）';
+  }
+
+  @override
+  String get tripShown => '表示中';
+
+  @override
+  String get otherTripsShort => 'ほかの便';
+
+  @override
+  String get liveBadge => 'ライブ';
+
+  @override
+  String get liveAbout => 'ライブについて';
+
+  @override
+  String get liveNote => 'バスから届いた位置と時刻を表示しています。遅れも分かります。';
+
+  @override
+  String get stopFollowed => '通知を受け取る停留所';
+
+  @override
+  String get stopFollowedPaused => '通知を一時停止中の停留所';
+
+  @override
+  String get tripStateRunning => '運行中';
 }

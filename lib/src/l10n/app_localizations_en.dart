@@ -586,24 +586,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String stopNextNowTimetable(String time) {
-    return 'Due now by the timetable · $time';
+    return 'Due now · $time';
   }
 
   @override
   String stopNextDepartNowTimetable(String time) {
-    return 'Departing now by the timetable · $time';
+    return 'Departing now · $time';
   }
 
   @override
   String stopNextTimetable(String time) {
     return '$time by the timetable';
   }
-
-  @override
-  String get stopDepartedTimetable => 'Departed by the timetable';
-
-  @override
-  String get stopMine => 'My stop';
 
   @override
   String get routeStart => 'Start';
@@ -738,40 +732,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String tripRunning(String trip) {
-    return 'Running: $trip';
-  }
-
-  @override
-  String tripNext(String trip) {
-    return 'Next: $trip';
-  }
-
-  @override
-  String tripFinished(String trip) {
-    return 'Finished $trip';
-  }
-
-  @override
-  String tripCancelled(String trip) {
-    return 'Cancelled $trip';
-  }
-
-  @override
   String get otherTripsToday => 'Other trips today';
 
   @override
   String tripNextOn(String day, String time) {
-    return 'Next: $day $time';
+    return 'Next · $day $time';
   }
 
   @override
   String get dayTomorrow => 'tomorrow';
-
-  @override
-  String tripStarted(String trip) {
-    return '$trip trip';
-  }
 
   @override
   String get publicOpening => 'Opening the bus times…';
@@ -1274,22 +1243,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String stopNextInTimetable(int minutes, String time) {
-    return '$minutes min by the timetable · $time';
+    return 'In $minutes min · $time';
   }
 
   @override
   String stopNextDepartInTimetable(int minutes, String time) {
-    return '$minutes min by the timetable · Departs $time';
-  }
-
-  @override
-  String statusTimetableRunning(String time) {
-    return 'Running by the timetable ($time trip)';
+    return 'In $minutes min · Departs $time';
   }
 
   @override
   String statusTimetableOver(String time) {
-    return 'By the timetable, this trip reached its last stop at $time';
+    return 'Last stop: arr. $time';
   }
 
   @override
@@ -1297,29 +1261,77 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String statusTimetableBetween(String from, String to) {
-    return 'By the timetable, between $from and $to now';
+    return 'Between $from and $to now (estimate)';
   }
 
   @override
   String statusTimetableAtStop(String stop) {
-    return 'By the timetable, at $stop now';
+    return 'At $stop now (estimate)';
   }
 
   @override
   String statusTimetableEtaTo(String stop, int minutes) {
-    return '$stop in $minutes min by the timetable';
+    return '$stop in $minutes min';
   }
 
   @override
   String statusTimetableDue(String stop) {
-    return '$stop due now by the timetable';
+    return '$stop due now';
   }
 
   @override
   String statusTimetableDepartSoon(String stop) {
-    return 'Departing $stop now by the timetable';
+    return 'Departing $stop now';
   }
 
   @override
   String get mapEstimateLabel => 'Timetable position (estimate)';
+
+  @override
+  String tripLine(String state, String trip) {
+    return '$state · $trip';
+  }
+
+  @override
+  String tripOf(String time) {
+    return '$time trip';
+  }
+
+  @override
+  String tripStartsIn(int minutes) {
+    return 'in $minutes min';
+  }
+
+  @override
+  String get tripsToday => 'Today\'s trips';
+
+  @override
+  String tripsFinished(int count) {
+    return 'Finished ($count)';
+  }
+
+  @override
+  String get tripShown => 'Shown';
+
+  @override
+  String get otherTripsShort => 'Other trips';
+
+  @override
+  String get liveBadge => 'Live';
+
+  @override
+  String get liveAbout => 'About live times';
+
+  @override
+  String get liveNote =>
+      'Shows where the bus is and its times as the bus sends them, delays included.';
+
+  @override
+  String get stopFollowed => 'Followed stop, alerts on';
+
+  @override
+  String get stopFollowedPaused => 'Followed stop, alerts paused';
+
+  @override
+  String get tripStateRunning => 'Running';
 }

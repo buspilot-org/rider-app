@@ -273,10 +273,7 @@ void main() {
     await pumpApp(tester, api: api, now: kobe(8, 50));
     await tester.tap(find.text('Morning route A'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('other-trips')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Finished 07:30'));
-    await tester.pumpAndSettle();
+    await pickTrip(tester, '07:30');
     expect(find.text('Arrived'), findsOneWidget);
     expect(find.text('This trip has ended'), findsOneWidget);
   });
@@ -321,6 +318,7 @@ void main() {
               now,
             ).firstWhere((v) => v.trip?.id == key.split('@').first && formatDate(v.serviceDay!) == key.split('@').last),
             followed: false,
+            paused: false,
           ),
       ];
       await tester.pumpWidget(
@@ -349,13 +347,13 @@ void main() {
       expect(find.text('Leaves at 00:30'), findsOneWidget);
       // Sannomiya 00:39 is gone at 00:41: the bus waits there (#80, D10).
       await headline(tester, catalog, jst(25, 0, 40), key);
-      expect(find.text('By the timetable, at s3 now'), findsOneWidget);
+      expect(find.text('At s3 now (estimate)'), findsOneWidget);
       // Due at the last stop 00:55, over 2 min later.
       await headline(tester, catalog, jst(25, 0, 56), key);
-      expect(find.text('By the timetable, at s5 now'), findsOneWidget);
+      expect(find.text('At s5 now (estimate)'), findsOneWidget);
       // Over: the trip of the same day, due at the last stop 07:55.
       await headline(tester, catalog, jst(25, 7, 58), '$trip0730@2026-11-25');
-      expect(find.text('By the timetable, this trip reached its last stop at 07:55'), findsOneWidget);
+      expect(find.text('Last stop: arr. 07:55'), findsOneWidget);
       expect(find.text('This trip has ended'), findsNothing);
     });
   });

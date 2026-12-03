@@ -236,7 +236,7 @@ void main() {
       await _tap(tester, find.byKey(const Key('days-weekdays')));
       await _save(tester);
       // Back from the route to home.
-      Navigator.of(tester.element(find.text('今日のほかの便'))).pop();
+      Navigator.of(tester.element(find.text('ほかの便'))).pop();
       await tester.pumpAndSettle();
       expect(_summary(tester), '朝便A・平日・5分前');
     });

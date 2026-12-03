@@ -168,7 +168,7 @@ void main() {
       expect(screen.highlightSequence, 5);
       expect(screen.tripInstanceId, 'ti-0810');
       // That trip is the one shown (not the running 07:30 one).
-      expect(find.text('Next: 08:10'), findsOneWidget);
+      expect(find.text('Not started · 08:10 trip'), findsOneWidget);
     });
 
     testWidgets('pattern and trip in one alert: the route, that trip; bad sequence highlights nothing', (tester) async {

@@ -151,20 +151,20 @@ void main() {
         final v = visitAt(catalog, 3, now);
         expect(v.kind, VisitKind.scheduled);
         final label = nextStopLabel(en, v, v.time!, '07:39', now);
-        expect(label, 'Due now by the timetable · 07:39');
-        expect(nextStopLabel(ja, v, v.time!, '07:39', now), '時刻表では まもなく · 07:39');
+        expect(label, 'Due now · 07:39');
+        expect(nextStopLabel(ja, v, v.time!, '07:39', now), 'まもなく · 07:39');
         expect(stopStatus(v, now), isNull);
       }
       // Still ahead, within 3 min (D2): soon, by the timetable (#79).
       for (final now in [at(7, 36), at(7, 38, 30)]) {
         final soon = visitAt(catalog, 3, now);
-        expect(nextStopLabel(en, soon, soon.time!, '07:39', now), 'Due now by the timetable · 07:39');
-        expect(nextStopLabel(ja, soon, soon.time!, '07:39', now), '時刻表では まもなく · 07:39');
+        expect(nextStopLabel(en, soon, soon.time!, '07:39', now), 'Due now · 07:39');
+        expect(nextStopLabel(ja, soon, soon.time!, '07:39', now), 'まもなく · 07:39');
       }
       // Further ahead: the countdown by the timetable.
       final coming = visitAt(catalog, 3, at(7, 35));
-      expect(nextStopLabel(en, coming, coming.time!, '07:39', at(7, 35)), '4 min by the timetable · 07:39');
-      expect(nextStopLabel(ja, coming, coming.time!, '07:39', at(7, 35)), '時刻表では あと4分 · 07:39');
+      expect(nextStopLabel(en, coming, coming.time!, '07:39', at(7, 35)), 'In 4 min · 07:39');
+      expect(nextStopLabel(ja, coming, coming.time!, '07:39', at(7, 35)), 'あと4分 · 07:39');
       // A planned trip waiting for its bus: only the timetable time.
       final planned = [
         TripInstance(instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'planned')),
@@ -181,15 +181,15 @@ void main() {
       expect(v.origin, isTrue);
       expect(v.terminal, isFalse);
       expect(v.time!.isAtSameMomentAs(kobe(7, 31)), isTrue);
-      expect(nextStopLabel(en, v, v.time!, '07:31', at(7, 20)), '11 min by the timetable · Departs 07:31');
-      expect(nextStopLabel(ja, v, v.time!, '07:31', at(7, 20)), '時刻表では あと11分 · 07:31 発');
+      expect(nextStopLabel(en, v, v.time!, '07:31', at(7, 20)), 'In 11 min · Departs 07:31');
+      expect(nextStopLabel(ja, v, v.time!, '07:31', at(7, 20)), 'あと11分 · 07:31 発');
       for (final now in [at(7, 28), at(7, 30, 30)]) {
-        expect(nextStopLabel(en, v, v.time!, '07:31', now), 'Departing now by the timetable · 07:31');
-        expect(nextStopLabel(ja, v, v.time!, '07:31', now), '時刻表では まもなく出発 · 07:31');
+        expect(nextStopLabel(en, v, v.time!, '07:31', now), 'Departing now · 07:31');
+        expect(nextStopLabel(ja, v, v.time!, '07:31', now), 'まもなく出発 · 07:31');
       }
       final now = visitAt(catalog, 1, at(7, 32));
-      expect(nextStopLabel(en, now, now.time!, '07:31', at(7, 32)), 'Departing now by the timetable · 07:31');
-      expect(nextStopLabel(ja, now, now.time!, '07:31', at(7, 32)), '時刻表では まもなく出発 · 07:31');
+      expect(nextStopLabel(en, now, now.time!, '07:31', at(7, 32)), 'Departing now · 07:31');
+      expect(nextStopLabel(ja, now, now.time!, '07:31', at(7, 32)), 'まもなく出発 · 07:31');
       expect(visitAt(catalog, 1, at(7, 33, 1)).kind, VisitKind.passed);
       expect(en.statusEtaDepartSoon('Shin-Kobe Station'), 'Departs from Shin-Kobe Station soon');
       expect(ja.statusEtaDepartSoon('新神戸駅'), 'まもなく新神戸駅を出発します');
@@ -201,8 +201,8 @@ void main() {
       final v = visitAt(catalog, 6, at(7, 54, 30));
       expect(v.terminal, isTrue);
       expect(v.origin, isFalse);
-      expect(nextStopLabel(en, v, v.time!, '07:55', at(7, 54, 30)), 'Due now by the timetable · 07:55');
-      expect(nextStopLabel(ja, v, v.time!, '07:55', at(7, 54, 30)), '時刻表では まもなく · 07:55');
+      expect(nextStopLabel(en, v, v.time!, '07:55', at(7, 54, 30)), 'Due now · 07:55');
+      expect(nextStopLabel(ja, v, v.time!, '07:55', at(7, 54, 30)), 'まもなく · 07:55');
       expect(visitAt(catalog, 6, at(7, 57, 1)).kind, VisitKind.passed);
       // Gone: grey without a label, never "arrived" (#79).
       expect(leftHow(visitAt(catalog, 6, at(7, 58))), LeftHow.unknown);
@@ -266,7 +266,7 @@ void main() {
         (_) => RouteStatusLine(
           stops: [
             for (final s in pattern.stops)
-              (name: s.stopId, visit: visitAt(catalog, s.sequence, now), followed: false),
+              (name: s.stopId, visit: visitAt(catalog, s.sequence, now), followed: false, paused: false),
           ],
           operator: op,
           now: now,
@@ -281,8 +281,8 @@ void main() {
       final end = visitAt(catalog, 6, at(7, 54, 30));
       expect((start.origin, start.terminal), (true, false));
       expect((end.origin, end.terminal), (false, true));
-      expect(nextStopLabel(en, start, start.time!, '07:30', at(7, 29, 30)), 'Departing now by the timetable · 07:30');
-      expect(nextStopLabel(en, end, end.time!, '07:55', at(7, 54, 30)), 'Due now by the timetable · 07:55');
+      expect(nextStopLabel(en, start, start.time!, '07:30', at(7, 29, 30)), 'Departing now · 07:30');
+      expect(nextStopLabel(en, end, end.time!, '07:55', at(7, 54, 30)), 'Due now · 07:55');
       // Same stop, two passes: the first is gone, the last still to come.
       expect(visitAt(catalog, 1, at(7, 40)).kind, VisitKind.passed);
       expect(visitAt(catalog, 6, at(7, 40)).kind, VisitKind.scheduled);
@@ -406,7 +406,10 @@ void main() {
       // The rider's stop, not just the next one; 07:50 is 5 min late.
       expect(find.text('Motomachi in about 10 min'), findsOneWidget);
       expect(find.text('Running about 5 min late'), findsOneWidget);
-      expect(find.text('My stop'), findsOneWidget);
+      // The filled bell and the row tint mark it; no "My stop" chip (#88).
+      expect(find.text('My stop'), findsNothing);
+      expect(find.byIcon(Icons.notifications_active), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Motomachi, Followed stop, alerts on')), findsOneWidget);
       expect(find.text('In about 4 min · 07:44 · ~5 min late'), findsOneWidget);
       // No map for arrival-only riders; the list and status line still work.
       expect(find.byType(RouteMap), findsNothing);
@@ -437,7 +440,7 @@ void main() {
       await openRoute(tester);
       expect(find.textContaining('Leaves at'), findsNothing);
       // Running by the timetable: where the bus should be (#80).
-      expect(find.text('By the timetable, between Motomachi and Kitano-zaka now'), findsOneWidget);
+      expect(find.text('Between Motomachi and Kitano-zaka now (estimate)'), findsOneWidget);
       expect(find.text('Scheduled to leave at 07:30. No live information yet.'), findsNothing);
       // The trip line carries the 時刻表 badge.
       expect(find.byKey(const Key('route-timetable')), findsOneWidget);
@@ -448,25 +451,22 @@ void main() {
       // it is over and the 08:10 trip is next.
       await pumpApp(tester, api: FakeApi(joined: true), now: kobe(7, 58));
       await openRoute(tester);
-      expect(find.text('Next: 08:10'), findsOneWidget);
+      expect(find.text('Not started · 08:10 trip'), findsOneWidget);
       expect(find.text('Leaves at 08:10'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('other-trips')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Finished 07:30'));
-      await tester.pumpAndSettle();
-      expect(find.text('By the timetable, this trip reached its last stop at 07:55'), findsOneWidget);
+      await pickTrip(tester, '07:30');
+      expect(find.text('Last stop: arr. 07:55'), findsOneWidget);
       expect(find.text('This trip has ended'), findsNothing);
       // Never "arrived" or "departed" at a timetable stop; the first stop
       // left by the timetable.
       expect(find.text('Arrived'), findsNothing);
-      expect(find.text('Departed by the timetable'), findsOneWidget);
+      expect(find.text('Departed'), findsOneWidget);
     });
 
     testWidgets('timetable only, the last trip of the day is over: in Japanese', (tester) async {
       await pumpApp(tester, api: FakeApi(joined: true), now: kobe(8, 40), language: 'ja');
       await tester.tap(find.text('朝便A'));
       await tester.pumpAndSettle();
-      expect(find.text('時刻表では この便は08:35に終点に着いています'), findsOneWidget);
+      expect(find.text('終点 08:35 着'), findsOneWidget);
     });
 
     testWidgets('small landscape screen with large text: no overflow', (tester) async {
@@ -606,15 +606,20 @@ void main() {
       await pumpApp(tester, api: api, now: kobe(7, 50));
       await openRoute(tester);
       // The 07:30 trip is over: the next one is shown.
-      expect(find.text('Next: 08:10'), findsOneWidget);
+      expect(find.text('Not started · 08:10 trip'), findsOneWidget);
       expect(find.textContaining('07:30'), findsNothing);
-      // The finished one is in today's list.
+      // The finished one is in today's trips, folded into one grey line;
+      // the next one says how soon it leaves (#88).
       await tester.tap(find.byKey(const Key('other-trips')));
       await tester.pumpAndSettle();
-      expect(find.text('Other trips today'), findsNWidgets(2));
-      await tester.tap(find.text('Finished 07:30'));
+      expect(find.text("Today's trips"), findsOneWidget);
+      expect(find.text('Finished (1)'), findsOneWidget);
+      expect(find.text('in 20 min'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('trips-over')));
       await tester.pumpAndSettle();
-      expect(find.text('Finished 07:30'), findsOneWidget);
+      await tester.tap(find.descendant(of: find.byKey(const Key('trips-sheet')), matching: find.text('07:30')));
+      await tester.pumpAndSettle();
+      expect(find.text('Finished · 07:30 trip'), findsOneWidget);
       expect(find.text('This trip has ended'), findsOneWidget);
       // Never "departed" at the last stop.
       expect(find.text('Departed'), findsNWidgets(5));
@@ -634,13 +639,13 @@ void main() {
       // The 08:10 trip reached the school at 08:36.
       await pumpApp(tester, api: api, now: kobe(8, 50));
       await openRoute(tester);
-      expect(find.text('Finished 08:10'), findsOneWidget);
+      expect(find.text('Finished · 08:10 trip'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
 
       await pumpApp(tester, api: api, now: kobe(10, 0));
       await openRoute(tester);
-      expect(find.text('Next: tomorrow 07:30'), findsOneWidget);
+      expect(find.text('Next · tomorrow 07:30'), findsOneWidget);
     });
 
     testWidgets('a cancelled trip does not win over the running one', (tester) async {
@@ -655,7 +660,7 @@ void main() {
       );
       await pumpApp(tester, api: api, now: kobe(8, 15));
       await openRoute(tester);
-      expect(find.text('Running: 08:10'), findsOneWidget);
+      expect(find.text('Running · 08:10 trip'), findsOneWidget);
     });
 
     testWidgets('the destination says arrived on the home card, also without a stop event', (tester) async {
@@ -687,14 +692,14 @@ void main() {
       await pumpApp(tester, api: FakeApi(joined: true), now: saturday);
       await openRoute(tester);
       expect(find.text('No bus today'), findsOneWidget);
-      expect(find.text('Next: Mon 07:30'), findsOneWidget);
+      expect(find.text('Next · Mon 07:30'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
 
       await pumpApp(tester, api: FakeApi(joined: true), now: saturday, language: 'ja');
       await tester.tap(find.text('朝便A'));
       await tester.pumpAndSettle();
-      expect(find.text('次の便: 月曜 07:30'), findsOneWidget);
+      expect(find.text('次の便 · 月曜 07:30'), findsOneWidget);
     });
 
     testWidgets('the map can be folded away and stays folded', (tester) async {

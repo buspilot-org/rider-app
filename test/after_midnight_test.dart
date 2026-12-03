@@ -276,7 +276,7 @@ void main() {
 
     await tester.tap(find.text('Morning route A'));
     await tester.pumpAndSettle();
-    expect(find.text('Running: 00:30'), findsOneWidget);
+    expect(find.text('Running · 00:30 trip'), findsOneWidget);
     await tester.tap(find.byKey(const Key('other-trips')));
     await tester.pumpAndSettle();
     // Last night's run and tonight's run of the same trip, each once.

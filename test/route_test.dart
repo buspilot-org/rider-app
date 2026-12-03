@@ -55,10 +55,16 @@ void main() {
     expect(find.text('Shin-Kobe Station'), findsOneWidget);
     expect(find.text('School'), findsOneWidget);
     // Today's trips to choose from.
-    expect(find.text('Running: 07:30'), findsOneWidget);
+    expect(find.text('Running · 07:30 trip'), findsOneWidget);
     await tester.tap(find.byKey(const Key('other-trips')));
     await tester.pumpAndSettle();
-    expect(find.text('Next: 08:10'), findsOneWidget);
+    // The running trip with its live mark, the next one with how soon it
+    // leaves (#88).
+    final sheet = find.byKey(const Key('trips-sheet'));
+    expect(find.descendant(of: sheet, matching: find.text('Running')), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.byIcon(Icons.sensors)), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.text('08:10')), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.text('in 30 min')), findsOneWidget);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     // Status line: where the bus is, and how long to the next stop.

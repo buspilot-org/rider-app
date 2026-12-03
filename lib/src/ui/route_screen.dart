@@ -12,9 +12,10 @@ import '../data/models.dart';
 import '../data/route_progress.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
-import 'find/find_widgets.dart' show TimetableBadge, showTimetableNote;
+import 'find/find_widgets.dart' show showTimetableNote;
 import 'home_screen.dart';
 import 'route_map.dart';
+import 'route_trips.dart';
 import 'stop_timeline.dart';
 import 'stop_card.dart' show StopCard, minutesUntil;
 import 'theme.dart';
@@ -171,35 +172,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   }
 
   /// Today's trips, finished and cancelled ones too, to show another one.
-  Future<void> _pickTrip(
-    BuildContext context,
-    List<Visit> trips,
-    String? selectedKey,
-    String Function(Visit) label,
-  ) async {
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(context.l10n.otherTripsToday, style: Theme.of(context).textTheme.titleMedium),
-            ),
-            for (final v in trips)
-              ListTile(
-                key: ValueKey('trip-${_keyOf(v)}'),
-                title: Text(label(v)),
-                trailing: _keyOf(v) == selectedKey ? const Icon(Icons.check) : null,
-                selected: _keyOf(v) == selectedKey,
-                onTap: () => Navigator.of(context).pop(_keyOf(v)),
-              ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _pickTrip(BuildContext context, List<TripEntry> trips, String? selectedKey, DateTime now) async {
+    final picked = await showTripsSheet(context, trips: trips, selectedKey: selectedKey, now: now);
     if (picked != null && mounted) {
       setState(() {
         _tripKey = picked;
@@ -284,19 +258,36 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         : known(fromAlert)
         ? fromAlert
         : (current == null ? null : _keyOf(current));
-    String tripName(Visit v) =>
-        v.scheduled == null ? (v.instance?.title.resolve(context.lang) ?? l.liveTrip) : formatTime(v.scheduled!, op);
-    String tripState(Visit v) {
-      final name = tripName(v);
-      if (v.kind == VisitKind.cancelled) return l.tripCancelled(name);
-      if (doneKeys.contains(_keyOf(v))) return l.tripFinished(name);
-      if (v.tripPhase == TripPhase.onTheWay) return l.tripRunning(name);
-      // Timetable only, its time has come: not "next" any more.
+    // Each trip of the day: where it stands and its live or timetable mark
+    // (rider-app#87, #88).
+    TripEntry entryOf(Visit v) {
       final start = v.scheduled ?? v.time;
-      if (start != null && !start.isAfter(now)) return l.tripStarted(name);
-      return l.tripNext(name);
+      final state = v.kind == VisitKind.cancelled
+          ? TripState.cancelled
+          : doneKeys.contains(_keyOf(v))
+          ? TripState.finished
+          : v.tripPhase == TripPhase.onTheWay ||
+                // Timetable only, its time has come: running by the
+                // timetable (its badge says so).
+                (v.timetableOnly && start != null && !start.isAfter(now))
+          ? TripState.running
+          : TripState.before;
+      return (
+        key: _keyOf(v)!,
+        name: v.scheduled == null
+            ? (v.instance?.title.resolve(context.lang) ?? l.liveTrip)
+            : formatTime(v.scheduled!, op),
+        start: start,
+        state: state,
+        live: state == TripState.running && v.instance?.status == TripStatus.active,
+        timetable: v.timetableOnly,
+      );
     }
 
+    final tripEntries = [
+      for (final v in tripVisits)
+        if (_keyOf(v) != null) entryOf(v),
+    ];
 
     Visit? visitFor(int sequence) {
       for (final v in visitsAt(
@@ -315,11 +306,15 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final lang = context.lang;
     final rows = <TimelineStop>[
       for (final s in stops)
-        (
-          name: s.stopName.resolve(lang),
-          visit: visitFor(s.sequence),
-          followed: catalog.followsAt(s.stopId, routeId: route.id).any((f) => !followIsOver(catalog, f, now)),
-        ),
+        if (catalog.followsAt(s.stopId, routeId: route.id).where((f) => !followIsOver(catalog, f, now)).toList()
+            case final follows)
+          (
+            name: s.stopName.resolve(lang),
+            visit: visitFor(s.sequence),
+            followed: follows.isNotEmpty,
+            // Every alert for this stop is paused: the paused bell.
+            paused: follows.isNotEmpty && follows.every((f) => f.isMuted(now)),
+          ),
     ];
     final visits = [for (final r in rows) r.visit];
     final nextIndex = nextStopIndex(visits);
@@ -492,7 +487,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         // Keeps the scroll position while the map is full screen.
         key: const PageStorageKey('route-stops'),
         children: [
-          const UpdatedLine(),
+          // "As of" only when the data is old (offline, not updated).
+          const UpdatedLine(onlyWhenOld: true),
           if (patterns.length > 1)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -514,42 +510,6 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
               title: Text(l.arrivalNoBusToday),
               // A day without service: when the next trip runs.
               subtitle: nextDayText == null ? null : Text(nextDayText, key: const Key('trip-shown')),
-            )
-          else if (selectedVisit != null)
-            // One trip: the running one, else the next, else the last of
-            // the day. The others are one tap away, so a shuttle with many
-            // trips does not fill the screen with chips.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          nextDayText ?? tripState(selectedVisit),
-                          key: const Key('trip-shown'),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        // The trip's times are the timetable's (rider-app#79).
-                        if (timetableOnly && nextDayText == null) ...[
-                          const SizedBox(height: 4),
-                          const TimetableBadge(key: Key('route-timetable')),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (tripVisits.length > 1)
-                    TextButton(
-                      key: const Key('other-trips'),
-                      onPressed: () => _pickTrip(context, tripVisits, selectedKey, tripState),
-                      child: Text(l.otherTripsToday),
-                    ),
-                ],
-              ),
             ),
           // The list has its own follow switch wherever the map's control
           // is not there (no visible map, or no bus on it), so a compact
@@ -614,15 +574,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Row(
-            children: [
-              RouteBadge(route: route),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(route.name.resolve(lang), overflow: TextOverflow.ellipsis),
-              ),
-            ],
-          ),
+          toolbarHeight: RouteTitle.toolbarHeight(context),
+          title: RouteTitle(route: route, operator: op),
         ),
         // The map stays at the top (fixed or full screen); only the list
         // scrolls.
@@ -631,11 +584,41 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             // Landscape or large text: a smaller map, a status line that
             // scrolls on its own, and room left for the list.
             final mapHeight = math.min(240.0, box.maxHeight * 0.35);
+            // One trip: the running one, else the next, else the last of
+            // the day; the others are one tap away, so a shuttle with many
+            // trips does not fill the screen. Its line first, with the one
+            // live or timetable mark, then where the bus is (rider-app#87).
+            final selectedEntry = tripEntries.where((t) => t.key == selectedKey).firstOrNull;
+            final tripLine = selectedEntry == null
+                ? null
+                : TripLine(
+                    text:
+                        nextDayText ??
+                        l.tripLine(switch (selectedEntry.state) {
+                          TripState.running => l.tripStateRunning,
+                          TripState.before => l.phaseNotStarted,
+                          TripState.finished => l.phaseFinished,
+                          TripState.cancelled => l.phaseCancelled,
+                        }, selectedEntry.start == null ? selectedEntry.name : l.tripOf(selectedEntry.name)),
+                    live: nextDayText == null && selectedEntry.live,
+                    timetable: nextDayText == null && selectedEntry.timetable,
+                    onOtherTrips: tripEntries.length > 1
+                        ? () => _pickTrip(context, tripEntries, selectedKey, now)
+                        : null,
+                  );
             final status = selectedVisit == null
                 ? null
                 : ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: box.maxHeight * (fullscreen ? 0.4 : 0.3)),
-                    child: SingleChildScrollView(child: RouteStatusLine(stops: rows, operator: op, now: now)),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ?tripLine,
+                          RouteStatusLine(stops: rows, operator: op, now: now),
+                        ],
+                      ),
+                    ),
                   );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

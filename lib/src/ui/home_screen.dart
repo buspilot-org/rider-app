@@ -205,12 +205,17 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
       if (routes.isEmpty) continue;
       tiles.add(OperatorCover(key: ValueKey('cover-${op.id}'), operator: op));
       for (final r in routes) {
+        // The name once (rider-app#86): where the chip already says it, the
+        // chip is the title.
+        final chipOnly = sameText(routeChipLabel(r, context.lang), r.name.resolve(context.lang));
         tiles.add(
           ListTile(
             leading: OperatorAvatar(operator: op),
-            title: Text(r.name.resolve(context.lang)),
+            title: chipOnly
+                ? Align(alignment: AlignmentDirectional.centerStart, child: RouteBadge(route: r))
+                : Text(r.name.resolve(context.lang)),
             subtitle: Text(op.name.resolve(context.lang)),
-            trailing: RouteBadge(route: r),
+            trailing: chipOnly ? null : RouteBadge(route: r),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => RouteScreen(routeId: r.id)),
             ),

@@ -65,6 +65,7 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
           name: s.stopName.resolve(lang),
           visit: liveVisitAt(trip, s.sequence, now),
           followed: catalog.liveSubscriptionFor(trip.id, s.sequence) != null,
+          paused: false,
         ),
     ];
     final nextIndex = nextStopIndex([for (final r in rows) r.visit]);
