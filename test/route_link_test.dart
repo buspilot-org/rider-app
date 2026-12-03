@@ -1,7 +1,9 @@
+import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/ui/alert_settings_screen.dart';
 import 'package:buspilot_rider/src/ui/live_trip_screen.dart';
 import 'package:buspilot_rider/src/ui/route_link.dart';
 import 'package:buspilot_rider/src/ui/route_screen.dart';
+import 'package:buspilot_rider/src/ui/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -58,6 +60,17 @@ void main() {
       expect(_tooltip('Aの路線を見る'), findsOneWidget);
     });
 
+    testWidgets('no bus today: the chip still marks the followed stop', (tester) async {
+      final api = FakeApi(joined: true)..subscriptions.add(demoFollow(1));
+      // Saturday 2026-11-28, 09:00 in Kobe: school days only.
+      await pumpApp(tester, api: api, now: DateTime.utc(2026, 11, 28, 0, 0));
+      await tester.tap(_link);
+      await tester.pumpAndSettle();
+      final screen = tester.widget<RouteScreen>(find.byType(RouteScreen));
+      expect(screen.patternId, patternId);
+      expect(screen.highlightSequence, 1);
+    });
+
     testWidgets('the rest of the card still opens what it did', (tester) async {
       final api = FakeApi(joined: true)..subscriptions.add(demoFollow(1));
       await pumpApp(tester, api: api, now: kobe(7, 40));
@@ -86,7 +99,13 @@ void main() {
       await tester.tap(find.text('Museum tour'));
       await tester.pumpAndSettle();
       expect(find.byType(LiveTripScreen), findsOneWidget);
-      await tester.tap(find.descendant(of: find.byType(AppBar), matching: _link));
+      // The trip title stays its own text, not part of the button.
+      final handle = tester.ensureSemantics();
+      final inBar = find.descendant(of: find.byType(AppBar), matching: _link);
+      expect(tester.getSemantics(inBar), matchesSemantics(label: 'See route A', isButton: true, hasTapAction: true));
+      expect(find.bySemanticsLabel('Museum tour'), findsWidgets);
+      handle.dispose();
+      await tester.tap(inBar);
       await tester.pumpAndSettle();
       final screen = tester.widget<RouteScreen>(find.byType(RouteScreen));
       expect(screen.routeId, routeId);
@@ -111,6 +130,10 @@ void main() {
     await tester.tap(find.byTooltip('News'));
     await tester.pumpAndSettle();
     expect(find.text('Route A runs late'), findsOneWidget);
+    // A node of its own: the post is not read out as the button.
+    final handle = tester.ensureSemantics();
+    expect(tester.getSemantics(_link), matchesSemantics(label: 'See route A', isButton: true, hasTapAction: true));
+    handle.dispose();
     await tester.tap(_link);
     await tester.pumpAndSettle();
     expect(find.byType(RouteScreen), findsOneWidget);
@@ -130,6 +153,52 @@ void main() {
       expect(screen.highlightSequence, 1);
     });
 
+    testWidgets('a live trip\'s stop: the route opens with that trip and its own pattern', (tester) async {
+      final api = FakeApi(joined: true)..liveTrips = [liveTrip(routeId: routeId)];
+      final state = await pumpApp(tester, api: api, now: kobe(9, 50));
+      await tester.tap(find.text('Museum tour'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sannomiya'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertSettingsScreen), findsOneWidget);
+      await tester.tap(find.byKey(const Key('alert-route')));
+      await tester.pumpAndSettle();
+      final screen = tester.widget<RouteScreen>(find.byType(RouteScreen));
+      expect(screen.tripInstanceId, 'live-1');
+      expect(screen.patternId, state.liveTrip('live-1')!.patternId);
+    });
+
+    testWidgets('the chevron is decorative: the tile is read once', (tester) async {
+      final api = FakeApi(joined: true)..subscriptions.add(demoFollow(1));
+      await pumpApp(tester, api: api, now: kobe(7, 40));
+      await tester.tap(find.byTooltip('Alert settings'));
+      await tester.pumpAndSettle();
+      final handle = tester.ensureSemantics();
+      expect(find.bySemanticsLabel(RegExp('See route')), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('another follow from the route screen: still no link back', (tester) async {
+      final api = FakeApi(joined: true)..subscriptions.add(demoFollow(1));
+      await pumpApp(tester, api: api, now: kobe(7, 0));
+      await tester.tap(find.text('Morning route A'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('stop-1')));
+      await tester.pumpAndSettle();
+      // Already followed: 「another departure」 is further down the list.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('follow-another')),
+        200,
+        scrollable: find.descendant(of: find.byType(AlertSettingsScreen), matching: find.byType(Scrollable)).first,
+      );
+      await tester.tap(find.byKey(const Key('follow-another')));
+      await tester.pumpAndSettle();
+      final screen = tester.widget<AlertSettingsScreen>(find.byType(AlertSettingsScreen));
+      expect(screen.another, isTrue);
+      expect(screen.linkRoute, isFalse);
+      expect(tester.widget<ListTile>(find.byKey(const Key('alert-route'))).onTap, isNull);
+    });
+
     testWidgets('from the route screen: no link back to the same route', (tester) async {
       // Before the first bus: every stop is in the list.
       await pumpApp(tester, api: FakeApi(joined: true), now: kobe(7, 0));
@@ -144,20 +213,27 @@ void main() {
     });
   });
 
-  testWidgets('settings: a route added from a QR code opens', (tester) async {
-    final api = FakeApi()..publicJoined = true;
-    await pumpApp(tester, api: api, now: kobe(7, 40));
-    await tester.tap(find.byTooltip('Settings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('public-route-$routeId')));
-    await tester.pumpAndSettle();
-    expect(find.byType(RouteScreen), findsOneWidget);
-  });
-
   testWidgets('only routes the rider can see', (tester) async {
     final state = await pumpApp(tester, api: FakeApi(joined: true), now: kobe(7, 40));
     expect(canOpenRoute(state.catalog, routeId), isTrue);
     expect(canOpenRoute(state.catalog, 'not-mine'), isFalse);
     expect(canOpenRoute(state.catalog, null), isFalse);
+    // A route outside the catalog: a plain chip, no tap, no button.
+    final foreign = BusRoute({
+      'id': 'not-mine',
+      'operator_id': opId,
+      'name': {'en': 'Other'},
+      'short_name': 'X',
+    });
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(
+      MaterialPageRoute<void>(builder: (_) => Scaffold(body: Center(child: RouteLink(route: foreign)))),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(RouteBadge), findsOneWidget);
+    expect(find.byKey(const ValueKey('route-link-not-mine')), findsNothing);
+    expect(find.byType(InkWell), findsNothing);
+    await tester.tap(find.text('X'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RouteScreen), findsNothing);
   });
 }

@@ -146,7 +146,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   /// else the route with this stop marked.
   void _openRoute(AppState state, BusRoute route, String? stopId) {
     if (_isLive) {
-      openRoute(context, route.id, tripInstanceId: _tripInstanceId);
+      // The trip's own pattern: a return trip is not the first one.
+      final trip = state.liveTrip(_tripInstanceId!);
+      openRoute(context, route.id, patternId: trip?.patternId, tripInstanceId: _tripInstanceId);
       return;
     }
     final at = stopId == null
@@ -413,7 +415,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   void _addAnother() {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => AlertSettingsScreen(stopId: _stopId, routeId: _routeId, another: true),
+        builder: (_) => AlertSettingsScreen(stopId: _stopId, routeId: _routeId, another: true, linkRoute: widget.linkRoute),
       ),
     );
   }
@@ -466,7 +468,8 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               title: Text(route.name.resolve(context.lang)),
               subtitle: target.subtitle.isEmpty ? null : Text(target.subtitle),
               trailing: _linksRoute(state, route)
-                  ? Icon(Icons.chevron_right, semanticLabel: l.routeOpen(routeChipLabel(route, context.lang)))
+                  // Decorative: the tile already says the route.
+                  ? const ExcludeSemantics(child: Icon(Icons.chevron_right))
                   : null,
               onTap: _linksRoute(state, route) ? () => _openRoute(state, route, target.stopId) : null,
             )

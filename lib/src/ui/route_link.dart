@@ -69,7 +69,10 @@ class RouteLink extends StatelessWidget {
     return Tooltip(
       message: label,
       excludeFromSemantics: true,
+      // A node of its own, so a card or app bar around it does not merge
+      // into the button.
       child: Semantics(
+        container: true,
         button: true,
         label: label,
         onTap: open,

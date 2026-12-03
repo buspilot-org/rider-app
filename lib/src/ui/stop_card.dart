@@ -85,6 +85,7 @@ class StopCard extends StatelessWidget {
     required this.onOpen,
     this.tripTitle,
     this.summary,
+    this.position,
   });
 
   final Subscription subscription;
@@ -97,6 +98,10 @@ class StopCard extends StatelessWidget {
 
   /// The follow in one plain line (which buses, days, alert time).
   final String? summary;
+
+  /// Where the followed stop is on [route]: the chip marks it when no bus
+  /// is shown (#102).
+  final StopPosition? position;
   final NextArrival next;
   final DateTime now;
   final VoidCallback onOpen;
@@ -222,16 +227,18 @@ class StopCard extends StatelessWidget {
                   // next to the bell, since the card itself may open the
                   // live trip or the stop's timetable instead.
                   if (route case final r?)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 148),
-                      child: RouteLink(
-                        route: r,
-                        patternId: visit?.position?.route.id == r.id ? visit?.position?.pattern.id : null,
-                        highlightSequence: visit?.position?.route.id == r.id ? visit?.position?.sequence : null,
-                        tripInstanceId: visit?.instance?.id,
-                        tripKey: visit == null ? null : tripKeyOf(visit),
+                    if ([visit?.position, position].firstWhere((p) => p?.route.id == r.id, orElse: () => null)
+                        case final at)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 148),
+                        child: RouteLink(
+                          route: r,
+                          patternId: at?.pattern.id,
+                          highlightSequence: at?.sequence,
+                          tripInstanceId: visit?.instance?.id,
+                          tripKey: visit == null ? null : tripKeyOf(visit),
+                        ),
                       ),
-                    ),
                   IconButton(
                     tooltip: l.alertSettings,
                     visualDensity: VisualDensity.compact,

@@ -278,6 +278,7 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
     route: at.route,
     stopName: stopName,
     summary: followSummary(context, sub, catalog, withStop: false),
+    position: at,
     next: next,
     now: now,
     onOpen: () {
