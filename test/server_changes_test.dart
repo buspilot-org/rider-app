@@ -502,11 +502,17 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('live-stop-2')));
       await tester.pumpAndSettle();
-      // No alerts for live trips yet: no alert settings, no push prompt.
-      expect(find.textContaining('Alerts for extra trips are not sent yet'), findsOneWidget);
-      expect(find.text('Minutes away'), findsNothing);
+      // The engine alerts live trip follows: alert settings, but no days or
+      // pause (one trip), and no choice of trips (not a trip of the rider's
+      // team).
+      expect(find.text('Minutes away'), findsOneWidget);
+      expect(find.text('Which days'), findsNothing);
+      expect(find.byKey(const Key('trips-this')), findsNothing);
       await tester.tap(find.byKey(const Key('save-alert')));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      // A first follow: why notifications, before the system asks.
+      await tester.tap(find.text('Not now'));
       await tester.pumpAndSettle();
       expect(api.calls, contains('saveSubscription:live-12'));
       final sub = state.catalog.subscriptions.single;

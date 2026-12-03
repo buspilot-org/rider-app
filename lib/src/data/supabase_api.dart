@@ -228,7 +228,7 @@ class SupabaseApi implements BuspilotApi {
           ),
       client
           .from('membership')
-          .select('id,operator_id,audience_id,revoked_at')
+          .select('id,operator_id,audience_id,revoked_at,audience(name)')
           .eq('device_id', _uid),
       client.from('subscription').select(_subscriptionColumns).eq('device_id', _uid),
       // Public routes added from a link (they can be removed again).
@@ -352,6 +352,9 @@ class SupabaseApi implements BuspilotApi {
           'id,operator_id,route_id,pattern_id,trip_id,service_date,kind,status,'
           'off_route_since,progress_at,title,visible_until,updated_at,'
           'trip_instance_stop(stop_sequence,stop_id,planned_arrival,planned_departure,stop(name)),'
+          // The rider's own audiences of the trip (server#127), for team
+          // follows; none on an older server.
+          'trip_instance_audience(audience_id),'
           'stop_event(stop_sequence,state,eta,arrived_at,departed_at,passed_at,updated_at)',
         )
         .eq('kind', 'live')
@@ -439,6 +442,8 @@ class SupabaseApi implements BuspilotApi {
         'p_trigger': subscription.trigger.name,
         'p_trigger_value': subscription.triggerValue,
         'p_notify_passed': subscription.notifyPassed,
+        // Only for a team follow: an older server has no such parameter.
+        if (subscription.isTeam) 'p_audience_id': subscription.audienceId,
       },
     );
     final newId = row['id'] as String;
@@ -486,7 +491,10 @@ class SupabaseApi implements BuspilotApi {
 /// The follow columns (server#73), with the chosen routes.
 const _subscriptionColumns =
     'id,operator_id,scope,stop_id,trip_id,trip_instance_id,stop_sequence,schedule,weekdays,'
-    'on_date,trigger,trigger_value,notify_passed,muted_until,subscription_route(route_id)';
+    'on_date,trigger,trigger_value,notify_passed,muted_until,subscription_route(route_id),'
+    // A team follow (server#122) and the stop's name: a team's stop may be on
+    // no route, so the catalog does not know it.
+    'audience_id,stop(name)';
 
 /// Notes that a follow ended or was narrowed (server#73).
 const _noticeTable = 'follow_notice';

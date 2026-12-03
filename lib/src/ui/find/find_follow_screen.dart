@@ -252,7 +252,7 @@ List<Subscription> _followsCovering(AppState state, TripRun run, int position) {
             FollowScope.anyRoute => true,
             FollowScope.routes => f.routeIds.contains(run.route.id),
             FollowScope.trip => f.tripId == run.trip.id,
-            FollowScope.liveTrip => false,
+            FollowScope.liveTrip || FollowScope.audience => false,
           })
         f,
   ];

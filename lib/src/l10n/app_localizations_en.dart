@@ -503,10 +503,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get liveTripNoAlerts =>
-      'Alerts for extra trips are not sent yet. The stop shows on your home screen with its arrival time.';
-
-  @override
   String get liveTripEnded => 'An extra trip you followed is no longer shown';
 
   @override
@@ -842,6 +838,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get followPickDate => 'Choose a date';
+
+  @override
+  String get followWhichTrips => 'Which trips';
+
+  @override
+  String get followThisTripOnly => 'Only this trip';
+
+  @override
+  String followTeamTrips(String team) {
+    return 'Every trip of $team that stops here';
+  }
+
+  @override
+  String followTeamNote(String team) {
+    return 'You also get alerts for the next trips of $team, whenever they stop here.';
+  }
+
+  @override
+  String followSumTeam(String team) {
+    return 'Trips of $team';
+  }
+
+  @override
+  String followTeamStop(String team) {
+    return 'A stop of $team';
+  }
+
+  @override
+  String noticeTeamEnded(String team, String stop) {
+    return 'You are no longer in $team. Alerts for its trips at $stop have stopped.';
+  }
 
   @override
   String get weekdayNames => 'Mon,Tue,Wed,Thu,Fri,Sat,Sun';

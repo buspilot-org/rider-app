@@ -908,12 +908,6 @@ abstract class AppLocalizations {
   /// **'Next: {stop}'**
   String liveTripNextStop(String stop);
 
-  /// No description provided for @liveTripNoAlerts.
-  ///
-  /// In en, this message translates to:
-  /// **'Alerts for extra trips are not sent yet. The stop shows on your home screen with its arrival time.'**
-  String get liveTripNoAlerts;
-
   /// No description provided for @liveTripEnded.
   ///
   /// In en, this message translates to:
@@ -1423,6 +1417,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose a date'**
   String get followPickDate;
+
+  /// No description provided for @followWhichTrips.
+  ///
+  /// In en, this message translates to:
+  /// **'Which trips'**
+  String get followWhichTrips;
+
+  /// No description provided for @followThisTripOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only this trip'**
+  String get followThisTripOnly;
+
+  /// No description provided for @followTeamTrips.
+  ///
+  /// In en, this message translates to:
+  /// **'Every trip of {team} that stops here'**
+  String followTeamTrips(String team);
+
+  /// No description provided for @followTeamNote.
+  ///
+  /// In en, this message translates to:
+  /// **'You also get alerts for the next trips of {team}, whenever they stop here.'**
+  String followTeamNote(String team);
+
+  /// No description provided for @followSumTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Trips of {team}'**
+  String followSumTeam(String team);
+
+  /// No description provided for @followTeamStop.
+  ///
+  /// In en, this message translates to:
+  /// **'A stop of {team}'**
+  String followTeamStop(String team);
+
+  /// No description provided for @noticeTeamEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'You are no longer in {team}. Alerts for its trips at {stop} have stopped.'**
+  String noticeTeamEnded(String team, String stop);
 
   /// No description provided for @weekdayNames.
   ///

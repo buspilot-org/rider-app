@@ -477,9 +477,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get liveTripNoAlerts => '臨時便の通知はまだ送信されません。停留所はホーム画面に到着時刻とともに表示されます。';
-
-  @override
   String get liveTripEnded => 'フォローしていた臨時便は表示されなくなりました';
 
   @override
@@ -800,6 +797,37 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get followPickDate => '日付を選ぶ';
+
+  @override
+  String get followWhichTrips => 'どの便';
+
+  @override
+  String get followThisTripOnly => 'この便だけ';
+
+  @override
+  String followTeamTrips(String team) {
+    return 'ここに止まる$teamの便すべて';
+  }
+
+  @override
+  String followTeamNote(String team) {
+    return '次回からも、$teamの便がここに止まるときにお知らせします。';
+  }
+
+  @override
+  String followSumTeam(String team) {
+    return '$teamの便';
+  }
+
+  @override
+  String followTeamStop(String team) {
+    return '$teamの停留所';
+  }
+
+  @override
+  String noticeTeamEnded(String team, String stop) {
+    return '$teamのメンバーではなくなりました。「$stop」に止まる$teamの便の通知を止めました。';
+  }
 
   @override
   String get weekdayNames => '月,火,水,木,金,土,日';

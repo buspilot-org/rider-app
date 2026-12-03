@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/arrivals.dart';
 import '../data/models.dart';
+import '../state/app_state.dart';
 import 'widgets.dart';
 
 /// "12月3日" / "Dec 3".
@@ -30,7 +31,8 @@ String weekdaysText(BuildContext context, int mask) {
 }
 
 /// What the follow covers, in a few words: "朝便A", "朝便A、夕便B",
-/// "すべてのバス", "7:40の便"; the live trip's title for a live trip.
+/// "すべてのバス", "7:40の便", "U-10の便"; nothing for a live trip (its
+/// title goes with it).
 String followBusesText(BuildContext context, Subscription s, Catalog catalog) {
   final l = context.l10n;
   final lang = context.lang;
@@ -50,8 +52,33 @@ String followBusesText(BuildContext context, Subscription s, Catalog catalog) {
       return '';
     case FollowScope.liveTrip:
       return '';
+    case FollowScope.audience:
+      final team = teamName(s.audienceId, catalog, lang);
+      return team.isEmpty ? '' : l.followSumTeam(team);
   }
 }
+
+/// The stop of a team follow: its name from the server, else from a trip
+/// of the team that plans it; while the rider may not see the stop (no
+/// visible trip of the team plans it), "U-10の停留所".
+String teamStopName(BuildContext context, AppState state, Subscription s) {
+  final lang = context.lang;
+  final own = s.stopName.resolve(lang);
+  if (own.isNotEmpty) return own;
+  for (final t in state.liveTrips) {
+    for (final p in t.plannedStops) {
+      if (p.stopId == s.stopId && p.stopName.resolve(lang).isNotEmpty) return p.stopName.resolve(lang);
+    }
+  }
+  final known = s.stopId == null ? null : state.catalog.stopName(s.stopId!)?.resolve(lang);
+  if (known != null && known.isNotEmpty) return known;
+  final team = teamName(s.audienceId, state.catalog, lang);
+  return team.isEmpty ? context.l10n.noticeSomeStop : context.l10n.followTeamStop(team);
+}
+
+/// The name of an audience the device is in ("U-10"); empty if unknown.
+String teamName(String? audienceId, Catalog catalog, String lang) =>
+    audienceId == null ? '' : catalog.audienceName(audienceId)?.resolve(lang) ?? '';
 
 String followDaysText(BuildContext context, FollowSchedule schedule) => switch (schedule.days) {
   FollowDays.serviceDays => context.l10n.followSumDaily,
@@ -70,7 +97,7 @@ String followSummary(BuildContext context, Subscription s, Catalog catalog, {Str
     if (withStop) name,
     followBusesText(context, s, catalog),
     if (!s.isLive) followDaysText(context, s.schedule),
-    if (!s.isLive) alertWhenText(context, s),
+    alertWhenText(context, s),
   ].where((p) => p.isNotEmpty).join(context.l10n.followSumSep);
 }
 
@@ -115,7 +142,8 @@ String followNoticeText(BuildContext context, FollowNotice n, Catalog catalog) {
     case FollowChangeReason.tripSkipsStop:
       return startTime == null ? l.noticeTripSkipsNoTime(stop) : l.noticeTripSkips(stop, formatSeconds(startTime));
     case FollowChangeReason.noAccess:
-      return l.noticeNoAccess(stop);
+      final team = n.audienceName.resolve(lang);
+      return team.isEmpty ? l.noticeNoAccess(stop) : l.noticeTeamEnded(team, stop);
     case FollowChangeReason.routeStopped:
       if (routes.isEmpty) return n.ended ? l.noticeRoutesEndedNoName(stop) : l.noticeRoutesNarrowedNoName(stop);
       return n.ended ? l.noticeRouteEnded(routes, stop) : l.noticeRouteNarrowed(routes, stop);

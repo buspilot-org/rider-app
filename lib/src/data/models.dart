@@ -224,6 +224,12 @@ class Membership {
   String get id => json['id'] as String;
   String get operatorId => json['operator_id'] as String;
   bool get active => json['revoked_at'] == null;
+
+  /// The audience (a team, a class) the device joined with its invite.
+  String? get audienceId => json['audience_id'] as String?;
+
+  /// Its name, where the server returns it (members read their audiences).
+  I18nText get audienceName => I18nText.fromJson((json['audience'] as Map?)?['name']);
 }
 
 enum AlertTrigger { minutes, stops }
@@ -288,11 +294,17 @@ enum FollowScope {
 
   /// A planned stop of one live trip (staff-made, no timetable).
   liveTrip,
+
+  /// Every live trip of an audience (a team) at the stop, trip after trip
+  /// (server#122).
+  audience,
 }
 
 /// A followed stop (`subscription`): anchored on the stop, narrowed to
 /// routes or one departure, on the days of [schedule]. A follow of a live
-/// trip's planned stop has [tripInstanceId] and [stopSequence] instead.
+/// trip's planned stop has [tripInstanceId] and [stopSequence] instead. A
+/// team follow has [stopId] and [audienceId]: every live trip of the
+/// audience at the stop.
 class Subscription {
   Subscription({
     this.id,
@@ -307,8 +319,11 @@ class Subscription {
     this.triggerValue = 5,
     this.notifyPassed = false,
     this.mutedUntil,
+    this.audienceId,
+    this.stopNameJson,
     this._scope,
-  }) : assert(stopId != null || tripInstanceId != null);
+  }) : assert(stopId != null || tripInstanceId != null),
+       assert(audienceId == null || stopId != null);
 
   factory Subscription.fromJson(Json json) {
     final days = switch (json['schedule']) {
@@ -333,8 +348,11 @@ class Subscription {
         'routes' => FollowScope.routes,
         'trip' => FollowScope.trip,
         'live_trip' => FollowScope.liveTrip,
+        'audience' => FollowScope.audience,
         _ => null,
       },
+      audienceId: json['audience_id'] as String?,
+      stopNameJson: (json['stop'] as Map?)?['name'],
       trigger: json['trigger'] == 'stops' ? AlertTrigger.stops : AlertTrigger.minutes,
       triggerValue: (json['trigger_value'] as num?)?.toInt() ?? 5,
       notifyPassed: json['notify_passed'] == true,
@@ -367,6 +385,17 @@ class Subscription {
 
   bool get isLive => tripInstanceId != null;
 
+  /// The audience of a team follow.
+  final String? audienceId;
+
+  /// The stop's name as the server returned it with the follow (`stop(name)`);
+  /// empty while the rider may not see the stop (a team follow between
+  /// trips, once no visible trip of the team plans it).
+  final Object? stopNameJson;
+  I18nText get stopName => I18nText.fromJson(stopNameJson);
+
+  bool get isTeam => scope == FollowScope.audience;
+
   /// The server's scope, when read from it.
   final FollowScope? _scope;
 
@@ -375,6 +404,8 @@ class Subscription {
 
   FollowScope get _derivedScope => isLive
       ? FollowScope.liveTrip
+      : audienceId != null
+      ? FollowScope.audience
       : tripId != null
       ? FollowScope.trip
       : routeIds.isEmpty
@@ -387,7 +418,7 @@ class Subscription {
     FollowScope.anyRoute => true,
     FollowScope.routes => routeIds.contains(routeId),
     FollowScope.trip => catalog.routeOfTrip(tripId!)?.id == routeId,
-    FollowScope.liveTrip => false,
+    FollowScope.liveTrip || FollowScope.audience => false,
   };
 
   bool isMuted(DateTime now) => mutedUntil != null && mutedUntil!.isAfter(now);
@@ -398,6 +429,7 @@ class Subscription {
     FollowScope.routes => 'routes',
     FollowScope.trip => 'trip',
     FollowScope.liveTrip => 'live_trip',
+    FollowScope.audience => 'audience',
   };
 
   /// `follow_schedule` of the server.
@@ -426,6 +458,7 @@ class Subscription {
       tripId == other.tripId &&
       tripInstanceId == other.tripInstanceId &&
       stopSequence == other.stopSequence &&
+      audienceId == other.audienceId &&
       scope == other.scope &&
       routeIds.toSet().length == other.routeIds.toSet().length &&
       routeIds.toSet().containsAll(other.routeIds);
@@ -439,6 +472,8 @@ class Subscription {
     'trip_id': tripId,
     'trip_instance_id': tripInstanceId,
     'stop_sequence': stopSequence,
+    'audience_id': audienceId,
+    if (stopNameJson != null) 'stop': {'name': stopNameJson},
     ...settingsJson(),
     'subscription_route': [
       for (final r in routeIds) {'route_id': r},
@@ -446,6 +481,7 @@ class Subscription {
   };
 
   Subscription copyWith({
+    String? id,
     List<String>? routeIds,
     String? tripId,
     bool clearTrip = false,
@@ -456,7 +492,7 @@ class Subscription {
     DateTime? mutedUntil,
     bool clearMute = false,
   }) => Subscription(
-    id: id,
+    id: id ?? this.id,
     operatorId: operatorId,
     stopId: stopId,
     routeIds: routeIds ?? this.routeIds,
@@ -468,6 +504,8 @@ class Subscription {
     triggerValue: triggerValue ?? this.triggerValue,
     notifyPassed: notifyPassed ?? this.notifyPassed,
     mutedUntil: clearMute ? null : (mutedUntil ?? this.mutedUntil),
+    audienceId: audienceId,
+    stopNameJson: stopNameJson,
   );
 }
 
@@ -512,6 +550,9 @@ class FollowNotice {
 
   String? get stopId => json['stop_id'] as String?;
   String? get tripId => json['trip_id'] as String?;
+
+  /// A team follow that ended: the team's name when the notice was written.
+  I18nText get audienceName => I18nText.fromJson(json['audience_name']);
 
   /// Ended: the routes the follow had; narrowed: the routes taken off it.
   List<String> get routeIds => [
@@ -637,6 +678,13 @@ class TripInstance {
     for (final s in (json['trip_instance_stop'] as List? ?? const []))
       PlannedStop((s as Map).cast<String, dynamic>()),
   ]..sort((a, b) => a.sequence.compareTo(b.sequence));
+
+  /// The rider's own audiences this trip is for (server#127: riders read
+  /// only those); empty on an older server.
+  List<String> get audienceIds => [
+    for (final a in (json['trip_instance_audience'] as List? ?? const []))
+      if (a is Map && a['audience_id'] is String) a['audience_id'] as String,
+  ];
 
   PlannedStop? plannedStopAt(int sequence) {
     for (final s in plannedStops) {
@@ -890,12 +938,43 @@ class Catalog {
   /// The follows of the stop at [stopId] that cover buses of [routeId].
   List<Subscription> followsAt(String stopId, {String? routeId}) => [
     for (final s in subscriptions)
-      if (!s.isLive && s.stopId == stopId && (routeId == null || s.coversRoute(routeId, this))) s,
+      if (!s.isLive && !s.isTeam && s.stopId == stopId && (routeId == null || s.coversRoute(routeId, this))) s,
   ];
 
   Subscription? liveSubscriptionFor(String tripInstanceId, int sequence) {
     for (final s in subscriptions) {
       if (s.tripInstanceId == tripInstanceId && s.stopSequence == sequence) return s;
+    }
+    return null;
+  }
+
+  /// The team follow of [stopId] for one of [audienceIds], if any.
+  Subscription? teamFollowAt(String stopId, Iterable<String> audienceIds) {
+    for (final s in subscriptions) {
+      if (s.isTeam && s.stopId == stopId && audienceIds.contains(s.audienceId)) return s;
+    }
+    return null;
+  }
+
+  /// The follow that covers [trip] at its planned stop [sequence]: of this
+  /// trip, else of the trip's team at that stop.
+  Subscription? followOfLiveStop(TripInstance trip, int sequence) {
+    final own = liveSubscriptionFor(trip.id, sequence);
+    if (own != null) return own;
+    final stop = trip.plannedStopAt(sequence);
+    return stop == null ? null : teamFollowAt(stop.stopId, trip.audienceIds);
+  }
+
+  /// Audiences the device is an active member of.
+  Set<String> get memberAudienceIds => {
+    for (final m in memberships)
+      if (m.active && m.audienceId != null) m.audienceId!,
+  };
+
+  /// The name of an audience the device is a member of.
+  I18nText? audienceName(String audienceId) {
+    for (final m in memberships) {
+      if (m.audienceId == audienceId && m.audienceName.values.isNotEmpty) return m.audienceName;
     }
     return null;
   }

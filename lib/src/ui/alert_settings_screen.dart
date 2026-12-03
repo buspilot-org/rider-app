@@ -15,7 +15,11 @@ import 'widgets.dart';
 ///   the bus runs" (one tap). [another] starts a new one even if there is a
 ///   follow already (a second departure).
 /// - A follow from home ([subscription]).
-/// - A planned stop of a live trip ([tripInstanceId], [stopSequence]).
+/// - A planned stop of a live trip ([tripInstanceId], [stopSequence]). If
+///   the trip is for one of the rider's teams (audiences), the rider chooses
+///   between this trip and every trip of the team that stops there (a team
+///   follow, server#122); the team is the default.
+/// - A team follow from home ([subscription] with an audience).
 ///
 /// The scope (which buses) and the days are under 「詳しく設定」, like the
 /// phone's alarm clock.
@@ -69,8 +73,19 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   int _weekdays = mondayToFriday;
   DateTime? _date;
 
+  /// The rider's teams (audiences) this live trip is for, or the team of a
+  /// team follow.
+  List<String> _teams = const [];
+
+  /// The chosen team: a team follow; null for this trip only.
+  String? _team;
+  bool get _isTeam => _team != null;
+
+  /// A team follow opened from home (no trip).
+  bool get _fromTeamFollow => widget.subscription?.isTeam ?? false;
+
   /// The followed stop; null for a live trip's planned stop.
-  String? get _stopId => _isLive ? null : (widget.subscription?.stopId ?? widget.stopId);
+  String? get _stopId => _isLive || _fromTeamFollow ? null : (widget.subscription?.stopId ?? widget.stopId);
   String? get _tripInstanceId => widget.subscription?.tripInstanceId ?? widget.tripInstanceId;
   int? get _stopSequence => widget.subscription?.stopSequence ?? widget.stopSequence;
   bool get _isLive => _tripInstanceId != null;
@@ -79,6 +94,18 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   ({String operatorId, BusRoute? route, String subtitle, String stopName, String? stopId, List<BusRoute> routes})?
   _target(AppState state) {
     final lang = context.lang;
+    if (_fromTeamFollow) {
+      final sub = widget.subscription!;
+      final team = teamName(sub.audienceId, state.catalog, lang);
+      return (
+        operatorId: sub.operatorId,
+        route: null,
+        subtitle: team.isEmpty ? '' : context.l10n.followSumTeam(team),
+        stopName: teamStopName(context, state, sub),
+        stopId: sub.stopId,
+        routes: const [],
+      );
+    }
     final stopId = _stopId;
     if (stopId != null) {
       final routes = state.catalog.routesAt(stopId);
@@ -117,10 +144,18 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       }
       return widget.subscription;
     }
-    if (_isLive) return catalog.liveSubscriptionFor(_tripInstanceId!, _stopSequence!);
+    if (_isLive) {
+      // A team follow of this stop comes first: it covers this trip too.
+      final stop = state.liveTrip(_tripInstanceId!)?.plannedStopAt(_stopSequence!);
+      return (stop == null ? null : catalog.teamFollowAt(stop.stopId, _teams)) ??
+          catalog.liveSubscriptionFor(_tripInstanceId!, _stopSequence!);
+    }
     // Not a one-time follow whose day is over: that starts afresh.
     final now = state.clock();
-    return catalog.followsAt(_stopId!, routeId: widget.routeId).where((f) => !followIsOver(catalog, f, now)).firstOrNull;
+    return catalog
+        .followsAt(_stopId!, routeId: widget.routeId)
+        .where((f) => !followIsOver(catalog, f, now))
+        .firstOrNull;
   }
 
   @override
@@ -130,7 +165,18 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     _initialised = true;
     final state = AppScope.read(context);
     final catalog = state.catalog;
+    if (_fromTeamFollow) {
+      _teams = [widget.subscription!.audienceId!];
+    } else if (_isLive) {
+      final mine = catalog.memberAudienceIds;
+      _teams = [
+        for (final a in state.liveTrip(_tripInstanceId!)?.audienceIds ?? const <String>[])
+          if (mine.contains(a)) a,
+      ];
+    }
     _existing = _find(state);
+    // The team by default: what a parent wants for their child's team.
+    _team = (_existing?.isTeam ?? false) ? _existing!.audienceId : (_existing == null ? _teams.firstOrNull : null);
     final stopId = _stopId;
     final routesHere = stopId == null ? const <BusRoute>[] : catalog.routesAt(stopId);
     _routeId =
@@ -161,7 +207,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
           } else {
             _buses = _Buses.someRoutes;
           }
-        case FollowScope.liveTrip:
+        case FollowScope.liveTrip || FollowScope.audience:
           break;
       }
       _someRoutes.addAll(e.routeIds);
@@ -194,7 +240,12 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   /// What still has to be chosen before saving, or null.
   String? _missing(List<BusRoute> routesHere) {
     final l = context.l10n;
-    if (_isLive) return null;
+    if (_isLive && !_isTeam) return null;
+    if (_isTeam) {
+      if (_days == FollowDays.weekdays && _weekdays == 0) return l.followPickWeekday;
+      if (_days == FollowDays.once && _date == null) return l.followPickDate;
+      return null;
+    }
     if (_buses == _Buses.someRoutes && !_someRoutes.any((id) => routesHere.any((r) => r.id == id))) {
       return l.followPickRoute;
     }
@@ -204,9 +255,42 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     return null;
   }
 
+  FollowSchedule get _schedule => switch (_days) {
+    FollowDays.serviceDays => const FollowSchedule.serviceDays(),
+    FollowDays.weekdays => FollowSchedule.weekdays(_weekdays),
+    FollowDays.once => FollowSchedule.once(_date!),
+  };
+
+  /// A follow of [target]'s kind with the alert settings chosen here; the id
+  /// of [_existing] when it follows the same thing.
+  Subscription _fresh({String? stopId, String? tripInstanceId, int? stopSequence, String? audienceId}) {
+    final s = Subscription(
+      operatorId: _draft.operatorId,
+      stopId: stopId,
+      tripInstanceId: tripInstanceId,
+      stopSequence: stopSequence,
+      audienceId: audienceId,
+      stopNameJson: _existing?.stopNameJson,
+      schedule: audienceId == null ? const FollowSchedule.serviceDays() : _schedule,
+      trigger: _draft.trigger,
+      triggerValue: _draft.triggerValue,
+      notifyPassed: _draft.notifyPassed,
+      mutedUntil: _draft.mutedUntil,
+    );
+    final e = _existing;
+    return e != null && e.sameTarget(s) ? s.copyWith(id: e.id) : s;
+  }
+
   Subscription _build(List<BusRoute> routesHere) {
     var s = _draft;
-    if (!_isLive) {
+    if (_isTeam) {
+      final stopId = _fromTeamFollow
+          ? widget.subscription!.stopId
+          : AppScope.read(context).liveTrip(_tripInstanceId!)?.plannedStopAt(_stopSequence!)?.stopId;
+      s = _fresh(stopId: stopId, audienceId: _team);
+    } else if (_isLive) {
+      s = _fresh(tripInstanceId: _tripInstanceId, stopSequence: _stopSequence);
+    } else {
       final routes = switch (_buses) {
         _Buses.thisRoute => [?_routeId],
         // In the stop's route order.
@@ -220,16 +304,13 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
         routeIds: routes,
         tripId: _buses == _Buses.oneBus ? _tripId : null,
         clearTrip: _buses != _Buses.oneBus,
-        schedule: switch (_days) {
-          FollowDays.serviceDays => const FollowSchedule.serviceDays(),
-          FollowDays.weekdays => FollowSchedule.weekdays(_weekdays),
-          FollowDays.once => FollowSchedule.once(_date!),
-        },
+        schedule: _schedule,
       );
     }
     final now = AppScope.read(context).clock();
-    // A one-time follow has no pause.
-    if (_days == FollowDays.once && !_isLive) return s.copyWith(clearMute: true);
+    // A one-time follow has no pause; nor has the follow of one live trip.
+    if (_isLive && !_isTeam) return s.copyWith(clearMute: true);
+    if (_days == FollowDays.once) return s.copyWith(clearMute: true);
     return switch (_pause) {
       _Pause.off => s.copyWith(clearMute: true),
       _Pause.today => s.copyWith(mutedUntil: _endOf(serviceDay(_loc, now))),
@@ -279,10 +360,11 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     final state = AppScope.read(context);
     final l = context.l10n;
     try {
-      final isNew = await state.saveSubscription(_build(routesHere));
+      // [previous]: switching between this trip and the team replaces the
+      // follow (new one first).
+      final isNew = await state.saveSubscription(_build(routesHere), previous: _existing);
       if (!mounted) return;
-      // No push for live trips yet (the engine skips those subscriptions).
-      if (isNew && !_isLive) await offerPush(context, state);
+      if (isNew) await offerPush(context, state);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(isNew ? l.followSaved : l.alertSaved)));
       Navigator.of(context).pop();
@@ -363,15 +445,46 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               subtitle: target.subtitle.isEmpty ? null : Text(target.subtitle),
             )
           else
-            ListTile(leading: const Icon(Icons.directions_bus_outlined), title: Text(target.subtitle)),
+            ListTile(
+              leading: Icon(_fromTeamFollow ? Icons.groups_outlined : Icons.directions_bus_outlined),
+              title: Text(target.subtitle),
+            ),
           // Only this stop, where the server returns its location; else a
           // short note why there is no map.
           if (target?.stopId != null) StopMiniMap(stopId: target!.stopId!, followed: _existing != null),
           const Divider(),
-          // The engine does not send alerts for live trips yet: follow for
-          // home only, without alert settings that would promise them.
-          if (_isLive) ListTile(leading: const Icon(Icons.notifications_off_outlined), title: Text(l.liveTripNoAlerts)),
-          if (!_isLive) ...[
+          if (_isLive && _teams.isNotEmpty && target != null) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(l.followWhichTrips, style: theme.textTheme.titleSmall),
+            ),
+            RadioGroup<String>(
+              groupValue: _team ?? '',
+              onChanged: (v) => setState(() => _team = v == null || v.isEmpty ? null : v),
+              child: Column(
+                children: [
+                  for (final a in _teams)
+                    RadioListTile(
+                      key: Key('trips-team-$a'),
+                      value: a,
+                      title: Text(l.followTeamTrips(teamName(a, state.catalog, context.lang))),
+                    ),
+                  RadioListTile(key: const Key('trips-this'), value: '', title: Text(l.followThisTripOnly)),
+                ],
+              ),
+            ),
+            const Divider(),
+          ],
+          if (_isTeam)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Text(
+                l.followTeamNote(teamName(_team, state.catalog, context.lang)),
+                key: const Key('team-note'),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Text(l.alertWhen, style: theme.textTheme.titleSmall),
@@ -411,8 +524,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               onChanged: (v) => setState(() => _draft = _draft.copyWith(notifyPassed: v)),
             ),
             const Divider(),
-            if (target != null) _details(target.route, routesHere),
-            if (_days != FollowDays.once) ...[
+            if (target != null && !_isLive && !_isTeam) _details(target.route, routesHere),
+            if (target != null && _isTeam) ...[..._daysChoice(), const Divider()],
+            if ((!_isLive || _isTeam) && _days != FollowDays.once) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Text(l.alertPause, style: theme.textTheme.titleSmall),
@@ -444,7 +558,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               const Divider(),
             ],
           ],
-          if (!state.push.available && !_isLive)
+          if (!state.push.available)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Text(l.pushNotReady, style: theme.textTheme.bodySmall),
@@ -454,7 +568,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: OutlinedButton(onPressed: _busy ? null : _unfollow, child: Text(l.unfollow)),
             ),
-          if (_existing != null && !_isLive && target != null)
+          if (_existing != null && !_isLive && !_isTeam && target != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: TextButton.icon(
@@ -485,7 +599,6 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     for (final d in departures) {
       times[d.secondsAtStop] = (times[d.secondsAtStop] ?? 0) + 1;
     }
-    final names = l.weekdayNames.split(',');
     Widget title(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Text(text, style: theme.textTheme.titleSmall),
@@ -579,70 +692,85 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               ],
             ),
           ),
-          title(l.followWhichDays),
-          RadioGroup<FollowDays>(
-            groupValue: _days,
-            onChanged: (v) {
-              if (v == FollowDays.once) {
-                _pickOnceDate();
-              } else if (v != null) {
-                setState(() => _days = v);
-              }
-            },
-            child: Column(
-              children: [
-                RadioListTile(
-                  key: const Key('days-service'),
-                  value: FollowDays.serviceDays,
-                  title: Text(l.followDaysService),
-                ),
-                RadioListTile(
-                  key: const Key('days-weekdays'),
-                  value: FollowDays.weekdays,
-                  title: Text(l.followDaysWeekdays),
-                ),
-                if (_days == FollowDays.weekdays)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(56, 0, 16, 8),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        for (var i = 0; i < 7; i++)
-                          FilterChip(
-                            key: Key('weekday-$i'),
-                            label: Text(names[i]),
-                            selected: _weekdays & (1 << i) != 0,
-                            onSelected: (on) =>
-                                setState(() => _weekdays = on ? _weekdays | (1 << i) : _weekdays & ~(1 << i)),
-                          ),
-                      ],
-                    ),
-                  ),
-                RadioListTile(
-                  key: const Key('days-once'),
-                  value: FollowDays.once,
-                  title: Text(
-                    _days == FollowDays.once && _date != null
-                        ? l.followDaysOnceOn(formatFollowDate(_date!, lang))
-                        : l.followDaysOnce,
-                  ),
-                  // Change the date of a one-time follow.
-                  secondary: _days == FollowDays.once
-                      ? IconButton(
-                          tooltip: l.followPickDate,
-                          icon: const Icon(Icons.edit_calendar_outlined),
-                          onPressed: _pickOnceDate,
-                        )
-                      : null,
-                ),
-              ],
-            ),
-          ),
+          ..._daysChoice(),
         ],
         const Divider(),
       ],
     );
+  }
+
+  /// Which days: every day the bus runs, some weekdays, or once.
+  List<Widget> _daysChoice() {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final lang = context.lang;
+    final names = l.weekdayNames.split(',');
+    Widget title(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Text(text, style: theme.textTheme.titleSmall),
+    );
+    return [
+      title(l.followWhichDays),
+      RadioGroup<FollowDays>(
+        groupValue: _days,
+        onChanged: (v) {
+          if (v == FollowDays.once) {
+            _pickOnceDate();
+          } else if (v != null) {
+            setState(() => _days = v);
+          }
+        },
+        child: Column(
+          children: [
+            RadioListTile(
+              key: const Key('days-service'),
+              value: FollowDays.serviceDays,
+              title: Text(l.followDaysService),
+            ),
+            RadioListTile(
+              key: const Key('days-weekdays'),
+              value: FollowDays.weekdays,
+              title: Text(l.followDaysWeekdays),
+            ),
+            if (_days == FollowDays.weekdays)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(56, 0, 16, 8),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (var i = 0; i < 7; i++)
+                      FilterChip(
+                        key: Key('weekday-$i'),
+                        label: Text(names[i]),
+                        selected: _weekdays & (1 << i) != 0,
+                        onSelected: (on) =>
+                            setState(() => _weekdays = on ? _weekdays | (1 << i) : _weekdays & ~(1 << i)),
+                      ),
+                  ],
+                ),
+              ),
+            RadioListTile(
+              key: const Key('days-once'),
+              value: FollowDays.once,
+              title: Text(
+                _days == FollowDays.once && _date != null
+                    ? l.followDaysOnceOn(formatFollowDate(_date!, lang))
+                    : l.followDaysOnce,
+              ),
+              // Change the date of a one-time follow.
+              secondary: _days == FollowDays.once
+                  ? IconButton(
+                      tooltip: l.followPickDate,
+                      icon: const Icon(Icons.edit_calendar_outlined),
+                      onPressed: _pickOnceDate,
+                    )
+                  : null,
+            ),
+          ],
+        ),
+      ),
+    ];
   }
 
   /// The departure to preselect: the next one today by the clock, else the
