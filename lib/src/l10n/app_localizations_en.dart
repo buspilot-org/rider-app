@@ -215,6 +215,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get routeGone => 'This route can no longer be shown. Please go back.';
 
   @override
+  String routeOpen(String route) {
+    return 'See route $route';
+  }
+
+  @override
   String get mapUnavailable =>
       'There is no map for this route. Arrival times are listed below.';
 

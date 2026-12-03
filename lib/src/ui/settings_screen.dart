@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import 'find/area_data_screen.dart';
 import 'language_screen.dart';
+import 'route_link.dart';
 import 'widgets.dart';
 
 const sourceCodeUrl = 'https://github.com/buspilot-org/rider-app';
@@ -67,6 +68,8 @@ class SettingsScreen extends StatelessWidget {
                 title: Text(r.name.resolve(context.lang)),
                 subtitle: Text(catalog.operator(r.operatorId)?.name.resolve(context.lang) ?? ''),
                 trailing: TextButton(onPressed: () => _removeRoute(context, r), child: Text(l.removeRoute)),
+                // The route itself (#102).
+                onTap: canOpenRoute(catalog, r.id) ? () => openRoute(context, r.id) : null,
               ),
           ],
           if (state.areas.catalogue != null)

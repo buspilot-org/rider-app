@@ -7,6 +7,7 @@ import '../data/route_progress.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
 import 'home_screen.dart';
+import 'route_link.dart';
 import 'stop_timeline.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -77,7 +78,11 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
       appBar: AppBar(
         title: Row(
           children: [
-            if (route != null) ...[RouteBadge(route: route), const SizedBox(width: 8)],
+            // The route's screen with this trip, where its map is (#102).
+            if (route != null) ...[
+              RouteLink(route: route, patternId: trip.patternId, tripInstanceId: trip.id),
+              const SizedBox(width: 4),
+            ],
             Expanded(child: Text(title, overflow: TextOverflow.ellipsis)),
           ],
         ),

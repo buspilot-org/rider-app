@@ -6,6 +6,8 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
 import 'find/find_widgets.dart' show TimetableBadge, areaDate, timetableCountdown;
+import 'route_link.dart';
+import 'route_screen.dart' show tripKeyOf;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -216,10 +218,19 @@ class StopCard extends StatelessWidget {
                       style: muted,
                     ),
                   ),
-                  if (route != null)
+                  // The route with this trip (#102): its own tap target
+                  // next to the bell, since the card itself may open the
+                  // live trip or the stop's timetable instead.
+                  if (route case final r?)
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 140),
-                      child: RouteBadge(route: route!),
+                      constraints: const BoxConstraints(maxWidth: 148),
+                      child: RouteLink(
+                        route: r,
+                        patternId: visit?.position?.route.id == r.id ? visit?.position?.pattern.id : null,
+                        highlightSequence: visit?.position?.route.id == r.id ? visit?.position?.sequence : null,
+                        tripInstanceId: visit?.instance?.id,
+                        tripKey: visit == null ? null : tripKeyOf(visit),
+                      ),
                     ),
                   IconButton(
                     tooltip: l.alertSettings,
