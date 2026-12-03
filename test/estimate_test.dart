@@ -8,6 +8,7 @@ import 'package:buspilot_rider/src/data/ewkb.dart';
 import 'package:buspilot_rider/src/data/line_geometry.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/data/route_progress.dart';
+import 'package:buspilot_rider/src/ui/route_map.dart';
 import 'package:buspilot_rider/src/ui/stop_timeline.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -261,6 +262,17 @@ void main() {
       await openRoute(tester, kobe(7, 30), lang: 'ja');
       expect(find.text('いま新神戸駅に停車中（目安）'), findsOneWidget);
       expect(find.text('北野坂まで あと5分'), findsOneWidget);
+    });
+
+    testWidgets('stops gone by the timetable go to the map muted (#101)', (tester) async {
+      final api = FakeApi(joined: true)..routeVisibility = 'public';
+      await pumpApp(tester, api: api, now: kobe(7, 42), mapStyleUrl: 'https://tiles.example/style.json');
+      await tester.tap(find.text('Morning route A'));
+      await tester.pumpAndSettle();
+      // 07:42: Sannomiya (07:39) is gone, Motomachi (07:45) is not.
+      final passed = tester.widget<RouteMap>(find.byType(RouteMap)).passedSequences;
+      expect(passed, containsAll([1, 2, 3]));
+      expect(passed, isNot(contains(4)));
     });
 
     testWidgets('before the start and after the trip: no estimate', (tester) async {

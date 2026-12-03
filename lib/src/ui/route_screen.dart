@@ -403,6 +403,12 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         for (var i = 0; i < rows.length; i++)
           if (rows[i].followed) stops[i].sequence,
       },
+      // Passed stops muted on the map, as in the list (#101): live, or gone
+      // by the timetable.
+      passedSequences: {
+        for (var i = 0; i < rows.length; i++)
+          if (rows[i].visit?.kind == VisitKind.passed) stops[i].sequence,
+      },
       travelled: travelled,
       estimate: estimate,
       follow: follow,

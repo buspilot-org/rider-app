@@ -88,6 +88,70 @@ void main() {
       expect(mapStopMarkers(stopIds: [], sequences: [], followed: {}, dark: false), isEmpty);
     });
 
+    group('passed stops muted (#101)', () {
+      test('only stops whose every visit is passed', () {
+        final ids = ['a', 'b', 'c', 'b', 'd'];
+        final m = mapStopMarkers(stopIds: ids, sequences: seqs(5), followed: {}, dark: false, passed: {1, 2, 3});
+        bool passedAt(String id) => m.firstWhere((x) => ids[x.index] == id).passed;
+        expect(passedAt('a'), isTrue);
+        expect(passedAt('c'), isTrue);
+        // Served again at sequence 4: not passed yet.
+        expect(passedAt('b'), isFalse);
+        expect(passedAt('d'), isFalse);
+      });
+
+      test('a loop start stays until the bus is back', () {
+        final m = mapStopMarkers(
+          stopIds: ['a', 'b', 'a'],
+          sequences: seqs(3),
+          followed: {},
+          dark: false,
+          passed: {1, 2},
+        );
+        expect(m.firstWhere((x) => x.end == RouteEnd.loop).passed, isFalse);
+        expect(m.firstWhere((x) => x.end == null).passed, isTrue);
+        final done = mapStopMarkers(
+          stopIds: ['a', 'b', 'a'],
+          sequences: seqs(3),
+          followed: {},
+          dark: false,
+          passed: {1, 2, 3},
+        );
+        expect(done.every((x) => x.passed), isTrue);
+      });
+
+      test('nothing passed by default; icons do not change', () {
+        final plain = mapStopMarkers(stopIds: ['a', 'b', 'c'], sequences: seqs(3), followed: {2}, dark: true);
+        final passed = mapStopMarkers(
+          stopIds: ['a', 'b', 'c'],
+          sequences: seqs(3),
+          followed: {2},
+          dark: true,
+          passed: {1, 2},
+        );
+        expect(plain.any((x) => x.passed), isFalse);
+        expect([for (final x in passed) x.icon], [for (final x in plain) x.icon]);
+      });
+
+      test('opacity: full ahead, muted when passed, my stop and the ends less muted', () {
+        final m = mapStopMarkers(
+          stopIds: ['a', 'b', 'c', 'd', 'e'],
+          sequences: seqs(5),
+          followed: {3},
+          dark: false,
+          passed: {1, 2, 3},
+        );
+        double at(int i) => stopMarkerOpacity(m.firstWhere((x) => x.index == i));
+        // The start keeps its 「始発」 label readable.
+        expect(at(0), passedMyStopOpacity);
+        expect(at(1), passedStopOpacity);
+        expect(at(2), passedMyStopOpacity);
+        expect(at(3), 1);
+        expect(at(4), 1);
+        expect(passedMyStopOpacity, greaterThan(passedStopOpacity));
+      });
+    });
+
     test('labels go away from the route', () {
       final stop = LngLat(135.19, 34.69);
       // The route leaves to the south-east (mostly south): label above.

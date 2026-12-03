@@ -215,5 +215,29 @@ void main() {
     testWidgets('not arriving once the bus is at the stop', (tester) async {
       expect(await arrivingFlag(tester, status: 'active', state4: 'arrived'), isFalse);
     });
+
+    testWidgets('passed stops go to the map muted, as in the list (#101)', (tester) async {
+      final api = FakeApi(
+        joined: true,
+        instances: [
+          instance(
+            id: 'ti-0730',
+            tripId: trip0730,
+            serviceDate: '2026-11-23',
+            status: 'active',
+            events: [
+              event(3, 'departed', arrived: kobe(7, 39), departed: kobe(7, 40)),
+              event(4, 'upcoming', eta: kobe(7, 46)),
+            ],
+          ),
+        ],
+      )..routeVisibility = 'public';
+      await pumpApp(tester, api: api, mapStyleUrl: 'https://tiles.example/style.json');
+      await openRoute(tester);
+      final passed = tester.widget<RouteMap>(find.byType(RouteMap)).passedSequences;
+      expect(passed, contains(3));
+      expect(passed, isNot(contains(4)));
+      expect(passed, isNot(contains(5)));
+    });
   });
 }

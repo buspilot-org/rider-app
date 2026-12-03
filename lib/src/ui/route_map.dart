@@ -34,6 +34,7 @@ class RouteMap extends StatefulWidget {
     this.stale = false,
     this.dataVersion,
     this.followedSequences = const {},
+    this.passedSequences = const {},
     this.travelled = -1,
     this.estimate = false,
     this.follow = false,
@@ -74,6 +75,11 @@ class RouteMap extends StatefulWidget {
 
   /// Stops the rider follows (pattern stop sequences): the "my stop" marker.
   final Set<int> followedSequences;
+
+  /// Stops the bus has passed (pattern stop sequences; VisitKind.passed,
+  /// live or gone by the timetable): drawn muted, as the stop list greys
+  /// them (#101). The route line does not change.
+  final Set<int> passedSequences;
 
   /// How far the bus has come along the stops (BusProgress units; -1 before
   /// the start, the number of stops when finished): the line is solid up to
@@ -124,8 +130,25 @@ String busMarkerFor(VehiclePosition vehicle, {required DateTime now, required bo
 enum RouteEnd { start, destination, loop }
 
 /// One marker on the route map: the stop at [index] of the pattern, its
-/// brand marker [icon], and [end] for the first and last stop (labelled).
-typedef MapStopMarker = ({int index, String icon, RouteEnd? end, bool mine});
+/// brand marker [icon], [end] for the first and last stop (labelled), and
+/// [passed] when the bus has passed every visit of that stop (#101).
+typedef MapStopMarker = ({int index, String icon, RouteEnd? end, bool mine, bool passed});
+
+/// Opacity of a passed plain stop marker (#101): muted, as the stop list
+/// greys passed stops, but still visible on the light and the dark map.
+const passedStopOpacity = 0.4;
+
+/// Opacity of a passed "my stop" or end marker (#101): a little muted, so
+/// the rider's own stop stays recognisable and the 「始発」/「終点」 label
+/// painted into an end marker stays readable.
+const passedMyStopOpacity = 0.75;
+
+/// The icon opacity of [marker] on the map (#101): full until the bus has
+/// passed the stop, then muted ("my stop" and the ends less so).
+double stopMarkerOpacity(MapStopMarker marker) {
+  if (!marker.passed) return 1;
+  return marker.mine || marker.end != null ? passedMyStopOpacity : passedStopOpacity;
+}
 
 /// The stop markers of a pattern ([stopIds] and [sequences] in route order):
 /// the start and destination markers on the first and last stop (one "start
@@ -134,12 +157,15 @@ typedef MapStopMarker = ({int index, String icon, RouteEnd? end, bool mine});
 /// "my stop" ring (the `-my-stop` files). A stop visited twice gets one
 /// marker, "my stop" if either visit is followed; a stop that is also the
 /// first or last stop gets only the terminal marker. Ends come last, so
-/// they are drawn above the other stops.
+/// they are drawn above the other stops. A marker is [MapStopMarker.passed]
+/// when every visit of its stop is in [passed] (#101), so a loop's start
+/// stays as it is until the bus is back.
 List<MapStopMarker> mapStopMarkers({
   required List<String> stopIds,
   required List<int> sequences,
   required Set<int> followed,
   required bool dark,
+  Set<int> passed = const {},
 }) {
   final n = stopIds.length;
   if (n == 0) return const [];
@@ -157,15 +183,36 @@ List<MapStopMarker> mapStopMarkers({
     return false;
   }
 
+  // Passed only once the bus has passed every visit of the stop (#101).
+  bool allPassed(String id) {
+    for (var i = 0; i < n; i++) {
+      if (stopIds[i] == id && !passed.contains(sequences[i])) return false;
+    }
+    return true;
+  }
+
   final ends = <MapStopMarker>[];
   final startMine = anyMine(stopIds.first);
+  final startPassed = allPassed(stopIds.first);
   if (loop) {
-    ends.add((index: 0, icon: endIcon('loop', startMine), end: RouteEnd.loop, mine: startMine));
+    ends.add((index: 0, icon: endIcon('loop', startMine), end: RouteEnd.loop, mine: startMine, passed: startPassed));
   } else {
-    ends.add((index: 0, icon: endIcon('start', startMine), end: RouteEnd.start, mine: startMine));
+    ends.add((
+      index: 0,
+      icon: endIcon('start', startMine),
+      end: RouteEnd.start,
+      mine: startMine,
+      passed: startPassed,
+    ));
     if (n > 1) {
       final m = anyMine(stopIds.last);
-      ends.add((index: n - 1, icon: endIcon('destination', m), end: RouteEnd.destination, mine: m));
+      ends.add((
+        index: n - 1,
+        icon: endIcon('destination', m),
+        end: RouteEnd.destination,
+        mine: m,
+        passed: allPassed(stopIds.last),
+      ));
     }
   }
   final endStops = {for (final e in ends) stopIds[e.index]};
@@ -179,11 +226,19 @@ List<MapStopMarker> mapStopMarkers({
     final at = drawn[id];
     if (at != null) {
       // Visited again: upgrade to "my stop" if this visit is followed.
-      if (m && !stops[at].mine) stops[at] = (index: i, icon: 'assets/markers/my-stop.png', end: null, mine: true);
+      if (m && !stops[at].mine) {
+        stops[at] = (index: i, icon: 'assets/markers/my-stop.png', end: null, mine: true, passed: stops[at].passed);
+      }
       continue;
     }
     drawn[id] = stops.length;
-    stops.add((index: i, icon: m ? 'assets/markers/my-stop.png' : 'assets/markers/stop$suffix.png', end: null, mine: m));
+    stops.add((
+      index: i,
+      icon: m ? 'assets/markers/my-stop.png' : 'assets/markers/stop$suffix.png',
+      end: null,
+      mine: m,
+      passed: allPassed(id),
+    ));
   }
   // Plain stops, then my stops, then the ends (drawing order).
   stops.sort((a, b) => (a.mine ? 1 : 0) - (b.mine ? 1 : 0));
@@ -307,7 +362,8 @@ class _RouteMapState extends State<RouteMap> {
         old.delayMinutes != widget.delayMinutes ||
         old.travelled != widget.travelled ||
         old.estimate != widget.estimate ||
-        !setEquals(old.followedSequences, widget.followedSequences)) {
+        !setEquals(old.followedSequences, widget.followedSequences) ||
+        !setEquals(old.passedSequences, widget.passedSequences)) {
       _draw();
     }
   }
@@ -540,6 +596,9 @@ class _RouteMapState extends State<RouteMap> {
         iconAllowOverlap: true,
         iconIgnorePlacement: false,
         symbolSortKey: ['get', 'z'],
+        // Passed stops muted (#101): a feature property, so the layer stays
+        // and only the source changes when the bus moves on.
+        iconOpacity: ['get', 'opacity'],
       ),
     );
     await c.addSymbolLayer(
@@ -588,6 +647,7 @@ class _RouteMapState extends State<RouteMap> {
       sequences: [for (final s in patternStops) s.sequence],
       followed: widget.followedSequences,
       dark: _dark,
+      passed: widget.passedSequences,
     );
     final stopFeatures = <Map<String, dynamic>>[];
     for (final (z, m) in markers.indexed) {
@@ -616,7 +676,7 @@ class _RouteMapState extends State<RouteMap> {
         offset = _offsets[icon] ?? offset;
       }
       if (!mounted || gen != _styleGen) return;
-      stopFeatures.add(_pointFeature(p, {'icon': icon, 'z': z, 'offset': offset}));
+      stopFeatures.add(_pointFeature(p, {'icon': icon, 'z': z, 'offset': offset, 'opacity': stopMarkerOpacity(m)}));
     }
     await c.setGeoJsonSource(_srcStops, _collection(stopFeatures));
 
