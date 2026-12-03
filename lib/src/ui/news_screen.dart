@@ -22,6 +22,7 @@ class NewsScreen extends StatefulWidget {
 
 class _NewsScreenState extends State<NewsScreen> {
   final _highlightKey = GlobalKey();
+  final _scroll = ScrollController();
 
   @override
   void initState() {
@@ -30,9 +31,31 @@ class _NewsScreenState extends State<NewsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       AppScope.read(context).markNewsRead();
-      final card = _highlightKey.currentContext;
-      if (card != null) unawaited(Scrollable.ensureVisible(card, alignment: 0.1));
+      if (widget.highlightPostId != null) unawaited(_scrollToHighlight());
     });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// The list builds only cards near the screen: page down until the
+  /// highlighted card is built, then bring it into view.
+  Future<void> _scrollToHighlight() async {
+    for (var i = 0; i < 50 && mounted; i++) {
+      final card = _highlightKey.currentContext;
+      if (card != null && card.mounted) {
+        await Scrollable.ensureVisible(card, alignment: 0.1);
+        return;
+      }
+      if (!_scroll.hasClients) return;
+      final pos = _scroll.position;
+      if (pos.pixels >= pos.maxScrollExtent) return;
+      _scroll.jumpTo((pos.pixels + pos.viewportDimension).clamp(0, pos.maxScrollExtent));
+      await WidgetsBinding.instance.endOfFrame;
+    }
   }
 
   @override
@@ -41,7 +64,6 @@ class _NewsScreenState extends State<NewsScreen> {
     final l = context.l10n;
     final catalog = state.catalog;
     final shown = state.shownPosts;
-    final hiddenCount = catalog.posts.length - shown.length;
     // The tapped post, also when its category is hidden (newest first, as the list).
     final highlight = widget.highlightPostId;
     final posts = highlight == null || shown.any((p) => p.id == highlight)
@@ -50,6 +72,8 @@ class _NewsScreenState extends State<NewsScreen> {
             for (final p in catalog.posts)
               if (p.id == highlight || shown.contains(p)) p,
           ];
+    // Hidden: not shown at all (the tapped post is shown).
+    final hiddenCount = catalog.posts.length - posts.length;
     final withLinks = catalog.operators.where((o) => o.links.isNotEmpty).toList();
 
     return Scaffold(
@@ -78,6 +102,7 @@ class _NewsScreenState extends State<NewsScreen> {
       body: RefreshIndicator(
         onRefresh: state.refresh,
         child: ListView(
+          controller: _scroll,
           children: [
             const UpdatedLine(),
             if (posts.isEmpty)

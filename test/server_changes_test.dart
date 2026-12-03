@@ -469,6 +469,22 @@ void main() {
       expect(screen.highlightPostId, 'p2');
       expect(find.text('Lost and found'), findsOneWidget);
       expect(find.text('No bus on Friday'), findsOneWidget);
+      // The tapped post is shown, so it does not count as hidden.
+      expect(find.textContaining('hidden'), findsNothing);
+    });
+
+    testWidgets('the tapped post far down a long list is scrolled into view', (tester) async {
+      phoneSize(tester);
+      final push = FakePush();
+      final api = FakeApi(joined: true)
+        ..posts = [
+          for (var i = 0; i < 60; i++)
+            post('n$i', 'general', 'Notice $i', DateTime.utc(2026, 11, 22, 10).subtract(Duration(minutes: i)).toIso8601String()),
+        ];
+      await pumpApp(tester, api: api, push: push);
+      push.opened.add(PushAlert.fromData(newsData(postId: 'n55'))!);
+      await tester.pumpAndSettle();
+      expect(find.text('Notice 55').hitTestable(), findsOneWidget);
     });
 
     testWidgets('the news notification that started the app opens the news', (tester) async {
