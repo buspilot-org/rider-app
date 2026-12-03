@@ -42,7 +42,7 @@ dependencies:
   url_launcher: ^6.3.3
   intl: ^0.20.3
   timezone: ^0.11.2
-  maplibre_gl: ^0.28.0
+  maplibre_gl: ^0.28.1
   flutter_localizations:
     sdk: flutter
   http: ^1.6.0
