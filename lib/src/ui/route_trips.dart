@@ -62,9 +62,17 @@ class RouteTitle extends StatelessWidget {
 /// Where a trip of the day stands, for the trip line and the trips sheet.
 enum TripState { before, running, finished, cancelled }
 
-/// One trip of the day: [key] picks it, [name] is its start time (or a
-/// live trip's title), [live] / [timetable] which mark it gets.
-typedef TripEntry = ({String key, String name, DateTime? start, TripState state, bool live, bool timetable});
+/// One trip of the day: [key] picks it, [name] is its start time ([timed])
+/// or an extra trip's title, [live] / [timetable] which mark it gets.
+typedef TripEntry = ({
+  String key,
+  bool timed,
+  String name,
+  DateTime? start,
+  TripState state,
+  bool live,
+  bool timetable,
+});
 
 /// The one line about the shown trip (rider-app#87): 「運行中 · 10:00の便」
 /// with one live or timetable mark, and the other trips one tap away.
@@ -92,6 +100,13 @@ class TripLine extends StatelessWidget {
                 Text(
                   text,
                   key: const Key('trip-shown'),
+                  // Screen readers hear live or timetable with the trip,
+                  // once, before the stops (the badge then explains it).
+                  semanticsLabel: live
+                      ? '$text, ${context.l10n.liveBadge}'
+                      : timetable
+                      ? '$text, ${context.l10n.timetableBadge}'
+                      : null,
                   style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 if (live)
@@ -125,8 +140,8 @@ Future<String?> showTripsSheet(
   required String? selectedKey,
   required DateTime now,
 }) {
-  bool past(TripEntry t) =>
-      t.state == TripState.finished || (t.state == TripState.cancelled && t.start != null && !t.start!.isAfter(now));
+  // Only trips that ran: a cancelled one stays in its place (運休).
+  bool past(TripEntry t) => t.state == TripState.finished;
   final over = [
     for (final t in trips)
       if (past(t)) t,
@@ -135,7 +150,10 @@ Future<String?> showTripsSheet(
     for (final t in trips)
       if (!past(t)) t,
   ];
-  final nextKey = rest.where((t) => t.state == TripState.before).firstOrNull?.key;
+  final nextKey = rest
+      .where((t) => t.state == TripState.before && t.start != null && t.start!.isAfter(now))
+      .firstOrNull
+      ?.key;
   // Open where the shown trip is: unfolded when it is one that is over, or
   // when nothing else is left today.
   var showOver = rest.isEmpty || over.any((t) => t.key == selectedKey);
@@ -219,7 +237,7 @@ class _TripRow extends StatelessWidget {
     };
     final strong = selected || next || trip.state == TripState.running;
     final semantics = [
-      l.tripOf(trip.name),
+      trip.timed ? l.tripOf(trip.name) : trip.name,
       ?status,
       if (trip.state == TripState.running && trip.live) l.liveBadge,
       if (trip.state == TripState.running && !trip.live && trip.timetable) l.timetableBadge,
@@ -240,9 +258,12 @@ class _TripRow extends StatelessWidget {
             child: Row(
               children: [
                 ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 64),
+                  constraints: const BoxConstraints(minWidth: 64, maxWidth: 160),
                   child: Text(
                     trip.name,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.fade,
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: over ? muted : null,
                       fontWeight: strong ? FontWeight.w800 : null,

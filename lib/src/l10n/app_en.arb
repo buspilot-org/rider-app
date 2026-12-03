@@ -260,7 +260,6 @@
   "stopArrived": "Arrived",
   "arrivalArrived": "Arrived {time}",
   "@arrivalArrived": {"placeholders": {"time": {"type": "String"}}},
-  "otherTripsToday": "Other trips today",
   "tripNextOn": "Next · {day} {time}",
   "@tripNextOn": {"placeholders": {"day": {"type": "String"}, "time": {"type": "String"}}},
   "dayTomorrow": "tomorrow",

@@ -693,9 +693,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get otherTripsToday => '今日のほかの便';
-
-  @override
   String tripNextOn(String day, String time) {
     return '次の便 · $day $time';
   }

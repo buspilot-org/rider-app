@@ -260,8 +260,15 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         : (current == null ? null : _keyOf(current));
     // Each trip of the day: where it stands and its live or timetable mark
     // (rider-app#87, #88).
+    // A live bus that has not sent a position for a while, or data that may
+    // be old: no ライブ mark, the notes and "as of" say why.
+    final liveFresh = !state.offline && !state.serverError;
     TripEntry entryOf(Visit v) {
-      final start = v.scheduled ?? v.time;
+      // At the trip's first stop the trip starts with its departure (#78),
+      // as in the status line.
+      final start = v.time ?? v.leaves;
+      final title = v.instance?.title.resolve(context.lang);
+      final stale = (v.instance?.live?.stale ?? false) || v.instance?.offRouteSince != null;
       final state = v.kind == VisitKind.cancelled
           ? TripState.cancelled
           : doneKeys.contains(_keyOf(v))
@@ -274,12 +281,14 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
           : TripState.before;
       return (
         key: _keyOf(v)!,
+        // An extra trip has no timetable time: its title, not "… trip".
+        timed: v.scheduled != null,
         name: v.scheduled == null
-            ? (v.instance?.title.resolve(context.lang) ?? l.liveTrip)
-            : formatTime(v.scheduled!, op),
+            ? (title == null || title.isEmpty ? l.liveTrip : title)
+            : formatTime(v.leaves ?? v.scheduled!, op),
         start: start,
         state: state,
-        live: state == TripState.running && v.instance?.status == TripStatus.active,
+        live: state == TripState.running && v.instance?.status == TripStatus.active && liveFresh && !stale,
         timetable: v.timetableOnly,
       );
     }
@@ -599,7 +608,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                           TripState.before => l.phaseNotStarted,
                           TripState.finished => l.phaseFinished,
                           TripState.cancelled => l.phaseCancelled,
-                        }, selectedEntry.start == null ? selectedEntry.name : l.tripOf(selectedEntry.name)),
+                        }, selectedEntry.timed ? l.tripOf(selectedEntry.name) : selectedEntry.name),
                     live: nextDayText == null && selectedEntry.live,
                     timetable: nextDayText == null && selectedEntry.timetable,
                     onOtherTrips: tripEntries.length > 1

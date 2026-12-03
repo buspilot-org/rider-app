@@ -98,11 +98,15 @@ class OperatorCover extends StatelessWidget {
   }
 }
 
-/// The same words, apart from spaces (imported routes often have the same
-/// short and long name, written a little differently).
+/// The same words, apart from spaces and full-width letters or digits
+/// (imported routes often have the same short and long name, written a
+/// little differently).
 bool sameText(String a, String b) => _plain(a) == _plain(b);
 
-String _plain(String s) => s.replaceAll(RegExp(r'[\s\u3000]+'), '');
+String _plain(String s) => String.fromCharCodes([
+  // Full-width letters and digits as half-width (「１系統」 = "1系統").
+  for (final c in s.replaceAll(RegExp(r'[\s\u3000]+'), '').runes) c >= 0xFF01 && c <= 0xFF5E ? c - 0xFEE0 : c,
+]);
 
 /// The route's name on its chip: the short name, else the name.
 String routeChipLabel(BusRoute route, String lang) {

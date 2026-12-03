@@ -202,7 +202,6 @@
   "mapBackToBus": "バスの位置に戻る",
   "stopArrived": "到着",
   "arrivalArrived": "{time} 到着",
-  "otherTripsToday": "今日のほかの便",
   "tripNextOn": "次の便 · {day} {time}",
   "dayTomorrow": "明日",
 

@@ -69,6 +69,10 @@ void main() {
       expect(routeSecondLine(_route('西ルート', ''), _op, 'ja'), '富山市');
     });
 
+    test('full-width letters and digits count as the same text', () {
+      expect(routeSecondLine(_route('１系統', '1系統'), _op, 'ja'), '富山市');
+    });
+
     test('nothing when the operator would repeat the chip too', () {
       expect(routeSecondLine(_route('富山市', null), _op, 'ja'), isNull);
       expect(routeSecondLine(_route('西ルート', null), null, 'ja'), isNull);
@@ -106,6 +110,32 @@ void main() {
       expect(find.byKey(const Key('route-live')), findsNothing);
       expect(find.textContaining('by the timetable'), findsNothing);
       expect(find.bySemanticsLabel('About the timetable'), findsOneWidget);
+    });
+
+    testWidgets('a live bus off its route: no ライブ mark, the note says why', (tester) async {
+      final trips = _live();
+      trips.single['off_route_since'] = kobe(7, 38).toIso8601String();
+      await pumpApp(tester, api: FakeApi(joined: true, instances: trips), now: kobe(7, 40));
+      await _openRoute(tester);
+      expect(find.text('Running · 07:30 trip'), findsOneWidget);
+      expect(find.byKey(const Key('route-live')), findsNothing);
+      expect(find.byKey(const Key('route-timetable')), findsNothing);
+    });
+
+    testWidgets('an extra trip on the route: its title, not "… trip"', (tester) async {
+      final extra = {
+        ...liveTrip(status: 'active', events: [event(1, 'departed', arrived: kobe(10, 0), departed: kobe(10, 1))]),
+        'route_id': routeId,
+        'pattern_id': patternId,
+      };
+      await pumpApp(tester, api: FakeApi(joined: true, instances: [extra]), now: kobe(10, 5));
+      await _openRoute(tester);
+      await tester.tap(find.byKey(const Key('other-trips')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byKey(const Key('trips-sheet')), matching: find.text('Museum tour')));
+      await tester.pumpAndSettle();
+      expect(find.text('Running · Museum tour'), findsOneWidget);
+      expect(find.textContaining('Museum tour trip'), findsNothing);
     });
 
     testWidgets('a planned trip that has not started: no mark', (tester) async {
@@ -166,6 +196,17 @@ void main() {
       await tester.tap(find.descendant(of: sheet, matching: find.text('08:10')));
       await tester.pumpAndSettle();
       expect(find.text('Not started · 08:10 trip'), findsOneWidget);
+    });
+
+    testWidgets('a cancelled trip stays in its place, not in the fold', (tester) async {
+      await pumpApp(tester, api: FakeApi(joined: true, instances: [
+        instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'cancelled'),
+      ]), now: kobe(7, 58));
+      await _openRoute(tester);
+      await tester.tap(find.byKey(const Key('other-trips')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('trips-over')), findsNothing);
+      expect(find.bySemanticsLabel('07:30 trip, Cancelled'), findsOneWidget);
     });
 
     testWidgets('trips that are over fold into one line, opened by a tap', (tester) async {

@@ -1232,12 +1232,6 @@ abstract class AppLocalizations {
   /// **'Arrived {time}'**
   String arrivalArrived(String time);
 
-  /// No description provided for @otherTripsToday.
-  ///
-  /// In en, this message translates to:
-  /// **'Other trips today'**
-  String get otherTripsToday;
-
   /// No description provided for @tripNextOn.
   ///
   /// In en, this message translates to:
