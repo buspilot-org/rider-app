@@ -106,10 +106,48 @@ class OfflineException implements Exception {
   String toString() => 'OfflineException($cause)';
 }
 
+/// Supabase Auth refused the captcha token (missing, expired or used), so
+/// the anonymous sign-in did not happen; get a new token and try again.
+class CaptchaRejectedException implements Exception {
+  const CaptchaRejectedException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'CaptchaRejectedException($cause)';
+}
+
+/// Gets a captcha token; null when none can be had (offline, blocked).
+typedef CaptchaTokenSource = Future<String?> Function();
+
+/// One anonymous sign-in with a captcha token from [source] (null: none
+/// needed): a token Supabase refuses (expired while the person was slow,
+/// or used) is replaced once.
+Future<T> signInWithCaptcha<T>(CaptchaTokenSource? source, Future<T> Function(String? token) signIn) async {
+  if (source == null) return signIn(null);
+  for (var attempt = 0; ; attempt++) {
+    final token = await source();
+    // No token: the page did not load (offline) or Turnstile gave up.
+    if (token == null) throw const OfflineException('no captcha token');
+    try {
+      return await signIn(token);
+    } on CaptchaRejectedException {
+      if (attempt >= 1) rethrow;
+    }
+  }
+}
+
 /// Everything the app reads and writes on the backend. RLS decides what the
 /// anonymous device sees, so the app simply reads.
 abstract class BuspilotApi implements LiveSource {
+  /// Where a new anonymous sign-in gets its captcha token (server#10), for
+  /// every sign-in: the first start, and a join or public link that finds
+  /// the session gone. Null: the project needs no captcha.
+  set captchaToken(CaptchaTokenSource? source);
+
   /// Signs in anonymously unless a session exists; returns the user id.
+  /// With [captchaToken] set, no token throws [OfflineException] and two
+  /// refused tokens [CaptchaRejectedException].
   Future<String> ensureSignedIn();
 
   /// Creates or refreshes this device's row (`last_seen_at`, language,

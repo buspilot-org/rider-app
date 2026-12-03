@@ -484,5 +484,9 @@
   "liveNote": "Shows where the bus is and its times as the bus sends them, delays included.",
   "stopFollowed": "Followed stop, alerts on",
   "stopFollowedPaused": "Followed stop, alerts paused",
-  "tripStateRunning": "Running"
+  "tripStateRunning": "Running",
+  "captchaHint": "Please tick the box so we know you are not a robot.",
+  "@captchaHint": {
+    "description": "Above the Cloudflare Turnstile box on first start, shown only when Cloudflare asks the person to tick it (server#10)."
+  }
 }

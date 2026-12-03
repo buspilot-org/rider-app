@@ -57,6 +57,7 @@ Future<void> main() async {
         : Areas(source: HttpAreaSource(baseUrl: AppConfig.engineUrl), cache: FileAreaCache()),
     // Only with open timetables: the position sorts their stops.
     position: AppConfig.engineUrl.isEmpty ? const NoPositionSource() : const DevicePositionSource(),
+    captchaSiteKey: AppConfig.turnstileSiteKey,
   );
   final appLinks = AppLinks();
   final initialLink = appLinks.getInitialLink().then<Uri?>(

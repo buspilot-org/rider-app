@@ -57,19 +57,33 @@ class SupabaseApi implements BuspilotApi {
   }
 
   @override
+  set captchaToken(CaptchaTokenSource? source) => _captchaToken = source;
+  CaptchaTokenSource? _captchaToken;
+
+  @override
   Future<String> ensureSignedIn() => _run(_signIn);
 
   Future<String>? _signingIn;
 
   /// One anonymous sign-in at a time: start and a join right after the
-  /// first start must not create two anonymous users.
+  /// first start must not create two anonymous users. The captcha (when
+  /// the project needs one) is inside, so every caller waits for the same.
   Future<String> _signIn() {
     final user = client.auth.currentUser;
     if (user != null) return Future.value(user.id);
     return _signingIn ??= () async {
       try {
-        final res = await client.auth.signInAnonymously();
-        return res.user!.id;
+        return await signInWithCaptcha(_captchaToken, (token) async {
+          try {
+            final res = await client.auth.signInAnonymously(captchaToken: token);
+            return res.user!.id;
+          } on AuthApiException catch (e) {
+            // Supabase Auth with captcha on: no token (a build without the
+            // site key), or one that expired or was used already.
+            if (e.code == ErrorCode.captchaFailed.code) throw CaptchaRejectedException(e);
+            rethrow;
+          }
+        });
       } finally {
         _signingIn = null;
       }

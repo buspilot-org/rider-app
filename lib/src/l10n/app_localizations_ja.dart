@@ -1305,4 +1305,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get tripStateRunning => '運行中';
+
+  @override
+  String get captchaHint => 'ロボットではないことを確かめるため、チェックを入れてください。';
 }

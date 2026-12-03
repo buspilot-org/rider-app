@@ -1361,4 +1361,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tripStateRunning => 'Running';
+
+  @override
+  String get captchaHint =>
+      'Please tick the box so we know you are not a robot.';
 }

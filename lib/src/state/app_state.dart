@@ -43,14 +43,22 @@ class AppState extends ChangeNotifier {
     this.installReferrer = const NoInstallReferrer(),
     Areas? areas,
     this.position = const NoPositionSource(),
+    this.captchaSiteKey = '',
   }) : live = live ?? api,
        areas = areas ?? Areas.disabled(),
        clock = clock ?? DateTime.now,
        _phoneLanguage = phoneLanguage ?? _systemLanguage {
     this.areas.addListener(notifyListeners);
+    // Every anonymous sign-in (start, or a join that finds the session gone)
+    // asks here for its captcha token (server#10).
+    if (captchaSiteKey.isNotEmpty) api.captchaToken = _captchaToken;
   }
 
   final BuspilotApi api;
+
+  /// Turnstile site key ([AppConfig.turnstileSiteKey]); empty: the project
+  /// needs no captcha, and the app signs in without one.
+  final String captchaSiteKey;
 
   /// Open timetables of whole areas (server#95), searched on the phone.
   final Areas areas;
@@ -243,6 +251,44 @@ class AppState extends ChangeNotifier {
       startup = hasCache ? StartupState.ready : StartupState.offlineNoData;
     }
     notifyListeners();
+  }
+
+  Completer<String?>? _captcha;
+
+  /// Whether a sign-in waits for a captcha token: the app shows the captcha
+  /// over everything ([captchaAttempt] keys it, so each request gets a new
+  /// page and a new token).
+  bool get captchaPending => _captcha != null;
+  int captchaAttempt = 0;
+
+  /// A captcha token for the next anonymous sign-in; null when none can be
+  /// had (offline, blocked).
+  Future<String?> _captchaToken() async {
+    final previous = _captcha;
+    if (previous != null && !previous.isCompleted) previous.complete(null);
+    final c = _captcha = Completer<String?>();
+    captchaAttempt++;
+    notifyListeners();
+    try {
+      return await c.future;
+    } finally {
+      if (identical(_captcha, c)) {
+        _captcha = null;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// The captcha's token (from the captcha view).
+  void captchaSolved(String token) {
+    final c = _captcha;
+    if (c != null && !c.isCompleted) c.complete(token);
+  }
+
+  /// The captcha could not get a token (from the captcha view).
+  void captchaFailed() {
+    final c = _captcha;
+    if (c != null && !c.isCompleted) c.complete(null);
   }
 
   /// Retry after starting without network.

@@ -2185,6 +2185,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Running'**
   String get tripStateRunning;
+
+  /// Above the Cloudflare Turnstile box on first start, shown only when Cloudflare asks the person to tick it (server#10).
+  ///
+  /// In en, this message translates to:
+  /// **'Please tick the box so we know you are not a robot.'**
+  String get captchaHint;
 }
 
 class _AppLocalizationsDelegate

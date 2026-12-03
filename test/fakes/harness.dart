@@ -6,6 +6,7 @@ import 'package:buspilot_rider/src/platform/install_referrer.dart';
 import 'package:buspilot_rider/src/push/push_service.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:buspilot_rider/src/state/local_store.dart';
+import 'package:buspilot_rider/src/ui/captcha_view.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -52,6 +53,8 @@ Future<AppState> pumpApp(
   PositionSource position = const NoPositionSource(),
   bool start = true,
   bool settle = true,
+  String captchaSiteKey = '',
+  CaptchaViewBuilder captchaView = fakeCaptchaView,
 }) async {
   final s = store ?? await freshStore(onboarded: onboarded, language: language);
   var clock = now ?? mondayMorning;
@@ -68,8 +71,9 @@ Future<AppState> pumpApp(
     installReferrer: installReferrer,
     areas: areas,
     position: position,
+    captchaSiteKey: captchaSiteKey,
   );
-  await tester.pumpWidget(RiderApp(state: state, links: links, splash: splash));
+  await tester.pumpWidget(RiderApp(state: state, links: links, splash: splash, captchaView: captchaView));
   if (start) await tester.runAsync(state.start);
   if (settle) await tester.pumpAndSettle();
   return state;
@@ -88,3 +92,19 @@ Future<void> pickTrip(WidgetTester tester, String time) async {
   await tester.tap(row);
   await tester.pumpAndSettle();
 }
+
+/// Stands in for the Turnstile web view in tests (the test reports the
+/// token or failure through the state).
+Widget fakeCaptchaView(
+  BuildContext context, {
+  required String siteKey,
+  required String language,
+  required bool dark,
+  required void Function(String token) onToken,
+  required VoidCallback onFailed,
+}) => const SizedBox(
+  key: Key('captcha'),
+  width: 40,
+  height: 40,
+  child: ColoredBox(color: Color(0xFF000000)),
+);
