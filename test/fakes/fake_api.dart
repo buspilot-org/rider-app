@@ -226,7 +226,16 @@ Json _demoCatalog({
     },
   ],
   'memberships': [
-    if (member) {'id': 'm1', 'operator_id': opId, 'audience_id': 'a1', 'revoked_at': null},
+    if (member)
+      {
+        'id': 'm1',
+        'operator_id': opId,
+        'audience_id': 'a1',
+        'revoked_at': null,
+        'audience': {
+          'name': {'en': 'U-10', 'ja': 'U-10'},
+        },
+      },
   ],
   'subscriptions': [for (final s in subscriptions) followRow(s)],
   'follow_notices': followNotices,
@@ -254,6 +263,7 @@ Json liveTrip({
   String? visibleUntil = '2026-11-23T12:00:00Z',
   List<Json> events = const [],
   String? routeId,
+  List<String> audienceIds = const [],
 }) => {
   'id': id,
   'operator_id': opId,
@@ -272,6 +282,9 @@ Json liveTrip({
     _planned(3, 's5', '2026-11-23T01:45:00Z', 'School', '学校'),
   ],
   'stop_event': events,
+  'trip_instance_audience': [
+    for (final a in audienceIds) {'audience_id': a},
+  ],
 };
 
 Json _planned(int seq, String stopId, String arrival, String en, String ja) => {
@@ -564,8 +577,23 @@ class FakeApi implements BuspilotApi {
       subscriptions[i] = {...subscriptions[i], ...s.settingsJson()};
       return id;
     }
+    // As on the server: one follow per planned stop of a live trip
+    // (`subscription_device_trip_instance_stop_key`), and it fills in the stop.
+    if (s.isLive &&
+        subscriptions.any((e) => e['trip_instance_id'] == s.tripInstanceId && e['stop_sequence'] == s.stopSequence)) {
+      throw StateError('duplicate key value violates unique constraint');
+    }
+    String? stopOf(Json trip) {
+      for (final p in (trip['trip_instance_stop'] as List? ?? const [])) {
+        if ((p as Map)['stop_sequence'] == s.stopSequence) return p['stop_id'] as String?;
+      }
+      return null;
+    }
+    final liveStop = !s.isLive
+        ? null
+        : [for (final t in liveTrips) if (t['id'] == s.tripInstanceId) stopOf(t)].firstOrNull;
     final id = 'sub-${s.tripInstanceId ?? s.stopId}${s.stopSequence ?? ''}-${++_followCount}';
-    subscriptions.add({...s.toJson(), 'id': id});
+    subscriptions.add({...s.toJson(), 'id': id, 'stop_id': ?liveStop ?? s.stopId});
     return id;
   }
 

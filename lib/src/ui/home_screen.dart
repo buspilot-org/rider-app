@@ -70,7 +70,10 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
     final stale = state.offline || state.serverError;
     final ended = <Subscription>[];
     for (final sub in catalog.subscriptions) {
-      if (sub.stopId case final stopId? when !sub.isLive) {
+      if (sub.isTeam) {
+        final card = _teamCard(context, state, sub, now);
+        if (card != null) cards.add(card);
+      } else if (sub.stopId case final stopId? when !sub.isLive) {
         final card = _followCard(context, state, sub, stopId, now);
         if (card != null) cards.add(card);
       } else if (sub.tripInstanceId case final tripId?) {
@@ -292,6 +295,54 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
     },
   );
 }
+
+/// A team follow (server#122): the team's next trip that stops there, from
+/// the live trips this phone sees; between game days, the follow without a
+/// bus, so the rider sees it is still on.
+StopCard? _teamCard(BuildContext context, AppState state, Subscription sub, DateTime now) {
+  final catalog = state.catalog;
+  final visits = <({TripInstance trip, int sequence, Visit visit})>[];
+  for (final t in state.liveTrips) {
+    if (!t.audienceIds.contains(sub.audienceId)) continue;
+    for (final p in t.plannedStops) {
+      if (p.stopId != sub.stopId) continue;
+      final v = liveVisitAt(t, p.sequence, now);
+      if (v != null) visits.add((trip: t, sequence: p.sequence, visit: v));
+    }
+  }
+  final upcoming = visits.where((v) => v.visit.kind != VisitKind.passed && v.visit.kind != VisitKind.cancelled).toList()
+    ..sort((a, b) => _at(a.visit).compareTo(_at(b.visit)));
+  // A one-time follow whose day is over: gone, unless a trip of that day
+  // still comes (after midnight).
+  final today = serviceDay(locationOf(catalog.operator(sub.operatorId)), now);
+  if (sub.schedule.isOver(today) &&
+      !upcoming.any((v) => sub.schedule.date == previousDay(today) && v.trip.serviceDate == formatDate(sub.schedule.date!))) {
+    return null;
+  }
+  final next = upcoming.firstOrNull;
+  final trip = next?.trip;
+  return StopCard(
+    key: ValueKey('team:${sub.id ?? sub.stopId}'),
+    subscription: sub,
+    operatorId: sub.operatorId,
+    route: trip?.routeId == null ? null : catalog.route(trip!.routeId!),
+    stopName: teamStopName(context, state, sub),
+    tripTitle: trip == null ? null : liveTripTitle(context, trip),
+    summary: followSummary(context, sub, catalog, withStop: false),
+    next: NextArrival(next: next?.visit, visits: [for (final v in upcoming) v.visit]),
+    now: now,
+    onOpen: () => Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => next == null
+            ? AlertSettingsScreen(subscription: sub)
+            : LiveTripScreen(tripInstanceId: next.trip.id, highlightSequence: next.sequence),
+      ),
+    ),
+  );
+}
+
+/// When a visit is due, for sorting; untimed visits last.
+DateTime _at(Visit v) => v.scheduled ?? v.time ?? DateTime.utc(9999);
 
 /// A follow ended or was narrowed: a calm note, with a nearby stop to
 /// follow instead where the server names one the phone can see.

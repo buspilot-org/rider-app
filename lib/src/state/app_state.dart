@@ -736,11 +736,24 @@ class AppState extends ChangeNotifier {
   Future<bool> saveSubscription(Subscription s, {Subscription? previous}) async {
     final old = previous ?? (s.id == null ? null : catalog.subscriptions.where((f) => f.id == s.id).firstOrNull);
     if (old?.id != null && !old!.sameTarget(s)) {
+      // A follow of this trip's stop that is already there takes the
+      // settings (one per planned stop on the server).
+      final twin = s.isLive ? catalog.liveSubscriptionFor(s.tripInstanceId!, s.stopSequence!) : null;
+      if (twin?.id != null) {
+        await api.saveSubscription(s.copyWith(id: twin!.id));
+        await api.deleteSubscription(old.id!);
+        await refresh();
+        return false;
+      }
       await api.saveSubscription(Subscription(
         operatorId: s.operatorId,
         stopId: s.stopId,
         routeIds: s.routeIds,
         tripId: s.tripId,
+        tripInstanceId: s.tripInstanceId,
+        stopSequence: s.stopSequence,
+        audienceId: s.audienceId,
+        stopNameJson: s.stopNameJson,
         schedule: s.schedule,
         trigger: s.trigger,
         triggerValue: s.triggerValue,
@@ -748,13 +761,27 @@ class AppState extends ChangeNotifier {
         mutedUntil: s.mutedUntil,
       ));
       await api.deleteSubscription(old.id!);
+      await _endCoveredLiveFollows(s);
       await refresh();
       return false;
     }
     final isNew = s.id == null;
     await api.saveSubscription(s);
+    await _endCoveredLiveFollows(s);
     await refresh();
     return isNew;
+  }
+
+  /// After a team follow is saved: the rider's follows of single trips of
+  /// the team at the same stop go, so the bus does not alert twice.
+  Future<void> _endCoveredLiveFollows(Subscription team) async {
+    if (!team.isTeam) return;
+    for (final f in catalog.subscriptions) {
+      if (f.id == null || !f.isLive) continue;
+      final trip = liveTrip(f.tripInstanceId!);
+      if (trip == null || !trip.audienceIds.contains(team.audienceId)) continue;
+      if (trip.plannedStopAt(f.stopSequence!)?.stopId == team.stopId) await api.deleteSubscription(f.id!);
+    }
   }
 
   /// Whether to explain push and ask: push works in this build and the user
