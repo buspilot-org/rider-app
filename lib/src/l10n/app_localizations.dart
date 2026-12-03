@@ -326,12 +326,6 @@ abstract class AppLocalizations {
   /// **'Departs {time} · soon'**
   String arrivalDepartsSoon(String time);
 
-  /// No description provided for @arrivalDepartedTimetable.
-  ///
-  /// In en, this message translates to:
-  /// **'Departed {time} by the timetable'**
-  String arrivalDepartedTimetable(String time);
-
   /// No description provided for @arrivalDepartsNowTimetable.
   ///
   /// In en, this message translates to:
@@ -2035,6 +2029,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reminder for this bus is paused (change or remove)'**
   String get findReminderPaused;
+
+  /// No description provided for @statusDeparting.
+  ///
+  /// In en, this message translates to:
+  /// **'Departing soon'**
+  String get statusDeparting;
+
+  /// No description provided for @etaDepartsAround.
+  ///
+  /// In en, this message translates to:
+  /// **'Should leave {stop} around {time} (about {minutes} min late)'**
+  String etaDepartsAround(String stop, String time, int minutes);
+
+  /// No description provided for @arrivalLastTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'Last bus today: {time} by the timetable'**
+  String arrivalLastTimetable(String time);
+
+  /// No description provided for @arrivalLastArrTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'Last bus today: arr. {time} by the timetable'**
+  String arrivalLastArrTimetable(String time);
+
+  /// No description provided for @stopNextInTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min by the timetable · {time}'**
+  String stopNextInTimetable(int minutes, String time);
+
+  /// No description provided for @stopNextDepartInTimetable.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min by the timetable · Departs {time}'**
+  String stopNextDepartInTimetable(int minutes, String time);
+
+  /// No description provided for @statusTimetableRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running by the timetable ({time} trip)'**
+  String statusTimetableRunning(String time);
+
+  /// No description provided for @statusTimetableOver.
+  ///
+  /// In en, this message translates to:
+  /// **'By the timetable, this trip reached its last stop at {time}'**
+  String statusTimetableOver(String time);
+
+  /// No description provided for @timetableAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'About the timetable'**
+  String get timetableAbout;
 }
 
 class _AppLocalizationsDelegate

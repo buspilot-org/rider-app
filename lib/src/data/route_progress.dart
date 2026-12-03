@@ -71,10 +71,13 @@ int nextStopIndex(List<Visit?> visits) {
 
 /// How a done stop is labelled: it stood there (出発済み), it went past
 /// without stopping (通過), the trip ended there (到着, the last stop), or
-/// unknown (no live data; the timetable time is over).
+/// unknown (no live data; the timetable time is over). A timetable-only
+/// visit is always unknown: we cannot know that the bus arrived.
 enum LeftHow { departed, passedBy, arrived, unknown }
 
-LeftHow leftHow(Visit visit) => visit.terminal
+LeftHow leftHow(Visit visit) => visit.timetableOnly
+    ? LeftHow.unknown
+    : visit.terminal
     ? LeftHow.arrived
     : switch (visit.event?.state) {
   StopState.departed => LeftHow.departed,

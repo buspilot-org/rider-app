@@ -43,7 +43,6 @@
   "arrivalDepartsScheduled": "{time} 発 · 予定",
   "arrivalDepartsInMinutes": "{time} 発 · あと{minutes}分",
   "arrivalDepartsSoon": "{time} 発 · まもなく出発",
-  "arrivalDepartedTimetable": "時刻表では {time} 出発済み",
   "arrivalDepartsNowTimetable": "{time} 発 · 時刻表では まもなく",
   "arrivalDelayed": "約{minutes}分遅れ · {time}",
   "arrivalAtStop": "停留所に到着",
@@ -339,5 +338,14 @@
   "nearbyNone": "2km以内に停留所はありません。",
   "findFollowTitle": "バスの通知",
   "findReminderSet": "このバスの通知は設定してあります（変更・解除）",
-  "findReminderPaused": "このバスの通知は一時停止中です（変更・解除）"
+  "findReminderPaused": "このバスの通知は一時停止中です（変更・解除）",
+  "statusDeparting": "まもなく出発",
+  "etaDepartsAround": "「{stop}」を {time} ごろ出発予定（約{minutes}分遅れ）",
+  "arrivalLastTimetable": "今日の最終: 時刻表では {time} 発",
+  "arrivalLastArrTimetable": "今日の最終: 時刻表では {time} 着",
+  "stopNextInTimetable": "時刻表では あと{minutes}分 · {time}",
+  "stopNextDepartInTimetable": "時刻表では あと{minutes}分 · {time} 発",
+  "statusTimetableRunning": "時刻表では 運行中（{time}発の便）",
+  "statusTimetableOver": "時刻表では この便は{time}に終点に着いています",
+  "timetableAbout": "時刻表について"
 }

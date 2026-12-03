@@ -77,8 +77,11 @@ void main() {
         time: null,
         event: StopEvent(event(6, 'departed', arrived: kobe(7, 55), departed: kobe(7, 56))),
         terminal: true,
+        instance: TripInstance(instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'completed')),
       );
       expect(leftHow(last), LeftHow.arrived);
+      // Timetable only (no trip instance): we cannot know it arrived.
+      expect(leftHow(Visit(kind: VisitKind.passed, scheduled: null, time: null, terminal: true)), LeftHow.unknown);
     });
   });
 
@@ -152,9 +155,16 @@ void main() {
         expect(nextStopLabel(ja, v, v.time!, '07:39', now), '時刻表では まもなく · 07:39');
         expect(stopStatus(v, now), isNull);
       }
-      // Still ahead: arriving soon is true.
-      final soon = visitAt(catalog, 3, at(7, 38, 30));
-      expect(nextStopLabel(en, soon, soon.time!, '07:39', at(7, 38, 30)), 'Arriving soon · 07:39');
+      // Still ahead, within 3 min (D2): soon, by the timetable (#79).
+      for (final now in [at(7, 36), at(7, 38, 30)]) {
+        final soon = visitAt(catalog, 3, now);
+        expect(nextStopLabel(en, soon, soon.time!, '07:39', now), 'Due now by the timetable · 07:39');
+        expect(nextStopLabel(ja, soon, soon.time!, '07:39', now), '時刻表では まもなく · 07:39');
+      }
+      // Further ahead: the countdown by the timetable.
+      final coming = visitAt(catalog, 3, at(7, 35));
+      expect(nextStopLabel(en, coming, coming.time!, '07:39', at(7, 35)), '4 min by the timetable · 07:39');
+      expect(nextStopLabel(ja, coming, coming.time!, '07:39', at(7, 35)), '時刻表では あと4分 · 07:39');
       // A planned trip waiting for its bus: only the timetable time.
       final planned = [
         TripInstance(instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'planned')),
@@ -171,10 +181,12 @@ void main() {
       expect(v.origin, isTrue);
       expect(v.terminal, isFalse);
       expect(v.time!.isAtSameMomentAs(kobe(7, 31)), isTrue);
-      expect(nextStopLabel(en, v, v.time!, '07:31', at(7, 20)), 'In about 11 min · Departs 07:31');
-      expect(nextStopLabel(ja, v, v.time!, '07:31', at(7, 20)), 'あと約11分 · 07:31 発');
-      expect(nextStopLabel(en, v, v.time!, '07:31', at(7, 30, 30)), 'Departing soon · 07:31');
-      expect(nextStopLabel(ja, v, v.time!, '07:31', at(7, 30, 30)), 'まもなく出発 · 07:31');
+      expect(nextStopLabel(en, v, v.time!, '07:31', at(7, 20)), '11 min by the timetable · Departs 07:31');
+      expect(nextStopLabel(ja, v, v.time!, '07:31', at(7, 20)), '時刻表では あと11分 · 07:31 発');
+      for (final now in [at(7, 28), at(7, 30, 30)]) {
+        expect(nextStopLabel(en, v, v.time!, '07:31', now), 'Departing now by the timetable · 07:31');
+        expect(nextStopLabel(ja, v, v.time!, '07:31', now), '時刻表では まもなく出発 · 07:31');
+      }
       final now = visitAt(catalog, 1, at(7, 32));
       expect(nextStopLabel(en, now, now.time!, '07:31', at(7, 32)), 'Departing now by the timetable · 07:31');
       expect(nextStopLabel(ja, now, now.time!, '07:31', at(7, 32)), '時刻表では まもなく出発 · 07:31');
@@ -189,10 +201,11 @@ void main() {
       final v = visitAt(catalog, 6, at(7, 54, 30));
       expect(v.terminal, isTrue);
       expect(v.origin, isFalse);
-      expect(nextStopLabel(en, v, v.time!, '07:55', at(7, 54, 30)), 'Arriving soon · 07:55');
-      expect(nextStopLabel(ja, v, v.time!, '07:55', at(7, 54, 30)), 'まもなく到着 · 07:55');
+      expect(nextStopLabel(en, v, v.time!, '07:55', at(7, 54, 30)), 'Due now by the timetable · 07:55');
+      expect(nextStopLabel(ja, v, v.time!, '07:55', at(7, 54, 30)), '時刻表では まもなく · 07:55');
       expect(visitAt(catalog, 6, at(7, 57, 1)).kind, VisitKind.passed);
-      expect(leftHow(visitAt(catalog, 6, at(7, 58))), LeftHow.arrived);
+      // Gone: grey without a label, never "arrived" (#79).
+      expect(leftHow(visitAt(catalog, 6, at(7, 58))), LeftHow.unknown);
     });
 
     /// Pumps [child] built with a context in [lang], as the app does.
@@ -220,10 +233,14 @@ void main() {
         // Shin-Kobe leaves 07:31.
         (1, at(7, 20), 'Departs 07:31 · in 11 min', '07:31 発 · あと11分'),
         (1, at(7, 32), 'Departs 07:31 · now by the timetable', '07:31 発 · 時刻表では まもなく'),
-        // Gone: departed by the timetable, not 通過.
-        (1, at(7, 40), 'Departed 07:31 by the timetable', '時刻表では 07:31 出発済み'),
-        // A middle stop after it has gone: unchanged.
-        (3, at(7, 50), 'Passed 07:39', '07:39 通過'),
+        // Within 3 min (D2): soon by the timetable.
+        (3, at(7, 36), '07:39 · now by the timetable', '07:39 · 時刻表では まもなく'),
+        // Gone, no more buses today: the last bus by the timetable, its
+        // departure (D14), never 通過 or 出発済み.
+        (1, at(7, 40), 'Last bus today: 07:31 by the timetable', '今日の最終: 時刻表では 07:31 発'),
+        (3, at(7, 50), 'Last bus today: 07:40 by the timetable', '今日の最終: 時刻表では 07:40 発'),
+        // The last stop: its arrival (着).
+        (6, at(8, 0), 'Last bus today: arr. 07:55 by the timetable', '今日の最終: 時刻表では 07:55 着'),
       ];
       for (final (lang, pick) in [('en', 2), ('ja', 3)]) {
         final texts = <String>[];
@@ -264,8 +281,8 @@ void main() {
       final end = visitAt(catalog, 6, at(7, 54, 30));
       expect((start.origin, start.terminal), (true, false));
       expect((end.origin, end.terminal), (false, true));
-      expect(nextStopLabel(en, start, start.time!, '07:30', at(7, 29, 30)), 'Departing soon · 07:30');
-      expect(nextStopLabel(en, end, end.time!, '07:55', at(7, 54, 30)), 'Arriving soon · 07:55');
+      expect(nextStopLabel(en, start, start.time!, '07:30', at(7, 29, 30)), 'Departing now by the timetable · 07:30');
+      expect(nextStopLabel(en, end, end.time!, '07:55', at(7, 54, 30)), 'Due now by the timetable · 07:55');
       // Same stop, two passes: the first is gone, the last still to come.
       expect(visitAt(catalog, 1, at(7, 40)).kind, VisitKind.passed);
       expect(visitAt(catalog, 6, at(7, 40)).kind, VisitKind.scheduled);
@@ -419,7 +436,37 @@ void main() {
       await pumpApp(tester, api: FakeApi(joined: true), now: kobe(7, 50));
       await openRoute(tester);
       expect(find.textContaining('Leaves at'), findsNothing);
-      expect(find.text('Scheduled to leave at 07:30. No live information yet.'), findsOneWidget);
+      // Running by the timetable (#83), until the estimated position (#80).
+      expect(find.text('Running by the timetable (07:30 trip)'), findsOneWidget);
+      expect(find.text('Scheduled to leave at 07:30. No live information yet.'), findsNothing);
+      // The trip line carries the 時刻表 badge.
+      expect(find.byKey(const Key('route-timetable')), findsOneWidget);
+    });
+
+    testWidgets('timetable only, over: reached its last stop by the timetable, then the next trip (#83)', (tester) async {
+      // 07:57: the 07:30 trip was due at the school at 07:55; 2 min later
+      // it is over and the 08:10 trip is next.
+      await pumpApp(tester, api: FakeApi(joined: true), now: kobe(7, 58));
+      await openRoute(tester);
+      expect(find.text('Next: 08:10'), findsOneWidget);
+      expect(find.text('Leaves at 08:10'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('other-trips')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finished 07:30'));
+      await tester.pumpAndSettle();
+      expect(find.text('By the timetable, this trip reached its last stop at 07:55'), findsOneWidget);
+      expect(find.text('This trip has ended'), findsNothing);
+      // Never "arrived" or "departed" at a timetable stop; the first stop
+      // left by the timetable.
+      expect(find.text('Arrived'), findsNothing);
+      expect(find.text('Departed by the timetable'), findsOneWidget);
+    });
+
+    testWidgets('timetable only, the last trip of the day is over: in Japanese', (tester) async {
+      await pumpApp(tester, api: FakeApi(joined: true), now: kobe(8, 40), language: 'ja');
+      await tester.tap(find.text('朝便A'));
+      await tester.pumpAndSettle();
+      expect(find.text('時刻表では この便は08:35に終点に着いています'), findsOneWidget);
     });
 
     testWidgets('small landscape screen with large text: no overflow', (tester) async {

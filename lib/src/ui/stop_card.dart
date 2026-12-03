@@ -9,11 +9,13 @@ import 'find/find_widgets.dart' show TimetableBadge, areaDate, timetableCountdow
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Within this many minutes, an approaching bus is "arriving soon".
-const arrivingWithinMinutes = 3;
-
 /// The status chip on a followed stop's card (brand status colours).
-enum StopStatus { onTime, delayed, arriving, atStop, unknown, cancelled, notStarted }
+/// [departing] is "soon" at the trip's first stop: the bus leaves there.
+enum StopStatus { onTime, delayed, arriving, departing, atStop, unknown, cancelled, notStarted }
+
+/// The chips of a live bus: they carry the live mark, a small filled dot
+/// (rider-app#79, D6: static, no pulse).
+const liveStatuses = {StopStatus.onTime, StopStatus.delayed, StopStatus.arriving, StopStatus.departing, StopStatus.atStop};
 
 /// Minutes until [time], rounded up.
 int minutesUntil(DateTime time, DateTime now) => (time.difference(now).inSeconds / 60).ceil();
@@ -23,7 +25,7 @@ int minutesUntil(DateTime time, DateTime now) => (time.difference(now).inSeconds
 StopStatus? stopStatus(Visit? visit, DateTime now) {
   if (visit == null) return null;
   final time = visit.time ?? visit.scheduled;
-  final soon = time != null && minutesUntil(time, now) <= arrivingWithinMinutes;
+  final soon = time != null && minutesUntil(time, now) <= soonWithinMinutes;
   final offRoute = visit.instance?.offRouteSince != null;
   return switch (visit.kind) {
     VisitKind.cancelled => StopStatus.cancelled,
@@ -32,7 +34,7 @@ StopStatus? stopStatus(Visit? visit, DateTime now) {
     // A trip on the timetable only (no live tracking): nothing to say yet.
     VisitKind.scheduled => visit.instance == null ? null : StopStatus.notStarted,
     VisitKind.onTheWay || VisitKind.delayed when offRoute => StopStatus.unknown,
-    VisitKind.onTheWay || VisitKind.delayed when soon => StopStatus.arriving,
+    VisitKind.onTheWay || VisitKind.delayed when soon => visit.origin ? StopStatus.departing : StopStatus.arriving,
     VisitKind.delayed => StopStatus.delayed,
     VisitKind.onTheWay => StopStatus.onTime,
   };
@@ -46,7 +48,7 @@ StopStatus? stopStatus(Visit? visit, DateTime now) {
     StopStatus.onTime => (tint: b.onTimeTint, text: b.onTimeText),
     StopStatus.delayed => (tint: b.delayedTint, text: b.delayedText),
     // Yamabuki only as a fill: the text uses arrivingText.
-    StopStatus.arriving || StopStatus.atStop => (tint: b.arrivingTint, text: b.arrivingText),
+    StopStatus.arriving || StopStatus.departing || StopStatus.atStop => (tint: b.arrivingTint, text: b.arrivingText),
     StopStatus.unknown => (tint: b.unknownTint, text: b.unknownText),
     StopStatus.cancelled => (tint: scheme.errorContainer, text: scheme.onErrorContainer),
     StopStatus.notStarted => (tint: b.primaryTint, text: b.onPrimaryTint),
@@ -59,6 +61,7 @@ String stopStatusText(BuildContext context, StopStatus status) {
     StopStatus.onTime => l.statusOnTime,
     StopStatus.delayed => l.statusDelayed,
     StopStatus.arriving => l.statusArriving,
+    StopStatus.departing => l.statusDeparting,
     StopStatus.atStop => l.statusAtStop,
     StopStatus.unknown => l.statusUnknown,
     StopStatus.cancelled => l.phaseCancelled,
@@ -104,9 +107,11 @@ class StopCard extends StatelessWidget {
     final visit = next.next;
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    // An open timetable (server#46) has no live data: no status, no bus on
-    // its way, only the 時刻表 label.
-    final timetableOnly = op?.isImported ?? false;
+    // A trip without a trip instance (an open timetable, server#46) has no
+    // live data: no status, no bus on its way, only the 時刻表 badge. Decided
+    // per trip, not per operator (rider-app#79); with no bus today, by the
+    // operator.
+    final timetableOnly = visit?.timetableOnly ?? op?.isImported ?? false;
     final status = timetableOnly ? null : stopStatus(visit, now);
     final colors = status == null ? null : stopStatusColors(context, status);
     final progress = visit == null || timetableOnly ? null : tripProgress(visit, op, now);
@@ -146,6 +151,7 @@ class StopCard extends StatelessWidget {
                           text: stopStatusText(context, status),
                           tint: colors!.tint,
                           color: colors.text,
+                          live: liveStatuses.contains(status),
                         ),
                       ),
                     ],
@@ -200,7 +206,7 @@ class StopCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       [
-                        if (visit != null && status == null && visit.kind != VisitKind.scheduled)
+                        if (visit != null && status == null && !timetableOnly && visit.kind != VisitKind.scheduled)
                           phaseText(context, visit.tripPhase),
                         if (visit case Visit(:final trip?, :final instance))
                           l.tripAt(formatTime(scheduledStart(trip, instance, op, now, day: visit.serviceDay), op)),
@@ -267,10 +273,19 @@ class _Arrival extends StatelessWidget {
     final lineStyle = theme.textTheme.bodyLarge;
     final etaColor = switch (status) {
       StopStatus.delayed => b.delayedText,
-      StopStatus.arriving || StopStatus.atStop => b.arrivingText,
+      StopStatus.arriving || StopStatus.departing || StopStatus.atStop => b.arrivingText,
       StopStatus.unknown => b.unknownText,
       _ => b.primary,
     };
+    // A clock time without live data (timetable only, or a planned trip
+    // whose bus has not started) in the text colour: the large ETA colour
+    // and countdown mean live (rider-app#79, D11).
+    final planStyle = theme.textTheme.displaySmall?.copyWith(
+      fontSize: 44,
+      fontWeight: FontWeight.w800,
+      height: 1.0,
+      color: theme.colorScheme.onSurface,
+    );
     // Brand `eta` style: 44 sp, weight 800, line height 1.0.
     final eta = theme.textTheme.displaySmall?.copyWith(
       fontSize: 44,
@@ -284,6 +299,23 @@ class _Arrival extends StatelessWidget {
         visit != null &&
         time != null &&
         (visit.kind == VisitKind.scheduled || visit.kind == VisitKind.onTheWay || visit.kind == VisitKind.delayed);
+    if (visit != null && visit.kind == VisitKind.atStop && visit.origin) {
+      // Waiting at the first stop: when it leaves (the scheduled departure),
+      // then "departing now"; never a time already past.
+      final leaves = visit.leaves;
+      final waiting = leaves != null && leaves.isAfter(now);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (waiting)
+            Text(formatTime(leaves, op), style: eta)
+          else
+            Text(l.etaDepartDue, style: theme.textTheme.titleLarge?.copyWith(color: etaColor)),
+          const SizedBox(height: 6),
+          Text(waiting ? l.etaDepartsAt(stopName, formatTime(leaves, op)) : stopName, style: lineStyle),
+        ],
+      );
+    }
     if (!upcoming) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -307,7 +339,7 @@ class _Arrival extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(t, style: eta),
+          Text(t, style: planStyle),
           const SizedBox(height: 6),
           Text(line, style: lineStyle),
           if (countdown != null) Text(countdown, key: const ValueKey('card-countdown'), style: lineStyle),
@@ -315,16 +347,15 @@ class _Arrival extends StatelessWidget {
       );
     }
     final Widget big;
-    if (minutes <= 0 && visit.kind == VisitKind.scheduled) {
-      // No live data: the timetable time, not "arriving now".
-      big = Text(t, style: eta);
+    if (visit.kind == VisitKind.scheduled) {
+      // A planned trip (its bus has not started): the clock time with the
+      // chip 運行前, never a countdown and never "arriving now" (D11).
+      big = Text(t, style: planStyle);
     } else if (minutes <= 0) {
       big = Text(
         visit.origin ? l.etaDepartDue : l.etaDue,
         style: theme.textTheme.titleLarge?.copyWith(color: etaColor),
       );
-    } else if (visit.kind == VisitKind.scheduled && minutes > 60) {
-      big = Text(t, style: eta);
     } else {
       big = _EtaMinutes(text: l.etaInMinutes(minutes), minutes: minutes, numberStyle: eta, unitStyle: etaUnit);
     }
@@ -334,7 +365,11 @@ class _Arrival extends StatelessWidget {
         big,
         const SizedBox(height: 6),
         Text(
-          visit.kind == VisitKind.delayed ? l.etaArrivesAround(stopName, t, visit.delay.inMinutes) : line,
+          visit.kind == VisitKind.delayed
+              ? (visit.origin
+                    ? l.etaDepartsAround(stopName, t, visit.delay.inMinutes)
+                    : l.etaArrivesAround(stopName, t, visit.delay.inMinutes))
+              : line,
           style: lineStyle,
         ),
       ],
@@ -372,22 +407,55 @@ class _EtaMinutes extends StatelessWidget {
 }
 
 class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.text, required this.tint, required this.color});
+  const _StatusChip({required this.text, required this.tint, required this.color, this.live = false});
 
   final String text;
   final Color tint;
   final Color color;
+
+  /// A live bus: a small filled dot before the text (the live mark).
+  final bool live;
 
   @override
   Widget build(BuildContext context) => Container(
     key: const ValueKey('stop-status'),
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
     decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(999)),
-    child: Text(
-      text,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (live) ...[
+          LiveDot(color: color),
+          const SizedBox(width: 5),
+        ],
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The live mark: a small static filled dot (no pulse, D6). Decorative: the
+/// chip's words say the same.
+class LiveDot extends StatelessWidget {
+  const LiveDot({super.key, required this.color, this.size = 7});
+
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      key: const ValueKey('live-dot'),
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     ),
   );
 }

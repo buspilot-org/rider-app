@@ -74,9 +74,20 @@ class Visit {
   final TripInstance? instance;
   final StopEvent? event;
 
-  Duration get delay => (time != null && scheduled != null)
-      ? time!.difference(scheduled!)
-      : Duration.zero;
+  /// How late the bus is: against the scheduled departure at the trip's
+  /// first stop (the bus leaves there), else the scheduled arrival.
+  Duration get delay {
+    final base = origin ? (departure ?? scheduled) : scheduled;
+    return (time != null && base != null) ? time!.difference(base) : Duration.zero;
+  }
+
+  /// No trip instance: an open-data timetable without live data (rider-app
+  /// #79). Live or timetable is a property of the trip, not the operator.
+  bool get timetableOnly => instance == null;
+
+  /// The scheduled time the bus leaves the stop: the departure, else the
+  /// arrival.
+  DateTime? get leaves => departure ?? scheduled;
 
   TripPhase get tripPhase => switch (instance?.status) {
     TripStatus.cancelled => TripPhase.cancelled,
@@ -97,6 +108,10 @@ class NextArrival {
 
   bool get noBusToday => visits.isEmpty;
 }
+
+/// Within this many minutes (rounded up) a bus is "soon" (まもなく), live or
+/// by the timetable, on cards, lists and headlines (D2, rider-app#79).
+const soonWithinMinutes = 3;
 
 /// Late by at least this much counts as "delayed".
 const delayThreshold = Duration(minutes: 3);
@@ -326,11 +341,15 @@ Visit _visit(
   if (instance?.status == TripStatus.completed) {
     return v(VisitKind.passed, event?.eta ?? scheduled);
   }
-  final eta = event?.eta ?? scheduled;
+  var eta = event?.eta ?? scheduled;
   if (instance?.status == TripStatus.active) {
-    final late = scheduled != null &&
+    // At the first stop the bus leaves: an early bus waits for the
+    // departure, a late one leaves when it gets there.
+    final base = origin ? (departure ?? scheduled) : scheduled;
+    if (origin && base != null && eta != null && eta.isBefore(base)) eta = base;
+    final late = base != null &&
         eta != null &&
-        eta.difference(scheduled) >= delayThreshold;
+        eta.difference(base) >= delayThreshold;
     return v(late ? VisitKind.delayed : VisitKind.onTheWay, eta);
   }
   if (instance == null && scheduled != null) {

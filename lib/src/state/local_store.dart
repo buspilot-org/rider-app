@@ -23,6 +23,7 @@ class LocalStore {
   static const _hiddenCategories = 'hidden_post_categories';
   static const _routeMapHidden = 'route_map_hidden';
   static const _installReferrerRead = 'install_referrer_read';
+  static const _timetableNoteSeen = 'timetable_note_seen';
 
   static const keys = {
     _language,
@@ -37,6 +38,7 @@ class LocalStore {
     _hiddenCategories,
     _routeMapHidden,
     _installReferrerRead,
+    _timetableNoteSeen,
   };
 
   static Future<LocalStore> open() async => LocalStore(
@@ -69,6 +71,11 @@ class LocalStore {
   /// keeps it for 90 days, and it must not reopen that stop every time).
   bool get installReferrerRead => _prefs.getBool(_installReferrerRead) ?? false;
   Future<void> setInstallReferrerRead() => _prefs.setBool(_installReferrerRead, true);
+
+  /// The note on what 時刻表 means was shown by itself once (rider-app#79,
+  /// D5); afterwards only a tap on the badge opens it.
+  bool get timetableNoteSeen => _prefs.getBool(_timetableNoteSeen) ?? false;
+  Future<void> setTimetableNoteSeen() => _prefs.setBool(_timetableNoteSeen, true);
 
   /// The user agreed to push notifications in the app's explanation.
   bool get pushOptedIn => _prefs.getBool(_pushOptedIn) ?? false;

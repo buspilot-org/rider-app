@@ -143,18 +143,26 @@ void main() {
       instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'planned'),
     ], seq: 4);
     _expectChip(tester, 'Not started', light.primaryTint, light.onPrimaryTint);
-    expect(find.text('in 5 min', findRichText: true), findsOneWidget);
+    // D11: the clock time in the text colour, no countdown (that is live).
+    expect(find.text('07:45'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('07:45')).style?.color, light.text);
+    expect(find.text('in 5 min', findRichText: true), findsNothing);
     expect(find.byKey(const ValueKey('bus-dot')), findsNothing);
+    // Not live: no live dot.
+    expect(find.byKey(const ValueKey('live-dot')), findsNothing);
   });
 
   testWidgets('timetable only: no chip; after its time, the time instead of "arriving now"', (tester) async {
     await _pump(tester, const [], seq: 4);
     expect(find.byKey(const ValueKey('stop-status')), findsNothing);
-    expect(find.text('in 5 min', findRichText: true), findsOneWidget);
+    expect(find.byKey(const ValueKey('card-timetable')), findsOneWidget);
+    expect(find.text('07:45'), findsOneWidget);
+    expect(find.text('5 min by the timetable'), findsOneWidget);
     expect(find.text('Not started'), findsNothing);
 
     await _pump(tester, const [], now: kobe(7, 47), seq: 4);
     expect(find.text('07:45'), findsOneWidget);
+    expect(find.text('Now by the timetable'), findsOneWidget);
     expect(find.text('Arriving now'), findsNothing);
   });
 
@@ -201,7 +209,9 @@ void main() {
   testWidgets('all buses passed: no chip', (tester) async {
     await _pump(tester, const [], now: kobe(10, 0));
     expect(find.byKey(const ValueKey('stop-status')), findsNothing);
-    expect(find.text('Passed 08:31'), findsOneWidget);
+    // Timetable only: the day's last bus by the timetable, never "passed".
+    expect(find.text('Last bus today: 08:31 by the timetable'), findsOneWidget);
+    expect(find.text('Passed 08:31'), findsNothing);
   });
 
   testWidgets('Japanese wording', (tester) async {

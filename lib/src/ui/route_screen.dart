@@ -12,6 +12,7 @@ import '../data/models.dart';
 import '../data/route_progress.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
+import 'find/find_widgets.dart' show TimetableBadge, showTimetableNote;
 import 'home_screen.dart';
 import 'route_map.dart';
 import 'stop_timeline.dart';
@@ -136,6 +137,20 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     _follow = on;
     _expandedGaps.clear();
   });
+
+  /// The 時刻表 note is shown by itself once, the first time a
+  /// timetable-only trip is on screen (D5).
+  bool _noteAsked = false;
+
+  void _maybeShowTimetableNote(AppState state) {
+    if (_noteAsked || state.store.timetableNoteSeen) return;
+    _noteAsked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await state.store.setTimetableNoteSeen();
+      if (mounted) await showTimetableNote(context);
+    });
+  }
 
   /// Keeps the map (and its loaded style) when it moves between the fixed
   /// and the full-screen place.
@@ -321,6 +336,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         ? null
         : l.tripNextOn(dayLabel(context, nextDay, now, op), formatTime(nextDay, op));
     final instance = selectedVisit?.instance;
+    final timetableOnly = selectedVisit?.timetableOnly ?? false;
+    if (timetableOnly) _maybeShowTimetableNote(state);
     final active = instance?.status == TripStatus.active;
     final travelled = travelledPosition(rows, now);
     final busStale = (instance?.live?.stale ?? false) || instance?.offRouteSince != null;
@@ -501,6 +518,11 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleSmall,
                         ),
+                        // The trip's times are the timetable's (rider-app#79).
+                        if (timetableOnly && nextDayText == null) ...[
+                          const SizedBox(height: 4),
+                          const TimetableBadge(key: Key('route-timetable')),
+                        ],
                       ],
                     ),
                   ),
