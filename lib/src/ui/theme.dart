@@ -42,6 +42,11 @@ ThemeData buildTheme(Brightness brightness) {
     // Counts and dots in yamabuki, not red (red reads as 'broken').
     badgeTheme: BadgeThemeData(backgroundColor: bp.accent, textColor: bp.onAccent),
     cardTheme: CardThemeData(color: bp.surface, margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6)),
+    // Keep the darker backdrop behind dialogs and sheets (material_ui 1.12
+    // lowered the default to 32 %): outdoors and in sunlight, it shows clearly
+    // that the dialog wants an answer.
+    dialogTheme: const DialogThemeData(barrierColor: Colors.black54),
+    bottomSheetTheme: const BottomSheetThemeData(modalBarrierColor: Colors.black54),
     extensions: [bp],
   );
 }
