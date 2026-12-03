@@ -1,6 +1,6 @@
 // Where a timetable-only bus should be (rider-app#80; internal
 // stop-lifecycle.md, D7 and D10): by time between the stops, held at a stop
-// until that stop is gone (2 min after its departure), on the map along the
+// until that stop is gone (15 s after its departure), on the map along the
 // shape or straight, hollow; follow mode for it as for a live bus.
 
 import 'package:buspilot_rider/src/data/arrivals.dart';
@@ -44,7 +44,7 @@ List<Visit?> tripVisits(
 }
 
 /// A timetable-only visit arriving at [arr] (leaving at [dep]) as
-/// visitsAt makes it at [now]: gone 2 min after it leaves.
+/// visitsAt makes it at [now]: gone 15 s after it leaves.
 Visit _tv(DateTime arr, DateTime now, {DateTime? dep, bool origin = false, bool terminal = false}) {
   final leaves = terminal ? arr : (dep ?? arr);
   return Visit(
@@ -78,17 +78,17 @@ void main() {
       expect(start.atStop, isTrue);
       expect(start.estimate, isTrue);
       // Held: the list still says 「時刻表では まもなく出発」.
-      expect(at(kobe(7, 31, 59))!.position, 0);
-      // Gone at 07:32; at Kitano-zaka at 07:35 by the timetable.
+      expect(at(kobe(7, 30, 10))!.position, 0);
+      // Gone at 07:30:15; at Kitano-zaka at 07:35 by the timetable.
       final moving = at(kobe(7, 32, 30))!;
       expect(moving.atStop, isFalse);
       expect(moving.from, 0);
-      expect(moving.share, closeTo(0.5 / 3, 0.001));
-      expect(at(kobe(7, 34))!.share, closeTo(2 / 3, 0.001));
+      expect(moving.share, closeTo(135 / 285, 0.001));
+      expect(at(kobe(7, 34))!.share, closeTo(225 / 285, 0.001));
     });
 
     test('waits at a stop until it is gone (D10), so list and dot agree', () {
-      for (final now in [kobe(7, 35), kobe(7, 36), kobe(7, 37)]) {
+      for (final now in [kobe(7, 35), kobe(7, 35, 5), kobe(7, 35, 15)]) {
         final visits = tripVisits(catalog, trip0730, now);
         final p = timetableProgress(visits, now)!;
         expect(p.position, 1, reason: '$now');
@@ -97,25 +97,25 @@ void main() {
         expect(visits[1]!.kind, isNot(VisitKind.passed));
         expect(nextStopIndex(visits), 1);
       }
-      // 07:37:01: Kitano-zaka is gone, the bus moves on to Sannomiya (07:39).
-      final p = at(kobe(7, 38))!;
+      // 07:35:16: Kitano-zaka is gone, the bus moves on to Sannomiya (07:39).
+      final p = at(kobe(7, 37))!;
       expect(p.from, 1);
-      expect(p.share, closeTo(0.5, 0.001));
+      expect(p.share, closeTo(105 / 225, 0.001));
     });
 
     test('the second pass at the same stop is its own place', () {
-      // Motomachi 07:45 is gone at 07:47; Kitano-zaka again at 07:51.
+      // Motomachi 07:45 is gone at 07:45:15; Kitano-zaka again at 07:51.
       final p = at(kobe(7, 49))!;
       expect(p.from, 3);
-      expect(p.share, closeTo(0.5, 0.001));
+      expect(p.share, closeTo(225 / 345, 0.001));
     });
 
-    test('at the last stop until 2 min after its arrival, then over', () {
-      final last = at(kobe(7, 56))!;
+    test('at the last stop until 15 s after its arrival, then over', () {
+      final last = at(kobe(7, 55))!;
       expect(last.position, 5);
       expect(last.atStop, isTrue);
-      expect(at(kobe(7, 57)), isNotNull);
-      expect(at(kobe(7, 58)), isNull);
+      expect(at(kobe(7, 55, 10)), isNotNull);
+      expect(at(kobe(7, 56)), isNull);
       // Over: the whole line is behind it.
       final rows = [
         for (final v in tripVisits(catalog, trip0730, kobe(7, 58))) (name: '', visit: v, followed: false, paused: false),
@@ -124,11 +124,11 @@ void main() {
     });
 
     test('a short hop: a stop due before the one behind is gone is reached at once', () {
-      final now = kobe(10, 2, 30);
+      final now = kobe(10, 0, 20);
       final visits = [
         _tv(kobe(10, 0), now, origin: true),
-        // Due at 10:01, but the first stop is gone only at 10:02.
-        _tv(kobe(10, 1), now),
+        // Due at 10:00:10, but the first stop is gone only at 10:00:15.
+        _tv(kobe(10, 0, 10), now),
         _tv(kobe(10, 6), now, terminal: true),
       ];
       final p = timetableProgress(visits, now)!;
@@ -136,19 +136,19 @@ void main() {
       expect(p.atStop, isTrue);
     });
 
-    test('a timing stop: at the stop from its arrival to 2 min after its departure', () {
+    test('a timing stop: at the stop from its arrival to 15 s after its departure', () {
       List<Visit> visits(DateTime now) => [
         _tv(kobe(10, 0), now, origin: true),
         _tv(kobe(10, 10), now, dep: kobe(10, 15)),
         _tv(kobe(10, 25), now, terminal: true),
       ];
-      for (final now in [kobe(10, 10), kobe(10, 14), kobe(10, 17)]) {
+      for (final now in [kobe(10, 10), kobe(10, 14), kobe(10, 15, 15)]) {
         expect(timetableProgress(visits(now), now)!.position, 1, reason: '$now');
       }
-      // Gone at 10:17, at the last stop at 10:25.
-      final p = timetableProgress(visits(kobe(10, 21)), kobe(10, 21))!;
+      // Gone at 10:15:15, at the last stop at 10:25.
+      final p = timetableProgress(visits(kobe(10, 20, 15)), kobe(10, 20, 15))!;
       expect(p.from, 1);
-      expect(p.share, closeTo(0.5, 0.001));
+      expect(p.share, closeTo(300 / 585, 0.001));
     });
 
     test('a loop: back at the first stop, as its last pass', () {
@@ -160,10 +160,10 @@ void main() {
         _tv(kobe(9, 30), now, terminal: true),
       ];
       expect(timetableProgress(loop(kobe(9, 0)), kobe(9, 0))!.position, 0);
-      final back = timetableProgress(loop(kobe(9, 31)), kobe(9, 31))!;
+      final back = timetableProgress(loop(kobe(9, 30, 5)), kobe(9, 30, 5))!;
       expect(back.position, 3);
       expect(back.atStop, isTrue);
-      expect(timetableProgress(loop(kobe(9, 33)), kobe(9, 33)), isNull);
+      expect(timetableProgress(loop(kobe(9, 31)), kobe(9, 31)), isNull);
     });
 
     test("after midnight: last night's 24:30 trip runs at 00:40, on its service day", () {
@@ -174,9 +174,9 @@ void main() {
       final visits = tripVisits(late, late2430, now, day: '2026-11-24');
       expect(visits.every((v) => v != null), isTrue);
       final p = timetableProgress(visits, now)!;
-      // Sannomiya (00:39) is gone at 00:41: between Sannomiya and Motomachi.
+      // Sannomiya (00:39) is gone at 00:39:15: between Sannomiya and Motomachi.
       expect(p.from, 2);
-      expect(p.share, closeTo(1 / 4, 0.001));
+      expect(p.share, closeTo(165 / 345, 0.001));
       // Tonight's run of the same trip has not started.
       expect(timetableProgress(tripVisits(late, late2430, now, day: '2026-11-25'), now), isNull);
     });
@@ -238,16 +238,16 @@ void main() {
       expect(find.text('Sannomiya due now'), findsOneWidget);
       // The hollow bus in the list, never the live look.
       expect(rows(tester).every((r) => r.estimate), isTrue);
-      expect(rows(tester).first.travelled, closeTo(1.5, 0.001));
+      expect(rows(tester).first.travelled, closeTo(1 + 165 / 225, 0.001));
     });
 
     testWidgets('held at a stop until it is gone', (tester) async {
-      await openRoute(tester, kobe(7, 41));
-      // Sannomiya 07:39 is gone at 07:41 only.
+      await openRoute(tester, kobe(7, 39, 10));
+      // Sannomiya 07:39 is gone at 07:39:15 only.
       expect(find.text('At Sannomiya now (estimate)'), findsOneWidget);
       // The headline names the stop; the detail looks on to the next one.
       expect(find.text('Sannomiya due now'), findsNothing);
-      expect(find.text('Motomachi in 4 min'), findsOneWidget);
+      expect(find.text('Motomachi in 6 min'), findsOneWidget);
       // 07:42: gone, on to Motomachi (07:45).
       await openRoute(tester, kobe(7, 42));
       expect(find.text('Between Sannomiya and Motomachi now (estimate)'), findsOneWidget);
@@ -272,8 +272,8 @@ void main() {
     });
 
     testWidgets('follow mode: the compact list near the estimated bus, one tap on and off', (tester) async {
-      // 07:31: at the first stop by the timetable.
-      await openRoute(tester, kobe(7, 31));
+      // 07:30:10: at the first stop by the timetable.
+      await openRoute(tester, kobe(7, 30, 10));
       // No map on screen: follow mode is on, as for a live bus: the stops
       // near the bus and the last stop, the others folded.
       final toggle = find.byKey(const Key('list-follow'));

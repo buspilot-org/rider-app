@@ -122,9 +122,11 @@ const _assumePassedAfter = Duration(minutes: 15);
 
 /// A timetable-only visit (no trip instance, e.g. an imported open-data
 /// timetable) counts as gone this long after the bus leaves by the
-/// timetable (departure, else arrival). Short: nothing live will come, and
-/// a time already past must not look like a bus still to come.
-const timetableGoneAfter = Duration(minutes: 2);
+/// timetable (departure, else arrival). Short (rider-app#99): buses are
+/// mostly on time, nothing live will come, and a time already past must not
+/// look like a bus still to come. A longer stop comes from the data: a
+/// departure later than the arrival.
+const timetableGoneAfter = Duration(seconds: 15);
 
 tz.Location locationOf(Operator? op) {
   try {

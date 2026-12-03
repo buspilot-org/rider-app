@@ -85,8 +85,8 @@ class RouteStatusLine extends StatelessWidget {
       case TripPhase.notStarted when first.timetableOnly && first.trip != null:
         // Timetable only (rider-app#83): by the clock and the visit's service
         // date, there is no trip state. Before the start, while it runs by
-        // the timetable, and once it is over (the last stop is gone, 2 min
-        // after its arrival).
+        // the timetable, and once it is over (the last stop is gone,
+        // [timetableGoneAfter] after its arrival).
         final start = first.time ?? first.scheduled;
         final last = visits.lastWhere((v) => v != null, orElse: () => null);
         final end = last?.scheduled;
