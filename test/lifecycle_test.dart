@@ -345,11 +345,11 @@ void main() {
       const key = '$late2430@2026-11-24';
       await headline(tester, catalog, jst(25, 0, 20), key);
       expect(find.text('Leaves at 00:30'), findsOneWidget);
-      // Sannomiya 00:39 is gone at 00:41: the bus waits there (#80, D10).
-      await headline(tester, catalog, jst(25, 0, 40), key);
+      // Sannomiya 00:39 is gone at 00:39:15: the bus waits there (#80, D10).
+      await headline(tester, catalog, jst(25, 0, 39).add(const Duration(seconds: 10)), key);
       expect(find.text('At s3 now (estimate)'), findsOneWidget);
-      // Due at the last stop 00:55, over 2 min later.
-      await headline(tester, catalog, jst(25, 0, 56), key);
+      // Due at the last stop 00:55, over 15 s later.
+      await headline(tester, catalog, jst(25, 0, 55).add(const Duration(seconds: 10)), key);
       expect(find.text('At s5 now (estimate)'), findsOneWidget);
       // Over: the trip of the same day, due at the last stop 07:55.
       await headline(tester, catalog, jst(25, 7, 58), '$trip0730@2026-11-25');

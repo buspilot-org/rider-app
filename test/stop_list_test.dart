@@ -119,16 +119,17 @@ void main() {
 
     DateTime at(int h, int m, [int s = 0]) => kobe(h, m).add(Duration(seconds: s));
 
-    test('a timetable stop is passed 2 min after its departure, not 15', () {
+    test('a timetable stop is passed 15 s after its departure (#99), not 15 min', () {
       // Sannomiya: arrives 07:39, leaves 07:40.
       final catalog = catalogWith(departures: {3: 600});
-      expect(visitAt(catalog, 3, at(7, 41, 59)).kind, VisitKind.scheduled);
-      final gone = visitAt(catalog, 3, at(7, 42, 1));
+      expect(visitAt(catalog, 3, at(7, 40, 14)).kind, VisitKind.scheduled);
+      final gone = visitAt(catalog, 3, at(7, 40, 16));
       expect(gone.kind, VisitKind.passed);
       expect(gone.time!.isAtSameMomentAs(kobe(7, 39)), isTrue);
-      // Without a departure in the data: 2 min after the arrival.
-      expect(visitAt(catalogWith(), 3, at(7, 41, 1)).kind, VisitKind.passed);
-      expect(timetableGoneAfter, const Duration(minutes: 2));
+      // Without a departure in the data: 15 s after the arrival.
+      expect(visitAt(catalogWith(), 3, at(7, 39, 14)).kind, VisitKind.scheduled);
+      expect(visitAt(catalogWith(), 3, at(7, 39, 16)).kind, VisitKind.passed);
+      expect(timetableGoneAfter, const Duration(seconds: 15));
     });
 
     test('a planned trip with an instance but no live data keeps 15 min', () {
@@ -147,7 +148,7 @@ void main() {
 
     test('a time in the past never says arriving or due', () {
       final catalog = catalogWith(departures: {3: 600});
-      for (final now in [at(7, 39), at(7, 39, 30), at(7, 40, 30), at(7, 41, 59)]) {
+      for (final now in [at(7, 39), at(7, 39, 30), at(7, 40), at(7, 40, 15)]) {
         final v = visitAt(catalog, 3, now);
         expect(v.kind, VisitKind.scheduled);
         final label = nextStopLabel(en, v, v.time!, '07:39', now);
@@ -187,10 +188,10 @@ void main() {
         expect(nextStopLabel(en, v, v.time!, '07:31', now), 'Departing now · 07:31');
         expect(nextStopLabel(ja, v, v.time!, '07:31', now), 'まもなく出発 · 07:31');
       }
-      final now = visitAt(catalog, 1, at(7, 32));
-      expect(nextStopLabel(en, now, now.time!, '07:31', at(7, 32)), 'Departing now · 07:31');
-      expect(nextStopLabel(ja, now, now.time!, '07:31', at(7, 32)), 'まもなく出発 · 07:31');
-      expect(visitAt(catalog, 1, at(7, 33, 1)).kind, VisitKind.passed);
+      final now = visitAt(catalog, 1, at(7, 31, 10));
+      expect(nextStopLabel(en, now, now.time!, '07:31', at(7, 31, 10)), 'Departing now · 07:31');
+      expect(nextStopLabel(ja, now, now.time!, '07:31', at(7, 31, 10)), 'まもなく出発 · 07:31');
+      expect(visitAt(catalog, 1, at(7, 31, 16)).kind, VisitKind.passed);
       expect(en.statusEtaDepartSoon('Shin-Kobe Station'), 'Departs from Shin-Kobe Station soon');
       expect(ja.statusEtaDepartSoon('新神戸駅'), 'まもなく新神戸駅を出発します');
     });
@@ -229,10 +230,10 @@ void main() {
       final op = catalog.operator(opId);
       final cases = <(int, DateTime, String, String)>[
         // Sannomiya 07:39, leaves 07:40: due now by the timetable, never arriving.
-        (3, at(7, 40, 30), '07:39 · now by the timetable', '07:39 · 時刻表では まもなく'),
+        (3, at(7, 40, 10), '07:39 · now by the timetable', '07:39 · 時刻表では まもなく'),
         // Shin-Kobe leaves 07:31.
         (1, at(7, 20), 'Departs 07:31 · in 11 min', '07:31 発 · あと11分'),
-        (1, at(7, 32), 'Departs 07:31 · now by the timetable', '07:31 発 · 時刻表では まもなく'),
+        (1, at(7, 31, 10), 'Departs 07:31 · now by the timetable', '07:31 発 · 時刻表では まもなく'),
         // Within 3 min (D2): soon by the timetable.
         (3, at(7, 36), '07:39 · now by the timetable', '07:39 · 時刻表では まもなく'),
         // Gone, no more buses today: the last bus by the timetable, its
@@ -447,7 +448,7 @@ void main() {
     });
 
     testWidgets('timetable only, over: reached its last stop by the timetable, then the next trip (#83)', (tester) async {
-      // 07:57: the 07:30 trip was due at the school at 07:55; 2 min later
+      // 07:58: the 07:30 trip was due at the school at 07:55; 15 s later
       // it is over and the 08:10 trip is next.
       await pumpApp(tester, api: FakeApi(joined: true), now: kobe(7, 58));
       await openRoute(tester);

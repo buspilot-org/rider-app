@@ -93,7 +93,7 @@ void main() {
 
     test('gone after it: passed at its stop, then off the list once the trip is over', () {
       final catalog = lateCatalog();
-      // Shin-Kobe at 00:30: gone 2 min after; the bus is still on its way
+      // Shin-Kobe at 00:30: gone 15 s after; the bus is still on its way
       // (School at 00:55), so the trip stays, passed.
       final at0033 = visits(catalog, 1, jst(25, 0, 33));
       expect(_id(at0033.first), '$late2430@2026-11-24');

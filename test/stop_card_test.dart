@@ -160,7 +160,7 @@ void main() {
     expect(find.text('5 min by the timetable'), findsOneWidget);
     expect(find.text('Not started'), findsNothing);
 
-    await _pump(tester, const [], now: kobe(7, 47), seq: 4);
+    await _pump(tester, const [], now: kobe(7, 45).add(const Duration(seconds: 10)), seq: 4);
     expect(find.text('07:45'), findsOneWidget);
     expect(find.text('Now by the timetable'), findsOneWidget);
     expect(find.text('Arriving now'), findsNothing);
