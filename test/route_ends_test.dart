@@ -133,7 +133,7 @@ void main() {
         expect([for (final x in passed) x.icon], [for (final x in plain) x.icon]);
       });
 
-      test('opacity: full ahead, muted when passed, my stop less muted', () {
+      test('opacity: full ahead, muted when passed, my stop and the ends less muted', () {
         final m = mapStopMarkers(
           stopIds: ['a', 'b', 'c', 'd', 'e'],
           sequences: seqs(5),
@@ -142,7 +142,8 @@ void main() {
           passed: {1, 2, 3},
         );
         double at(int i) => stopMarkerOpacity(m.firstWhere((x) => x.index == i));
-        expect(at(0), passedStopOpacity);
+        // The start keeps its 「始発」 label readable.
+        expect(at(0), passedMyStopOpacity);
         expect(at(1), passedStopOpacity);
         expect(at(2), passedMyStopOpacity);
         expect(at(3), 1);

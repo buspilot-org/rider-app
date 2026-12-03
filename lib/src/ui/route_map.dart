@@ -138,15 +138,16 @@ typedef MapStopMarker = ({int index, String icon, RouteEnd? end, bool mine, bool
 /// greys passed stops, but still visible on the light and the dark map.
 const passedStopOpacity = 0.4;
 
-/// Opacity of a passed "my stop" marker (#101): a little muted, so the
-/// rider's own stop stays recognisable.
+/// Opacity of a passed "my stop" or end marker (#101): a little muted, so
+/// the rider's own stop stays recognisable and the 「始発」/「終点」 label
+/// painted into an end marker stays readable.
 const passedMyStopOpacity = 0.75;
 
 /// The icon opacity of [marker] on the map (#101): full until the bus has
-/// passed the stop, then muted ("my stop" less so).
+/// passed the stop, then muted ("my stop" and the ends less so).
 double stopMarkerOpacity(MapStopMarker marker) {
   if (!marker.passed) return 1;
-  return marker.mine ? passedMyStopOpacity : passedStopOpacity;
+  return marker.mine || marker.end != null ? passedMyStopOpacity : passedStopOpacity;
 }
 
 /// The stop markers of a pattern ([stopIds] and [sequences] in route order):
