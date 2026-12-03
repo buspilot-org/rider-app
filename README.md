@@ -218,15 +218,22 @@ if it fails to start) the app works without push.
 The engine's messages are described in buspilot-org/server
 `engine/README.md` ("Push message format"). The app:
 
-- creates the Android channels `arrival_alerts` and `trip_changes`, named in
-  the app's language (`MainActivity.kt`);
+- creates the Android channels `arrival_alerts`, `trip_changes` and `news`
+  (news makes a sound but does not pop up), named in the app's language
+  (`MainActivity.kt`);
 - shows an alert that arrives in the foreground in a snack bar, with a button
   to the stop;
 - opens the route (or live trip) at the stop and trip of a tapped
   notification, also when the notification started the app;
+- news posts the operator sends as a notification (`type` `post`,
+  server#136): a tap opens the news, scrolled to the post and outlined (shown
+  even if its category is hidden in the list). The category filter is on this
+  phone only, so it hides the snack bar in the foreground, but the system
+  still shows the notification in the background;
 - keeps `device.language` current (the server writes the text in it) and
   registers again when the engine cleared an invalid `push_token`;
-- ignores messages with a `v` other than `1` and unknown `kind` values.
+- ignores messages with a `v` other than `1`, unknown types and unknown `kind`
+  values.
 
 **Open timetables (find a bus):** with `ENGINE_URL` set, the app downloads
 the public area files (`GET <engine>/v1/public/areas`, then

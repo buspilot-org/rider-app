@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,20 +10,52 @@ import 'widgets.dart';
 
 /// Announcements from the operators (newest first) and their links.
 class NewsScreen extends StatefulWidget {
-  const NewsScreen({super.key});
+  const NewsScreen({super.key, this.highlightPostId});
+
+  /// A post to scroll to and mark (a tapped news notification). Shown even
+  /// when its category is hidden in the list.
+  final String? highlightPostId;
 
   @override
   State<NewsScreen> createState() => _NewsScreenState();
 }
 
 class _NewsScreenState extends State<NewsScreen> {
+  final _highlightKey = GlobalKey();
+  final _scroll = ScrollController();
+
   @override
   void initState() {
     super.initState();
     // Opening the screen marks everything read.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) AppScope.read(context).markNewsRead();
+      if (!mounted) return;
+      AppScope.read(context).markNewsRead();
+      if (widget.highlightPostId != null) unawaited(_scrollToHighlight());
     });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// The list builds only cards near the screen: page down until the
+  /// highlighted card is built, then bring it into view.
+  Future<void> _scrollToHighlight() async {
+    for (var i = 0; i < 50 && mounted; i++) {
+      final card = _highlightKey.currentContext;
+      if (card != null && card.mounted) {
+        await Scrollable.ensureVisible(card, alignment: 0.1);
+        return;
+      }
+      if (!_scroll.hasClients) return;
+      final pos = _scroll.position;
+      if (pos.pixels >= pos.maxScrollExtent) return;
+      _scroll.jumpTo((pos.pixels + pos.viewportDimension).clamp(0, pos.maxScrollExtent));
+      await WidgetsBinding.instance.endOfFrame;
+    }
   }
 
   @override
@@ -29,7 +63,16 @@ class _NewsScreenState extends State<NewsScreen> {
     final state = AppScope.of(context);
     final l = context.l10n;
     final catalog = state.catalog;
-    final posts = state.shownPosts;
+    final shown = state.shownPosts;
+    // The tapped post, also when its category is hidden (newest first, as the list).
+    final highlight = widget.highlightPostId;
+    final posts = highlight == null || shown.any((p) => p.id == highlight)
+        ? shown
+        : [
+            for (final p in catalog.posts)
+              if (p.id == highlight || shown.contains(p)) p,
+          ];
+    // Hidden: not shown at all (the tapped post is shown).
     final hiddenCount = catalog.posts.length - posts.length;
     final withLinks = catalog.operators.where((o) => o.links.isNotEmpty).toList();
 
@@ -59,11 +102,17 @@ class _NewsScreenState extends State<NewsScreen> {
       body: RefreshIndicator(
         onRefresh: state.refresh,
         child: ListView(
+          controller: _scroll,
           children: [
             const UpdatedLine(),
             if (posts.isEmpty)
               ListTile(leading: const Icon(Icons.inbox_outlined), title: Text(l.newsEmpty)),
-            for (final p in posts) _PostCard(post: p),
+            for (final p in posts)
+              _PostCard(
+                key: p.id == highlight ? _highlightKey : null,
+                post: p,
+                highlighted: p.id == highlight,
+              ),
             if (hiddenCount > 0)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -104,8 +153,11 @@ class _NewsScreenState extends State<NewsScreen> {
 }
 
 class _PostCard extends StatelessWidget {
-  const _PostCard({required this.post});
+  const _PostCard({super.key, required this.post, this.highlighted = false});
   final Post post;
+
+  /// The post of a tapped notification: outlined in the brand colour.
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +170,12 @@ class _PostCard extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Card(
+      shape: highlighted
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: theme.colorScheme.primary, width: 2),
+            )
+          : null,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

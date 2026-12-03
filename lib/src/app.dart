@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWid
 import 'package:material_ui/material_ui.dart';
 
 import 'data/invite_link.dart';
+import 'data/models.dart' show parsePostCategory;
 import 'data/public_link.dart';
 import 'l10n/app_localizations.dart';
 import 'push/push_alert.dart';
@@ -14,6 +15,7 @@ import 'ui/home_screen.dart';
 import 'ui/join_screen.dart';
 import 'ui/language_screen.dart';
 import 'ui/live_trip_screen.dart';
+import 'ui/news_screen.dart';
 import 'ui/public_link_screen.dart';
 import 'ui/route_screen.dart';
 import 'ui/splash.dart';
@@ -127,6 +129,10 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
     // Not before start or after "delete my data" (signed out).
     if (!state.isReady) return;
     unawaited(state.refresh());
+    // News of a category the rider hid in the list: no banner either. The
+    // system still shows it when the app is in the background (the filter
+    // is on this phone only; server#136).
+    if (alert.kind == AlertKind.news && state.hiddenCategories.contains(parsePostCategory(alert.category))) return;
     final context = _navigator.currentContext;
     final messenger = _messenger.currentState;
     final text = [?alert.title, ?alert.body].join('\n');
@@ -159,6 +165,16 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
     if (alert.kind == AlertKind.followNotice) {
       await state.refresh();
       _navigator.currentState?.popUntil((r) => r.isFirst);
+      return;
+    }
+    // A news post: the news, scrolled to the post. Fresh data first, the
+    // post may be newer than the catalog.
+    if (alert.kind == AlertKind.news) {
+      await state.refresh();
+      if (!state.isReady) return;
+      final nav = _navigator.currentState;
+      nav?.popUntil((r) => r.isFirst);
+      unawaited(nav?.push(MaterialPageRoute(builder: (_) => NewsScreen(highlightPostId: alert.postId))));
       return;
     }
     Widget? screen() {

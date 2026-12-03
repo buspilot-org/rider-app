@@ -10,6 +10,7 @@ import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/push/push_alert.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:buspilot_rider/src/ui/live_trip_screen.dart';
+import 'package:buspilot_rider/src/ui/news_screen.dart';
 import 'package:buspilot_rider/src/ui/route_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -142,7 +143,7 @@ void main() {
       expect(PushAlert.fromData(_alertData(v: '2')), isNull);
       expect(PushAlert.fromData({..._alertData(), 'v': null}), isNull);
       expect(PushAlert.fromData(_alertData(kind: 'boarding')), isNull);
-      expect(PushAlert.fromData({..._alertData(), 'type': 'post'}), isNull);
+      expect(PushAlert.fromData({..._alertData(), 'type': 'something_later'}), isNull);
       for (final k in ['arrived', 'passed', 'delayed', 'cancelled']) {
         expect(PushAlert.fromData(_alertData(kind: k)), isNotNull);
       }
@@ -258,10 +259,12 @@ void main() {
       expect(push.channels, {
         arrivalAlertsChannel: 'Arrival alerts',
         tripChangesChannel: 'Delays and cancellations',
+        newsChannel: 'News',
       });
       await tester.runAsync(() => state.setLanguage('ja'));
       await tester.pumpAndSettle();
       expect(push.channels[arrivalAlertsChannel], '到着のお知らせ');
+      expect(push.channels[newsChannel], 'お知らせ');
     });
 
     test('registers again after the engine cleared the push token', () async {
@@ -425,6 +428,93 @@ void main() {
       expect(find.text('2 announcements hidden'), findsOneWidget);
       expect(state.store.hiddenCategories, {PostCategory.general});
       expect(state.shownPosts.map((p) => p.id), ['p1']);
+    });
+
+    Map<String, String> newsData({String postId = 'p2', String category = 'general'}) => {
+      'v': '1',
+      'type': 'post',
+      'post_id': postId,
+      'operator_id': opId,
+      'route_id': '',
+      'category': category,
+      'published_at': '2026-11-22T09:00:00.000Z',
+    };
+
+    test('news pushes (server#136) parse; without a post or operator they are ignored', () {
+      final a = PushAlert.fromData(newsData(category: 'cancellation'), title: 'T', body: 'B')!;
+      expect(a.kind, AlertKind.news);
+      expect(a.postId, 'p2');
+      expect(a.operatorId, opId);
+      expect(a.routeId, isNull);
+      expect(a.category, 'cancellation');
+      expect(a.title, 'T');
+      expect(PushAlert.fromData({...newsData(), 'post_id': ''}), isNull);
+      expect(PushAlert.fromData({...newsData()}..remove('operator_id')), isNull);
+      expect(PushAlert.fromData({...newsData(), 'v': '2'}), isNull);
+    });
+
+    testWidgets('a tapped news notification opens the news at the post, even in a hidden category', (tester) async {
+      phoneSize(tester);
+      final push = FakePush();
+      final api = FakeApi(joined: true)
+        ..posts = [
+          post('p1', 'cancellation', 'No bus on Friday', '2026-11-22T10:00:00Z'),
+          post('p2', 'general', 'Lost and found', '2026-11-22T09:00:00Z'),
+        ];
+      final state = await pumpApp(tester, api: api, push: push);
+      await state.setCategoryHidden(PostCategory.general, true);
+      push.opened.add(PushAlert.fromData(newsData())!);
+      await tester.pumpAndSettle();
+      final screen = tester.widget<NewsScreen>(find.byType(NewsScreen));
+      expect(screen.highlightPostId, 'p2');
+      expect(find.text('Lost and found'), findsOneWidget);
+      expect(find.text('No bus on Friday'), findsOneWidget);
+      // The tapped post is shown, so it does not count as hidden.
+      expect(find.textContaining('hidden'), findsNothing);
+    });
+
+    testWidgets('the tapped post far down a long list is scrolled into view', (tester) async {
+      phoneSize(tester);
+      final push = FakePush();
+      final api = FakeApi(joined: true)
+        ..posts = [
+          for (var i = 0; i < 60; i++)
+            post('n$i', 'general', 'Notice $i', DateTime.utc(2026, 11, 22, 10).subtract(Duration(minutes: i)).toIso8601String()),
+        ];
+      await pumpApp(tester, api: api, push: push);
+      push.opened.add(PushAlert.fromData(newsData(postId: 'n55'))!);
+      await tester.pumpAndSettle();
+      expect(find.text('Notice 55').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('the news notification that started the app opens the news', (tester) async {
+      final push = FakePush()..initial = PushAlert.fromData(newsData())!;
+      final api = FakeApi(joined: true)..posts = [post('p2', 'general', 'Lost and found', '2026-11-22T09:00:00Z')];
+      await pumpApp(tester, api: api, push: push);
+      await tester.pumpAndSettle();
+      expect(find.byType(NewsScreen), findsOneWidget);
+    });
+
+    testWidgets('news in the foreground: a snack bar, unless the rider hid the category', (tester) async {
+      phoneSize(tester);
+      final push = FakePush();
+      final api = FakeApi(joined: true)..posts = [post('p2', 'general', 'Lost and found', '2026-11-22T09:00:00Z')];
+      final state = await pumpApp(tester, api: api, push: push);
+      push.foreground.add(PushAlert.fromData(newsData(category: 'cancellation'), title: 'No bus', body: 'Friday')!);
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('No bus\nFriday'), findsOneWidget);
+      await tester.tap(find.text('Show'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NewsScreen), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await state.setCategoryHidden(PostCategory.general, true);
+      push.foreground.add(PushAlert.fromData(newsData(), title: 'Lost', body: 'Umbrella')!);
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('Lost\nUmbrella'), findsNothing);
     });
 
     test('hidden categories do not count as unread', () async {

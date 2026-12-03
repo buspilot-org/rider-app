@@ -162,6 +162,8 @@
 
   "channelArrivalAlerts": "Arrival alerts",
   "channelTripChanges": "Delays and cancellations",
+  "channelNews": "News",
+  "@channelNews": {"description": "Android notification channel for announcements the operator sends as a notification (server#136). Shown in the phone's notification settings."},
   "alertShow": "Show",
   "postCategoryCancellation": "Cancellation",
   "postCategoryDelay": "Running late",
