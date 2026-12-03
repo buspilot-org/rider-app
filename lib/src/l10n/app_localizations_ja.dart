@@ -998,7 +998,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get timetableNote =>
-      'Buspilot では時刻表だけを表示しています。時刻は予定の時刻で、バスの位置や遅れは表示されません。';
+      'Buspilot では時刻表だけを表示しています。時刻は予定の時刻です。バスの位置は時刻表から計算した目安で、遅れは分かりません。';
 
   @override
   String rideDepart(String time) {
@@ -1238,4 +1238,32 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get timetableAbout => '時刻表について';
+
+  @override
+  String statusTimetableBetween(String from, String to) {
+    return '時刻表では いま$fromと$toの間';
+  }
+
+  @override
+  String statusTimetableAtStop(String stop) {
+    return '時刻表では いま$stopに停車中';
+  }
+
+  @override
+  String statusTimetableEtaTo(String stop, int minutes) {
+    return '時刻表では $stopまで あと$minutes分';
+  }
+
+  @override
+  String statusTimetableDue(String stop) {
+    return '時刻表では まもなく$stop';
+  }
+
+  @override
+  String statusTimetableDepartSoon(String stop) {
+    return '時刻表では まもなく$stopを出発';
+  }
+
+  @override
+  String get mapEstimateLabel => '時刻表での位置（目安）';
 }

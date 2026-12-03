@@ -257,3 +257,80 @@ Future<Uint8List> paintChevron(Color color) async {
     image.dispose();
   }
 }
+
+/// The bus of a timetable-only trip where it should be by the timetable
+/// (rider-app#80): the size of the live bus tile, but hollow and
+/// semi-transparent (an outline in the brand colour, a yamabuki ring in the middle),
+/// so it never looks like a live position. No ETA label, no badge. With
+/// [label] (「時刻表での位置（目安）」) under it, in the text colour with a
+/// halo in [casing]. Symmetric around the bus, as [paintBusMarker].
+Future<Uint8List> paintEstimatedBusMarker({
+  required BuspilotColors colors,
+  required Color casing,
+  String? label,
+}) async {
+  const tileHalf = 18.0;
+  final fill = label == null ? null : _text(label, 12, colors.text);
+  final halo = label == null
+      ? null
+      : (TextPainter(
+          text: TextSpan(
+            text: label,
+            style: (fill!.text! as TextSpan).style!.copyWith(
+              color: null,
+              foreground: Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 3
+                ..strokeJoin = StrokeJoin.round
+                ..color = casing,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout());
+  const gap = 4.0;
+  final hx = math.max(tileHalf + 2, (fill?.width ?? 0) / 2 + 3).ceilToDouble();
+  final hy = (tileHalf + 2 + (fill == null ? 0 : gap + fill.height + 2)).ceilToDouble();
+
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)
+    ..scale(busMarkerPixelRatio)
+    ..translate(hx, hy);
+  final tile = RRect.fromRectAndRadius(
+    Rect.fromCenter(center: Offset.zero, width: 2 * tileHalf, height: 2 * tileHalf),
+    const Radius.circular(10),
+  );
+  canvas.drawRRect(tile, Paint()..color = casing.withValues(alpha: 0.7));
+  canvas.drawRRect(
+    tile,
+    Paint()
+      ..color = colors.primary.withValues(alpha: 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3,
+  );
+  // The ring in yamabuki, as the hollow bus in the stop list.
+  canvas.drawCircle(
+    Offset.zero,
+    7,
+    Paint()
+      ..color = colors.accent
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3,
+  );
+  if (fill != null && halo != null) {
+    final at = Offset(-fill.width / 2, tileHalf + gap);
+    halo.paint(canvas, at);
+    fill.paint(canvas, at);
+  }
+  fill?.dispose();
+  halo?.dispose();
+  final picture = recorder.endRecording();
+  final image = await picture.toImage((2 * hx * busMarkerPixelRatio).round(), (2 * hy * busMarkerPixelRatio).round());
+  picture.dispose();
+  try {
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    return bytes!.buffer.asUint8List();
+  } finally {
+    image.dispose();
+  }
+}

@@ -170,7 +170,8 @@ void main() {
 
     testWidgets('several routes at the stop: checkboxes, at least one', (tester) async {
       final api = FakeApi(joined: true)..withSecondRoute = true;
-      await pumpApp(tester, api: api);
+      // Before the 07:30 trip: the whole stop list (no compact list).
+      await pumpApp(tester, api: api, now: DateTime.utc(2026, 11, 22, 22, 0));
       await _openStop(tester, 2);
       await _tap(tester, find.byKey(const Key('follow-more')));
       await _tap(tester, find.byKey(const Key('buses-some')));

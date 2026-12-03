@@ -372,7 +372,7 @@
   "timetableIn": "{minutes} min by the timetable",
   "@timetableIn": {"placeholders": {"minutes": {"type": "int"}}},
   "timetableNow": "Now by the timetable",
-  "timetableNote": "Buspilot shows the timetable only. Times are as planned; where the bus is and delays are not shown.",
+  "timetableNote": "Buspilot shows the timetable only. Times are as planned. The bus on the map is an estimate from the timetable; delays are not known.",
   "rideDepart": "{time} dep.",
   "@rideDepart": {"placeholders": {"time": {"type": "String"}}},
   "rideArrive": "{time} arr. {stop}",
@@ -459,5 +459,16 @@
   "@statusTimetableRunning": {"placeholders": {"time": {"type": "String"}}},
   "statusTimetableOver": "By the timetable, this trip reached its last stop at {time}",
   "@statusTimetableOver": {"placeholders": {"time": {"type": "String"}}},
-  "timetableAbout": "About the timetable"
+  "timetableAbout": "About the timetable",
+  "statusTimetableBetween": "By the timetable, between {from} and {to} now",
+  "@statusTimetableBetween": {"placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
+  "statusTimetableAtStop": "By the timetable, at {stop} now",
+  "@statusTimetableAtStop": {"placeholders": {"stop": {"type": "String"}}},
+  "statusTimetableEtaTo": "{stop} in {minutes} min by the timetable",
+  "@statusTimetableEtaTo": {"placeholders": {"stop": {"type": "String"}, "minutes": {"type": "int"}}},
+  "statusTimetableDue": "{stop} due now by the timetable",
+  "@statusTimetableDue": {"placeholders": {"stop": {"type": "String"}}},
+  "statusTimetableDepartSoon": "Departing {stop} now by the timetable",
+  "@statusTimetableDepartSoon": {"placeholders": {"stop": {"type": "String"}}},
+  "mapEstimateLabel": "Timetable position (estimate)"
 }

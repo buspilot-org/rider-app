@@ -111,7 +111,8 @@ void main() {
 
   testWidgets('stop list: Start and Destination tags on the first and last row only', (tester) async {
     final handle = tester.ensureSemantics();
-    await pumpApp(tester, api: FakeApi(joined: true));
+    // Before the 07:30 trip: the whole stop list (no compact list).
+    await pumpApp(tester, api: FakeApi(joined: true), now: DateTime.utc(2026, 11, 22, 22, 0));
     await tester.tap(find.text('Morning route A'));
     await tester.pumpAndSettle();
     expect(find.text('Start'), findsOneWidget);
@@ -122,7 +123,7 @@ void main() {
   });
 
   testWidgets('stop list in Japanese: 始発 and 終点', (tester) async {
-    await pumpApp(tester, api: FakeApi(joined: true), language: 'ja');
+    await pumpApp(tester, api: FakeApi(joined: true), language: 'ja', now: DateTime.utc(2026, 11, 22, 22, 0));
     await tester.tap(find.text('朝便A'));
     await tester.pumpAndSettle();
     expect(find.text('始発'), findsOneWidget);

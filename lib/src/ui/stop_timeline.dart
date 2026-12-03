@@ -45,8 +45,12 @@ double travelledPosition(List<TimelineStop> stops, DateTime now) {
   final visits = [for (final s in stops) s.visit];
   final progress = busProgress(visits, now);
   if (progress != null) return progress.position;
-  final phase = visits.firstWhere((v) => v != null, orElse: () => null)?.tripPhase;
-  return phase == TripPhase.finished ? stops.length.toDouble() : -1;
+  final first = visits.firstWhere((v) => v != null, orElse: () => null);
+  if (first?.tripPhase == TripPhase.finished) return stops.length.toDouble();
+  // A timetable-only trip whose last stop is gone: over by the timetable.
+  final last = visits.lastWhere((v) => v != null, orElse: () => null);
+  if (first != null && first.timetableOnly && last?.kind == VisitKind.passed) return stops.length.toDouble();
+  return -1;
 }
 
 /// The plain-words status above the stop list (brand voice: calm, with a
@@ -83,12 +87,18 @@ class RouteStatusLine extends StatelessWidget {
         // the timetable, and once it is over (the last stop is gone, 2 min
         // after its arrival).
         final start = first.time ?? first.scheduled;
-        final last = visits.last;
+        final last = visits.lastWhere((v) => v != null, orElse: () => null);
         final end = last?.scheduled;
         if (last != null && last.kind == VisitKind.passed && end != null) {
           headline = l.statusTimetableOver(formatTime(end, operator));
         } else if (start != null && start.isAfter(now)) {
           headline = l.statusBeforeStart(formatTime(start, operator));
+        } else if (timetableProgress(visits, now) case final p?) {
+          // Where the bus should be (rider-app#80), as the hollow dot.
+          headline = p.atStop
+              ? l.statusTimetableAtStop(stops[p.from].name)
+              : l.statusTimetableBetween(stops[p.from].name, stops[(p.from + 1).clamp(0, stops.length - 1)].name);
+          detail = _timetableDetail(l, visits, now, p);
         } else {
           headline = l.statusTimetableRunning(start == null ? '' : formatTime(start, operator));
         }
@@ -177,6 +187,33 @@ class RouteStatusLine extends StatelessWidget {
       ),
     );
   }
+
+  /// How long by the timetable to the rider's stop ahead, else the next stop
+  /// (past the one the bus is held at, which the headline already names).
+  String? _timetableDetail(AppLocalizations l, List<Visit?> visits, DateTime now, BusProgress p) {
+    var next = nextStopIndex(visits);
+    if (next < 0) return null;
+    if (p.atStop && next == p.from && !stops[next].followed) {
+      final after = visits.indexWhere((v) => v != null, next + 1);
+      if (after >= 0) next = after;
+    }
+    var target = next;
+    for (var i = next; i < stops.length; i++) {
+      if (stops[i].followed) {
+        target = i;
+        break;
+      }
+    }
+    final v = visits[target];
+    final time = v?.time ?? v?.scheduled;
+    if (v == null || time == null) return null;
+    final name = stops[target].name;
+    final minutes = minutesUntil(time, now);
+    if (minutes <= soonWithinMinutes) {
+      return v.origin ? l.statusTimetableDepartSoon(name) : l.statusTimetableDue(name);
+    }
+    return l.statusTimetableEtaTo(name, minutes);
+  }
 }
 
 /// One stop on a route or live trip: the line (travelled part solid in the
@@ -199,6 +236,7 @@ class StopTimelineRow extends StatelessWidget {
     required this.now,
     required this.onOpen,
     this.loop = false,
+    this.estimate = false,
   });
 
   /// This stop's place in the list (0-based).
@@ -225,6 +263,11 @@ class StopTimelineRow extends StatelessWidget {
   /// The route is a loop (the first and last stop are the same stop): the
   /// first and last row get the "start and end" symbol.
   final bool loop;
+
+  /// [travelled] is where the bus should be by the timetable, not where it
+  /// is (rider-app#80): the bus is a hollow ring and the travelled line
+  /// dashed, never the live look.
+  final bool estimate;
 
   @override
   Widget build(BuildContext context) {
@@ -330,6 +373,7 @@ class StopTimelineRow extends StatelessWidget {
                       bus: busHere ? offset : null,
                       busColor: busStale ? bp.unknown : bp.accent,
                       busRing: bp.text.withValues(alpha: 0.25),
+                      estimate: estimate,
                     ),
                   ),
                 ),
@@ -445,6 +489,7 @@ class _LinePainter extends CustomPainter {
     required this.bus,
     required this.busColor,
     required this.busRing,
+    this.estimate = false,
   });
 
   final Color color;
@@ -464,6 +509,7 @@ class _LinePainter extends CustomPainter {
   final double? bus;
   final Color busColor;
   final Color busRing;
+  final bool estimate;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -474,6 +520,14 @@ class _LinePainter extends CustomPainter {
       ..strokeCap = StrokeCap.butt;
     void segment(double from, double to, double done) {
       final split = from + (to - from) * done;
+      if (estimate) {
+        // By the timetable: the light line below, dashes on it.
+        canvas.drawLine(Offset(x, from), Offset(x, to), line..color = rest);
+        for (var y = from; y < split; y += 8) {
+          canvas.drawLine(Offset(x, y), Offset(x, (y + 5).clamp(from, split)), line..color = color);
+        }
+        return;
+      }
       canvas.drawLine(Offset(x, from), Offset(x, split), line..color = color);
       canvas.drawLine(Offset(x, split), Offset(x, to), line..color = rest);
     }
@@ -495,7 +549,19 @@ class _LinePainter extends CustomPainter {
       final c = Offset(x, y);
       canvas.drawCircle(c, 10, Paint()..color = busRing);
       canvas.drawCircle(c, 9, Paint()..color = surface);
-      canvas.drawCircle(c, 6, Paint()..color = busColor);
+      if (estimate) {
+        // Hollow: where the bus should be, not where it is.
+        canvas.drawCircle(
+          c,
+          5,
+          Paint()
+            ..color = busColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3,
+        );
+      } else {
+        canvas.drawCircle(c, 6, Paint()..color = busColor);
+      }
     }
   }
 
@@ -604,6 +670,7 @@ class _LinePainter extends CustomPainter {
       old.bus != bus ||
       old.busColor != busColor ||
       old.busRing != busRing ||
+      old.estimate != estimate ||
       old.passedFill != passedFill ||
       old.followedFill != followedFill ||
       old.end != end ||

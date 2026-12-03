@@ -152,3 +152,29 @@ class MeasuredLine {
     return from + ((to ?? from) - from) * (travelled - i).clamp(0.0, 1.0);
   }
 }
+
+/// Where a timetable-only bus should be on the map (rider-app#80), from
+/// [travelled] (stop units, see BusProgress) between [stops] (in route
+/// order, null where unknown): along [line] where it has a shape and both
+/// stops are placed on it ([stopMeasures]), else on a straight line between
+/// the two stops. Null when the stop it comes from has no known place.
+LngLat? estimatedPosition({
+  required double travelled,
+  required List<LngLat?> stops,
+  MeasuredLine? line,
+  List<double?> stopMeasures = const [],
+}) {
+  // Before the start, or past the last stop (the trip is over): no bus.
+  if (travelled < 0 || travelled > stops.length - 1) return null;
+  final i = travelled.floor().clamp(0, stops.length - 1);
+  final share = (travelled - i).clamp(0.0, 1.0);
+  final a = stops[i];
+  if (a == null) return null;
+  final b = i + 1 < stops.length ? stops[i + 1] : null;
+  if (share == 0 || b == null) return a;
+  if (line != null && line.points.length >= 2 && i + 1 < stopMeasures.length) {
+    final from = stopMeasures[i], to = stopMeasures[i + 1];
+    if (from != null && to != null && to > from) return line.pointAt(from + (to - from) * share);
+  }
+  return LngLat(a.lng + (b.lng - a.lng) * share, a.lat + (b.lat - a.lat) * share);
+}

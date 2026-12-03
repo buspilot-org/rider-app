@@ -35,8 +35,10 @@ class RouteMap extends StatefulWidget {
     this.dataVersion,
     this.followedSequences = const {},
     this.travelled = -1,
+    this.estimate = false,
     this.follow = false,
     this.onFollowChanged,
+    this.onBusShown,
   });
 
   final BusRoute route;
@@ -78,6 +80,11 @@ class RouteMap extends StatefulWidget {
   /// there (the bus itself where its position is known) and light after.
   final double travelled;
 
+  /// The trip is timetable-only and [travelled] is where its bus should be
+  /// by the timetable (rider-app#80): a hollow marker there, along the shape
+  /// or straight between the stops, no ETA label, no travelled line.
+  final bool estimate;
+
   /// Follow mode (one control for the map and the stop list): the camera
   /// keeps the bus in view at the rider's zoom.
   final bool follow;
@@ -86,6 +93,11 @@ class RouteMap extends StatefulWidget {
   /// by hand only pauses the camera (the list keeps following), as in
   /// navigation apps; the control then brings the camera back to the bus.
   final ValueChanged<bool>? onFollowChanged;
+
+  /// Whether the map shows a bus (live or estimated) and so its follow
+  /// control, after each change; the stop list offers its own switch
+  /// otherwise (no map data, no place for the bus).
+  final ValueChanged<bool>? onBusShown;
 
   @override
   State<RouteMap> createState() => _RouteMapState();
@@ -203,6 +215,19 @@ class _RouteMapState extends State<RouteMap> {
   MapData? _data;
   VehiclePosition? _vehicle;
 
+  /// Where the timetable-only bus should be (rider-app#80), if shown.
+  LngLat? _estimated;
+
+  /// The estimated bus carries its label (first time per route).
+  bool? _estimateLabel;
+
+  /// Last reported to [RouteMap.onBusShown] (null: not yet, so a new map
+  /// always reports).
+  bool? _busShown;
+
+  /// The bus the camera follows: the live one, else the estimate.
+  LngLat? get _busPosition => _vehicle?.position ?? _estimated;
+
   /// The trip [_vehicle] belongs to.
   String? _vehicleTrip;
   bool _styleLoaded = false;
@@ -281,6 +306,7 @@ class _RouteMapState extends State<RouteMap> {
         old.etaMinutes != widget.etaMinutes ||
         old.delayMinutes != widget.delayMinutes ||
         old.travelled != widget.travelled ||
+        old.estimate != widget.estimate ||
         !setEquals(old.followedSequences, widget.followedSequences)) {
       _draw();
     }
@@ -597,11 +623,15 @@ class _RouteMapState extends State<RouteMap> {
     final v = _vehicle;
     final fresh = v != null && busMarkerFor(v, now: now, arriving: false) != 'assets/markers/bus-no-signal.png';
     if (line.points.length >= 2) {
-      final at = line.travelledDistance(
-        travelled: widget.travelled,
-        stopMeasures: measures,
-        vehicle: fresh && widget.tripInstanceId != null ? v.position : null,
-      );
+      // By the timetable nothing is known to be travelled: the line stays
+      // light, only the hollow bus moves.
+      final at = widget.estimate
+          ? 0.0
+          : line.travelledDistance(
+              travelled: widget.travelled,
+              stopMeasures: measures,
+              vehicle: fresh && widget.tripInstanceId != null ? v.position : null,
+            );
       final split = line.splitAt(at);
       await c.setGeoJsonSource(_srcRoute, _collection([_lineFeature(line.points)]));
       await c.setGeoJsonSource(_srcDone, _collection([if (split.done.length >= 2) _lineFeature(split.done)]));
@@ -616,6 +646,7 @@ class _RouteMapState extends State<RouteMap> {
       }
     }
     if (v != null) {
+      _setEstimated(null);
       final base = busMarkerFor(v, now: now, arriving: widget.arriving);
       await _addMarker(c, base);
       final icon = await _busIcon(c, base, bp, l);
@@ -628,17 +659,67 @@ class _RouteMapState extends State<RouteMap> {
       );
       // Not awaited: newer positions must not wait behind the animation.
       if (widget.follow && !_paused) unawaited(_centerOnBus(c).catchError((Object _) {}));
+    } else if (widget.estimate && widget.tripInstanceId == null) {
+      final p = estimatedPosition(travelled: widget.travelled, stops: positions, line: line, stopMeasures: measures);
+      _setEstimated(p);
+      if (p == null) {
+        await c.setGeoJsonSource(_srcBus, _collection(const []));
+        return;
+      }
+      final icon = await _estimateIcon(c, bp, l);
+      if (!mounted || gen != _styleGen) return;
+      await c.setGeoJsonSource(
+        _srcBus,
+        _collection([
+          _pointFeature(p, {'icon': icon, 'z': 1}),
+        ]),
+      );
+      if (widget.follow && !_paused) unawaited(_centerOnBus(c).catchError((Object _) {}));
     } else {
+      _setEstimated(null);
       await c.setGeoJsonSource(_srcBus, _collection(const []));
     }
   }
 
+  /// Sets the estimated bus; rebuilds when the follow control comes or goes.
+  void _setEstimated(LngLat? p) {
+    final had = _estimated != null;
+    _estimated = p;
+    if (had != (p != null) && mounted) setState(() {});
+  }
+
+  /// The hollow marker of the estimated bus, with its label the first time
+  /// per route (and for as long as this map is open then).
+  Future<String> _estimateIcon(MapLibreMapController c, BuspilotColors bp, AppLocalizations l) async {
+    final store = AppScope.read(context).store;
+    final routeId = widget.route.id;
+    _estimateLabel ??= !store.estimateLabelSeen(routeId);
+    final label = _estimateLabel! ? l.mapEstimateLabel : null;
+    final name = 'estimate|$_dark|${label ?? ''}';
+    if (_images.add(name)) {
+      try {
+        final bytes = await paintEstimatedBusMarker(
+          colors: bp,
+          casing: _dark ? bp.background : const Color(0xFFFFFFFF),
+          label: label,
+        );
+        await c.addImage(name, bytes, false, busMarkerPixelRatio);
+      } catch (_) {
+        _images.remove(name);
+        rethrow;
+      }
+    }
+    // Seen once it is on the map.
+    if (label != null) unawaited(store.setEstimateLabelSeen(routeId));
+    return name;
+  }
+
   /// Moves the camera to the bus, keeping the zoom.
   Future<void> _centerOnBus(MapLibreMapController c) async {
-    final v = _vehicle;
-    if (v == null) return;
+    final p = _busPosition;
+    if (p == null) return;
     // No duration: iOS would fly (zoom out and in) on longer moves.
-    await c.animateCamera(CameraUpdate.newLatLng(LatLng(v.position.lat, v.position.lng)));
+    await c.animateCamera(CameraUpdate.newLatLng(LatLng(p.lat, p.lng)));
   }
 
   void _setFollow(bool on) => widget.onFollowChanged?.call(on);
@@ -764,7 +845,11 @@ class _RouteMapState extends State<RouteMap> {
         // otherwise), so the control is too.
         // Always a Stack, so the map view is not rebuilt when the control
         // comes and goes.
-        final showFollow = _vehicle != null && widget.tripInstanceId != null;
+        final showFollow = (_vehicle != null && widget.tripInstanceId != null) || _estimated != null;
+        if (showFollow != _busShown) {
+          _busShown = showFollow;
+          WidgetsBinding.instance.addPostFrameCallback((_) => widget.onBusShown?.call(showFollow));
+        }
         final l = context.l10n;
         return Stack(
           children: [

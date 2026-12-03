@@ -83,7 +83,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('card-timetable')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('timetable-note')), findsOneWidget);
-      expect(find.text('Buspilot では時刻表だけを表示しています。時刻は予定の時刻で、バスの位置や遅れは表示されません。'), findsOneWidget);
+      expect(find.text('Buspilot では時刻表だけを表示しています。時刻は予定の時刻です。バスの位置は時刻表から計算した目安で、遅れは分かりません。'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('timetable-note-ok')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('timetable-note')), findsNothing);
@@ -347,11 +347,12 @@ void main() {
       const key = '$late2430@2026-11-24';
       await headline(tester, catalog, jst(25, 0, 20), key);
       expect(find.text('Leaves at 00:30'), findsOneWidget);
+      // Sannomiya 00:39 is gone at 00:41: the bus waits there (#80, D10).
       await headline(tester, catalog, jst(25, 0, 40), key);
-      expect(find.text('Running by the timetable (00:30 trip)'), findsOneWidget);
+      expect(find.text('By the timetable, at s3 now'), findsOneWidget);
       // Due at the last stop 00:55, over 2 min later.
       await headline(tester, catalog, jst(25, 0, 56), key);
-      expect(find.text('Running by the timetable (00:30 trip)'), findsOneWidget);
+      expect(find.text('By the timetable, at s5 now'), findsOneWidget);
       // Over: the trip of the same day, due at the last stop 07:55.
       await headline(tester, catalog, jst(25, 7, 58), '$trip0730@2026-11-25');
       expect(find.text('By the timetable, this trip reached its last stop at 07:55'), findsOneWidget);
