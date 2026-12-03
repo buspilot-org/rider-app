@@ -643,9 +643,13 @@ class FakeApi implements BuspilotApi {
     subscriptions.clear();
   }
 
+  /// When set, deleteMyData waits for it (to act while the server deletes).
+  Completer<void>? deleteGate;
+
   @override
   Future<void> deleteMyData() async {
     _check();
+    if (deleteGate != null) await deleteGate!.future;
     calls.add('deleteMyDevice');
     deviceDeleted = true;
     pushToken = null;

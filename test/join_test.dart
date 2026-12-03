@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:buspilot_rider/src/data/api.dart';
+import 'package:buspilot_rider/src/ui/settings_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -151,13 +152,21 @@ void main() {
     await pumpApp(tester, api: api);
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Leave'));
+    // Leave is on the bus service's own page (#103), not in the list.
+    expect(find.text('Leave'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('operator-$opId')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('operator-leave')), 100);
+    await tester.tap(find.byKey(const ValueKey('operator-leave')));
     await tester.pumpAndSettle();
     expect(find.text('Leave Kitano Demo International School?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Leave'));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
     expect(api.calls, contains('leave:$opId'));
+    // Back on settings, without the service.
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('operator-$opId')), findsNothing);
   });
 
   testWidgets('delete my data starts over', (tester) async {
@@ -165,9 +174,11 @@ void main() {
     final state = await pumpApp(tester, api: api);
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    // Scroll on to the next header so the whole row is on screen (the
-    // privacy text above it is long).
-    await tester.scrollUntilVisible(find.text('About'), 100);
+    // On the privacy page (#103).
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('privacy')), 100);
+    await tester.tap(find.byKey(const ValueKey('privacy')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Delete my data'), 100);
     await tester.tap(find.text('Delete my data'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));

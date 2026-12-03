@@ -710,11 +710,11 @@ abstract class AppLocalizations {
   /// **'Auto follows this phone\'s setting.'**
   String get themeAutoHint;
 
-  /// No description provided for @settingsOperators.
+  /// Settings section: the joined bus services, routes from QR codes and timetable data (rider-app#103).
   ///
   /// In en, this message translates to:
-  /// **'Bus services'**
-  String get settingsOperators;
+  /// **'Your buses'**
+  String get settingsYourBuses;
 
   /// No description provided for @leave.
   ///
@@ -749,13 +749,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'Privacy'**
+  /// **'Privacy and data'**
   String get settingsPrivacy;
 
   /// No description provided for @privacyText.
   ///
   /// In en, this message translates to:
-  /// **'Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on), the stops you follow, the bus services you joined and the routes you added from QR codes. It never stores your name, email, phone number or location. To look for a bus in the timetables, the app keeps the timetables of whole areas on this phone and searches here. These downloads do not send the anonymous ID, and what you type is never sent to the server. If you let Buspilot use your position to find stops near you, it is used on this phone only and never sent. If you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted. The button below deletes all of it from the server and from this phone right away.'**
+  /// **'Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on), the stops you follow, the bus services you joined and the routes you added from QR codes. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of whole areas on this phone and searches here. These downloads do not send the anonymous ID, and what you type is never sent to the server. If you let Buspilot use your position to find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away.'**
   String get privacyText;
 
   /// No description provided for @deleteData.
@@ -779,7 +779,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAbout.
   ///
   /// In en, this message translates to:
-  /// **'About'**
+  /// **'About Buspilot'**
   String get settingsAbout;
 
   /// No description provided for @sourceCode.
@@ -793,6 +793,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open source licences'**
   String get licenses;
+
+  /// No description provided for @settingsNoBusesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Join with an invite code or a QR code.'**
+  String get settingsNoBusesBody;
+
+  /// No description provided for @settingsTimetableData.
+  ///
+  /// In en, this message translates to:
+  /// **'Timetable data and sources'**
+  String get settingsTimetableData;
+
+  /// No description provided for @privacyRowTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy'**
+  String get privacyRowTitle;
+
+  /// No description provided for @privacyRowSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What is stored, and how to delete it'**
+  String get privacyRowSubtitle;
+
+  /// No description provided for @privacyPolicyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Full privacy policy (website)'**
+  String get privacyPolicyLink;
+
+  /// No description provided for @websiteLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Buspilot website'**
+  String get websiteLink;
+
+  /// No description provided for @feedback.
+  ///
+  /// In en, this message translates to:
+  /// **'Send feedback'**
+  String get feedback;
+
+  /// No description provided for @feedbackHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens an email with only the app version and your phone\'s OS and version filled in.'**
+  String get feedbackHint;
+
+  /// Subject of the feedback email to hello@buspilot.org (rider-app#103).
+  ///
+  /// In en, this message translates to:
+  /// **'Feedback on Buspilot'**
+  String get feedbackSubject;
+
+  /// The only data in the feedback email, below the space for the rider's message.
+  ///
+  /// In en, this message translates to:
+  /// **'App version: {version}\nPhone OS and version: {system}'**
+  String feedbackBodyInfo(String version, String system);
+
+  /// Send feedback when the phone has no email app (rider-app#103).
+  ///
+  /// In en, this message translates to:
+  /// **'No email app found. Please write to {address}.'**
+  String feedbackNoMailApp(String address);
+
+  /// No description provided for @appVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'App version'**
+  String get appVersion;
+
+  /// No description provided for @operatorAllNews.
+  ///
+  /// In en, this message translates to:
+  /// **'See all news'**
+  String get operatorAllNews;
+
+  /// At the bottom of a bus service's page in settings (rider-app#103); asks before leaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave this bus service'**
+  String get leaveService;
 
   /// No description provided for @startOfflineTitle.
   ///

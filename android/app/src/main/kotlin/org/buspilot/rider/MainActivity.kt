@@ -46,6 +46,12 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "read") readInstallReferrer(result) else result.notImplemented()
             }
+        // The Android release ("15") for the feedback email (rider-app#103);
+        // Dart only sees the kernel version.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.buspilot.rider/system")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "osVersion") result.success(Build.VERSION.RELEASE) else result.notImplemented()
+            }
     }
 
     /// The Play install referrer (what the store link carried in

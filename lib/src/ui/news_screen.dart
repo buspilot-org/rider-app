@@ -109,7 +109,7 @@ class _NewsScreenState extends State<NewsScreen> {
             if (posts.isEmpty)
               ListTile(leading: const Icon(Icons.inbox_outlined), title: Text(l.newsEmpty)),
             for (final p in posts)
-              _PostCard(
+              PostCard(
                 key: p.id == highlight ? _highlightKey : null,
                 post: p,
                 highlighted: p.id == highlight,
@@ -153,8 +153,9 @@ class _NewsScreenState extends State<NewsScreen> {
   }
 }
 
-class _PostCard extends StatelessWidget {
-  const _PostCard({super.key, required this.post, this.highlighted = false});
+/// One announcement; also on a bus service's page in settings (#103).
+class PostCard extends StatelessWidget {
+  const PostCard({super.key, required this.post, this.highlighted = false});
   final Post post;
 
   /// The post of a tapped notification: outlined in the brand colour.

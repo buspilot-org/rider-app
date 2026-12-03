@@ -385,7 +385,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themeAutoHint => 'Auto follows this phone\'s setting.';
 
   @override
-  String get settingsOperators => 'Bus services';
+  String get settingsYourBuses => 'Your buses';
 
   @override
   String get leave => 'Leave';
@@ -406,11 +406,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get delete => 'Delete';
 
   @override
-  String get settingsPrivacy => 'Privacy';
+  String get settingsPrivacy => 'Privacy and data';
 
   @override
   String get privacyText =>
-      'Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on), the stops you follow, the bus services you joined and the routes you added from QR codes. It never stores your name, email, phone number or location. To look for a bus in the timetables, the app keeps the timetables of whole areas on this phone and searches here. These downloads do not send the anonymous ID, and what you type is never sent to the server. If you let Buspilot use your position to find stops near you, it is used on this phone only and never sent. If you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted. The button below deletes all of it from the server and from this phone right away.';
+      'Buspilot needs no account. The server stores only an anonymous ID for this phone, its language, a push token (once notifications are on), the stops you follow, the bus services you joined and the routes you added from QR codes. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of whole areas on this phone and searches here. These downloads do not send the anonymous ID, and what you type is never sent to the server. If you let Buspilot use your position to find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away.';
 
   @override
   String get deleteData => 'Delete my data';
@@ -423,13 +423,60 @@ class AppLocalizationsEn extends AppLocalizations {
       'This removes this phone\'s anonymous ID, your bus services, followed stops and alert settings from the server and from this phone. You will need the invite codes again to rejoin.';
 
   @override
-  String get settingsAbout => 'About';
+  String get settingsAbout => 'About Buspilot';
 
   @override
   String get sourceCode => 'Source code (AGPL-3.0)';
 
   @override
   String get licenses => 'Open source licences';
+
+  @override
+  String get settingsNoBusesBody => 'Join with an invite code or a QR code.';
+
+  @override
+  String get settingsTimetableData => 'Timetable data and sources';
+
+  @override
+  String get privacyRowTitle => 'Privacy';
+
+  @override
+  String get privacyRowSubtitle => 'What is stored, and how to delete it';
+
+  @override
+  String get privacyPolicyLink => 'Full privacy policy (website)';
+
+  @override
+  String get websiteLink => 'Buspilot website';
+
+  @override
+  String get feedback => 'Send feedback';
+
+  @override
+  String get feedbackHint =>
+      'Opens an email with only the app version and your phone\'s OS and version filled in.';
+
+  @override
+  String get feedbackSubject => 'Feedback on Buspilot';
+
+  @override
+  String feedbackBodyInfo(String version, String system) {
+    return 'App version: $version\nPhone OS and version: $system';
+  }
+
+  @override
+  String feedbackNoMailApp(String address) {
+    return 'No email app found. Please write to $address.';
+  }
+
+  @override
+  String get appVersion => 'App version';
+
+  @override
+  String get operatorAllNews => 'See all news';
+
+  @override
+  String get leaveService => 'Leave this bus service';
 
   @override
   String get startOfflineTitle => 'No connection';
