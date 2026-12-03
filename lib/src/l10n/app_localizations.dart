@@ -824,6 +824,12 @@ abstract class AppLocalizations {
   /// **'Delays and cancellations'**
   String get channelTripChanges;
 
+  /// Android notification channel for announcements the operator sends as a notification (server#136). Shown in the phone's notification settings.
+  ///
+  /// In en, this message translates to:
+  /// **'News'**
+  String get channelNews;
+
   /// No description provided for @alertShow.
   ///
   /// In en, this message translates to:

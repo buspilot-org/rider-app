@@ -201,6 +201,7 @@ class AppState extends ChangeNotifier {
     await push.createChannels({
       arrivalAlertsChannel: l.channelArrivalAlerts,
       tripChangesChannel: l.channelTripChanges,
+      newsChannel: l.channelNews,
     });
   }
 

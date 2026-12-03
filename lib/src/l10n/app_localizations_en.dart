@@ -446,6 +446,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get channelTripChanges => 'Delays and cancellations';
 
   @override
+  String get channelNews => 'News';
+
+  @override
   String get alertShow => 'Show';
 
   @override

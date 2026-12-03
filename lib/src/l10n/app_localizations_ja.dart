@@ -428,6 +428,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get channelTripChanges => '遅れ・運休のお知らせ';
 
   @override
+  String get channelNews => 'お知らせ';
+
+  @override
   String get alertShow => '表示';
 
   @override

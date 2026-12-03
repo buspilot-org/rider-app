@@ -134,6 +134,7 @@
 
   "channelArrivalAlerts": "到着のお知らせ",
   "channelTripChanges": "遅れ・運休のお知らせ",
+  "channelNews": "お知らせ",
   "alertShow": "表示",
   "postCategoryCancellation": "運休",
   "postCategoryDelay": "遅れ",

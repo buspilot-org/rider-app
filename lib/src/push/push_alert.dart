@@ -10,11 +10,16 @@ enum AlertKind {
   /// A follow ended or lost routes (`type` follow_notice, server#73): the
   /// note is on home.
   followNotice,
+
+  /// A news post the operator sent as a notification (`type` post,
+  /// server#136): opens the news with the post.
+  news,
 }
 
 /// Android notification channels the engine sends to (`channel_id`).
 const arrivalAlertsChannel = 'arrival_alerts';
 const tripChangesChannel = 'trip_changes';
+const newsChannel = 'news';
 
 class PushAlert {
   const PushAlert({
@@ -24,6 +29,9 @@ class PushAlert {
     this.stopId,
     this.stopSequence,
     this.tripInstanceId,
+    this.postId,
+    this.operatorId,
+    this.category,
     this.title,
     this.body,
   });
@@ -34,6 +42,12 @@ class PushAlert {
   final String? stopId;
   final int? stopSequence;
   final String? tripInstanceId;
+
+  /// News ([AlertKind.news]): the post, its operator and its category
+  /// (`post_category`, as sent).
+  final String? postId;
+  final String? operatorId;
+  final String? category;
 
   /// The localised notification text from the server (shown in the
   /// foreground).
@@ -49,8 +63,27 @@ class PushAlert {
     String? body,
   }) {
     if (data['v'] != '1') return null;
+    String? id(String key) {
+      final v = data[key];
+      return v is String && v.isNotEmpty ? v : null;
+    }
+
     if (data['type'] == 'follow_notice') {
       return PushAlert(kind: AlertKind.followNotice, title: title, body: body);
+    }
+    if (data['type'] == 'post') {
+      final postId = id('post_id');
+      final operatorId = id('operator_id');
+      if (postId == null || operatorId == null) return null;
+      return PushAlert(
+        kind: AlertKind.news,
+        postId: postId,
+        operatorId: operatorId,
+        routeId: id('route_id'),
+        category: id('category'),
+        title: title,
+        body: body,
+      );
     }
     if (data['type'] != 'stop_alert') return null;
     final kind = switch (data['kind']) {
@@ -62,11 +95,6 @@ class PushAlert {
       _ => null,
     };
     if (kind == null) return null;
-    String? id(String key) {
-      final v = data[key];
-      return v is String && v.isNotEmpty ? v : null;
-    }
-
     final seq = id('stop_sequence');
     return PushAlert(
       kind: kind,

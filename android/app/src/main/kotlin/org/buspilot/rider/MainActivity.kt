@@ -19,18 +19,22 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     // The channels the engine sends to (arrival_alerts,
-                    // trip_changes), named in the app's language. Creating an
-                    // existing channel again only updates its name, so the
-                    // user's own channel settings stay.
+                    // trip_changes, news), named in the app's language.
+                    // Creating an existing channel again only updates its
+                    // name, so the user's own channel settings stay. News
+                    // makes a sound but does not pop up over other apps.
                     "createChannels" -> {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             val names = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
                             val manager = getSystemService(NotificationManager::class.java)
                             for ((id, name) in names) {
                                 if (id !is String || name !is String) continue
-                                manager.createNotificationChannel(
-                                    NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH)
-                                )
+                                val importance = if (id == "news") {
+                                    NotificationManager.IMPORTANCE_DEFAULT
+                                } else {
+                                    NotificationManager.IMPORTANCE_HIGH
+                                }
+                                manager.createNotificationChannel(NotificationChannel(id, name, importance))
                             }
                         }
                         result.success(null)
