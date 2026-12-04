@@ -80,7 +80,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String limitFollows(int max) {
-    return 'フォローできる停留所は1台の端末につき$max件までです。追加するには、どれかのフォローをやめてください。';
+    return 'この端末でフォローできる停留所とバスは、合わせて$max件までです。追加するには、どれかのフォローをやめてください。';
   }
 
   @override
@@ -89,7 +89,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get limitTrigger => 'この通知のタイミングは早すぎます。バスの到着にもっと近いタイミングを選んでください。';
+  String get limitTrigger => 'この通知のタイミングは早すぎます。もっと遅いタイミングを選んでください。';
 
   @override
   String get limitGeneric =>

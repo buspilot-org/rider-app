@@ -73,8 +73,8 @@ void main() {
 
     test('100 follows', () {
       const e = LimitException(LimitException.followsPerDevice, max: 100);
-      expect(limitMessage(en, e), 'You follow 100 stops, the most a phone can. Remove one to add another.');
-      expect(limitMessage(ja, e), 'フォローできる停留所は1台の端末につき100件までです。追加するには、どれかのフォローをやめてください。');
+      expect(limitMessage(en, e), 'This phone follows 100 stops and buses, the most it can. Stop following one to add another.');
+      expect(limitMessage(ja, e), 'この端末でフォローできる停留所とバスは、合わせて100件までです。追加するには、どれかのフォローをやめてください。');
     });
 
     test('routes per follow and the trigger', () {
@@ -113,7 +113,7 @@ void main() {
       final api = FakeApi(joined: true)..saveError = const LimitException(LimitException.followsPerDevice, max: 100);
       await pumpApp(tester, api: api);
       await openStopAndSave(tester);
-      expect(find.text('You follow 100 stops, the most a phone can. Remove one to add another.'), findsOneWidget);
+      expect(find.text('This phone follows 100 stops and buses, the most it can. Stop following one to add another.'), findsOneWidget);
       expect(find.text('Something went wrong. Please try again.'), findsNothing);
       expect(find.byKey(const Key('save-alert')), findsOneWidget);
       expect(api.subscriptions, isEmpty);

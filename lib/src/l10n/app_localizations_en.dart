@@ -84,7 +84,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String limitFollows(int max) {
-    return 'You follow $max stops, the most a phone can. Remove one to add another.';
+    return 'This phone follows $max stops and buses, the most it can. Stop following one to add another.';
   }
 
   @override
@@ -94,7 +94,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get limitTrigger =>
-      'This alert would come too early. Choose a time closer to the bus\'s arrival.';
+      'This alert would come too early. Choose one that comes later.';
 
   @override
   String get limitGeneric =>

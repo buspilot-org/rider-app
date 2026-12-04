@@ -227,7 +227,7 @@ abstract class AppLocalizations {
   /// The server refused a new follow: the device has the most follows it may have (54000, hint limit:follows_per_device:100; rider-app#96).
   ///
   /// In en, this message translates to:
-  /// **'You follow {max} stops, the most a phone can. Remove one to add another.'**
+  /// **'This phone follows {max} stops and buses, the most it can. Stop following one to add another.'**
   String limitFollows(int max);
 
   /// The server refused a follow with too many routes (hint limit:routes_per_follow:50).
@@ -239,7 +239,7 @@ abstract class AppLocalizations {
   /// The server refused how early an alert comes (more than 120 minutes or 50 stops). The app's own choices are far below this.
   ///
   /// In en, this message translates to:
-  /// **'This alert would come too early. Choose a time closer to the bus\'s arrival.'**
+  /// **'This alert would come too early. Choose one that comes later.'**
   String get limitTrigger;
 
   /// The server refused a write over one of its limits that the app has no own message for.
