@@ -47,8 +47,11 @@ void main() {
       final list = tester.state<ScrollableState>(
         find.descendant(of: find.byType(PrivacyScreen), matching: find.byType(Scrollable)).first,
       );
-      list.position.jumpTo(list.position.maxScrollExtent);
-      await tester.pump();
+      // A lazy list knows its full length only once the end is built: jump again.
+      for (var i = 0; i < 3; i++) {
+        list.position.jumpTo(list.position.maxScrollExtent);
+        await tester.pump();
+      }
       // The snack bar may cover the row's lower half: tap its upper part.
       final row = find.ancestor(of: find.text('Delete my data'), matching: find.byType(ListTile));
       await tester.tapAt(tester.getTopLeft(row) + const Offset(60, 10));
@@ -87,6 +90,9 @@ void main() {
         200,
         scrollable: find.descendant(of: find.byType(PrivacyScreen), matching: find.byType(Scrollable)).first,
       );
+      // Fully on screen: a scroll that only builds it can leave it under the edge.
+      await tester.ensureVisible(find.text('Delete my data'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Delete my data'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
@@ -146,6 +152,9 @@ void main() {
         200,
         scrollable: find.descendant(of: find.byType(PrivacyScreen), matching: find.byType(Scrollable)).first,
       );
+      // Fully on screen: a scroll that only builds it can leave it under the edge.
+      await tester.ensureVisible(find.text('Delete my data'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Delete my data'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));

@@ -146,6 +146,11 @@ void main() {
 
     expect(find.byType(PrivacyScreen), findsOneWidget);
     expect(find.textContaining('Buspilot needs no account.'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('If you don\'t use Buspilot for 90 days'),
+      200,
+      scrollable: find.descendant(of: find.byType(PrivacyScreen), matching: find.byType(Scrollable)).first,
+    );
     expect(find.textContaining('If you don\'t use Buspilot for 90 days'), findsOneWidget);
     // Each paragraph on its own.
     expect(find.textContaining(RegExp('needs no account.*90 days', dotAll: true)), findsNothing);
