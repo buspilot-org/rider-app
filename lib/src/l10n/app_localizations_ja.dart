@@ -469,6 +469,15 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get whatsNew => 'アプリの更新情報';
+
+  @override
+  String get whatsNewSubtitle => 'バージョンごとの変更点（ウェブサイト）';
+
+  @override
+  String get whatsNewNewerBuild => '新しいバージョンがあります';
+
+  @override
   String get appVersion => 'アプリのバージョン';
 
   @override

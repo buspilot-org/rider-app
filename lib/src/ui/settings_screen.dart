@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../config.dart';
 import '../data/models.dart';
 import '../platform/app_info.dart';
 import '../state/app_state.dart';
@@ -128,6 +129,16 @@ class SettingsScreen extends StatelessWidget {
 
           // About Buspilot
           header(l.settingsAbout),
+          // The app's release notes (rider-app#121); a dot while a newer
+          // version is in the store.
+          ListTile(
+            key: const ValueKey('whats-new'),
+            leading: NewerBuildDot(show: state.newerBuildInStore, child: const Icon(Icons.new_releases_outlined)),
+            title: Text(l.whatsNew),
+            subtitle: Text(l.whatsNewSubtitle),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () => openExternalUri(context, Uri.parse(AppConfig.updatesUrl(context.lang))),
+          ),
           ListTile(
             key: const ValueKey('website'),
             leading: const Icon(Icons.public),
@@ -260,6 +271,25 @@ class _VersionTileState extends State<_VersionTile> {
       subtitle: Text(snapshot.data?.version ?? ''),
     ),
   );
+}
+
+/// A small dot on [child] while a newer version of the app is in the store
+/// (rider-app#121): on "What's new" here and on the settings button. Screen
+/// readers say it.
+class NewerBuildDot extends StatelessWidget {
+  const NewerBuildDot({super.key, required this.show, required this.child});
+
+  final bool show;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!show) return child;
+    return Semantics(
+      label: context.l10n.whatsNewNewerBuild,
+      child: Badge(key: const Key('newer-build-dot'), child: child),
+    );
+  }
 }
 
 /// Screen colours: Auto (follows the phone), Light or Dark. The same three

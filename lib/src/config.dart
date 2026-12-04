@@ -55,5 +55,14 @@ class AppConfig {
   static const playStoreAppUrl = 'market://details?id=org.buspilot.rider';
   static const websiteUrl = 'https://buspilot.org/';
 
+  /// The rider app's release notes on the website (rider-app#121,
+  /// website#66), opened from "What's new" in settings: Japanese at the
+  /// root, English under /en/.
+  static const updatesUrlJa = 'https://buspilot.org/updates/rider';
+  static const updatesUrlEn = 'https://buspilot.org/en/updates/rider';
+
+  /// The release notes in the app's language [lang].
+  static String updatesUrl(String lang) => lang == 'ja' ? updatesUrlJa : updatesUrlEn;
+
   static bool get isConfigured => supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty;
 }
