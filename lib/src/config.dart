@@ -57,7 +57,7 @@ class AppConfig {
 
   /// The rider app's release notes on the website (rider-app#121,
   /// website#66), opened from "What's new" in settings: Japanese at the
-  /// root, English under /en/.
+  /// root, English under /en/, as `websiteUri` in settings_screen.dart.
   static const updatesUrlJa = 'https://buspilot.org/updates/rider';
   static const updatesUrlEn = 'https://buspilot.org/en/updates/rider';
 

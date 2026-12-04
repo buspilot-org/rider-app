@@ -133,9 +133,17 @@ class SettingsScreen extends StatelessWidget {
           // version is in the store.
           ListTile(
             key: const ValueKey('whats-new'),
-            leading: NewerBuildDot(show: state.newerBuildInStore, child: const Icon(Icons.new_releases_outlined)),
+            // Screen readers say the dot after the title, with the subtitle.
+            leading: NewerBuildDot(
+              show: state.newerBuildInStore,
+              announce: false,
+              child: const Icon(Icons.new_releases_outlined),
+            ),
             title: Text(l.whatsNew),
-            subtitle: Text(l.whatsNewSubtitle),
+            subtitle: Text(
+              l.whatsNewSubtitle,
+              semanticsLabel: state.newerBuildInStore ? '${l.whatsNewSubtitle}\n${l.whatsNewNewerBuild}' : null,
+            ),
             trailing: const Icon(Icons.open_in_new),
             onTap: () => openExternalUri(context, Uri.parse(AppConfig.updatesUrl(context.lang))),
           ),
@@ -275,20 +283,20 @@ class _VersionTileState extends State<_VersionTile> {
 
 /// A small dot on [child] while a newer version of the app is in the store
 /// (rider-app#121): on "What's new" here and on the settings button. Screen
-/// readers say it.
+/// readers say it, unless [announce] is false because the caller says it
+/// elsewhere.
 class NewerBuildDot extends StatelessWidget {
-  const NewerBuildDot({super.key, required this.show, required this.child});
+  const NewerBuildDot({super.key, required this.show, required this.child, this.announce = true});
 
   final bool show;
+  final bool announce;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     if (!show) return child;
-    return Semantics(
-      label: context.l10n.whatsNewNewerBuild,
-      child: Badge(key: const Key('newer-build-dot'), child: child),
-    );
+    final dot = Badge(key: const Key('newer-build-dot'), child: child);
+    return announce ? Semantics(label: context.l10n.whatsNewNewerBuild, child: dot) : dot;
   }
 }
 

@@ -1,4 +1,4 @@
-import 'package:buspilot_rider/src/config.dart';
+import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher_platform_interface/link.dart';
@@ -52,7 +52,6 @@ void main() {
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(launcher.opened, ['https://buspilot.org/en/updates/rider']);
-    expect(launcher.opened, [AppConfig.updatesUrlEn]);
   });
 
   testWidgets('in Japanese: the entry opens the Japanese release notes', (tester) async {
@@ -91,6 +90,14 @@ void main() {
 
     await openSettings(tester, 'Settings');
     expect(find.descendant(of: entry, matching: dot), findsOneWidget);
+    // Read after the title, with the subtitle.
+    expect(
+      find.bySemanticsLabel(
+        RegExp("What's new in the app\n.*Changes in each version \\(website\\)\nA new version is available"),
+      ),
+      findsOneWidget,
+    );
+    // Not in a tear-down: the test checks for open handles before those run.
     semantics.dispose();
   });
 
@@ -101,6 +108,55 @@ void main() {
     expect(state.updateAvailable, isFalse);
     expect(state.newerBuildInStore, isTrue);
     expect(find.descendant(of: find.byTooltip('Settings'), matching: dot), findsOneWidget);
+  });
+
+  testWidgets('notice closed earlier: the dot at once, no card', (tester) async {
+    final store = await freshStore();
+    await store.setUpdateNoticeClosed(mondayMorning, 13);
+    final state = await pumpApp(
+      tester,
+      api: FakeApi(joined: true)..latestBuild = 13,
+      buildNumber: build12,
+      store: store,
+      now: mondayMorning.add(const Duration(days: 1)),
+    );
+    expect(find.byKey(const Key('update-notice')), findsNothing);
+    expect(state.updateAvailable, isFalse);
+    expect(find.descendant(of: find.byTooltip('Settings'), matching: dot), findsOneWidget);
+  });
+
+  testWidgets('notice closed for the newest build: a later read shows only the dot', (tester) async {
+    var now = mondayMorning;
+    final store = await freshStore();
+    await store.setUpdateNoticeClosed(mondayMorning, 13);
+    final api = FakeApi(joined: true)..latestBuild = 12;
+    final state = await pumpApp(tester, api: api, buildNumber: build12, store: store, clockSource: () => now);
+    expect(dot, findsNothing);
+
+    // Only the dot changes (the card stays closed for build 13).
+    api.latestBuild = 13;
+    now = now.add(AppState.minBuildRecheck);
+    await tester.runAsync(state.resumed);
+    await tester.pumpAndSettle();
+    expect(state.updateAvailable, isFalse);
+    expect(find.byKey(const Key('update-notice')), findsNothing);
+    expect(find.descendant(of: find.byTooltip('Settings'), matching: dot), findsOneWidget);
+  });
+
+  testWidgets('notice closed, then the newest build is this one: the dot goes', (tester) async {
+    var now = mondayMorning;
+    final api = FakeApi(joined: true)..latestBuild = 13;
+    final state = await pumpApp(tester, api: api, buildNumber: build12, clockSource: () => now);
+    await tester.tap(find.byKey(const Key('update-notice-close')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byTooltip('Settings'), matching: dot), findsOneWidget);
+
+    api.latestBuild = 12;
+    now = now.add(AppState.minBuildRecheck);
+    await tester.runAsync(state.resumed);
+    await tester.pumpAndSettle();
+    expect(state.newerBuildInStore, isFalse);
+    expect(dot, findsNothing);
   });
 
   testWidgets('the read fails: no dot', (tester) async {
