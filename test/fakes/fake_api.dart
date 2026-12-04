@@ -401,6 +401,9 @@ class FakeApi implements BuspilotApi {
   /// Captcha tokens Supabase Auth would refuse (expired or used).
   final Set<String> rejectedCaptchaTokens = {};
 
+  /// Supabase Auth with captcha on: a sign-in without a token is refused.
+  bool captchaRequired = false;
+
   @override
   set captchaToken(CaptchaTokenSource? source) => _captchaToken = source;
   CaptchaTokenSource? _captchaToken;
@@ -417,6 +420,10 @@ class FakeApi implements BuspilotApi {
       if (token != null && rejectedCaptchaTokens.contains(token)) {
         calls.add('signIn:rejected:$token');
         throw CaptchaRejectedException(token);
+      }
+      if (token == null && captchaRequired) {
+        calls.add('signIn:rejected:none');
+        throw const CaptchaRejectedException('no token');
       }
       calls.add(token == null ? 'signIn' : 'signIn:$token');
       hasSession = true;
@@ -449,6 +456,8 @@ class FakeApi implements BuspilotApi {
   Future<RedeemResult> redeemInviteCode(String code) async {
     _check();
     calls.add('redeem:$code');
+    // Needs the anonymous user: signs in again when the session is gone.
+    if (!hasSession) await ensureSignedIn();
     if (redeemAnswers.isNotEmpty) return redeemAnswers.removeAt(0);
     final normal = code.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
     if (normal != demoCode.replaceAll('-', '')) {
@@ -686,6 +695,8 @@ class FakeApi implements BuspilotApi {
   Future<PublicJoinStatus> joinPublicRoute(String id) async {
     _check();
     calls.add('joinPublic:$id');
+    // Needs the anonymous user: signs in again when the session is gone.
+    if (!hasSession) await ensureSignedIn();
     if (joinAnswers.isNotEmpty) return joinAnswers.removeAt(0);
     if (id != routeId || !routePublic) return PublicJoinStatus.notFound;
     if (publicJoined) return PublicJoinStatus.alreadyJoined;

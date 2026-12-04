@@ -492,6 +492,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get retry => 'Try again';
 
   @override
+  String get updateRequiredTitle => 'Please update Buspilot';
+
+  @override
+  String get updateRequiredBody =>
+      'This version of the app can no longer connect to Buspilot. Please update the app to keep using it.';
+
+  @override
+  String get updateRequiredButton => 'Update the app';
+
+  @override
   String get channelArrivalAlerts => 'Arrival alerts';
 
   @override

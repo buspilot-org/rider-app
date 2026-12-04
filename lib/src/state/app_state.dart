@@ -23,7 +23,9 @@ import 'local_store.dart';
 /// release. The ARB setup stays, so more languages can come back later.
 const supportedLanguages = ['ja', 'en'];
 
-enum StartupState { loading, chooseLanguage, ready, offlineNoData }
+/// [updateRequired]: this build cannot sign in any more (rider-app#97);
+/// only a newer version of the app can.
+enum StartupState { loading, chooseLanguage, ready, offlineNoData, updateRequired }
 
 /// App-wide state. State management is plain [ChangeNotifier] provided through
 /// [AppScope]: the app has one shared state (the device's catalog and live
@@ -144,6 +146,17 @@ class AppState extends ChangeNotifier {
 
   /// The last refresh failed on the server side; data is from the cache.
   bool serverError = false;
+
+  /// Supabase Auth wants a captcha token this build cannot send (it has no
+  /// site key): the app says to update it instead of showing a server
+  /// error (rider-app#97). Stays until the app is restarted.
+  bool get updateRequired => startup == StartupState.updateRequired;
+
+  void _requireUpdate(Object e) {
+    debugPrint('Sign-in needs a newer app: $e');
+    startup = StartupState.updateRequired;
+  }
+
   bool refreshing = false;
   StreamSubscription<String>? _tokenSub;
 
@@ -243,6 +256,9 @@ class AppState extends ChangeNotifier {
       // empty home.
       startup = fetchedAt == null ? StartupState.offlineNoData : StartupState.ready;
       if (startup == StartupState.ready && store.pushOptedIn) _listenForPushTokens();
+    } on UpdateRequiredException catch (e) {
+      // Not the cache either: without a session nothing refreshes.
+      _requireUpdate(e);
     } catch (e) {
       // Offline, or the server refused (5xx, auth): show the cache if there
       // is one, else a retry screen.
@@ -449,8 +465,9 @@ class AppState extends ChangeNotifier {
   /// fails. A call during a running refresh runs once more afterwards (so a
   /// change just made is never missed) and completes with it.
   Future<void> refresh() {
-    // Signed out after "delete my data", before the language screen.
-    if (_erased) return Future.value();
+    // Signed out after "delete my data", before the language screen; or
+    // too old to sign in: nothing to refresh until the app is updated.
+    if (_erased || updateRequired) return Future.value();
     if (_inflight != null) {
       _again = true;
       return _inflight!;
@@ -655,8 +672,20 @@ class AppState extends ChangeNotifier {
     return hash.toUnsigned(64).toRadixString(16);
   }
 
+  /// Runs [call], which may sign in again (the session was gone); a build
+  /// too old to sign in switches the app to the update screen.
+  Future<T> _signingIn<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on UpdateRequiredException catch (e) {
+      _requireUpdate(e);
+      notifyListeners();
+      rethrow;
+    }
+  }
+
   Future<RedeemResult> redeem(String code) async {
-    final result = await api.redeemInviteCode(code);
+    final result = await _signingIn(() => api.redeemInviteCode(code));
     if (result.status == RedeemStatus.joined ||
         result.status == RedeemStatus.alreadyMember) {
       await refresh();
@@ -683,7 +712,7 @@ class AppState extends ChangeNotifier {
     for (final id in target.routeIds.take(maxRoutesPerStopLink)) {
       // Seen already (joined operator, added before): nothing to add.
       if (catalog.route(id) != null) continue;
-      final status = await api.joinPublicRoute(id);
+      final status = await _signingIn(() => api.joinPublicRoute(id));
       switch (status) {
         case PublicJoinStatus.joined || PublicJoinStatus.alreadyJoined:
           changed = true;

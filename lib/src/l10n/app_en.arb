@@ -180,6 +180,12 @@
   "loading": "Loading…",
   "@loading": {"description": "Under the logo while the app starts, only when the phone asks for no animations (otherwise the moving logo says it)."},
   "retry": "Try again",
+  "updateRequiredTitle": "Please update Buspilot",
+  "@updateRequiredTitle": {"description": "Title of the start screen when this build cannot sign in any more (rider-app#97)."},
+  "updateRequiredBody": "This version of the app can no longer connect to Buspilot. Please update the app to keep using it.",
+  "@updateRequiredBody": {"description": "Start screen when this build cannot sign in any more (rider-app#97), e.g. an old build after the server started to require a captcha."},
+  "updateRequiredButton": "Update the app",
+  "@updateRequiredButton": {"description": "Opens the app's store page (Android) or the website."},
 
   "channelArrivalAlerts": "Arrival alerts",
   "channelTripChanges": "Delays and cancellations",
