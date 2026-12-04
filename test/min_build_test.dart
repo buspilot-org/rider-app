@@ -81,18 +81,57 @@ void main() {
       ..minBuild = 13
       ..minBuildGate = Completer<void>();
     final state = await pumpApp(tester, api: api, buildNumber: build12, start: false, settle: false);
-    final started = Stopwatch()..start();
-    await tester.runAsync(state.start);
-    started.stop();
-    expect(started.elapsed, lessThan(AppState.minBuildWait + const Duration(seconds: 1)));
+    // Fake time: the start waits [AppState.minBuildWait] at most.
+    unawaited(state.start());
+    await tester.pump();
+    expect(api.calls, isNot(contains('signIn')));
+    await tester.pump(AppState.minBuildWait);
+    await tester.pumpAndSettle();
     expect(api.calls, contains('signIn'));
     expect(state.startup, StartupState.ready);
 
     api.minBuildGate!.complete();
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
     expect(state.startup, StartupState.updateRequired);
     expect(find.text('Please update Buspilot'), findsOneWidget);
+  });
+
+  testWidgets('a late answer while the captcha shows: the update screen, no captcha', (tester) async {
+    final api = FakeApi(joined: true)
+      ..captchaRequired = true
+      ..minBuild = 13
+      ..minBuildGate = Completer<void>();
+    final state = await pumpApp(tester, api: api, buildNumber: build12, captchaSiteKey: 'site-key', start: false, settle: false);
+    // Fake time: the start gives up waiting for the answer and signs in.
+    unawaited(state.start());
+    await tester.pump();
+    await tester.pump(AppState.minBuildWait + const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(state.captchaPending, isTrue);
+    expect(find.byKey(const Key('captcha')), findsOneWidget);
+
+    api.minBuildGate!.complete();
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(state.captchaPending, isFalse);
+    expect(state.startup, StartupState.updateRequired);
+    expect(find.byKey(const Key('captcha')), findsNothing);
+    expect(find.text('Please update Buspilot'), findsOneWidget);
+  });
+
+  testWidgets('offline at the first start, then Retry: reads again before signing in', (tester) async {
+    final api = FakeApi(joined: true)
+      ..minBuild = 13
+      ..offline = true;
+    final state = await pumpApp(tester, api: api, buildNumber: build12);
+    expect(state.startup, StartupState.offlineNoData);
+
+    api.offline = false;
+    await tester.runAsync(state.retry);
+    await tester.pumpAndSettle();
+    expect(api.calls.where((c) => c.startsWith('minBuild')).length, 2);
+    expect(api.calls.where((c) => c.startsWith('signIn')), isEmpty);
+    expect(state.startup, StartupState.updateRequired);
   });
 
   testWidgets('first start: checked before the language screen', (tester) async {

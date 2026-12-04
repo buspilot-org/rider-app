@@ -169,8 +169,13 @@ class AppState extends ChangeNotifier {
 
   /// The server's minimum build is above this build's.
   bool _buildTooOld = false;
+
+  /// The server answered (with a row or without one): a sign-in after a
+  /// failed read (offline at start, then Retry) reads again first.
+  bool _minBuildAnswered = false;
   DateTime? _minBuildCheckedAt;
   Future<void>? _minBuildCheck;
+  bool _minBuildReading = false;
 
   /// Reads the server's minimum build for this app and platform; below it,
   /// the update screen. A failed read (offline, server error, no row, no
@@ -179,11 +184,13 @@ class AppState extends ChangeNotifier {
     final readBuild = buildNumber;
     if (readBuild == null || _buildTooOld) return Future.value();
     _minBuildCheckedAt = clock();
+    _minBuildReading = true;
     return _minBuildCheck = () async {
       try {
         final build = await readBuild();
         if (build == null) return;
         final minBuild = await api.fetchMinBuild(platform: platform);
+        _minBuildAnswered = true;
         if (minBuild == null || build >= minBuild) return;
         _buildTooOld = true;
         _requireUpdate('build $build is below the minimum $minBuild');
@@ -193,6 +200,8 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       } catch (e) {
         if (e is! OfflineException) debugPrint('Minimum build not read: $e');
+      } finally {
+        _minBuildReading = false;
       }
     }();
   }
@@ -304,6 +313,7 @@ class AppState extends ChangeNotifier {
     // copy even when the server is not reachable.
     unawaited(areas.start());
     // Too old a build should not sign in (and solve a captcha) for nothing.
+    if (!_minBuildAnswered && !_minBuildReading) unawaited(_checkMinBuild());
     await _minBuildCheck?.timeout(minBuildWait, onTimeout: () {});
     if (_buildTooOld) {
       startup = StartupState.updateRequired;
@@ -317,7 +327,7 @@ class AppState extends ChangeNotifier {
       // Nothing loaded and nothing cached: say so rather than showing an
       // empty home.
       startup = fetchedAt == null ? StartupState.offlineNoData : StartupState.ready;
-      if (startup == StartupState.ready && store.pushOptedIn) _listenForPushTokens();
+      if (startup == StartupState.ready && store.pushOptedIn && !_buildTooOld) _listenForPushTokens();
     } on UpdateRequiredException catch (e) {
       // Not the cache either: without a session nothing refreshes.
       _requireUpdate(e);
@@ -1014,7 +1024,8 @@ class AppState extends ChangeNotifier {
     catalog = Catalog.empty();
     instances = const [];
     fetchedAt = null;
-    startup = StartupState.chooseLanguage;
+    // Found too old meanwhile: the update screen stays.
+    startup = _buildTooOld ? StartupState.updateRequired : StartupState.chooseLanguage;
     notifyListeners();
   }
 

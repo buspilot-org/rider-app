@@ -503,14 +503,27 @@ class SupabaseApi implements BuspilotApi {
 
   @override
   Future<int?> fetchMinBuild({required String platform}) => _run(() async {
-    final row = await client
-        .from('app_version_policy')
-        .select('min_build')
-        .eq('app', 'rider')
-        .eq('platform', platform)
-        .maybeSingle();
-    final minBuild = row?['min_build'];
-    return minBuild is num ? minBuild.toInt() : null;
+    Future<int?> read() async {
+      final row = await client
+          .from('app_version_policy')
+          .select('min_build')
+          .eq('app', 'rider')
+          .eq('platform', platform)
+          .maybeSingle();
+      final minBuild = row?['min_build'];
+      return minBuild is num ? minBuild.toInt() : null;
+    }
+
+    try {
+      return await read();
+    } on AuthRetryableFetchException {
+      rethrow;
+    } on AuthException {
+      // The client refreshes an expired session first; a dead one (device
+      // deleted after 90 days) is cleared, and the read goes again with the
+      // publishable key, as before a first sign-in.
+      return read();
+    }
   });
 }
 
