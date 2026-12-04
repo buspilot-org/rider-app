@@ -283,9 +283,22 @@ abstract class BuspilotApi implements LiveSource {
   /// signs out.
   Future<void> deleteMyData();
 
-  /// The lowest build number of the rider app the server still supports
-  /// on [platform] ("android" or "ios"), from `public.app_version_policy`
-  /// (server#149); null: no row. Readable without a session, so the app
-  /// reads it before it signs in.
-  Future<int?> fetchMinBuild({required String platform});
+  /// The rider app's row of `public.app_version_policy` for [platform]
+  /// ("android" or "ios"): the lowest build the server still supports
+  /// (server#149) and the newest build in the store (server#151); null: no
+  /// row. Readable without a session, so the app reads it before it signs
+  /// in.
+  Future<VersionPolicy?> fetchVersionPolicy({required String platform});
+}
+
+/// One row of `public.app_version_policy`. Either build may be missing
+/// (null in the table).
+class VersionPolicy {
+  const VersionPolicy({this.minBuild, this.latestBuild});
+
+  /// Below it the app cannot be used: the update screen.
+  final int? minBuild;
+
+  /// Below it a newer version is in the store: the home screen says so.
+  final int? latestBuild;
 }

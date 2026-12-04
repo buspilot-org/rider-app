@@ -25,6 +25,8 @@ class LocalStore {
   static const _installReferrerRead = 'install_referrer_read';
   static const _timetableNoteSeen = 'timetable_note_seen';
   static const _estimateLabelRoutes = 'estimate_label_routes';
+  static const _updateNoticeClosedAt = 'update_notice_closed_at';
+  static const _updateNoticeClosedBuild = 'update_notice_closed_build';
 
   static const keys = {
     _language,
@@ -41,6 +43,8 @@ class LocalStore {
     _installReferrerRead,
     _timetableNoteSeen,
     _estimateLabelRoutes,
+    _updateNoticeClosedAt,
+    _updateNoticeClosedBuild,
   };
 
   static Future<LocalStore> open() async => LocalStore(
@@ -110,6 +114,19 @@ class LocalStore {
   DateTime? get deviceTouchedAt => _time(_deviceTouchedAt);
   Future<void> setDeviceTouchedAt(DateTime t) =>
       _prefs.setString(_deviceTouchedAt, t.toUtc().toIso8601String());
+
+  /// The "new version" notice on the home screen was closed (rider-app#120):
+  /// when, and the newest build in the store at the time.
+  ({DateTime at, int build})? get updateNoticeClosed {
+    final at = _time(_updateNoticeClosedAt);
+    final build = _prefs.getInt(_updateNoticeClosedBuild);
+    return at == null || build == null ? null : (at: at, build: build);
+  }
+
+  Future<void> setUpdateNoticeClosed(DateTime at, int build) async {
+    await _prefs.setString(_updateNoticeClosedAt, at.toUtc().toIso8601String());
+    await _prefs.setInt(_updateNoticeClosedBuild, build);
+  }
 
   DateTime? _time(String key) {
     final v = _prefs.getString(key);

@@ -4,7 +4,6 @@ import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalization
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 
-import 'config.dart';
 import 'data/invite_link.dart';
 import 'data/models.dart' show parsePostCategory;
 import 'data/public_link.dart';
@@ -418,8 +417,6 @@ class UpdateRequiredScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final state = AppScope.of(context);
-    final store = Uri.parse(state.platform == 'android' ? AppConfig.playStoreUrl : AppConfig.websiteUrl);
     return Scaffold(
       body: Center(
         child: Padding(
@@ -435,7 +432,7 @@ class UpdateRequiredScreen extends StatelessWidget {
               const SizedBox(height: 24),
               FilledButton(
                 key: const Key('update-app'),
-                onPressed: () => openExternalUri(context, store),
+                onPressed: () => openStorePage(context),
                 child: Text(l.updateRequiredButton),
               ),
             ],

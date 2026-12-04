@@ -153,6 +153,9 @@
   "updateRequiredTitle": "Buspilotを更新してください",
   "updateRequiredBody": "このバージョンのアプリは、Buspilotにつながらなくなりました。引き続き使うには、アプリを最新版に更新してください。",
   "updateRequiredButton": "アプリを更新する",
+  "updateNoticeText": "Buspilotの新しいバージョンがあります。",
+  "updateNoticeButton": "更新する",
+  "updateNoticeClose": "閉じる",
 
   "channelArrivalAlerts": "到着のお知らせ",
   "channelTripChanges": "遅れ・運休のお知らせ",

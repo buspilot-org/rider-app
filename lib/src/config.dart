@@ -49,6 +49,10 @@ class AppConfig {
   /// store listing on Android, the website elsewhere (no App Store listing
   /// yet).
   static const playStoreUrl = 'https://play.google.com/store/apps/details?id=org.buspilot.rider';
+
+  /// The same listing in the Play Store app (rider-app#120); the https link
+  /// when no app on the phone handles it.
+  static const playStoreAppUrl = 'market://details?id=org.buspilot.rider';
   static const websiteUrl = 'https://buspilot.org/';
 
   static bool get isConfigured => supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty;

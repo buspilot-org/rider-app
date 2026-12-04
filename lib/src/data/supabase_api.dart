@@ -508,16 +508,17 @@ class SupabaseApi implements BuspilotApi {
   });
 
   @override
-  Future<int?> fetchMinBuild({required String platform}) => _run(() async {
-    Future<int?> read() async {
+  Future<VersionPolicy?> fetchVersionPolicy({required String platform}) => _run(() async {
+    Future<VersionPolicy?> read() async {
       final row = await client
           .from('app_version_policy')
-          .select('min_build')
+          .select('min_build,latest_build')
           .eq('app', 'rider')
           .eq('platform', platform)
           .maybeSingle();
-      final minBuild = row?['min_build'];
-      return minBuild is num ? minBuild.toInt() : null;
+      if (row == null) return null;
+      int? build(Object? v) => v is num ? v.toInt() : null;
+      return VersionPolicy(minBuild: build(row['min_build']), latestBuild: build(row['latest_build']));
     }
 
     try {
