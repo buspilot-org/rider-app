@@ -435,6 +435,26 @@ class FakeApi implements BuspilotApi {
     });
   }
 
+  /// `app_version_policy.min_build` for the rider app (null: no row).
+  int? minBuild;
+
+  /// Thrown by [fetchMinBuild] only, e.g. the table not existing yet.
+  Object? minBuildError;
+
+  /// Completes [fetchMinBuild] when set (a slow server); the read waits
+  /// for it.
+  Completer<void>? minBuildGate;
+
+  @override
+  Future<int?> fetchMinBuild({required String platform}) async {
+    calls.add('minBuild:$platform');
+    final gate = minBuildGate;
+    if (gate != null) await gate.future;
+    _check();
+    if (minBuildError != null) throw minBuildError!;
+    return minBuild;
+  }
+
   @override
   Future<bool> touchDevice({required String platform, required String language}) async {
     _check();

@@ -46,6 +46,7 @@ class AppState extends ChangeNotifier {
     Areas? areas,
     this.position = const NoPositionSource(),
     this.captchaSiteKey = '',
+    this.buildNumber,
   }) : live = live ?? api,
        areas = areas ?? Areas.disabled(),
        clock = clock ?? DateTime.now,
@@ -61,6 +62,10 @@ class AppState extends ChangeNotifier {
   /// Turnstile site key ([AppConfig.turnstileSiteKey]); empty: the project
   /// needs no captcha, and the app signs in without one.
   final String captchaSiteKey;
+
+  /// This build's number (the `+N` in pubspec.yaml), compared with the
+  /// server's minimum (server#149). Null, or a null answer: no check.
+  final Future<int?> Function()? buildNumber;
 
   /// Open timetables of whole areas (server#95), searched on the phone.
   final Areas areas;
@@ -148,12 +153,69 @@ class AppState extends ChangeNotifier {
   bool serverError = false;
 
   /// Supabase Auth wants a captcha token this build cannot send (it has no
-  /// site key): the app says to update it instead of showing a server
-  /// error (rider-app#97). Stays until the app is restarted.
+  /// site key), or the build is older than the server's minimum: the app
+  /// says to update it instead of showing a server error (rider-app#97).
+  /// Stays until the app is restarted.
   bool get updateRequired => startup == StartupState.updateRequired;
 
+  /// How long the start waits for the minimum build before it signs in.
+  /// The read runs while the splash shows; when it is slower, the start
+  /// goes on and a late answer still counts.
+  static const minBuildWait = Duration(milliseconds: 1500);
+
+  /// The app checks the minimum build again when it comes back to the
+  /// foreground, at most this often.
+  static const minBuildRecheck = Duration(hours: 6);
+
+  /// The server's minimum build is above this build's.
+  bool _buildTooOld = false;
+
+  /// The server answered (with a row or without one): a sign-in after a
+  /// failed read (offline at start, then Retry) reads again first.
+  bool _minBuildAnswered = false;
+  DateTime? _minBuildCheckedAt;
+  Future<void>? _minBuildCheck;
+  bool _minBuildReading = false;
+
+  /// Reads the server's minimum build for this app and platform; below it,
+  /// the update screen. A failed read (offline, server error, no row, no
+  /// table) never blocks.
+  Future<void> _checkMinBuild() {
+    final readBuild = buildNumber;
+    if (readBuild == null || _buildTooOld) return Future.value();
+    _minBuildCheckedAt = clock();
+    _minBuildReading = true;
+    return _minBuildCheck = () async {
+      try {
+        final build = await readBuild();
+        if (build == null) return;
+        final minBuild = await api.fetchMinBuild(platform: platform);
+        _minBuildAnswered = true;
+        if (minBuild == null || build >= minBuild) return;
+        _buildTooOld = true;
+        _requireUpdate('build $build is below the minimum $minBuild');
+        // A sign-in waiting for its captcha gives up: nothing on top of the
+        // update screen.
+        captchaFailed();
+        notifyListeners();
+      } catch (e) {
+        if (e is! OfflineException) debugPrint('Minimum build not read: $e');
+      } finally {
+        _minBuildReading = false;
+      }
+    }();
+  }
+
+  /// Back in the foreground: checks the minimum build again, at most every
+  /// [minBuildRecheck].
+  void _recheckMinBuild() {
+    final last = _minBuildCheckedAt;
+    if (last == null || clock().difference(last) < minBuildRecheck) return;
+    unawaited(_checkMinBuild());
+  }
+
   void _requireUpdate(Object e) {
-    debugPrint('Sign-in needs a newer app: $e');
+    debugPrint('This build needs an update: $e');
     startup = StartupState.updateRequired;
   }
 
@@ -219,6 +281,8 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> start() async {
+    // Before the language screen too: an old build learns it first thing.
+    unawaited(_checkMinBuild());
     final cached = store.readCache();
     if (cached != null) {
       catalog = Catalog(cached.catalog);
@@ -248,6 +312,14 @@ class AppState extends ChangeNotifier {
     // Public files, independent of the device: they load from the phone's
     // copy even when the server is not reachable.
     unawaited(areas.start());
+    // Too old a build should not sign in (and solve a captcha) for nothing.
+    if (!_minBuildAnswered && !_minBuildReading) unawaited(_checkMinBuild());
+    await _minBuildCheck?.timeout(minBuildWait, onTimeout: () {});
+    if (_buildTooOld) {
+      startup = StartupState.updateRequired;
+      notifyListeners();
+      return;
+    }
     try {
       await api.ensureSignedIn();
       await _touchDevice(force: true);
@@ -255,7 +327,7 @@ class AppState extends ChangeNotifier {
       // Nothing loaded and nothing cached: say so rather than showing an
       // empty home.
       startup = fetchedAt == null ? StartupState.offlineNoData : StartupState.ready;
-      if (startup == StartupState.ready && store.pushOptedIn) _listenForPushTokens();
+      if (startup == StartupState.ready && store.pushOptedIn && !_buildTooOld) _listenForPushTokens();
     } on UpdateRequiredException catch (e) {
       // Not the cache either: without a session nothing refreshes.
       _requireUpdate(e);
@@ -267,6 +339,8 @@ class AppState extends ChangeNotifier {
       serverError = !offline;
       startup = hasCache ? StartupState.ready : StartupState.offlineNoData;
     }
+    // The minimum build arrived while signing in.
+    if (_buildTooOld) startup = StartupState.updateRequired;
     notifyListeners();
   }
 
@@ -365,6 +439,7 @@ class AppState extends ChangeNotifier {
 
   /// The app came back to the foreground.
   Future<void> resumed() async {
+    _recheckMinBuild();
     if (!isReady) return;
     for (final f in _feeds.values) {
       f.feed.start();
@@ -949,7 +1024,8 @@ class AppState extends ChangeNotifier {
     catalog = Catalog.empty();
     instances = const [];
     fetchedAt = null;
-    startup = StartupState.chooseLanguage;
+    // Found too old meanwhile: the update screen stays.
+    startup = _buildTooOld ? StartupState.updateRequired : StartupState.chooseLanguage;
     notifyListeners();
   }
 
