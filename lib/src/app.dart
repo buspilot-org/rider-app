@@ -4,6 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalization
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 
+import 'config.dart';
 import 'data/invite_link.dart';
 import 'data/models.dart' show parsePostCategory;
 import 'data/public_link.dart';
@@ -212,6 +213,13 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   /// notification, once the app is ready (after the language was chosen and
   /// the device signed in).
   void _maybeOpenPending() {
+    // This build cannot sign in any more (rider-app#97): nothing on top of
+    // the update screen. Links and notifications wait (the app is not
+    // ready), which is moot: only the updated app opens them.
+    if (state.updateRequired) {
+      _navigator.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
     // After "delete my data" (back to the language screen) a tapped
     // notification of the deleted device is stale.
     if (state.startup == StartupState.chooseLanguage) _pendingAlert = null;
@@ -335,6 +343,7 @@ class _Root extends StatelessWidget {
     StartupState.loading => const SplashLoading(),
     StartupState.chooseLanguage => const LanguageScreen(onboarding: true),
     StartupState.offlineNoData => const _OfflineStart(),
+    StartupState.updateRequired => const UpdateRequiredScreen(),
     StartupState.ready => const HomeScreen(),
   };
 }
@@ -391,6 +400,43 @@ class _OfflineStart extends StatelessWidget {
               FilledButton(
                 onPressed: () => AppScope.read(context).retry(),
                 child: Text(l.retry),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// This build cannot sign in any more: Supabase Auth wants a captcha token
+/// it cannot get (rider-app#97). Only a newer version helps, so the one
+/// thing to do is to update.
+class UpdateRequiredScreen extends StatelessWidget {
+  const UpdateRequiredScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final state = AppScope.of(context);
+    final store = Uri.parse(state.platform == 'android' ? AppConfig.playStoreUrl : AppConfig.websiteUrl);
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.system_update, size: 64),
+              const SizedBox(height: 16),
+              Text(l.updateRequiredTitle, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              Text(l.updateRequiredBody, textAlign: TextAlign.center),
+              const SizedBox(height: 24),
+              FilledButton(
+                key: const Key('update-app'),
+                onPressed: () => openExternalUri(context, store),
+                child: Text(l.updateRequiredButton),
               ),
             ],
           ),

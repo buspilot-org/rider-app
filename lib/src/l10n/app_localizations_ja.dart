@@ -473,6 +473,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get retry => '再試行';
 
   @override
+  String get updateRequiredTitle => 'Buspilotを更新してください';
+
+  @override
+  String get updateRequiredBody =>
+      'このバージョンのアプリは、Buspilotにつながらなくなりました。引き続き使うには、アプリを最新版に更新してください。';
+
+  @override
+  String get updateRequiredButton => 'アプリを更新する';
+
+  @override
   String get channelArrivalAlerts => '到着のお知らせ';
 
   @override

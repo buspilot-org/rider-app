@@ -902,6 +902,24 @@ abstract class AppLocalizations {
   /// **'Try again'**
   String get retry;
 
+  /// No description provided for @updateRequiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Please update Buspilot'**
+  String get updateRequiredTitle;
+
+  /// Start screen when this build cannot sign in any more (rider-app#97), e.g. an old build after the server started to require a captcha.
+  ///
+  /// In en, this message translates to:
+  /// **'This version of the app can no longer connect to Buspilot. Please update the app to keep using it.'**
+  String get updateRequiredBody;
+
+  /// Opens the app's store page (Android) or the website.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the app'**
+  String get updateRequiredButton;
+
   /// No description provided for @channelArrivalAlerts.
   ///
   /// In en, this message translates to:

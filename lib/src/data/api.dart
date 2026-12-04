@@ -117,14 +117,33 @@ class CaptchaRejectedException implements Exception {
   String toString() => 'CaptchaRejectedException($cause)';
 }
 
+/// Supabase Auth wants a captcha token and this build cannot get one (it
+/// has no site key: an old build, or one built without it). Only a newer
+/// version of the app can sign in (rider-app#97).
+class UpdateRequiredException implements Exception {
+  const UpdateRequiredException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'UpdateRequiredException($cause)';
+}
+
 /// Gets a captcha token; null when none can be had (offline, blocked).
 typedef CaptchaTokenSource = Future<String?> Function();
 
 /// One anonymous sign-in with a captcha token from [source] (null: none
 /// needed): a token Supabase refuses (expired while the person was slow,
-/// or used) is replaced once.
+/// or used) is replaced once. Without a source, a refusal means Supabase
+/// wants a token this build cannot get: [UpdateRequiredException].
 Future<T> signInWithCaptcha<T>(CaptchaTokenSource? source, Future<T> Function(String? token) signIn) async {
-  if (source == null) return signIn(null);
+  if (source == null) {
+    try {
+      return await signIn(null);
+    } on CaptchaRejectedException catch (e) {
+      throw UpdateRequiredException(e);
+    }
+  }
   for (var attempt = 0; ; attempt++) {
     final token = await source();
     // No token: the page did not load (offline) or Turnstile gave up.
@@ -147,7 +166,8 @@ abstract class BuspilotApi implements LiveSource {
 
   /// Signs in anonymously unless a session exists; returns the user id.
   /// With [captchaToken] set, no token throws [OfflineException] and two
-  /// refused tokens [CaptchaRejectedException].
+  /// refused tokens [CaptchaRejectedException]; without it, a refusal
+  /// throws [UpdateRequiredException].
   Future<String> ensureSignedIn();
 
   /// Creates or refreshes this device's row (`last_seen_at`, language,
