@@ -488,6 +488,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get whatsNew => 'What\'s new in the app';
+
+  @override
+  String get whatsNewSubtitle => 'Changes in each version (website)';
+
+  @override
+  String get whatsNewNewerBuild => 'A new version is available';
+
+  @override
   String get appVersion => 'App version';
 
   @override

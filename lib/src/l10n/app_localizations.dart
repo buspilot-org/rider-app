@@ -884,6 +884,24 @@ abstract class AppLocalizations {
   /// **'No email app found. Please write to {address}.'**
   String feedbackNoMailApp(String address);
 
+  /// Settings, About Buspilot (rider-app#121): opens the rider app's release notes on the website. About the app itself, not operator news.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s new in the app'**
+  String get whatsNew;
+
+  /// No description provided for @whatsNewSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes in each version (website)'**
+  String get whatsNewSubtitle;
+
+  /// Read by screen readers with the dot on What's new and on the settings button when a newer build is in the store.
+  ///
+  /// In en, this message translates to:
+  /// **'A new version is available'**
+  String get whatsNewNewerBuild;
+
   /// No description provided for @appVersion.
   ///
   /// In en, this message translates to:

@@ -192,14 +192,22 @@ class AppState extends ChangeNotifier {
   /// read keeps the last answer. Never with the update screen (below the
   /// minimum).
   bool get updateAvailable {
-    final build = _build;
-    final latest = _latestBuild;
-    if (build == null || latest == null || build >= latest || _buildTooOld) return false;
+    if (!newerBuildInStore) return false;
+    final latest = _latestBuild!;
     final closed = store.updateNoticeClosed;
     if (closed == null || latest > closed.build) return true;
     // Closed "in the future" (the phone's clock was ahead): over.
     final now = clock();
     return now.isBefore(closed.at) || now.difference(closed.at) >= updateNoticePause;
+  }
+
+  /// A newer version is in the store, whether or not the rider closed the
+  /// notice: a dot on "What's new" in settings and on the settings button
+  /// (rider-app#121). Never with the update screen.
+  bool get newerBuildInStore {
+    final build = _build;
+    final latest = _latestBuild;
+    return build != null && latest != null && build < latest && !_buildTooOld;
   }
 
   /// The rider closed the "new version" notice.
@@ -225,12 +233,12 @@ class AppState extends ChangeNotifier {
         if (build == null) return;
         final policy = await api.fetchVersionPolicy(platform: platform);
         _minBuildAnswered = true;
-        final before = updateAvailable;
+        final before = (updateAvailable, newerBuildInStore);
         _build = build;
         _latestBuild = policy?.latestBuild;
         final minBuild = policy?.minBuild;
         if (minBuild == null || build >= minBuild) {
-          if (updateAvailable != before) notifyListeners();
+          if ((updateAvailable, newerBuildInStore) != before) notifyListeners();
           return;
         }
         _buildTooOld = true;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../config.dart';
 import '../data/models.dart';
 import '../platform/app_info.dart';
 import '../state/app_state.dart';
@@ -128,6 +129,24 @@ class SettingsScreen extends StatelessWidget {
 
           // About Buspilot
           header(l.settingsAbout),
+          // The app's release notes (rider-app#121); a dot while a newer
+          // version is in the store.
+          ListTile(
+            key: const ValueKey('whats-new'),
+            // Screen readers say the dot after the title, with the subtitle.
+            leading: NewerBuildDot(
+              show: state.newerBuildInStore,
+              announce: false,
+              child: const Icon(Icons.new_releases_outlined),
+            ),
+            title: Text(l.whatsNew),
+            subtitle: Text(
+              l.whatsNewSubtitle,
+              semanticsLabel: state.newerBuildInStore ? '${l.whatsNewSubtitle}\n${l.whatsNewNewerBuild}' : null,
+            ),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () => openExternalUri(context, Uri.parse(AppConfig.updatesUrl(context.lang))),
+          ),
           ListTile(
             key: const ValueKey('website'),
             leading: const Icon(Icons.public),
@@ -260,6 +279,25 @@ class _VersionTileState extends State<_VersionTile> {
       subtitle: Text(snapshot.data?.version ?? ''),
     ),
   );
+}
+
+/// A small dot on [child] while a newer version of the app is in the store
+/// (rider-app#121): on "What's new" here and on the settings button. Screen
+/// readers say it, unless [announce] is false because the caller says it
+/// elsewhere.
+class NewerBuildDot extends StatelessWidget {
+  const NewerBuildDot({super.key, required this.show, required this.child, this.announce = true});
+
+  final bool show;
+  final bool announce;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!show) return child;
+    final dot = Badge(key: const Key('newer-build-dot'), child: child);
+    return announce ? Semantics(label: context.l10n.whatsNewNewerBuild, child: dot) : dot;
+  }
 }
 
 /// Screen colours: Auto (follows the phone), Light or Dark. The same three

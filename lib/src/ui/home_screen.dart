@@ -154,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
           ),
           IconButton(
             tooltip: l.settingsTitle,
-            icon: const Icon(Icons.settings_outlined),
+            icon: NewerBuildDot(show: state.newerBuildInStore, child: const Icon(Icons.settings_outlined)),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const SettingsScreen()),
             ),
