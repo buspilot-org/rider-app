@@ -177,9 +177,39 @@ class AppState extends ChangeNotifier {
   Future<void>? _minBuildCheck;
   bool _minBuildReading = false;
 
-  /// Reads the server's minimum build for this app and platform; below it,
-  /// the update screen. A failed read (offline, server error, no row, no
-  /// table) never blocks.
+  /// This build and the newest one in the store, from the last answer of
+  /// the server (rider-app#120); null until one came.
+  int? _build;
+  int? _latestBuild;
+
+  /// After the rider closes the "new version" notice, it stays away this
+  /// long, unless an even newer build comes out.
+  static const updateNoticePause = Duration(days: 3);
+
+  /// A newer version is in the store: the home screen offers it, unless
+  /// the rider closed the notice for this build less than
+  /// [updateNoticePause] ago. Never on a failed read; never with the update
+  /// screen (below the minimum).
+  bool get updateAvailable {
+    final build = _build;
+    final latest = _latestBuild;
+    if (build == null || latest == null || build >= latest || _buildTooOld) return false;
+    final closed = store.updateNoticeClosed;
+    return closed == null || latest > closed.build || clock().difference(closed.at) >= updateNoticePause;
+  }
+
+  /// The rider closed the "new version" notice.
+  Future<void> closeUpdateNotice() async {
+    final latest = _latestBuild;
+    if (latest == null) return;
+    await store.setUpdateNoticeClosed(clock(), latest);
+    notifyListeners();
+  }
+
+  /// Reads the server's minimum and newest build for this app and platform;
+  /// below the minimum, the update screen; below the newest, a notice on
+  /// the home screen. A failed read (offline, server error, no row, no
+  /// table) never blocks and shows nothing new.
   Future<void> _checkMinBuild() {
     final readBuild = buildNumber;
     if (readBuild == null || _buildTooOld) return Future.value();
@@ -189,9 +219,16 @@ class AppState extends ChangeNotifier {
       try {
         final build = await readBuild();
         if (build == null) return;
-        final minBuild = await api.fetchMinBuild(platform: platform);
+        final policy = await api.fetchVersionPolicy(platform: platform);
         _minBuildAnswered = true;
-        if (minBuild == null || build >= minBuild) return;
+        final before = updateAvailable;
+        _build = build;
+        _latestBuild = policy?.latestBuild;
+        final minBuild = policy?.minBuild;
+        if (minBuild == null || build >= minBuild) {
+          if (updateAvailable != before) notifyListeners();
+          return;
+        }
         _buildTooOld = true;
         _requireUpdate('build $build is below the minimum $minBuild');
         // A sign-in waiting for its captcha gives up: nothing on top of the

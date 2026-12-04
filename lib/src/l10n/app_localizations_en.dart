@@ -520,6 +520,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updateRequiredButton => 'Update the app';
 
   @override
+  String get updateNoticeText => 'A new version of Buspilot is available.';
+
+  @override
+  String get updateNoticeButton => 'Update';
+
+  @override
+  String get updateNoticeClose => 'Close';
+
+  @override
   String get channelArrivalAlerts => 'Arrival alerts';
 
   @override

@@ -54,7 +54,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('update-app')));
     await tester.pumpAndSettle();
-    expect(launcher.opened, [AppConfig.playStoreUrl]);
+    expect(launcher.opened, [AppConfig.playStoreAppUrl]);
   });
 
   testWidgets('on iOS the button opens the website (no App Store listing yet)', (tester) async {

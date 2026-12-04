@@ -294,6 +294,22 @@ Future<void> openOperatorLink(BuildContext context, OperatorLink link) async {
   await openExternalUri(context, uri);
 }
 
+/// Opens where a rider gets a newer version of the app: the app's page in
+/// the Play Store app on Android (the https listing when no app handles
+/// `market://`), the website elsewhere (no App Store listing yet).
+Future<void> openStorePage(BuildContext context) async {
+  if (AppScope.read(context).platform == 'android') {
+    try {
+      if (await launchUrl(Uri.parse(AppConfig.playStoreAppUrl), mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // No store app on the phone: the https listing below.
+    }
+    if (!context.mounted) return;
+    return openExternalUri(context, Uri.parse(AppConfig.playStoreUrl));
+  }
+  return openExternalUri(context, Uri.parse(AppConfig.websiteUrl));
+}
+
 /// Opens [uri] in the phone's app for it (browser, mail, phone); a short
 /// note when there is none: [failMessage], or the generic one.
 Future<void> openExternalUri(BuildContext context, Uri uri, {String? failMessage}) async {

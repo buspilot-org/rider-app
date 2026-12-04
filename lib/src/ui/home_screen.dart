@@ -19,6 +19,7 @@ import 'route_link.dart';
 import 'route_screen.dart';
 import 'settings_screen.dart';
 import 'stop_card.dart';
+import 'update_notice.dart';
 import 'widgets.dart';
 
 /// Refreshes the app state every [interval] while the screen is shown and
@@ -165,6 +166,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 88),
           children: [
+            if (state.updateAvailable) const UpdateNotice(),
             const UpdatedLine(),
             // Once timetables are on the phone: never a card that cannot be used.
             if (state.areas.areas.isNotEmpty) const FindCard(),

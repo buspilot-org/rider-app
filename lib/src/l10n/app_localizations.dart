@@ -944,6 +944,24 @@ abstract class AppLocalizations {
   /// **'Update the app'**
   String get updateRequiredButton;
 
+  /// On the home screen when a newer build is in the store (rider-app#120); the app still works.
+  ///
+  /// In en, this message translates to:
+  /// **'A new version of Buspilot is available.'**
+  String get updateNoticeText;
+
+  /// Opens the app's page in the Play Store (Android) or the website (iOS).
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get updateNoticeButton;
+
+  /// Tooltip of the close button; the notice stays away for a few days.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get updateNoticeClose;
+
   /// No description provided for @channelArrivalAlerts.
   ///
   /// In en, this message translates to:

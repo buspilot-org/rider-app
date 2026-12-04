@@ -500,6 +500,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get updateRequiredButton => 'アプリを更新する';
 
   @override
+  String get updateNoticeText => 'Buspilotの新しいバージョンがあります。';
+
+  @override
+  String get updateNoticeButton => '更新する';
+
+  @override
+  String get updateNoticeClose => '閉じる';
+
+  @override
   String get channelArrivalAlerts => '到着のお知らせ';
 
   @override

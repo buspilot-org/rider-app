@@ -194,6 +194,12 @@
   "@updateRequiredBody": {"description": "Start screen when this build cannot sign in any more (rider-app#97), e.g. an old build after the server started to require a captcha."},
   "updateRequiredButton": "Update the app",
   "@updateRequiredButton": {"description": "Opens the app's store page (Android) or the website."},
+  "updateNoticeText": "A new version of Buspilot is available.",
+  "@updateNoticeText": {"description": "On the home screen when a newer build is in the store (rider-app#120); the app still works."},
+  "updateNoticeButton": "Update",
+  "@updateNoticeButton": {"description": "Opens the app's page in the Play Store (Android) or the website (iOS)."},
+  "updateNoticeClose": "Close",
+  "@updateNoticeClose": {"description": "Tooltip of the close button; the notice stays away for a few days."},
 
   "channelArrivalAlerts": "Arrival alerts",
   "channelTripChanges": "Delays and cancellations",
