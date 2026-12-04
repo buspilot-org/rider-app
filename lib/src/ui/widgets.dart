@@ -251,11 +251,22 @@ void showError(BuildContext context, Object error) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
   final l = context.l10n;
-  final text = error is OfflineException
-      ? l.offlineError
-      : l.genericError;
+  final text = switch (error) {
+    OfflineException() => l.offlineError,
+    LimitException() => limitMessage(l, error),
+    _ => l.genericError,
+  };
   messenger.showSnackBar(SnackBar(content: Text(text)));
 }
+
+/// What to tell the rider when the server refused a write over one of its
+/// limits (rider-app#96); a plain generic text for any other limit.
+String limitMessage(AppLocalizations l, LimitException e) => switch (e) {
+  LimitException(key: LimitException.followsPerDevice, max: final int max) => l.limitFollows(max),
+  LimitException(key: LimitException.routesPerFollow, max: final int max) => l.limitRoutesPerFollow(max),
+  LimitException(key: LimitException.triggerValue) => l.limitTrigger,
+  _ => l.limitGeneric,
+};
 
 /// The Buspilot symbol ("Arrival"). Decorative: the name is always next to it.
 class BrandMark extends StatelessWidget {

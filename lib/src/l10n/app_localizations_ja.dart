@@ -79,6 +79,23 @@ class AppLocalizationsJa extends AppLocalizations {
   String get genericError => 'うまくいきませんでした。もう一度お試しください。';
 
   @override
+  String limitFollows(int max) {
+    return 'この端末でフォローできる停留所とバスは、合わせて$max件までです。追加するには、どれかのフォローをやめてください。';
+  }
+
+  @override
+  String limitRoutesPerFollow(int max) {
+    return '1件のフォローに含められる路線は$max路線までです。路線を減らしてください。';
+  }
+
+  @override
+  String get limitTrigger => 'この通知のタイミングは早すぎます。もっと遅いタイミングを選んでください。';
+
+  @override
+  String get limitGeneric =>
+      'Buspilotに保存できる上限を超えています。不要なものを削除してから、もう一度お試しください。';
+
+  @override
   String get myStops => '今日のマイ停留所';
 
   @override

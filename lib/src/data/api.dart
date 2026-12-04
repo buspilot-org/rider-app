@@ -129,6 +129,55 @@ class UpdateRequiredException implements Exception {
   String toString() => 'UpdateRequiredException($cause)';
 }
 
+/// The server refused a write that would go over one of its limits (server
+/// README, "Size limits"; rider-app#96).
+///
+/// [key] is the limit, for example [followsPerDevice]; [max] the most the
+/// server allows, when it said so. A key the app does not know is shown as
+/// a plain "too much" message, never as the server's text.
+class LimitException implements Exception {
+  const LimitException(this.key, {this.max, this.cause});
+
+  /// Follows of one device (`limit:follows_per_device:100`).
+  static const followsPerDevice = 'follows_per_device';
+
+  /// Routes of one follow (`limit:routes_per_follow:50`).
+  static const routesPerFollow = 'routes_per_follow';
+
+  /// How early an alert comes: 1–120 minutes or 1–50 stops (constraint
+  /// `subscription_trigger_value_size`).
+  static const triggerValue = 'trigger_value';
+
+  /// The push token's length, 1024 (constraint `device_push_token_size`).
+  static const pushToken = 'push_token';
+
+  final String key;
+  final int? max;
+  final Object? cause;
+
+  /// The limit a Postgres error names, or null when it is no limit error:
+  /// a hint `limit:<key>:<n>` (`54000`, also `22023`), a `54000` without
+  /// one, or a `23514` on a `<table>_<column>_size` constraint.
+  static LimitException? fromPostgres({String? code, String? message, String? hint, Object? cause}) {
+    final m = RegExp(r'^limit:([a-z0-9_]+):(\d+)$').firstMatch(hint?.trim() ?? '');
+    if (m != null) return LimitException(m[1]!, max: int.tryParse(m[2]!), cause: cause);
+    if (code == '54000') return LimitException('', cause: cause);
+    if (code == '23514') {
+      final size = RegExp(r'\b([a-z0-9_]+)_size\b').firstMatch(message ?? '');
+      if (size == null) return null;
+      return switch (size[1]) {
+        'subscription_trigger_value' => LimitException(triggerValue, cause: cause),
+        'device_push_token' => LimitException(pushToken, max: 1024, cause: cause),
+        _ => LimitException('${size[1]}_size', cause: cause),
+      };
+    }
+    return null;
+  }
+
+  @override
+  String toString() => 'LimitException($key, $max, $cause)';
+}
+
 /// Gets a captcha token; null when none can be had (offline, blocked).
 typedef CaptchaTokenSource = Future<String?> Function();
 

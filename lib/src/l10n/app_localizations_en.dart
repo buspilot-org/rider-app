@@ -83,6 +83,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get genericError => 'Something went wrong. Please try again.';
 
   @override
+  String limitFollows(int max) {
+    return 'This phone follows $max stops and buses, the most it can. Stop following one to add another.';
+  }
+
+  @override
+  String limitRoutesPerFollow(int max) {
+    return 'One follow can have at most $max routes. Choose fewer routes.';
+  }
+
+  @override
+  String get limitTrigger =>
+      'This alert would come too early. Choose one that comes later.';
+
+  @override
+  String get limitGeneric =>
+      'This is more than Buspilot can save. Remove something you no longer need and try again.';
+
+  @override
   String get myStops => 'My stops today';
 
   @override
