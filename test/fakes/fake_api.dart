@@ -456,6 +456,8 @@ class FakeApi implements BuspilotApi {
   Future<RedeemResult> redeemInviteCode(String code) async {
     _check();
     calls.add('redeem:$code');
+    // Needs the anonymous user: signs in again when the session is gone.
+    if (!hasSession) await ensureSignedIn();
     if (redeemAnswers.isNotEmpty) return redeemAnswers.removeAt(0);
     final normal = code.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
     if (normal != demoCode.replaceAll('-', '')) {

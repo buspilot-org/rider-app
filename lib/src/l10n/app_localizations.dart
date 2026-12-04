@@ -902,7 +902,7 @@ abstract class AppLocalizations {
   /// **'Try again'**
   String get retry;
 
-  /// No description provided for @updateRequiredTitle.
+  /// Title of the start screen when this build cannot sign in any more (rider-app#97).
   ///
   /// In en, this message translates to:
   /// **'Please update Buspilot'**

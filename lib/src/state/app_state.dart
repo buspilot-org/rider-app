@@ -156,6 +156,7 @@ class AppState extends ChangeNotifier {
     debugPrint('Sign-in needs a newer app: $e');
     startup = StartupState.updateRequired;
   }
+
   bool refreshing = false;
   StreamSubscription<String>? _tokenSub;
 
@@ -464,8 +465,9 @@ class AppState extends ChangeNotifier {
   /// fails. A call during a running refresh runs once more afterwards (so a
   /// change just made is never missed) and completes with it.
   Future<void> refresh() {
-    // Signed out after "delete my data", before the language screen.
-    if (_erased) return Future.value();
+    // Signed out after "delete my data", before the language screen; or
+    // too old to sign in: nothing to refresh until the app is updated.
+    if (_erased || updateRequired) return Future.value();
     if (_inflight != null) {
       _again = true;
       return _inflight!;

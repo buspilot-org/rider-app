@@ -61,6 +61,9 @@ class _PublicLinkScreenState extends State<PublicLinkScreen> {
       setState(() => _result = result);
     } on OfflineException {
       if (mounted) setState(() => _error = l.offlineError);
+    } on UpdateRequiredException {
+      // The app switches to the update screen and closes this one.
+      return;
     } catch (e) {
       debugPrint('Public link not opened: $e');
       if (mounted) setState(() => _error = l.publicNotChecked);

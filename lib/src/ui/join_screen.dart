@@ -82,6 +82,9 @@ class _JoinScreenState extends State<JoinScreen> {
       }
     } on OfflineException {
       _error = l.offlineError;
+    } on UpdateRequiredException {
+      // The app switches to the update screen and closes this one.
+      return;
     } catch (e) {
       // Not checked (server error, refused session): retryable.
       debugPrint('Redeem failed: $e');
