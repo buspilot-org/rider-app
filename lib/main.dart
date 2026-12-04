@@ -14,6 +14,7 @@ import 'src/area/area_service.dart';
 import 'src/config.dart';
 import 'src/data/live_api.dart';
 import 'src/data/supabase_api.dart';
+import 'src/platform/app_info.dart';
 import 'src/platform/device_position.dart';
 import 'src/platform/install_referrer.dart';
 import 'src/push/fcm_push_service.dart';
@@ -58,6 +59,7 @@ Future<void> main() async {
     // Only with open timetables: the position sorts their stops.
     position: AppConfig.engineUrl.isEmpty ? const NoPositionSource() : const DevicePositionSource(),
     captchaSiteKey: AppConfig.turnstileSiteKey,
+    buildNumber: AppInfo.buildNumber,
   );
   final appLinks = AppLinks();
   final initialLink = appLinks.getInitialLink().then<Uri?>(

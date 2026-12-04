@@ -233,4 +233,10 @@ abstract class BuspilotApi implements LiveSource {
   /// anonymous user, device, memberships, subscriptions and alert log) and
   /// signs out.
   Future<void> deleteMyData();
+
+  /// The lowest build number of the rider app the server still supports
+  /// on [platform] ("android" or "ios"), from `public.app_version_policy`
+  /// (server#149); null: no row. Readable without a session, so the app
+  /// reads it before it signs in.
+  Future<int?> fetchMinBuild({required String platform});
 }

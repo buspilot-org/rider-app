@@ -500,6 +500,18 @@ class SupabaseApi implements BuspilotApi {
     await client.rpc('delete_my_device');
     await client.auth.signOut(scope: SignOutScope.local);
   });
+
+  @override
+  Future<int?> fetchMinBuild({required String platform}) => _run(() async {
+    final row = await client
+        .from('app_version_policy')
+        .select('min_build')
+        .eq('app', 'rider')
+        .eq('platform', platform)
+        .maybeSingle();
+    final minBuild = row?['min_build'];
+    return minBuild is num ? minBuild.toInt() : null;
+  });
 }
 
 /// The follow columns (server#73), with the chosen routes.

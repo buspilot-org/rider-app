@@ -55,13 +55,15 @@ Future<AppState> pumpApp(
   bool settle = true,
   String captchaSiteKey = '',
   CaptchaViewBuilder captchaView = fakeCaptchaView,
+  Future<int?> Function()? buildNumber,
+  DateTime Function()? clockSource,
 }) async {
   final s = store ?? await freshStore(onboarded: onboarded, language: language);
   var clock = now ?? mondayMorning;
   final state = AppState(
     api: api,
     store: s,
-    clock: () => clock,
+    clock: clockSource ?? () => clock,
     phoneLanguage: () => phoneLanguage,
     push: push ?? const NoPushService(),
     mapStyleUrl: mapStyleUrl,
@@ -72,6 +74,7 @@ Future<AppState> pumpApp(
     areas: areas,
     position: position,
     captchaSiteKey: captchaSiteKey,
+    buildNumber: buildNumber,
   );
   await tester.pumpWidget(RiderApp(state: state, links: links, splash: splash, captchaView: captchaView));
   if (start) await tester.runAsync(state.start);

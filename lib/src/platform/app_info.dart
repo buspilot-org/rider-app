@@ -23,6 +23,10 @@ class AppInfo {
   /// Read once per app start (neither changes while the app runs).
   static Future<AppInfo> load() => _loaded ??= _read();
 
+  /// This build's number (versionCode / CFBundleVersion, the `+N` in
+  /// pubspec.yaml); null when the platform gives none.
+  static Future<int?> buildNumber() async => int.tryParse((await PackageInfo.fromPlatform()).buildNumber);
+
   /// Tests set other package info between tests.
   static void debugReset() => _loaded = null;
 
