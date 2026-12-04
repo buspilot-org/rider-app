@@ -188,14 +188,18 @@ class AppState extends ChangeNotifier {
 
   /// A newer version is in the store: the home screen offers it, unless
   /// the rider closed the notice for this build less than
-  /// [updateNoticePause] ago. Never on a failed read; never with the update
-  /// screen (below the minimum).
+  /// [updateNoticePause] ago. Never on a failed first read; a failed later
+  /// read keeps the last answer. Never with the update screen (below the
+  /// minimum).
   bool get updateAvailable {
     final build = _build;
     final latest = _latestBuild;
     if (build == null || latest == null || build >= latest || _buildTooOld) return false;
     final closed = store.updateNoticeClosed;
-    return closed == null || latest > closed.build || clock().difference(closed.at) >= updateNoticePause;
+    if (closed == null || latest > closed.build) return true;
+    // Closed "in the future" (the phone's clock was ahead): over.
+    final now = clock();
+    return now.isBefore(closed.at) || now.difference(closed.at) >= updateNoticePause;
   }
 
   /// The rider closed the "new version" notice.

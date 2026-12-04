@@ -86,13 +86,17 @@ void main() {
 
   testWidgets('at the newest build: no notice', (tester) async {
     final api = FakeApi(joined: true)..latestBuild = 12;
-    await pumpApp(tester, api: api, buildNumber: build12);
+    final state = await pumpApp(tester, api: api, buildNumber: build12);
+    expect(api.calls, contains('minBuild:android'));
+    expect(state.updateAvailable, isFalse);
     expect(notice, findsNothing);
   });
 
   testWidgets('above the newest build: no notice', (tester) async {
     final api = FakeApi(joined: true)..latestBuild = 11;
-    await pumpApp(tester, api: api, buildNumber: build12);
+    final state = await pumpApp(tester, api: api, buildNumber: build12);
+    expect(api.calls, contains('minBuild:android'));
+    expect(state.updateAvailable, isFalse);
     expect(notice, findsNothing);
   });
 
@@ -154,20 +158,48 @@ void main() {
     expect(notice, findsNothing);
 
     now = mondayMorning.add(AppState.updateNoticePause);
-    expect(restarted.updateAvailable, isTrue);
     expect(state.updateAvailable, isTrue);
+    await tester.runAsync(restarted.refresh);
+    await tester.pumpAndSettle();
+    expect(notice, findsOneWidget);
+  });
+
+  testWidgets('closed while the clock was ahead: back once it is right', (tester) async {
+    var now = mondayMorning.add(const Duration(days: 30));
+    final api = FakeApi(joined: true)..latestBuild = 13;
+    final state = await pumpApp(tester, api: api, buildNumber: build12, clockSource: () => now);
+    await tester.tap(find.byKey(const Key('update-notice-close')));
+    await tester.pumpAndSettle();
+    expect(state.updateAvailable, isFalse);
+
+    now = mondayMorning;
+    expect(state.updateAvailable, isTrue);
+  });
+
+  testWidgets('a failed later read keeps the notice', (tester) async {
+    var now = mondayMorning;
+    final api = FakeApi(joined: true)..latestBuild = 13;
+    final state = await pumpApp(tester, api: api, buildNumber: build12, clockSource: () => now);
+    expect(notice, findsOneWidget);
+
+    api.minBuildError = Exception('server error');
+    now = now.add(AppState.minBuildRecheck);
+    await tester.runAsync(state.resumed);
+    await tester.pumpAndSettle();
+    expect(api.calls.where((c) => c.startsWith('minBuild')).length, 2);
+    expect(notice, findsOneWidget);
   });
 
   testWidgets('closed, then an even newer build: the notice again', (tester) async {
     final api = FakeApi(joined: true)..latestBuild = 13;
     final store = await freshStore();
-    await pumpApp(tester, api: api, buildNumber: build12, store: store);
+    await pumpApp(tester, api: api, buildNumber: build12, store: store, now: mondayMorning);
     await tester.tap(find.byKey(const Key('update-notice-close')));
     await tester.pumpAndSettle();
     expect(notice, findsNothing);
 
     final newer = FakeApi(joined: true)..latestBuild = 14;
-    await pumpApp(tester, api: newer, buildNumber: build12, store: store);
+    await pumpApp(tester, api: newer, buildNumber: build12, store: store, now: mondayMorning);
     expect(notice, findsOneWidget);
   });
 
