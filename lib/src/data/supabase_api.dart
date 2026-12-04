@@ -34,6 +34,12 @@ class SupabaseApi implements BuspilotApi {
       throw OfflineException(e);
     } on http.ClientException catch (e) {
       throw OfflineException(e);
+    } on PostgrestException catch (e, stack) {
+      // Over a server limit (100 follows, ...): a plain message, not the
+      // generic one (rider-app#96).
+      final limit = LimitException.fromPostgres(code: e.code, message: e.message, hint: e.hint, cause: e);
+      if (limit != null) Error.throwWithStackTrace(limit, stack);
+      rethrow;
     }
   }
 

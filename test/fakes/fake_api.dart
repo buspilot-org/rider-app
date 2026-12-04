@@ -382,6 +382,10 @@ class FakeApi implements BuspilotApi {
   /// Thrown by every call, like a server error (not offline).
   Object? serverError;
 
+  /// Thrown by [saveSubscription] only, e.g. a [LimitException] as
+  /// SupabaseApi maps the server's limit error (rider-app#96).
+  Object? saveError;
+
   void _check() {
     if (offline) throw const OfflineException('fake offline');
     if (serverError != null) throw serverError!;
@@ -601,6 +605,7 @@ class FakeApi implements BuspilotApi {
   @override
   Future<String> saveSubscription(Subscription s) async {
     _check();
+    if (saveError != null) throw saveError!;
     calls.add('saveSubscription:${s.tripInstanceId ?? ''}${s.stopSequence ?? s.stopId}');
     if (s.id case final id?) {
       // As on the server: only the settings change.
