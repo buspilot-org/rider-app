@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 
+import '../area/area_catalog.dart';
 import '../area/area_nearby.dart';
 import '../area/area_service.dart';
 import '../config.dart';
@@ -617,7 +618,8 @@ class AppState extends ChangeNotifier {
     refreshing = true;
     notifyListeners();
     try {
-      final catalogJson = visibleCatalog(await api.fetchCatalog());
+      // Imported timetables from the area files, by ref (rider-app#127).
+      final catalogJson = visibleCatalog(withAreaTimetables(await api.fetchCatalog(), areas.areas));
       catalogJson.addAll(await _serviceDays(catalogJson));
       final next = Catalog(catalogJson);
       final days = {for (final op in next.operators) serviceDay(locationOf(op), clock())};
@@ -625,12 +627,19 @@ class AppState extends ChangeNotifier {
       final results = await Future.wait([
         // Yesterday's too: its trips after midnight (times past 24:00) are
         // still on.
+        // Imported routes have no trips on the server, only timetables.
         live.fetchTripInstances(
-          routeIds: [for (final r in next.routes) r.id],
+          routeIds: [
+            for (final r in next.routes)
+              if (!isImportedId(r.id)) r.id,
+          ],
           serviceDates: {...dates, for (final d in days) formatDate(previousDay(d))}.toList(),
         ),
         live.fetchLiveTrips(
-          operatorIds: [for (final o in next.operators) o.id],
+          operatorIds: [
+            for (final o in next.operators)
+              if (!isImportedId(o.id)) o.id,
+          ],
           serviceDates: dates,
         ),
       ]);
@@ -691,12 +700,14 @@ class AppState extends ChangeNotifier {
 
     final routeIds = {for (final r in next.routes) r.id};
     await Future.wait([
+      // Imported routes have no buses (timetables only).
       for (final r in next.routes)
-        ask(() async {
-          for (final t in (await engine.route(r.id))?.trips ?? const <Json>[]) {
-            if (t['id'] is String) views[t['id'] as String] = t;
-          }
-        }),
+        if (!isImportedId(r.id))
+          ask(() async {
+            for (final t in (await engine.route(r.id))?.trips ?? const <Json>[]) {
+              if (t['id'] is String) views[t['id'] as String] = t;
+            }
+          }),
       // Live trips the route requests do not cover: without a pattern, or
       // on a route the device reaches only through the trip's audience.
       for (final t in rows)
@@ -734,20 +745,24 @@ class AppState extends ChangeNotifier {
 
   Future<Json> _serviceDays(Json catalogJson) async {
     final (from, to) = serviceDaysRange(clock());
+    // Not for imported operators (rider-app#127): their calendars come from
+    // the area files with their holidays applied, and the server no longer
+    // has them.
     final operators = {
       for (final r in (catalogJson['routes'] as List? ?? const []))
-        (r as Map)['operator_id'] as String,
+        if (!isImportedId((r as Map)['operator_id'] as String)) r['operator_id'] as String,
     }.toList()..sort();
     // Sorted, exceptions too: PostgREST returns embedded rows in no fixed
     // order, which must not change the key.
     final calendars = [
       for (final c in (catalogJson['calendars'] as List? ?? const []))
-        {
-          ...(c as Map).cast<String, dynamic>(),
-          'calendar_exception': [
-            for (final e in (c['calendar_exception'] as List? ?? const [])) jsonEncode(e),
-          ]..sort(),
-        },
+        if (!isImportedId((c as Map)['operator_id'] as String))
+          {
+            ...c.cast<String, dynamic>(),
+            'calendar_exception': [
+              for (final e in (c['calendar_exception'] as List? ?? const [])) jsonEncode(e),
+            ]..sort(),
+          },
     ]..sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
     final key = [
       formatDate(from),

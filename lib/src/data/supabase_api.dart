@@ -166,28 +166,49 @@ class SupabaseApi implements BuspilotApi {
 
   @override
   Future<PublicTarget?> resolvePublicCode(String code) => _run(() async {
-    final rows = await client.rpc('resolve_public_code', params: {'p_code': code});
-    final list = rows is List ? rows : const [];
-    if (list.isEmpty || list.first is! Map) return null;
-    final row = list.first as Map;
-    final id = row['id'], operatorId = row['operator_id'], kind = row['kind'];
-    if (id is! String || operatorId is! String || kind is! String) return null;
+    // By ref (server#174): an imported route or stop comes back by its ref
+    // and feed key, as the app knows it from the area files.
+    final row = _firstRow(await client.rpc('resolve_public_code_ref', params: {'p_code': code}));
+    if (row == null) return null;
+    final kind = row['kind'], ref = row['ref'], feedKey = row['feed_key'];
+    if (kind is! String) return null;
+    if (ref is String && feedKey is String) {
+      return PublicTarget(
+        kind: kind,
+        id: ref,
+        operatorId: feedKey,
+        routeIds: [
+          for (final r in (row['route_refs'] as List? ?? const []))
+            if (r is String) r,
+        ],
+      );
+    }
+    // An Office code: the plain answer has its routes.
+    final office = _firstRow(await client.rpc('resolve_public_code', params: {'p_code': code}));
+    if (office == null) return null;
+    final id = office['id'], operatorId = office['operator_id'];
+    if (id is! String || operatorId is! String) return null;
     return PublicTarget(
       kind: kind,
       id: id,
       operatorId: operatorId,
       routeIds: [
-        for (final r in (row['route_ids'] as List? ?? const []))
+        for (final r in (office['route_ids'] as List? ?? const []))
           if (r is String) r,
       ],
     );
   });
 
+  static Map<dynamic, dynamic>? _firstRow(Object? rows) =>
+      rows is List && rows.isNotEmpty && rows.first is Map ? rows.first as Map : null;
+
   @override
   Future<PublicJoinStatus> joinPublicRoute(String routeId) => _run(() async {
     // Needs the anonymous user (authenticated only).
     await _signIn();
-    final rows = await client.rpc('join_public_route', params: {'p_route_id': routeId});
+    final rows = isImportedId(routeId)
+        ? await client.rpc('join_public_route_ref', params: {'p_route_ref': routeId})
+        : await client.rpc('join_public_route', params: {'p_route_id': routeId});
     final list = rows is List ? rows : const [];
     final status = list.isNotEmpty && list.first is Map ? (list.first as Map)['status'] : null;
     return switch (status) {
@@ -202,7 +223,11 @@ class SupabaseApi implements BuspilotApi {
 
   @override
   Future<void> leavePublicRoute(String routeId) => _run(() async {
-    await client.from('public_route_member').delete().eq('device_id', _uid).eq('route_id', routeId);
+    await client
+        .from('public_route_member')
+        .delete()
+        .eq('device_id', _uid)
+        .eq(isImportedId(routeId) ? 'route_ref' : 'route_id', routeId);
   });
 
   @override
@@ -255,7 +280,7 @@ class SupabaseApi implements BuspilotApi {
       // A server without the table (before server#65) must not break home.
       client
           .from('public_route_member')
-          .select('route_id')
+          .select('route_id,route_ref')
           .eq('device_id', _uid)
           .then<List<dynamic>>(
             (rows) => rows,
@@ -309,7 +334,8 @@ class SupabaseApi implements BuspilotApi {
       'calendars': results[3],
       'memberships': results[4],
       'subscriptions': results[5],
-      'public_routes': [for (final r in results[6]) (r as Map)['route_id']],
+      // An imported route by its ref (server#174), as the area files have it.
+      'public_routes': [for (final r in results[6]) (r as Map)['route_ref'] ?? r['route_id']],
       'follow_notices': results[7],
       'posts': posts,
     };
@@ -448,14 +474,16 @@ class SupabaseApi implements BuspilotApi {
           .single();
       return row['id'] as String;
     }
-    // The follow and its routes in one call (server#73).
+    // The follow and its routes in one call (server#73); an imported stop
+    // by its ref (server#174).
+    final byRef = isImportedId(subscription.stopId!);
     final row = await client.rpc<Map<String, dynamic>>(
-      'follow_stop',
+      byRef ? 'follow_stop_ref' : 'follow_stop',
       params: {
-        'p_stop_id': subscription.stopId,
+        byRef ? 'p_stop_ref' : 'p_stop_id': subscription.stopId,
         'p_scope': subscription.scopeName,
-        'p_route_ids': subscription.scope == FollowScope.routes ? subscription.routeIds : null,
-        'p_trip_id': subscription.tripId,
+        byRef ? 'p_route_refs' : 'p_route_ids': subscription.scope == FollowScope.routes ? subscription.routeIds : null,
+        byRef ? 'p_trip_ref' : 'p_trip_id': subscription.tripId,
         'p_schedule': subscription.scheduleName,
         'p_weekdays': subscription.schedule.days == FollowDays.weekdays ? subscription.schedule.weekdays : null,
         'p_on_date': subscription.schedule.date == null ? null : formatDate(subscription.schedule.date!),
@@ -537,7 +565,10 @@ class SupabaseApi implements BuspilotApi {
 /// The follow columns (server#73), with the chosen routes.
 const _subscriptionColumns =
     'id,operator_id,scope,stop_id,trip_id,trip_instance_id,stop_sequence,schedule,weekdays,'
-    'on_date,trigger,trigger_value,notify_passed,muted_until,subscription_route(route_id),'
+    'on_date,trigger,trigger_value,notify_passed,muted_until,subscription_route(route_id,route_ref),'
+    // Refs of an imported follow (server#174): the app knows imported stops,
+    // routes and trips by them.
+    'feed_key,stop_ref,trip_ref,'
     // A team follow (server#122) and the stop's name: a team's stop may be on
     // no route, so the catalog does not know it.
     'audience_id,stop(name)';

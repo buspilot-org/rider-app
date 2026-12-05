@@ -13,6 +13,13 @@ DateTime parseDate(String value) {
 /// [day] as a UTC midnight date.
 DateTime dateOnly(DateTime day) => DateTime.utc(day.year, day.month, day.day);
 
+/// Whether [id] is the stable ref of an imported route, stop or trip
+/// (`<feed key>:<GTFS id>`) or an imported operator's feed key, not a
+/// database row id (rider-app#127).
+bool isImportedId(String id) => !_uuid.hasMatch(id);
+
+final _uuid = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
 /// "2026-12-24".
 String formatDate(DateTime day) =>
     '${day.year.toString().padLeft(4, '0')}-'
