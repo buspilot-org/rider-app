@@ -73,7 +73,7 @@ Json demoCatalog({
 Json _withImported(Json json, List<Json> subscriptions) {
   final stops = {
     for (final s in subscriptions)
-      if (s['operator_id'] == toyamaOp) s['stop_id'],
+      if (s['operator_id'] == toyamaOpRow) s['stop_id'],
   };
   if (stops.isEmpty) return json;
   // Lists of their own: the demo catalog's literals are typed narrower.
@@ -87,7 +87,7 @@ Json _withImported(Json json, List<Json> subscriptions) {
   final trips = (file['trips'] as List).cast<Json>();
   final calendars = (file['calendars'] as List).cast<Json>();
   (json['operators'] as List).add({
-    'id': toyamaOp,
+    'id': toyamaOpRow,
     'name': {'ja': '富山市', 'en': 'Toyama City'},
     'timezone': 'Asia/Tokyo',
     'languages': ['ja', 'en'],
@@ -102,7 +102,7 @@ Json _withImported(Json json, List<Json> subscriptions) {
     if (!mine.any((e) => (e.$2['stops'] as List).any((i) => stops.contains(fileStops[i as int]['id'])))) continue;
     (json['routes'] as List).add({
       'id': r['id'],
-      'operator_id': toyamaOp,
+      'operator_id': toyamaOpRow,
       'name': r['name'],
       'short_name': r['shortName'],
       'color': r['color'],
@@ -137,7 +137,7 @@ Json _withImported(Json json, List<Json> subscriptions) {
   for (final (ci, c) in calendars.indexed) {
     (json['calendars'] as List).add({
       'id': 'toyama-cal-$ci',
-      'operator_id': toyamaOp,
+      'operator_id': toyamaOpRow,
       'name': 'c$ci',
       'weekdays': c['weekdays'],
       'start_date': c['start'],
@@ -178,7 +178,7 @@ Json _demoCatalog({
     },
   ],
   'routes': [
-    if (member || subscriptions.any((s) => s['operator_id'] != toyamaOp) || publicJoined) {
+    if (member || subscriptions.any((s) => s['operator_id'] != toyamaOpRow) || publicJoined) {
       'id': routeId,
       'operator_id': opId,
       'name': {'en': 'Morning route A', 'ja': '朝便A'},
@@ -652,6 +652,24 @@ class FakeApi implements BuspilotApi {
         ? null
         : [for (final t in liveTrips) if (t['id'] == s.tripInstanceId) stopOf(t)].firstOrNull;
     final id = 'sub-${s.tripInstanceId ?? s.stopId}${s.stopSequence ?? ''}-${++_followCount}';
+    if (isImportedId(s.stopId ?? '')) {
+      // As follow_stop_ref (server#174): the rows by id, the refs next to
+      // them.
+      subscriptions.add({
+        ...s.toJson(),
+        'id': id,
+        'operator_id': toyamaOpRow,
+        'stop_id': toyamaRow(s.stopId!),
+        'trip_id': s.tripId == null ? null : toyamaRow(s.tripId!),
+        'subscription_route': [
+          for (final r in s.routeIds) {'route_id': toyamaRow(r), 'route_ref': r},
+        ],
+        'feed_key': toyamaOp,
+        'stop_ref': s.stopId,
+        'trip_ref': s.tripId,
+      });
+      return id;
+    }
     subscriptions.add({...s.toJson(), 'id': id, 'stop_id': ?liveStop ?? s.stopId});
     return id;
   }

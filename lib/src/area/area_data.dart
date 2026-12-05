@@ -1,6 +1,11 @@
 // Read models for the public area files (server#95, `docs/area-files.md`,
 // format `v: 1`): the timetable of a whole prefecture, downloaded once and
 // searched on the phone. Nothing in here ever goes back to the server.
+//
+// Ids (rider-app#127): a row's stable ref (`<feed key>:<GTFS id>`,
+// server#171) and an operator's feed key where the file has them, else the
+// database row id. Imported rows leave the database (server#175), so
+// follows, joins and the catalog refer to imported things by these.
 
 import 'package:timezone/timezone.dart' as tz;
 
@@ -35,6 +40,10 @@ class AreaName {
 }
 
 String? _nonEmpty(Object? v) => v is String && v.isNotEmpty ? v : null;
+
+/// The stable id [key] (`ref`, or an operator's `feedKey`) where the file
+/// has one, else the row id.
+String _idOf(Json json, String key) => _nonEmpty(json[key]) ?? json['id'] as String;
 
 /// Who published an imported timetable, under which licence, as of when
 /// (gtfs-data.jp terms: name the publisher and the licence).
@@ -111,10 +120,12 @@ class AreaOperator {
     required this.attribution,
     this.slug = '',
     this.source = 'import',
+    this.rowId = '',
   });
 
   factory AreaOperator.fromJson(Json json) => AreaOperator(
-    id: json['id'] as String,
+    id: _idOf(json, 'feedKey'),
+    rowId: json['id'] as String? ?? '',
     slug: json['slug'] as String? ?? '',
     name: I18nText.fromJson(json['name']),
     timeZone: json['timeZone'] as String? ?? 'Asia/Tokyo',
@@ -124,6 +135,10 @@ class AreaOperator {
   );
 
   final String id;
+
+  /// The operator's database row id (as long as the database has it,
+  /// server#175): its rows there are replaced by this file's.
+  final String rowId;
   final String slug;
   final I18nText name;
   final String timeZone;
@@ -150,7 +165,7 @@ class AreaRoute {
   const AreaRoute({required this.id, required this.op, required this.name, this.shortName, this.color, this.textColor});
 
   factory AreaRoute.fromJson(Json json) => AreaRoute(
-    id: json['id'] as String,
+    id: _idOf(json, 'ref'),
     op: json['op'] as int,
     name: AreaName.fromJson(json['name']),
     shortName: _nonEmpty(json['shortName']),
@@ -180,7 +195,7 @@ class AreaStop {
   });
 
   factory AreaStop.fromJson(Json json) => AreaStop(
-    id: json['id'] as String,
+    id: _idOf(json, 'ref'),
     op: json['op'] as int,
     name: AreaName.fromJson(json['name']),
     lon: (json['lon'] as num).toDouble(),
@@ -299,7 +314,7 @@ class AreaTrip {
   const AreaTrip({required this.id, required this.pattern, required this.calendar, required this.start, this.headsign});
 
   factory AreaTrip.fromJson(Json json) => AreaTrip(
-    id: json['id'] as String,
+    id: _idOf(json, 'ref'),
     pattern: json['pattern'] as int,
     calendar: json['calendar'] as int,
     start: json['start'] as int,

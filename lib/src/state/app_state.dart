@@ -4,11 +4,13 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 
+import '../area/area_catalog.dart';
 import '../area/area_nearby.dart';
 import '../area/area_service.dart';
 import '../config.dart';
 import '../data/api.dart';
 import '../data/arrivals.dart';
+import '../data/ewkb.dart' show LngLat;
 import '../data/live_api.dart';
 import '../data/models.dart';
 import '../data/public_link.dart';
@@ -52,6 +54,7 @@ class AppState extends ChangeNotifier {
        clock = clock ?? DateTime.now,
        _phoneLanguage = phoneLanguage ?? _systemLanguage {
     this.areas.addListener(notifyListeners);
+    this.areas.addListener(_onAreas);
     // Every anonymous sign-in (start, or a join that finds the session gone)
     // asks here for its captcha token (server#10).
     if (captchaSiteKey.isNotEmpty) api.captchaToken = _captchaToken;
@@ -617,7 +620,13 @@ class AppState extends ChangeNotifier {
     refreshing = true;
     notifyListeners();
     try {
-      final catalogJson = visibleCatalog(await api.fetchCatalog());
+      // Imported timetables from the area files, by ref (rider-app#127).
+      // The stored area files first (a moment at a cold start), so that a
+      // catalog without the imported routes is never shown or cached.
+      if (!areas.isStoredLoaded) await areas.stored.timeout(const Duration(seconds: 5), onTimeout: () {});
+      final raw = await api.fetchCatalog();
+      final areasKey = _areasKey();
+      final catalogJson = visibleCatalog(withAreaTimetables(raw, areas.refIndex));
       catalogJson.addAll(await _serviceDays(catalogJson));
       final next = Catalog(catalogJson);
       final days = {for (final op in next.operators) serviceDay(locationOf(op), clock())};
@@ -625,12 +634,19 @@ class AppState extends ChangeNotifier {
       final results = await Future.wait([
         // Yesterday's too: its trips after midnight (times past 24:00) are
         // still on.
+        // Imported routes have no trips on the server, only timetables.
         live.fetchTripInstances(
-          routeIds: [for (final r in next.routes) r.id],
+          routeIds: [
+            for (final r in next.routes)
+              if (!isImportedId(r.id)) r.id,
+          ],
           serviceDates: {...dates, for (final d in days) formatDate(previousDay(d))}.toList(),
         ),
         live.fetchLiveTrips(
-          operatorIds: [for (final o in next.operators) o.id],
+          operatorIds: [
+            for (final o in next.operators)
+              if (!isImportedId(o.id)) o.id,
+          ],
           serviceDates: dates,
         ),
       ]);
@@ -652,6 +668,7 @@ class AppState extends ChangeNotifier {
       final withLive = await _withEngine(next, instanceJson);
       if (generation != _generation) return;
       catalog = next;
+      _areasBuilt = areasKey;
       instances = withLive.map(TripInstance.new).toList();
       fetchedAt = clock();
       offline = false;
@@ -691,12 +708,14 @@ class AppState extends ChangeNotifier {
 
     final routeIds = {for (final r in next.routes) r.id};
     await Future.wait([
+      // Imported routes have no buses (timetables only).
       for (final r in next.routes)
-        ask(() async {
-          for (final t in (await engine.route(r.id))?.trips ?? const <Json>[]) {
-            if (t['id'] is String) views[t['id'] as String] = t;
-          }
-        }),
+        if (!isImportedId(r.id))
+          ask(() async {
+            for (final t in (await engine.route(r.id))?.trips ?? const <Json>[]) {
+              if (t['id'] is String) views[t['id'] as String] = t;
+            }
+          }),
       // Live trips the route requests do not cover: without a pattern, or
       // on a route the device reaches only through the trip's audience.
       for (final t in rows)
@@ -726,6 +745,33 @@ class AppState extends ChangeNotifier {
     return view == null ? row : overlayLiveTrip(row, view, receivedAt: now);
   }
 
+  /// Map geometry of a pattern or a stop. Imported routes and stops
+  /// (refs, rider-app#127) are not in the database: their stops come from
+  /// the area files and their line from the engine's shapes, the shape of
+  /// the pattern's direction that passes closest to its stops.
+  Future<MapData> mapData({String? routeId, int? direction, String? shapeId, required List<String> stopIds}) async {
+    final imported = routeId != null ? isImportedId(routeId) : stopIds.isNotEmpty && stopIds.every(isImportedId);
+    if (!imported) return api.fetchMapData(shapeId: shapeId, stopIds: stopIds);
+    final index = areas.refIndex;
+    final stops = <String, LngLat>{
+      for (final id in stopIds)
+        if (index.stop(id) case final s?) id: LngLat(s.lon, s.lat),
+    };
+    var line = const <LngLat>[];
+    final engine = this.engine;
+    if (routeId != null && engine != null) {
+      try {
+        line = closestShape(await engine.routeShapes(routeId), direction, [
+          for (final id in stopIds) ?stops[id],
+        ]);
+      } catch (e) {
+        // No line, the stops still show.
+        debugPrint('Shapes not loaded: $e');
+      }
+    }
+    return MapData(line: line, stops: stops);
+  }
+
   /// Service days change rarely: reuse the last ones for the same range,
   /// operators and calendars (rules and exceptions, read with every refresh)
   /// for [_serviceDaysMaxAge], instead of loading 13 months of days with
@@ -734,20 +780,24 @@ class AppState extends ChangeNotifier {
 
   Future<Json> _serviceDays(Json catalogJson) async {
     final (from, to) = serviceDaysRange(clock());
+    // Not for imported operators (rider-app#127): their calendars come from
+    // the area files with their holidays applied, and the server no longer
+    // has them.
     final operators = {
       for (final r in (catalogJson['routes'] as List? ?? const []))
-        (r as Map)['operator_id'] as String,
+        if (!isImportedId((r as Map)['operator_id'] as String)) r['operator_id'] as String,
     }.toList()..sort();
     // Sorted, exceptions too: PostgREST returns embedded rows in no fixed
     // order, which must not change the key.
     final calendars = [
       for (final c in (catalogJson['calendars'] as List? ?? const []))
-        {
-          ...(c as Map).cast<String, dynamic>(),
-          'calendar_exception': [
-            for (final e in (c['calendar_exception'] as List? ?? const [])) jsonEncode(e),
-          ]..sort(),
-        },
+        if (!isImportedId((c as Map)['operator_id'] as String))
+          {
+            ...c.cast<String, dynamic>(),
+            'calendar_exception': [
+              for (final e in (c['calendar_exception'] as List? ?? const [])) jsonEncode(e),
+            ]..sort(),
+          },
     ]..sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
     final key = [
       formatDate(from),
@@ -817,6 +867,17 @@ class AppState extends ChangeNotifier {
     return result;
   }
 
+  /// The area files the catalog was built from (id@version).
+  String? _areasBuilt;
+
+  /// Imported timetables come from the area files (rider-app#127): build the
+  /// catalog again when another version arrives (first start, an update).
+  void _onAreas() {
+    if (_areasBuilt != null && _areasKey() != _areasBuilt && isReady) unawaited(refresh());
+  }
+
+  String _areasKey() => [for (final a in areas.areas) '${a.id}@${a.version}'].join(',');
+
   /// Opens a public link (a printed QR code): resolves the code, adds the
   /// public route (for a stop, every public route serving it) without an
   /// invite code, and says where to go. Throws [OfflineException] without
@@ -828,6 +889,11 @@ class AppState extends ChangeNotifier {
     // A route's code under /s/ is not found on the web page either.
     if (target == null || target.kind != kind || target.routeIds.isEmpty) {
       return _endedLink(link, operatorId: target?.operatorId);
+    }
+    // An imported route is shown from its area file (rider-app#127): on a
+    // first start it may still be on its way.
+    if (isImportedId(target.operatorId) && areas.refIndex.routes[target.routeIds.first] == null) {
+      await areas.sync(force: true);
     }
     PublicJoinStatus? problem;
     var changed = false;
@@ -887,7 +953,13 @@ class AppState extends ChangeNotifier {
     Operator? contact;
     try {
       final id = operatorId ?? await engine?.endedLinkOperator(stop: link.kind == PublicLinkKind.stop, code: link.code);
-      final json = id == null ? null : await api.fetchOperatorContact(id);
+      // An imported operator (feed key) is in the area files, not the
+      // database; it has no contact links.
+      final json = id == null
+          ? null
+          : isImportedId(id)
+          ? areaOperatorJson(areas.refIndex, id)
+          : await api.fetchOperatorContact(id);
       if (json != null) contact = Operator(json);
     } catch (e) {
       // The notice shows without a contact.
@@ -1129,6 +1201,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     areas.removeListener(notifyListeners);
+    areas.removeListener(_onAreas);
     for (final f in _feeds.values) {
       f.feed.stop();
     }
@@ -1185,6 +1258,11 @@ class PublicOpenResult {
 /// An open Live API stream ([AppState.watch]); [cancel] closes it.
 class LiveWatch {
   LiveWatch._(this._cancel);
+
+  /// Watches nothing (an imported route has no live data).
+  LiveWatch.none() : _cancel = _noop;
+  static void _noop() {}
+
   final void Function() _cancel;
   void cancel() => _cancel();
 }

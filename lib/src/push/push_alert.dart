@@ -29,6 +29,7 @@ class PushAlert {
     this.stopId,
     this.stopSequence,
     this.tripInstanceId,
+    this.tripId,
     this.postId,
     this.operatorId,
     this.category,
@@ -42,6 +43,11 @@ class PushAlert {
   final String? stopId;
   final int? stopSequence;
   final String? tripInstanceId;
+
+  /// The timetable trip of an imported route's alert (its ref). Imported
+  /// alerts name the route, stop and trip by ref (server#174) and have no
+  /// pattern id: the app has no database patterns of imported routes.
+  final String? tripId;
 
   /// News ([AlertKind.news]): the post, its operator and its category
   /// (`post_category`, as sent).
@@ -96,6 +102,19 @@ class PushAlert {
     };
     if (kind == null) return null;
     final seq = id('stop_sequence');
+    // An imported route's alert (server#174): by its refs. A stop ref alone
+    // (no route known) still finds the stop's route in the catalog.
+    if (id('route_ref') != null || id('stop_ref') != null) {
+      return PushAlert(
+        kind: kind,
+        routeId: id('route_ref'),
+        stopId: id('stop_ref'),
+        stopSequence: seq == null ? null : int.tryParse(seq),
+        tripId: id('trip_ref'),
+        title: title,
+        body: body,
+      );
+    }
     return PushAlert(
       kind: kind,
       routeId: id('route_id'),

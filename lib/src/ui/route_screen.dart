@@ -119,7 +119,10 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   void initState() {
     super.initState();
     _patternId = widget.patternId;
-    _watch = AppScope.read(context).watch(LiveTarget.route(widget.routeId));
+    // Imported routes have no buses (timetables only): nothing to stream.
+    _watch = isImportedId(widget.routeId)
+        ? LiveWatch.none()
+        : AppScope.read(context).watch(LiveTarget.route(widget.routeId));
   }
 
   @override

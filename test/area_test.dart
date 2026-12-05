@@ -129,7 +129,7 @@ void main() {
       final eki = _group(a, '富山駅前');
       // 総曲輪 → 富山駅前 (pole 2) on the west loop.
       final back = directRides(_group(a, '総曲輪'), eki, toyama(10, 0));
-      expect(back.first.toStop.id, 'stop-eki-2');
+      expect(back.first.toStop.id, toyamaRef('stop-eki-2'));
       expect(back.first.arrival, toyama(10, 19));
       // 総合病院前 is the east route's end: nothing leaves there.
       expect(directRides(_group(a, '総合病院前'), eki, toyama(8, 0)), isEmpty);
@@ -138,7 +138,7 @@ void main() {
       // The east route boards at pole 2 of 富山駅前.
       final east = directRides(eki, _group(a, '総合病院前'), toyama(8, 0));
       expect(east.first.departure, toyama(9, 0));
-      expect(east.first.fromStop.id, 'stop-eki-2');
+      expect(east.first.fromStop.id, toyamaRef('stop-eki-2'));
     });
 
     test('server#114: no boarding or alighting where the feed says so, headsign per stop', () {
@@ -172,6 +172,7 @@ void main() {
       ops.add({
         ...(ops.first as Map),
         'id': 'op-other',
+        'feedKey': null,
         'name': {'ja': '別の事業者', 'en': 'Other'},
       });
       (json['stops'] as List).addAll([
@@ -222,6 +223,7 @@ void main() {
       ops.add({
         ...(ops.first as Map),
         'id': 'op-kurobe',
+        'feedKey': null,
         'name': {'ja': '黒部市', 'en': 'Kurobe City'},
       });
       (json['stops'] as List).addAll([
@@ -250,7 +252,7 @@ void main() {
       final hits = StopIndex([a]).search('西町');
       expect(hits, hasLength(2));
       final toyamaNishi = hits.firstWhere((g) => g.stopIndexes.contains(2));
-      expect([for (final s in toyamaNishi.stopIndexes) a.stops[s].id], ['stop-nishicho', 'chitetsu-nishi']);
+      expect([for (final s in toyamaNishi.stopIndexes) a.stops[s].id], [toyamaRef('stop-nishicho'), 'chitetsu-nishi']);
       final kurobe = hits.firstWhere((g) => g != toyamaNishi);
       expect([for (final o in kurobe.operators) o.id], ['op-kurobe']);
       expect(kurobe.key, isNot(toyamaNishi.key));
@@ -259,10 +261,10 @@ void main() {
       List<String> ids(String q) => [
         for (final g in StopIndex([a]).search(q)) a.stops[g.stopIndexes.first].id,
       ];
-      expect(ids('西町'), unorderedEquals(['stop-nishicho', 'kurobe-nishi']));
+      expect(ids('西町'), unorderedEquals([toyamaRef('stop-nishicho'), 'kurobe-nishi']));
       expect(ids('にしまち'), ['kurobe-nishi']);
       expect(ids('nishimachi'), ['kurobe-nishi']);
-      expect(ids('nishicho'), ['stop-nishicho']);
+      expect(ids('nishicho'), [toyamaRef('stop-nishicho')]);
     });
 
     test('nothing runs on removed dates', () {

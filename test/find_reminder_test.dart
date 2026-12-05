@@ -35,7 +35,7 @@ Future<void> _openTimetable(WidgetTester tester) async {
 }
 
 /// The bell of [trip] on service day [date] at 西町 (position 1).
-Finder _bell(String trip, String date) => find.byKey(ValueKey('dep-follow-$trip@$date-1'));
+Finder _bell(String trip, String date) => find.byKey(ValueKey('dep-follow-${toyamaRef(trip)}@$date-1'));
 
 Future<String?> _tip(WidgetTester tester, String trip, String date) async {
   await tester.scrollUntilVisible(_bell(trip, date), 200);
@@ -50,8 +50,8 @@ Future<void> _tapBell(WidgetTester tester, String trip, String date) async {
 
 Subscription _tripFollow(String trip, FollowSchedule schedule, {DateTime? mutedUntil}) => Subscription(
   operatorId: toyamaOp,
-  stopId: 'stop-nishicho',
-  tripId: trip,
+  stopId: toyamaRef('stop-nishicho'),
+  tripId: toyamaRef(trip),
   schedule: schedule,
   mutedUntil: mutedUntil,
 );

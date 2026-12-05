@@ -61,7 +61,7 @@ void main() {
     final json = areaFile(eastStarts: const [37800]);
     // The east route starts from a 富山駅前 5 km away: same name, other place.
     final stops = (json['stops'] as List).cast<Map<String, dynamic>>();
-    stops.add({...stops[1], 'id': 'stop-eki-far', 'lat': 36.65});
+    stops.add({...stops[1], 'id': 'stop-eki-far', 'ref': toyamaRef('stop-eki-far'), 'lat': 36.65});
     final east = (json['patterns'] as List)[1] as Map<String, dynamic>;
     east['stops'] = [stops.length - 1, 5, 6];
     final a = AreaData.fromJson(json, version: 'v1');

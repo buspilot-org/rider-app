@@ -43,6 +43,16 @@ class FakeEngine implements EngineLive {
     return endedLinks[code];
   }
 
+  /// Route ref → its shapes; a missing route answers 404 (none).
+  final Map<String, List<RouteShape>> shapes = {};
+
+  @override
+  Future<List<RouteShape>> routeShapes(String routeRef) async {
+    calls.add('shapes:$routeRef');
+    if (error != null) throw error!;
+    return shapes[routeRef] ?? const [];
+  }
+
   bool cacheCleared = false;
 
   /// freshToken of each stream connection.

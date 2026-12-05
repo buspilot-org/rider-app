@@ -13,6 +13,14 @@ DateTime parseDate(String value) {
 /// [day] as a UTC midnight date.
 DateTime dateOnly(DateTime day) => DateTime.utc(day.year, day.month, day.day);
 
+/// Whether [id] is the stable ref of an imported route, stop or trip
+/// (`<feed key>:<GTFS id>`) or an imported operator's feed key, not a
+/// database row id (rider-app#127).
+bool isImportedId(String id) => id.contains(':') || _feedKey.hasMatch(id);
+
+/// A feed key (server `import_feed_key`): never a uuid, never with `:`.
+final _feedKey = RegExp(r'^[0-9]{13}-[a-z0-9._~-]{1,80}$');
+
 /// "2026-12-24".
 String formatDate(DateTime day) =>
     '${day.year.toString().padLeft(4, '0')}-'
@@ -140,6 +148,9 @@ class TripPattern {
   String get id => json['id'] as String;
   String get name => (json['name'] as String?) ?? '';
   String? get shapeId => json['shape_id'] as String?;
+
+  /// GTFS direction_id (0 or 1), where the data has one.
+  int? get direction => (json['direction'] as num?)?.toInt();
 
   List<PatternStop> get stops => [
     for (final s in (json['pattern_stop'] as List? ?? const []))
