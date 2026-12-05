@@ -5,7 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWid
 import 'package:material_ui/material_ui.dart';
 
 import 'data/invite_link.dart';
-import 'data/models.dart' show parsePostCategory;
+import 'data/models.dart' show Catalog, isImportedId, parsePostCategory;
 import 'data/public_link.dart';
 import 'l10n/app_localizations.dart';
 import 'push/push_alert.dart';
@@ -190,6 +190,9 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
           tripInstanceId: alert.tripInstanceId,
         );
       }
+      if (alert.patternId == null && alert.stopId != null && isImportedId(alert.routeId ?? '')) {
+        return _importedAlertScreen(catalog, alert);
+      }
       if (alert.tripInstanceId case final tripId?) {
         if (state.liveTrip(tripId) == null) return null;
         return LiveTripScreen(tripInstanceId: tripId, highlightSequence: seq);
@@ -206,6 +209,22 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
     if (target == null || !state.isReady) return;
     final page = target;
     unawaited(_navigator.currentState?.push(MaterialPageRoute(builder: (_) => page)));
+  }
+
+  /// An imported route's alert (by refs): the pattern of its trip, else
+  /// the first that stops there, at the stop.
+  static Widget? _importedAlertScreen(Catalog catalog, PushAlert alert) {
+    final route = catalog.route(alert.routeId!);
+    if (route == null) return null;
+    final patterns = route.patterns;
+    final withTrip = patterns.where((p) => p.trips.any((t) => t.id == alert.tripId));
+    for (final p in [...withTrip, ...patterns]) {
+      final stops = p.stops.where((s) => s.stopId == alert.stopId).toList();
+      if (stops.isEmpty) continue;
+      final seq = stops.any((s) => s.sequence == alert.stopSequence) ? alert.stopSequence! : stops.first.sequence;
+      return RouteScreen(routeId: route.id, patternId: p.id, highlightSequence: seq);
+    }
+    return null;
   }
 
   /// Opens the join screen for a link, or the stop of a tapped

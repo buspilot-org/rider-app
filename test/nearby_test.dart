@@ -62,13 +62,13 @@ void main() {
       final json = areaFile();
       final stops = (json['stops'] as List).cast<Map<String, dynamic>>();
       // A second 西町 1.1 km north of the first.
-      stops.add({...stops[2], 'id': 'stop-nishicho-north', 'lat': 36.6990});
+      stops.add({...stops[2], 'id': 'stop-nishicho-north', 'ref': toyamaRef('stop-nishicho-north'), 'lat': 36.6990});
       final a = AreaData.fromJson(json, version: 'v1');
       final near = nearestStops([a], _nearStation);
       final nishi = [for (final n in near) if (n.stop.name.ja == '西町') n];
       expect(nishi, hasLength(2));
       expect(nishi.first.stop.stopIndexes, hasLength(1));
-      expect(nishi.first.stop.first.id, 'stop-nishicho-north');
+      expect(nishi.first.stop.first.id, toyamaRef('stop-nishicho-north'));
     });
   });
 

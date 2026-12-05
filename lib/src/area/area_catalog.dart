@@ -8,6 +8,8 @@
 // follows, the joins, the notices. Office operators are unchanged (row ids
 // from the database).
 
+import '../data/ewkb.dart' show LngLat;
+import '../data/live_api.dart' show RouteShape;
 import '../data/models.dart' show Json, formatDate, isImportedId;
 import 'area_data.dart';
 
@@ -184,6 +186,12 @@ Json _noticeByRef(Json n) {
   };
 }
 
+/// The catalog operator of feed key [id] from [areas], or null.
+Json? areaOperatorJson(List<AreaData> areas, String id) {
+  final at = AreaIndex(areas).operators[id];
+  return at == null ? null : _operatorJson(at.area.operators[at.index]);
+}
+
 Json _operatorJson(AreaOperator op) => {
   'id': op.id,
   'slug': op.slug,
@@ -285,3 +293,38 @@ Json _calendarJson(String id, String operatorId, AreaCalendar c) => {
       },
   ],
 };
+
+/// The line of [shapes] for a pattern of [direction] with [stops]: of the
+/// shapes that run in that direction (all, when none or the direction is
+/// unknown), the one that passes closest to the stops.
+List<LngLat> closestShape(List<RouteShape> shapes, int? direction, List<LngLat> stops) {
+  final lines = shapes.where((s) => s.line.isNotEmpty).toList();
+  if (lines.isEmpty) return const [];
+  final inDirection = lines.where((s) => direction != null && s.directions.contains(direction)).toList();
+  final candidates = inDirection.isEmpty ? lines : inDirection;
+  if (candidates.length == 1 || stops.isEmpty) return candidates.first.line;
+  double score(List<LngLat> line) {
+    var sum = 0.0;
+    for (final p in stops) {
+      var best = double.infinity;
+      for (final q in line) {
+        final dx = p.lng - q.lng, dy = p.lat - q.lat;
+        final d = dx * dx + dy * dy;
+        if (d < best) best = d;
+      }
+      sum += best;
+    }
+    return sum;
+  }
+
+  var best = candidates.first;
+  var bestScore = score(best.line);
+  for (final c in candidates.skip(1)) {
+    final sc = score(c.line);
+    if (sc < bestScore) {
+      best = c;
+      bestScore = sc;
+    }
+  }
+  return best.line;
+}

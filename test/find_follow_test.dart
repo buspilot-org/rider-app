@@ -99,9 +99,15 @@ void main() {
     await tester.pumpAndSettle();
     await _save(tester);
 
-    // The stop where the rider gets on and the trip, by their row ids.
+    // The stop where the rider gets on and the trip, by their refs
+    // (follow_stop_ref, server#174); the server keeps the row ids next to
+    // them until server#175.
     final follow = api.subscriptions.single;
-    expect(follow['operator_id'], toyamaOp);
+    expect(api.calls, contains('saveSubscription:${toyamaRef('stop-nishicho')}'));
+    expect(follow['feed_key'], toyamaOp);
+    expect(follow['stop_ref'], toyamaRef('stop-nishicho'));
+    expect(follow['trip_ref'], toyamaRef('trip-west-1'));
+    expect(follow['operator_id'], toyamaOpRow);
     expect(follow['stop_id'], 'stop-nishicho');
     expect(follow['scope'], 'trip');
     expect(follow['trip_id'], 'trip-west-1');
@@ -136,10 +142,11 @@ void main() {
     await tester.tap(find.byTooltip('Timetable'));
     await tester.pumpAndSettle();
     String? tip(String key) => tester.widget<IconButton>(find.byKey(ValueKey(key))).tooltip;
-    expect(tip('dep-follow-trip-west-1@2026-11-23-1'), 'Reminder set for this bus (change or remove)');
-    expect(tip('dep-follow-trip-west-2@2026-11-23-1'), 'Remind me before this bus');
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('dep-follow-trip-west-1@2026-11-24-1')), 200);
-    expect(tip('dep-follow-trip-west-1@2026-11-24-1'), 'Reminder set for this bus (change or remove)');
+    final west1 = toyamaRef('trip-west-1'), west2 = toyamaRef('trip-west-2');
+    expect(tip('dep-follow-$west1@2026-11-23-1'), 'Reminder set for this bus (change or remove)');
+    expect(tip('dep-follow-$west2@2026-11-23-1'), 'Remind me before this bus');
+    await tester.scrollUntilVisible(find.byKey(ValueKey('dep-follow-$west1@2026-11-24-1')), 200);
+    expect(tip('dep-follow-$west1@2026-11-24-1'), 'Reminder set for this bus (change or remove)');
     await _home(tester);
 
     // Back on the same bus: already followed, settings instead of a second follow.
@@ -173,7 +180,7 @@ void main() {
     expect(follow['scope'], 'routes');
     expect(follow['trip_id'], isNull);
     expect(follow['subscription_route'], [
-      {'route_id': 'route-west'},
+      {'route_id': 'route-west', 'route_ref': toyamaRef('route-west')},
     ]);
     expect(follow['schedule'], 'service_days');
     expect(follow['trigger_value'], 5);

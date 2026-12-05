@@ -7,7 +7,18 @@ import 'dart:convert';
 import 'package:buspilot_rider/src/area/area_service.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 
-const toyamaOp = 'op-toyama';
+/// まいどはやバス as the app knows it: by its feed key (rider-app#127).
+const toyamaOp = '1700000000000-toyamacity';
+
+/// Its row id in the database (until server#175).
+const toyamaOpRow = 'op-toyama';
+
+/// The stable ref (`<feed key>:<GTFS id>`) of a route, stop or trip of the
+/// test file with row id [rowId]; the fake's GTFS ids are the row ids.
+String toyamaRef(String rowId) => '$toyamaOp:$rowId';
+
+/// The row id of [ref] (as the server maps it).
+String toyamaRow(String ref) => ref.startsWith('$toyamaOp:') ? ref.substring(toyamaOp.length + 1) : ref;
 
 /// Stops: 0/1 富山駅前 (two poles), 2 西町, 3 グランドプラザ前, 4 総曲輪,
 /// 5 県庁前, 6 総合病院前.
@@ -27,7 +38,8 @@ Json areaFile({String version = 'v1', List<int> eastStarts = const []}) => {
   'processedBy': {'ja': 'Buspilot が加工して作成', 'en': 'Processed by Buspilot'},
   'operators': [
     {
-      'id': toyamaOp,
+      'id': toyamaOpRow,
+      'feedKey': toyamaOp,
       'slug': 'gtfs-toyamacity-maidohayabus',
       'name': {'ja': '富山市', 'en': 'Toyama City'},
       'timeZone': 'Asia/Tokyo',
@@ -53,6 +65,7 @@ Json areaFile({String version = 'v1', List<int> eastStarts = const []}) => {
   'routes': [
     {
       'id': 'route-west',
+      'ref': toyamaRef('route-west'),
       'op': 0,
       'gtfsId': '10',
       'name': {'ja': '西ルート', 'en': 'West Route'},
@@ -63,6 +76,7 @@ Json areaFile({String version = 'v1', List<int> eastStarts = const []}) => {
     },
     {
       'id': 'route-east',
+      'ref': toyamaRef('route-east'),
       'op': 0,
       'gtfsId': '10B',
       'name': {'ja': '東ルート', 'en': 'East Route'},
@@ -117,6 +131,7 @@ Json areaFile({String version = 'v1', List<int> eastStarts = const []}) => {
     for (final (i, start) in const [36000, 37800, 39600, 52200, 86400 + 600].indexed)
       {
         'id': 'trip-west-$i',
+        'ref': toyamaRef('trip-west-$i'),
         'gtfsId': 'west_$i',
         'pattern': 0,
         'calendar': 0,
@@ -125,6 +140,7 @@ Json areaFile({String version = 'v1', List<int> eastStarts = const []}) => {
       },
     {
       'id': 'trip-east-0',
+      'ref': toyamaRef('trip-east-0'),
       'gtfsId': 'east_0',
       'pattern': 1,
       'calendar': 1,
@@ -134,6 +150,7 @@ Json areaFile({String version = 'v1', List<int> eastStarts = const []}) => {
     for (final start in eastStarts)
       {
         'id': 'trip-east-$start',
+        'ref': toyamaRef('trip-east-$start'),
         'gtfsId': 'east_$start',
         'pattern': 1,
         'calendar': 0,
@@ -145,6 +162,7 @@ Json areaFile({String version = 'v1', List<int> eastStarts = const []}) => {
 
 Json _stop(String id, String ja, String reading, String en, double lon, double lat, int group) => {
   'id': id,
+  'ref': toyamaRef(id),
   'op': 0,
   'gtfsId': id,
   'name': {'ja': ja, 'ja-Hrkt': reading, 'en': en},

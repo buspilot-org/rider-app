@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'ewkb.dart' show LngLat;
 import 'models.dart';
 
 /// The engine's Live API (server `engine/README.md`, "Live API", format
@@ -38,6 +39,19 @@ abstract class EngineLive {
   /// and the operator still has a public route. Null otherwise (never
   /// issued, a school's operator, or the engine not reachable).
   Future<String?> endedLinkOperator({required bool stop, required String code});
+
+  /// `GET /v1/public/shapes/routes/:route` (server#174): the shapes of an
+  /// imported route (by ref) from its timetable, empty when the engine has
+  /// none (404: an Office, hidden or unknown route).
+  Future<List<RouteShape>> routeShapes(String routeRef);
+}
+
+/// One shape of an imported route: the directions its trips run in and its
+/// line.
+class RouteShape {
+  const RouteShape({required this.directions, required this.line});
+  final List<int> directions;
+  final List<LngLat> line;
 }
 
 /// What a stream follows.
@@ -47,7 +61,11 @@ class LiveTarget {
   final String id;
   final bool isRoute;
 
-  String get path => isRoute ? '/v1/live/routes/$id' : '/v1/live/trips/$id';
+  /// The id as one path segment: an imported route's ref
+  /// (`<feed key>:<GTFS id>`, server#174) may hold `:`, `%` and `/`.
+  String get path => isRoute
+      ? '/v1/live/routes/${Uri.encodeComponent(id)}'
+      : '/v1/live/trips/${Uri.encodeComponent(id)}';
 
   @override
   bool operator ==(Object other) => other is LiveTarget && other.id == id && other.isRoute == isRoute;
@@ -192,6 +210,46 @@ class HttpEngineLive implements EngineLive {
       retryAfter: seconds == null ? null : Duration(seconds: seconds),
       unauthorized: status == 401,
     );
+  }
+
+  @override
+  Future<List<RouteShape>> routeShapes(String routeRef) async {
+    // Public, without the device's token; the engine caches it for 60 s.
+    final uri = _uri('/v1/public/shapes/routes/${Uri.encodeComponent(routeRef)}');
+    final http.Response res;
+    try {
+      res = await _client.get(uri, headers: {'Accept': 'application/json'}).timeout(_timeout);
+    } on TimeoutException {
+      throw const EngineUnavailable('timeout');
+    } on SocketException catch (e) {
+      throw EngineUnavailable('network: ${e.message}');
+    } on http.ClientException catch (e) {
+      throw EngineUnavailable('network: ${e.message}');
+    }
+    if (res.statusCode == 404) return const [];
+    if (res.statusCode != 200) throw _failure(res.statusCode, res.headers);
+    try {
+      final json = jsonDecode(utf8.decode(res.bodyBytes));
+      final shapes = json is Map ? json['shapes'] : null;
+      if (shapes is! List) throw const FormatException('format');
+      return [
+        for (final s in shapes)
+          if (s is Map)
+            RouteShape(
+              directions: [
+                for (final d in (s['directions'] as List? ?? const []))
+                  if (d is num) d.toInt(),
+              ],
+              line: [
+                for (final c in (s['coordinates'] as List? ?? const []))
+                  if (c is List && c.length >= 2 && c[0] is num && c[1] is num)
+                    LngLat((c[0] as num).toDouble(), (c[1] as num).toDouble()),
+              ],
+            ),
+      ];
+    } on FormatException {
+      throw const EngineUnavailable('unexpected response');
+    }
   }
 
   @override
