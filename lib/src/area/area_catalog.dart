@@ -10,7 +10,7 @@
 
 import '../data/ewkb.dart' show LngLat;
 import '../data/live_api.dart' show RouteShape;
-import '../data/models.dart' show Json, formatDate, isImportedId;
+import '../data/models.dart' show Json, formatDate;
 import 'area_data.dart';
 
 /// Where each imported operator, route, stop and trip is in [areas], by id.
@@ -34,6 +34,13 @@ class AreaIndex {
 
   final List<AreaData> areas;
   final operators = <String, ({AreaData area, int index})>{};
+
+  /// Database row ids of the operators the files cover.
+  late final Set<String> rowIds = {
+    for (final a in areas)
+      for (final o in a.operators)
+        if (o.rowId.isNotEmpty) o.rowId,
+  };
   final routes = <String, ({AreaData area, int index})>{};
   final stops = <String, ({AreaData area, int index})>{};
   final trips = <String, ({AreaData area, int index})>{};
@@ -67,28 +74,25 @@ class AreaIndex {
 }
 
 /// [raw] (as `fetchCatalog` returns it) with the imported operators' rows
-/// replaced by the area files' (ids are refs and feed keys), and the
-/// device's follows, notices and joins of them by ref.
+/// replaced by the area files' in [index] (ids are refs and feed keys), and
+/// the device's follows, notices and joins of them by ref.
 ///
-/// The database's own rows of imported operators (still there until
-/// server#175) are dropped, so an imported route is in the catalog once,
-/// by ref. One whose area file is not on the phone yet is left out until
-/// it is.
-Json withAreaTimetables(Json raw, List<AreaData> areas) {
+/// Only the database rows of operators an area file covers are dropped
+/// (they are still there until server#175), so an imported route is in the
+/// catalog once. A feed without a key yet has row ids in its file too, and
+/// is matched by them. A route whose area file is not on the phone yet is
+/// left out until it is.
+Json withAreaTimetables(Json raw, AreaIndex index) {
   List<Json> list(String key) => [
-    for (final e in (raw[key] as List? ?? const []))
-      (e as Map).cast<String, dynamic>(),
+    for (final e in (raw[key] as List? ?? const [])) (e as Map).cast<String, dynamic>(),
   ];
-  final index = AreaIndex(areas);
-  // Database rows of imported operators (by row id), to drop.
+  // Database rows of imported operators the area files cover, to drop.
   final importedRows = {
     for (final o in list('operators'))
-      if (o['source'] == 'import') o['id'] as String,
+      if (o['source'] == 'import' && index.rowIds.contains(o['id'])) o['id'] as String,
   };
 
-  final subscriptions = [
-    for (final s in list('subscriptions')) _subscriptionByRef(s, index),
-  ];
+  final subscriptions = [for (final s in list('subscriptions')) _subscriptionByRef(s, index)];
   final notices = [for (final n in list('follow_notices')) _noticeByRef(n)];
   final publicRoutes = [
     for (final r in (raw['public_routes'] as List? ?? const []))
@@ -96,17 +100,16 @@ Json withAreaTimetables(Json raw, List<AreaData> areas) {
   ];
 
   // Imported routes the device has: joined, followed, at a followed stop,
-  // of a followed trip.
+  // of a followed trip, and at a stop a notice offers instead.
   final wanted = <String>{
-    for (final r in publicRoutes)
-      if (isImportedId(r)) r,
-    for (final s in subscriptions)
-      if (isImportedId(s['operator_id'] as String)) ...[
-        for (final r in (s['subscription_route'] as List? ?? const []))
-          (r as Map)['route_id'] as String,
-        if (s['stop_id'] is String) ...index.routesAt(s['stop_id'] as String),
-        if (s['trip_id'] is String) ?index.routeOfTrip(s['trip_id'] as String),
-      ],
+    ...publicRoutes,
+    for (final s in subscriptions) ...[
+      for (final r in (s['subscription_route'] as List? ?? const [])) ?((r as Map)['route_id'] as String?),
+      if (s['stop_id'] is String) ...index.routesAt(s['stop_id'] as String),
+      if (s['trip_id'] is String) ?index.routeOfTrip(s['trip_id'] as String),
+    ],
+    for (final n in notices)
+      if (n['nearby_stop_id'] is String) ...index.routesAt(n['nearby_stop_id'] as String),
   };
 
   final operators = <String, Json>{};
@@ -126,12 +129,12 @@ Json withAreaTimetables(Json raw, List<AreaData> areas) {
     ...raw,
     'operators': [
       for (final o in list('operators'))
-        if (!importedRows.contains(o['id'])) o,
+        if (!importedRows.contains(o['id']) && !operators.containsKey(o['id'])) o,
       ...operators.values,
     ],
     'routes': [
       for (final r in list('routes'))
-        if (!importedRows.contains(r['operator_id'])) r,
+        if (!importedRows.contains(r['operator_id']) && index.routes[r['id']] == null) r,
       ...routes,
     ],
     'calendars': [
@@ -146,27 +149,26 @@ Json withAreaTimetables(Json raw, List<AreaData> areas) {
 }
 
 /// A follow of an imported stop by its refs (the server sets them,
-/// server#174); its stop name from the area file. Office follows as they
-/// are.
+/// server#174), with its stop name from the area file. Office follows, and
+/// those of a feed without a key yet, keep their row ids.
 Json _subscriptionByRef(Json s, AreaIndex index) {
   final feedKey = s['feed_key'];
-  if (feedKey is! String || s['stop_ref'] is! String) return s;
-  final stopRef = s['stop_ref'] as String;
-  final stop = index.stop(stopRef);
-  return {
-    ...s,
-    'operator_id': feedKey,
-    'stop_id': stopRef,
-    'trip_id': s['trip_ref'],
-    'subscription_route': [
-      for (final r in (s['subscription_route'] as List? ?? const []))
-        if (r is Map && r['route_ref'] is String) {'route_id': r['route_ref']},
-    ],
-    if (stop != null)
-      'stop': {'name': stop.name.i18n.values}
-    else
-      'stop': s['stop'],
-  };
+  final byRef = feedKey is String && s['stop_ref'] is String;
+  final mapped = !byRef
+      ? s
+      : {
+          ...s,
+          'operator_id': feedKey,
+          'stop_id': s['stop_ref'],
+          'trip_id': s['trip_ref'] ?? s['trip_id'],
+          'subscription_route': [
+            for (final r in (s['subscription_route'] as List? ?? const []))
+              if (r is Map) {'route_id': r['route_ref'] ?? r['route_id']},
+          ],
+        };
+  final stopId = mapped['stop_id'];
+  final stop = stopId is String ? index.stop(stopId) : null;
+  return stop == null ? mapped : {...mapped, 'stop': {'name': stop.name.i18n.values}};
 }
 
 /// A notice about an imported follow by the refs written with it.
@@ -177,18 +179,18 @@ Json _noticeByRef(Json n) {
     ...n,
     'operator_id': feedKey,
     'stop_id': n['stop_ref'] ?? n['stop_id'],
-    'trip_id': n['trip_ref'],
+    'trip_id': n['trip_ref'] ?? n['trip_id'],
     'route_ids': [
-      for (final r in (n['route_refs'] as List? ?? const []))
+      for (final r in (n['route_refs'] as List? ?? n['route_ids'] as List? ?? const []))
         if (r is String) r,
     ],
-    'nearby_stop_id': n['nearby_stop_ref'],
+    'nearby_stop_id': n['nearby_stop_ref'] ?? n['nearby_stop_id'],
   };
 }
 
-/// The catalog operator of feed key [id] from [areas], or null.
-Json? areaOperatorJson(List<AreaData> areas, String id) {
-  final at = AreaIndex(areas).operators[id];
+/// The catalog operator of feed key [id] in [index], or null.
+Json? areaOperatorJson(AreaIndex index, String id) {
+  final at = index.operators[id];
   return at == null ? null : _operatorJson(at.area.operators[at.index]);
 }
 
@@ -233,9 +235,12 @@ Json _routeJson(
         'headsign': trip.headsign?.i18n.values,
       });
     }
+    final first = area.stops[pattern.stops.first].name;
+    final last = area.stops[pattern.stops.last].name;
     patterns.add({
       'id': '${route.id}~${k++}',
-      'name': '',
+      // As the importer named them: first stop → last stop.
+      'name': '${first.ja} → ${last.ja}',
       'shape_id': null,
       'direction': pattern.direction,
       'pattern_stop': [

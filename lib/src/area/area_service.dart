@@ -15,6 +15,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../data/models.dart' show I18nText, Json, parseDate;
+import 'area_catalog.dart' show AreaIndex;
 import 'area_data.dart';
 import 'area_search.dart';
 
@@ -320,6 +321,17 @@ class Areas extends ChangeNotifier {
 
   StopIndex get index => _index ??= StopIndex(areas);
 
+  /// Where each imported operator, route, stop and trip is, by id
+  /// (rider-app#127); built once per set of area files.
+  AreaIndex get refIndex => _refIndex ??= AreaIndex(areas);
+  AreaIndex? _refIndex;
+
+  /// Completes once the area files stored on the phone are loaded (or
+  /// there are none): the catalog is built from them.
+  Future<void> get stored => enabled ? _stored.future : Future.value();
+  bool get isStoredLoaded => !enabled || _stored.isCompleted;
+  final _stored = Completer<void>();
+
   /// Loads what is stored, then checks for news. Once; later calls check
   /// again (at most every [minInterval]).
   Future<void> start() async {
@@ -335,14 +347,14 @@ class Areas extends ChangeNotifier {
       // A damaged catalogue: ask the server in full.
       debugPrint('Stored area catalogue not read: $e');
     }
-    if (gen != _generation) return;
+    if (gen != _generation) return _storedDone();
     catalogue = stored;
     for (final a in stored?.areas ?? const <AreaInfo>[]) {
       try {
         final text = await _cache.readFile(a.id, a.version);
         if (text != null) {
           final data = await _parse(text, a.version);
-          if (gen != _generation) return;
+          if (gen != _generation) return _storedDone();
           _put(data);
         }
       } catch (e) {
@@ -350,8 +362,13 @@ class Areas extends ChangeNotifier {
         debugPrint('Stored area ${a.id} not read: $e');
       }
     }
+    _storedDone();
     notifyListeners();
     await sync(force: true);
+  }
+
+  void _storedDone() {
+    if (!_stored.isCompleted) _stored.complete();
   }
 
   /// Checks the catalogue (at most every [minInterval] unless [force]) and
@@ -414,6 +431,7 @@ class Areas extends ChangeNotifier {
       for (final id in dropped) {
         _loaded.remove(id);
         _index = null;
+        _refIndex = null;
       }
       // The catalogue is stored only once every area it names is stored
       // too: an update cut off half-way leaves the phone with the previous
@@ -440,6 +458,7 @@ class Areas extends ChangeNotifier {
   void _put(AreaData data) {
     _loaded[data.id] = data;
     _index = null;
+    _refIndex = null;
   }
 
   /// Forgets the stored areas (they hold nothing about the rider; this is
@@ -451,6 +470,7 @@ class Areas extends ChangeNotifier {
     syncing = false;
     _loaded.clear();
     _index = null;
+    _refIndex = null;
     catalogue = null;
     checkedAt = null;
     checkFailed = false;

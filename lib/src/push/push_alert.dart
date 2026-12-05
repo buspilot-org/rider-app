@@ -102,11 +102,12 @@ class PushAlert {
     };
     if (kind == null) return null;
     final seq = id('stop_sequence');
-    // An imported route's alert (server#174): by its refs.
-    if (id('route_ref') case final routeRef?) {
+    // An imported route's alert (server#174): by its refs. A stop ref alone
+    // (no route known) still finds the stop's route in the catalog.
+    if (id('route_ref') != null || id('stop_ref') != null) {
       return PushAlert(
         kind: kind,
-        routeId: routeRef,
+        routeId: id('route_ref'),
         stopId: id('stop_ref'),
         stopSequence: seq == null ? null : int.tryParse(seq),
         tripId: id('trip_ref'),

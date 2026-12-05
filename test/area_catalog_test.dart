@@ -76,7 +76,7 @@ void main() {
 
   group('the catalog from the area files', () {
     test('imported rows by ref: the database rows go, the routes come from the file', () {
-      final json = withAreaTimetables(_raw(), [_area()]);
+      final json = withAreaTimetables(_raw(), AreaIndex([_area()]));
       expect([for (final o in json['operators'] as List) (o as Map)['id']], ['op-office', toyamaOp]);
       // The followed stop's route and the joined one, by ref, once each.
       expect([for (final r in json['routes'] as List) (r as Map)['id']], [
@@ -89,6 +89,9 @@ void main() {
       expect(west.operatorId, toyamaOp);
       final pattern = west.patterns.single;
       expect(pattern.direction, 0);
+      // Named as the importer named them, for the direction picker.
+      expect(pattern.name, '富山駅前 → 富山駅前');
+      expect(catalog.route(toyamaRef('route-east'))!.patterns.single.name, '富山駅前 → 総合病院前');
       expect([for (final s in pattern.stops) s.stopId], [
         for (final id in ['stop-eki-1', 'stop-nishicho', 'stop-grand', 'stop-sogawa', 'stop-eki-2']) toyamaRef(id),
       ]);
@@ -99,7 +102,7 @@ void main() {
     });
 
     test('a follow, a notice and a join by their refs; Office ones as they are', () {
-      final json = withAreaTimetables(_raw(), [_area()]);
+      final json = withAreaTimetables(_raw(), AreaIndex([_area()]));
       final subs = (json['subscriptions'] as List).cast<Json>();
       final sub = Subscription.fromJson(subs.first);
       expect(sub.operatorId, toyamaOp);
@@ -115,12 +118,14 @@ void main() {
       expect(notice['stop_id'], toyamaRef('stop-gone'));
       expect(notice['route_ids'], [toyamaRef('route-west')]);
       expect(notice['nearby_stop_id'], toyamaRef('stop-grand'));
+      // The route at the nearby stop comes too, so it can be followed.
+      expect(Catalog(json).route(toyamaRef('route-west')), isNotNull);
 
       expect(json['public_routes'], [toyamaRef('route-east')]);
     });
 
     test('calendars from the file, with their removed and added dates', () {
-      final catalog = Catalog(withAreaTimetables(_raw(), [_area()]));
+      final catalog = Catalog(withAreaTimetables(_raw(), AreaIndex([_area()])));
       final ids = {for (final c in catalog.json['calendars'] as List) (c as Map)['id'] as String};
       expect(ids, isNot(contains('toyama-cal-0')), reason: 'the database calendar is dropped');
       final daily = ServiceCalendar(
@@ -137,16 +142,18 @@ void main() {
       expect(catalog.runsOn(weekdays, DateTime.utc(2026, 12, 5)), isFalse);
     });
 
-    test('without the area file yet: no imported route, Office unchanged', () {
-      final json = withAreaTimetables(_raw(), const []);
-      expect([for (final r in json['routes'] as List) (r as Map)['id']], ['r-office']);
-      expect([for (final o in json['operators'] as List) (o as Map)['id']], ['op-office']);
+    test('without the area file yet: the follow by ref, no route of it', () {
+      final json = withAreaTimetables(_raw(), AreaIndex(const []));
+      // The database row of an operator no file covers stays; its route is
+      // not followed by its ref (route-west ≠ the ref), so nothing shows twice.
+      expect((json['routes'] as List).first, containsPair('id', 'r-office'));
       expect(Subscription.fromJson((json['subscriptions'] as List).first as Json).stopId, toyamaRef('stop-nishicho'));
     });
 
     test('a followed trip brings its route', () {
       final raw = _raw()
         ..['public_routes'] = const []
+        ..['follow_notices'] = const []
         ..['subscriptions'] = [
           {
             'id': 'sub-trip',
@@ -160,9 +167,47 @@ void main() {
             'trip_ref': toyamaRef('trip-east-0'),
           },
         ];
-      final json = withAreaTimetables(raw, [_area()]);
+      final json = withAreaTimetables(raw, AreaIndex([_area()]));
       expect([for (final r in json['routes'] as List) (r as Map)['id']], ['r-office', toyamaRef('route-east')]);
       expect(Subscription.fromJson((json['subscriptions'] as List).single as Json).tripId, toyamaRef('trip-east-0'));
+    });
+
+    test('a feed without a key yet: matched by row ids, its rows replaced once', () {
+      // No feed key, no refs: the file has the row ids only.
+      final file = jsonDecode(jsonEncode(areaFile())) as Json;
+      for (final k in ['routes', 'stops', 'trips']) {
+        for (final r in file[k] as List) {
+          (r as Map).remove('ref');
+        }
+      }
+      ((file['operators'] as List).first as Map).remove('feedKey');
+      final area = AreaData.fromJson(file, version: 'v1');
+      final raw = _raw()
+        ..['public_routes'] = const []
+        ..['follow_notices'] = const []
+        ..['subscriptions'] = [
+          {
+            'id': 'sub-trip',
+            'operator_id': toyamaOpRow,
+            'scope': 'trip',
+            'stop_id': 'stop-nishicho',
+            'trip_id': 'trip-west-1',
+            'subscription_route': const [],
+            'feed_key': null,
+            'stop_ref': null,
+            'trip_ref': null,
+          },
+        ];
+      final json = withAreaTimetables(raw, AreaIndex([area]));
+      expect([for (final r in json['routes'] as List) (r as Map)['id']], ['r-office', 'route-west']);
+      expect([for (final o in json['operators'] as List) (o as Map)['id']], ['op-office', toyamaOpRow]);
+      final sub = Subscription.fromJson((json['subscriptions'] as List).single as Json);
+      expect([sub.operatorId, sub.stopId, sub.tripId], [toyamaOpRow, 'stop-nishicho', 'trip-west-1']);
+    });
+
+    test('an operator no area file covers keeps its database rows', () {
+      final json = withAreaTimetables(_raw(), AreaIndex(const []));
+      expect([for (final o in json['operators'] as List) (o as Map)['id']], ['op-office', toyamaOpRow]);
     });
 
     test('isImportedId: refs and feed keys, not row ids', () {
@@ -266,6 +311,15 @@ void main() {
       'stop_ref': '',
     })!;
     expect([office.routeId, office.patternId, office.stopId], ['r1', 'p1', 's1']);
+    // No route known: by the stop ref.
+    final stopOnly = PushAlert.fromData({
+      'v': '1',
+      'type': 'stop_alert',
+      'kind': 'approaching',
+      'route_ref': '',
+      'stop_ref': toyamaRef('stop-nishicho'),
+    })!;
+    expect([stopOnly.routeId, stopOnly.stopId], [null, toyamaRef('stop-nishicho')]);
   });
 
   testWidgets('a tapped imported alert opens the route of its trip at the stop', (tester) async {

@@ -621,8 +621,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       // Imported timetables from the area files, by ref (rider-app#127).
+      // The stored area files first (a moment at a cold start), so that a
+      // catalog without the imported routes is never shown or cached.
+      if (!areas.isStoredLoaded) await areas.stored.timeout(const Duration(seconds: 5), onTimeout: () {});
+      final raw = await api.fetchCatalog();
       final areasKey = _areasKey();
-      final catalogJson = visibleCatalog(withAreaTimetables(await api.fetchCatalog(), areas.areas));
+      final catalogJson = visibleCatalog(withAreaTimetables(raw, areas.refIndex));
       catalogJson.addAll(await _serviceDays(catalogJson));
       final next = Catalog(catalogJson);
       final days = {for (final op in next.operators) serviceDay(locationOf(op), clock())};
@@ -748,7 +752,7 @@ class AppState extends ChangeNotifier {
   Future<MapData> mapData({String? routeId, int? direction, String? shapeId, required List<String> stopIds}) async {
     final imported = routeId != null ? isImportedId(routeId) : stopIds.isNotEmpty && stopIds.every(isImportedId);
     if (!imported) return api.fetchMapData(shapeId: shapeId, stopIds: stopIds);
-    final index = AreaIndex(areas.areas);
+    final index = areas.refIndex;
     final stops = <String, LngLat>{
       for (final id in stopIds)
         if (index.stop(id) case final s?) id: LngLat(s.lon, s.lat),
@@ -888,7 +892,7 @@ class AppState extends ChangeNotifier {
     }
     // An imported route is shown from its area file (rider-app#127): on a
     // first start it may still be on its way.
-    if (isImportedId(target.operatorId) && AreaIndex(areas.areas).routes[target.routeIds.first] == null) {
+    if (isImportedId(target.operatorId) && areas.refIndex.routes[target.routeIds.first] == null) {
       await areas.sync(force: true);
     }
     PublicJoinStatus? problem;
@@ -954,7 +958,7 @@ class AppState extends ChangeNotifier {
       final json = id == null
           ? null
           : isImportedId(id)
-          ? areaOperatorJson(areas.areas, id)
+          ? areaOperatorJson(areas.refIndex, id)
           : await api.fetchOperatorContact(id);
       if (json != null) contact = Operator(json);
     } catch (e) {
@@ -1254,6 +1258,11 @@ class PublicOpenResult {
 /// An open Live API stream ([AppState.watch]); [cancel] closes it.
 class LiveWatch {
   LiveWatch._(this._cancel);
+
+  /// Watches nothing (an imported route has no live data).
+  LiveWatch.none() : _cancel = _noop;
+  static void _noop() {}
+
   final void Function() _cancel;
   void cancel() => _cancel();
 }

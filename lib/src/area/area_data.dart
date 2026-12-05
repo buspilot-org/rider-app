@@ -120,10 +120,12 @@ class AreaOperator {
     required this.attribution,
     this.slug = '',
     this.source = 'import',
+    this.rowId = '',
   });
 
   factory AreaOperator.fromJson(Json json) => AreaOperator(
     id: _idOf(json, 'feedKey'),
+    rowId: json['id'] as String? ?? '',
     slug: json['slug'] as String? ?? '',
     name: I18nText.fromJson(json['name']),
     timeZone: json['timeZone'] as String? ?? 'Asia/Tokyo',
@@ -133,6 +135,10 @@ class AreaOperator {
   );
 
   final String id;
+
+  /// The operator's database row id (as long as the database has it,
+  /// server#175): its rows there are replaced by this file's.
+  final String rowId;
   final String slug;
   final I18nText name;
   final String timeZone;
