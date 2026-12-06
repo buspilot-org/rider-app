@@ -1199,8 +1199,43 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dataNone => 'この端末には、まだ時刻表データがありません。';
 
   @override
-  String attributionLine(String publisher, String licence, String date) {
-    return '時刻表: $publisher（$licence）、$date時点。';
+  String get openDataTitle => '時刻表データについて';
+
+  @override
+  String openDataPublisher(String publisher) {
+    return '公開元: $publisher';
+  }
+
+  @override
+  String openDataFeed(String name) {
+    return '時刻表データ: $name';
+  }
+
+  @override
+  String openDataAsOf(String date) {
+    return '$date時点の時刻表';
+  }
+
+  @override
+  String openDataObtained(String date) {
+    return 'Buspilot が $date に取得';
+  }
+
+  @override
+  String openDataSource(String provider) {
+    return '$providerから入手';
+  }
+
+  @override
+  String get openDataOdpt =>
+      'このデータは公共交通オープンデータセンターが提供しています。バス事業者のデータを元にしていますが、正確で完全とは限りません。内容についてはバス事業者ではなく、下の連絡先にお問い合わせください。';
+
+  @override
+  String get openDataNote => '時刻表は変わることがあります。誤りや古い内容が含まれることもあり、正確さは保証できません。';
+
+  @override
+  String openDataContact(String address) {
+    return 'このデータについてのお問い合わせ: $address';
   }
 
   @override

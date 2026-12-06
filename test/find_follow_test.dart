@@ -94,6 +94,9 @@ void main() {
     expect(find.text('Every bus of 西 at this stop'), findsOneWidget);
     expect(find.textContaining('delays are not known'), findsOneWidget);
     expect(find.text('Only on Nov 23, 2026'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('open-data-info')), 200);
+    expect(find.byKey(const ValueKey('open-data-info')), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('find-follow-min-10')), -200);
     await tester.tap(find.byKey(const ValueKey('find-follow-min-10')));
     await tester.tap(find.byKey(const ValueKey('find-follow-days-weekdays')));
     await tester.pumpAndSettle();
@@ -125,8 +128,14 @@ void main() {
     expect(find.text('29 min by the timetable'), findsOneWidget);
     expect(find.text('On time'), findsNothing);
     expect(find.text('Not started'), findsNothing);
-    // Who published it, on the card too.
-    expect(find.text('Timetable: 富山市 (CC0 1.0), as of Oct 4, 2026.'), findsOneWidget);
+    // Where it comes from, on the card too: the ⓘ, no text line.
+    expect(find.byKey(const ValueKey('open-data-info')), findsOneWidget);
+    expect(find.textContaining('Timetable: 富山市'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('open-data-info')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-data-entry-$toyamaOp')), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     // The card opens the stop's timetable, not a live route screen.
     await tester.tap(find.text('10:35'));
     await tester.pumpAndSettle();

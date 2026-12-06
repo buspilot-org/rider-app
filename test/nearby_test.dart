@@ -107,8 +107,9 @@ void main() {
     expect(position.asked, 1);
     expect(find.widgetWithText(ListTile, 'Toyama Station'), findsOneWidget);
     expect(find.text('20 m · about 1 min on foot · Toyama City'), findsOneWidget);
-    // Who published the stops shown.
-    await tester.scrollUntilVisible(find.text('From the GTFS data repository. Processed by Buspilot.'), 200);
+    // Where the stops shown come from: behind the ⓘ.
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('open-data-info')), 200);
+    expect(find.byKey(const ValueKey('open-data-info')), findsOneWidget);
 
     await tester.scrollUntilVisible(find.widgetWithText(ListTile, 'Toyama Station'), -200);
     await tester.tap(find.widgetWithText(ListTile, 'Toyama Station'));

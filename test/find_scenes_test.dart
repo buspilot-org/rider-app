@@ -125,6 +125,15 @@ void main() {
       await _shoot(tester, '${74 + n}-find-results-$lang');
     });
 
+    testWidgets('scene: where the timetable comes from ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang);
+      await toResults(tester);
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('open-data-info')), 200);
+      await tester.tap(find.byKey(const ValueKey('open-data-info')));
+      await _shoot(tester, '${124 + n}-open-data-$lang');
+    });
+
     testWidgets('scene: the bus in full ($lang)', skip: !_write, (tester) async {
       _phone(tester);
       await _app(tester, lang: lang);

@@ -4,6 +4,7 @@ import '../../area/area_search.dart';
 import '../../state/app_state.dart';
 import '../widgets.dart';
 import 'find_widgets.dart';
+import 'open_data_info.dart';
 import 'ride_results_screen.dart';
 import 'stop_departures_screen.dart';
 
@@ -130,15 +131,9 @@ class _FindSearchScreenState extends State<FindSearchScreen> {
                 ),
                 onTap: () => _pick(g),
               ),
-          // Who published the stops listed (gtfs-data.jp terms).
-          for (final area in {for (final g in results) g.area.id: g.area}.values)
-            AttributionBlock(
-              area: area,
-              operators: [
-                for (final g in results)
-                  if (g.area.id == area.id) ...g.operators,
-              ],
-            ),
+          // Where the stops listed come from (rider-app#134).
+          if (results.isNotEmpty)
+            OpenDataInfo(entries: [for (final g in results) ...openDataEntries(g.area, g.operators)]),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             child: Text(l.findInvitedNote, style: small),

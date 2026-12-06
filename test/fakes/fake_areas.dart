@@ -20,11 +20,24 @@ String toyamaRef(String rowId) => '$toyamaOp:$rowId';
 /// The row id of [ref] (as the server maps it).
 String toyamaRow(String ref) => ref.startsWith('$toyamaOp:') ? ref.substring(toyamaOp.length + 1) : ref;
 
+const gtfsDataJpProvider = {
+  'name': {'ja': 'GTFSデータリポジトリ', 'en': 'GTFS data repository'},
+  'url': 'https://gtfs-data.jp/',
+  'licenceId': 'CC BY 4.0',
+};
+
+const odptProvider = {
+  'name': {'ja': '公共交通オープンデータセンター', 'en': 'Public Transportation Open Data Center'},
+  'url': 'https://www.odpt.org/',
+  'licenceId': null,
+};
+
 /// Stops: 0/1 富山駅前 (two poles), 2 西町, 3 グランドプラザ前, 4 総曲輪,
 /// 5 県庁前, 6 総合病院前.
 /// [eastStarts]: extra daily trips of the east route (seconds after
 /// midnight), so that 西町 → 総合病院前 works with one change at 富山駅前.
-Json areaFile({String version = 'v1', List<int> eastStarts = const []}) => {
+/// [odpt]: the operator's feed came from ODPT instead of gtfs-data.jp.
+Json areaFile({String version = 'v1', List<int> eastStarts = const [], bool odpt = false}) => {
   'v': 1,
   'area': {
     'id': 'jp-16',
@@ -58,6 +71,9 @@ Json areaFile({String version = 'v1', List<int> eastStarts = const []}) => {
         'asOf': '2026-10-03T16:00:00.000Z',
         'timetableStartsOn': '2026-04-01',
         'timetableEndsOn': '2027-03-31',
+        // 2026-10-05 12:00 in Japan.
+        'obtainedAt': '2026-10-05T03:00:00.000Z',
+        'provider': odpt ? odptProvider : gtfsDataJpProvider,
       },
       'futureField': 'ignored',
     },

@@ -13,6 +13,13 @@ Future<void> _type(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
+/// Scrolls the open-data sheet until [target] is built and visible.
+Future<void> _scrollSheetTo(WidgetTester tester, Finder target) => tester.scrollUntilVisible(
+  target,
+  100,
+  scrollable: find.descendant(of: find.byKey(const ValueKey('open-data-sheet')), matching: find.byType(Scrollable)),
+);
+
 void main() {
   setUpAll(initTimeZones);
 
@@ -33,8 +40,9 @@ void main() {
 
     await _type(tester, 'sogawa');
     expect(find.text('Sogawa'), findsOneWidget);
-    // Search results name who published the stops too.
-    expect(find.textContaining('Timetable: 富山市 (CC0 1.0)', findRichText: true), findsOneWidget);
+    // Where the stops come from: behind the ⓘ, no text lines.
+    expect(find.byKey(const ValueKey('open-data-info')), findsOneWidget);
+    expect(find.textContaining('Timetable: 富山市'), findsNothing);
     // In English, the Japanese name under the romaji (the signs are Japanese).
     expect(find.text('総曲輪'), findsOneWidget);
     await tester.tap(find.text('Sogawa'));
@@ -54,11 +62,28 @@ void main() {
     expect(find.text('29 min by the timetable'), findsOneWidget);
     expect(find.text('Next stop: Grand Plaza'), findsWidgets);
     expect(find.textContaining('live', findRichText: true), findsNothing);
-    // Later buses, and who published the timetable under which licence.
+    // Later buses; who published the timetable is behind the ⓘ.
     expect(find.text('Later'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('From the GTFS data repository. Processed by Buspilot.'), 200);
-    expect(find.textContaining('Timetable: 富山市 (CC0 1.0), as of Oct 4, 2026.', findRichText: true), findsOneWidget);
-    expect(find.text('From the GTFS data repository. Processed by Buspilot.'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('open-data-info')), 200);
+    await tester.tap(find.byKey(const ValueKey('open-data-info')));
+    await tester.pumpAndSettle();
+    expect(find.text('About the timetable data'), findsOneWidget);
+    expect(find.byKey(const ValueKey('open-data-entry-$toyamaOp')), findsOneWidget);
+    expect(find.text('Published by 富山市'), findsOneWidget);
+    expect(find.text('Timetable data: まいどはやバス'), findsOneWidget);
+    expect(find.text('Licence: CC0 1.0'), findsOneWidget);
+    expect(find.text('Timetables for Apr 1, 2026 to Mar 31, 2027'), findsOneWidget);
+    expect(find.text('Timetable as of Oct 4, 2026'), findsOneWidget);
+    expect(find.text('Fetched by Buspilot on Oct 5, 2026'), findsOneWidget);
+    expect(find.text('From the GTFS data repository'), findsOneWidget);
+    expect(find.text('Processed by Buspilot'), findsOneWidget);
+    await _scrollSheetTo(tester, find.byKey(const ValueKey('open-data-contact')));
+    expect(find.byKey(const ValueKey('open-data-note')), findsOneWidget);
+    expect(find.text('Questions about this data: hello@buspilot.org'), findsOneWidget);
+    // gtfs-data.jp: no ODPT lines.
+    expect(find.byKey(const ValueKey('open-data-odpt')), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
 
     // The bus in full: board, stops in between, get off.
     await tester.ensureVisible(find.text('10:35 dep.'));
@@ -69,6 +94,8 @@ void main() {
     expect(find.text('Get off'), findsOneWidget);
     expect(find.text('Grand Plaza'), findsOneWidget);
     expect(find.textContaining('an estimate from the timetable; delays are not known'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('open-data-info')), 200);
+    expect(find.byKey(const ValueKey('open-data-info')), findsOneWidget);
 
     // Nothing about the search reached the server: only public files.
     expect(source.fileRequests, ['/v1/public/areas/jp-16/v1.json']);
@@ -105,7 +132,10 @@ void main() {
     expect(find.text('09:00'), findsOneWidget);
     expect(find.text('Next stop: Kencho-mae · 30 min by the timetable'), findsOneWidget);
     expect(find.text('Next stop: Nishicho'), findsWidgets);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('open-data-info')), 200);
+    expect(find.byKey(const ValueKey('open-data-info')), findsOneWidget);
 
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('find-from-here')), -200);
     await tester.tap(find.byKey(const ValueKey('find-from-here')));
     await tester.pumpAndSettle();
     expect(find.text('Getting on at “Toyama Station”: choose where you want to go'), findsOneWidget);
@@ -133,9 +163,17 @@ void main() {
     expect(find.text('10:35 発'), findsOneWidget);
     expect(find.text('時刻表では あと29分'), findsOneWidget);
     expect(find.text('次は「グランドプラザ前」'), findsWidgets);
-    await tester.scrollUntilVisible(find.text('GTFSデータリポジトリより、Buspilot が加工して作成。'), 200);
-    expect(find.textContaining('時刻表: 富山市（CC0 1.0）、2026年10月4日時点。', findRichText: true), findsOneWidget);
-    expect(find.text('GTFSデータリポジトリより、Buspilot が加工して作成。'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('open-data-info')), 200);
+    await tester.tap(find.byKey(const ValueKey('open-data-info')));
+    await tester.pumpAndSettle();
+    expect(find.text('時刻表データについて'), findsOneWidget);
+    expect(find.text('公開元: 富山市'), findsOneWidget);
+    expect(find.text('2026年10月4日時点の時刻表'), findsOneWidget);
+    expect(find.text('Buspilot が 2026年10月5日 に取得'), findsOneWidget);
+    expect(find.text('GTFSデータリポジトリから入手'), findsOneWidget);
+    expect(find.text('Buspilot が加工して作成'), findsOneWidget);
+    await _scrollSheetTo(tester, find.byKey(const ValueKey('open-data-contact')));
+    expect(find.text('このデータについてのお問い合わせ: hello@buspilot.org'), findsOneWidget);
   });
 
   testWidgets('settings: the timetable data page lists publishers, licences and dates', (tester) async {

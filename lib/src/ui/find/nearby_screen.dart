@@ -13,6 +13,7 @@ import '../../state/app_state.dart';
 import '../widgets.dart';
 import 'find_search_screen.dart';
 import 'find_widgets.dart';
+import 'open_data_info.dart';
 import 'stop_departures_screen.dart';
 
 /// "Stops near you" (rider-app#68): the stops of the downloaded areas on a
@@ -135,8 +136,10 @@ class _NearbyScreenState extends State<NearbyScreen> {
               label: Text(l.findField),
             ),
           ),
-          for (final a in areas)
-            AttributionBlock(area: a, operators: a.operators),
+          if (areas.isNotEmpty)
+            OpenDataInfo(
+              entries: [for (final a in areas) ...openDataEntries(a, a.operators)],
+            ),
         ],
       ),
     );

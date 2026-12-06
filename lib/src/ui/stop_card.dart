@@ -1,14 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../area/area_places.dart';
+import '../area/area_data.dart' show AreaData;
 import '../data/arrivals.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
-import 'find/find_widgets.dart' show TimetableBadge, areaDate, timetableCountdown;
+import 'find/find_widgets.dart' show TimetableBadge, timetableCountdown;
+import 'find/open_data_info.dart';
 import 'route_link.dart';
 import 'route_screen.dart' show tripKeyOf;
 import 'theme.dart';
+import 'trip_progress_bar.dart';
 import 'widgets.dart';
 
 /// The status chip on a followed stop's card (brand status colours).
@@ -123,6 +125,8 @@ class StopCard extends StatelessWidget {
     final colors = status == null ? null : stopStatusColors(context, status);
     final progress = visit == null || timetableOnly ? null : tripProgress(visit, op, now);
     final offRoute = visit?.instance?.offRouteSince;
+    // Where an open timetable comes from: behind a small ⓘ (rider-app#134).
+    final openData = timetableOnly ? _openDataOf(state.areas.areas, operatorId) : const <OpenDataEntry>[];
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -193,20 +197,6 @@ class StopCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(text, key: const ValueKey('follow-summary'), style: muted),
               ],
-              // Who published the timetable (gtfs-data.jp terms).
-              if (timetableOnly)
-                if (areaOperator(state.areas.areas, operatorId) case final ao?) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    l.attributionLine(
-                      ao.attribution.publisherName,
-                      ao.attribution.licenceId,
-                      ao.attribution.asOf == null ? '–' : areaDate(ao.attribution.asOf!, ao, context.lang),
-                    ),
-                    key: const ValueKey('card-attribution'),
-                    style: muted,
-                  ),
-                ],
               const SizedBox(height: 4),
               Row(
                 children: [
@@ -223,6 +213,7 @@ class StopCard extends StatelessWidget {
                       style: muted,
                     ),
                   ),
+                  if (openData.isNotEmpty) OpenDataInfoButton(entries: openData),
                   // The route with this trip (#102): its own tap target
                   // next to the bell, since the card itself may open the
                   // live trip or the stop's timetable instead.
@@ -478,58 +469,13 @@ class LiveDot extends StatelessWidget {
   );
 }
 
-/// The trip so far: a track in the brand tint, the part driven in `primary`,
-/// and the bus as a yamabuki dot (fill only). The status chip carries the
-/// status colour, so the bar stays calm.
-class TripProgressBar extends StatelessWidget {
-  const TripProgressBar({super.key, required this.value});
-
-  final double value;
-
-  static const _dot = 14.0;
-  static const _track = 6.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final b = context.brand;
-    // Decorative: the ETA text above says the same for screen readers.
-    return ExcludeSemantics(
-      child: SizedBox(
-        height: _dot,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final w = box.maxWidth;
-            final x = (w - _dot) * value;
-            return Stack(
-              alignment: Alignment.centerLeft,
-              children: [
-                Container(
-                  height: _track,
-                  decoration: BoxDecoration(color: b.primaryTint, borderRadius: BorderRadius.circular(_track / 2)),
-                ),
-                Container(
-                  width: x + _dot / 2,
-                  height: _track,
-                  decoration: BoxDecoration(color: b.primary, borderRadius: BorderRadius.circular(_track / 2)),
-                ),
-                Positioned(
-                  left: x,
-                  child: Container(
-                    key: const ValueKey('bus-dot'),
-                    width: _dot,
-                    height: _dot,
-                    decoration: BoxDecoration(
-                      color: b.accent,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: b.surface, width: 2),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
+/// The open-data entry of the imported operator [operatorId], if an area
+/// file on the phone has it.
+List<OpenDataEntry> _openDataOf(List<AreaData> areas, String operatorId) {
+  for (final a in areas) {
+    for (final o in a.operators) {
+      if (o.id == operatorId) return [(op: o, credit: a.credit)];
+    }
   }
+  return const [];
 }
