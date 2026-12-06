@@ -1,25 +1,29 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 
-import '../area/area_catalog.dart';
 import '../area/area_nearby.dart';
 import '../area/area_service.dart';
 import '../config.dart';
 import '../data/api.dart';
-import '../data/arrivals.dart';
-import '../data/ewkb.dart' show LngLat;
 import '../data/live_api.dart';
 import '../data/models.dart';
 import '../data/public_link.dart';
-import '../l10n/app_localizations.dart';
 import '../platform/install_referrer.dart';
-import '../push/push_alert.dart';
 import '../push/push_service.dart';
-import 'live_feed.dart';
+import 'app_version.dart';
+import 'captcha_gate.dart';
+import 'data_loader.dart';
+import 'follow_actions.dart';
+import 'live_streams.dart';
 import 'local_store.dart';
+import 'public_links.dart';
+import 'push_registration.dart';
+
+export 'live_streams.dart' show LiveWatch;
+export 'public_links.dart' show PublicOpenResult, PublicOpenStatus, maxRoutesPerStopLink;
+export 'service_days.dart' show serviceDaysRange;
 
 /// Languages the app is translated into: Japanese and English for the first
 /// release. The ARB setup stays, so more languages can come back later.
@@ -32,6 +36,12 @@ enum StartupState { loading, chooseLanguage, ready, offlineNoData, updateRequire
 /// App-wide state. State management is plain [ChangeNotifier] provided through
 /// [AppScope]: the app has one shared state (the device's catalog and live
 /// trips) and a handful of screens, so no framework is needed.
+///
+/// The work is done by parts in their own files (rider-app#130): the app
+/// version check ([AppVersion]), the captcha ([CaptchaGate]), push
+/// ([PushRegistration]), live streams ([LiveStreams]), loading
+/// ([DataLoader]), follows ([FollowActions]) and public links
+/// ([PublicLinks]). This class keeps the state screens read and the start.
 class AppState extends ChangeNotifier {
   AppState({
     required this.api,
@@ -57,7 +67,7 @@ class AppState extends ChangeNotifier {
     this.areas.addListener(_onAreas);
     // Every anonymous sign-in (start, or a join that finds the session gone)
     // asks here for its captcha token (server#10).
-    if (captchaSiteKey.isNotEmpty) api.captchaToken = _captchaToken;
+    if (captchaSiteKey.isNotEmpty) api.captchaToken = _captcha.token;
   }
 
   final BuspilotApi api;
@@ -97,22 +107,31 @@ class AppState extends ChangeNotifier {
   /// installed from).
   final InstallReferrer installReferrer;
 
+  late final _version = AppVersion(
+    api: api,
+    store: store,
+    platform: platform,
+    clock: clock,
+    buildNumber: buildNumber,
+    onTooOld: (reason) {
+      _requireUpdate(reason);
+      // A sign-in waiting for its captcha gives up: nothing on top of the
+      // update screen.
+      captchaFailed();
+      notifyListeners();
+    },
+    onChanged: notifyListeners,
+  );
+  late final _captcha = CaptchaGate(notifyListeners);
+  late final _push = PushRegistration(push: push, api: api, store: store);
+  late final _streams = LiveStreams(engine: engine, clock: clock, onData: applyLive, onGone: () => unawaited(refresh()));
+  late final _loader = DataLoader(api: api, live: live, areas: areas, streams: _streams, clock: clock);
+  late final _follows = FollowActions(this);
+  late final _links = PublicLinks(this, _signingIn);
+
   /// On the very first start only: the public link the app was installed
   /// from (the website's Play button carries it), read once.
-  Future<Uri?> installLink() async {
-    if (store.onboarded || store.installReferrerRead) return null;
-    final String? referrer;
-    try {
-      referrer = await installReferrer.read();
-    } catch (e) {
-      // Play did not answer (yet): try again on the next start.
-      debugPrint('Install referrer not read: $e');
-      return null;
-    }
-    // Play answered (with or without a referrer): never again.
-    await store.setInstallReferrerRead();
-    return publicLinkFromReferrer(referrer)?.uri;
-  }
+  Future<Uri?> installLink() => readInstallLink(store, installReferrer);
 
   /// MapLibre style, with `{lang}` for the map language; empty: no maps in
   /// this build. See [AppConfig.mapStyleUrl].
@@ -161,109 +180,24 @@ class AppState extends ChangeNotifier {
   /// Stays until the app is restarted.
   bool get updateRequired => startup == StartupState.updateRequired;
 
-  /// How long the start waits for the minimum build before it signs in.
-  /// The read runs while the splash shows; when it is slower, the start
-  /// goes on and a late answer still counts.
-  static const minBuildWait = Duration(milliseconds: 1500);
+  /// See [AppVersion.wait].
+  static const minBuildWait = AppVersion.wait;
 
-  /// The app checks the minimum build again when it comes back to the
-  /// foreground, at most this often.
-  static const minBuildRecheck = Duration(hours: 6);
+  /// See [AppVersion.recheckEvery].
+  static const minBuildRecheck = AppVersion.recheckEvery;
 
-  /// The server's minimum build is above this build's.
-  bool _buildTooOld = false;
+  /// See [AppVersion.noticePause].
+  static const updateNoticePause = AppVersion.noticePause;
 
-  /// The server answered (with a row or without one): a sign-in after a
-  /// failed read (offline at start, then Retry) reads again first.
-  bool _minBuildAnswered = false;
-  DateTime? _minBuildCheckedAt;
-  Future<void>? _minBuildCheck;
-  bool _minBuildReading = false;
+  /// See [AppVersion.updateAvailable].
+  bool get updateAvailable => _version.updateAvailable;
 
-  /// This build and the newest one in the store, from the last answer of
-  /// the server (rider-app#120); null until one came.
-  int? _build;
-  int? _latestBuild;
-
-  /// After the rider closes the "new version" notice, it stays away this
-  /// long, unless an even newer build comes out.
-  static const updateNoticePause = Duration(days: 3);
-
-  /// A newer version is in the store: the home screen offers it, unless
-  /// the rider closed the notice for this build less than
-  /// [updateNoticePause] ago. Never on a failed first read; a failed later
-  /// read keeps the last answer. Never with the update screen (below the
-  /// minimum).
-  bool get updateAvailable {
-    if (!newerBuildInStore) return false;
-    final latest = _latestBuild!;
-    final closed = store.updateNoticeClosed;
-    if (closed == null || latest > closed.build) return true;
-    // Closed "in the future" (the phone's clock was ahead): over.
-    final now = clock();
-    return now.isBefore(closed.at) || now.difference(closed.at) >= updateNoticePause;
-  }
-
-  /// A newer version is in the store, whether or not the rider closed the
-  /// notice: a dot on "What's new" in settings and on the settings button
-  /// (rider-app#121). Never with the update screen.
-  bool get newerBuildInStore {
-    final build = _build;
-    final latest = _latestBuild;
-    return build != null && latest != null && build < latest && !_buildTooOld;
-  }
+  /// See [AppVersion.newerBuildInStore].
+  bool get newerBuildInStore => _version.newerBuildInStore;
 
   /// The rider closed the "new version" notice.
   Future<void> closeUpdateNotice() async {
-    final latest = _latestBuild;
-    if (latest == null) return;
-    await store.setUpdateNoticeClosed(clock(), latest);
-    notifyListeners();
-  }
-
-  /// Reads the server's minimum and newest build for this app and platform;
-  /// below the minimum, the update screen; below the newest, a notice on
-  /// the home screen. A failed read (offline, server error, no row, no
-  /// table) never blocks and shows nothing new.
-  Future<void> _checkMinBuild() {
-    final readBuild = buildNumber;
-    if (readBuild == null || _buildTooOld) return Future.value();
-    _minBuildCheckedAt = clock();
-    _minBuildReading = true;
-    return _minBuildCheck = () async {
-      try {
-        final build = await readBuild();
-        if (build == null) return;
-        final policy = await api.fetchVersionPolicy(platform: platform);
-        _minBuildAnswered = true;
-        final before = (updateAvailable, newerBuildInStore);
-        _build = build;
-        _latestBuild = policy?.latestBuild;
-        final minBuild = policy?.minBuild;
-        if (minBuild == null || build >= minBuild) {
-          if ((updateAvailable, newerBuildInStore) != before) notifyListeners();
-          return;
-        }
-        _buildTooOld = true;
-        _requireUpdate('build $build is below the minimum $minBuild');
-        // A sign-in waiting for its captcha gives up: nothing on top of the
-        // update screen.
-        captchaFailed();
-        notifyListeners();
-      } catch (e) {
-        if (e is! OfflineException) debugPrint('Minimum build not read: $e');
-      } finally {
-        _minBuildReading = false;
-      }
-    }();
-  }
-
-  /// Back in the foreground: checks the minimum build again, at most every
-  /// [minBuildRecheck].
-  void _recheckMinBuild() {
-    final last = _minBuildCheckedAt;
-    if (last == null || clock().difference(last) < minBuildRecheck) return;
-    unawaited(_checkMinBuild());
+    if (await _version.closeNotice()) notifyListeners();
   }
 
   void _requireUpdate(Object e) {
@@ -272,7 +206,6 @@ class AppState extends ChangeNotifier {
   }
 
   bool refreshing = false;
-  StreamSubscription<String>? _tokenSub;
 
   static String _systemLanguage() =>
       WidgetsBinding.instance.platformDispatcher.locale.languageCode;
@@ -320,21 +253,12 @@ class AppState extends ChangeNotifier {
     if (startup == StartupState.ready) unawaited(_touchDevice(force: true));
   }
 
-  /// Android notification channels, named in the app's language. Only once
-  /// the user opted in to push: before that nothing is sent to this phone.
-  Future<void> _createChannels() async {
-    if (!push.available || !store.pushOptedIn) return;
-    final l = lookupAppLocalizations(Locale(language));
-    await push.createChannels({
-      arrivalAlertsChannel: l.channelArrivalAlerts,
-      tripChangesChannel: l.channelTripChanges,
-      newsChannel: l.channelNews,
-    });
-  }
+  /// Android notification channels, named in the app's language.
+  Future<void> _createChannels() => _push.createChannels(language);
 
   Future<void> start() async {
     // Before the language screen too: an old build learns it first thing.
-    unawaited(_checkMinBuild());
+    unawaited(_version.check());
     final cached = store.readCache();
     if (cached != null) {
       catalog = Catalog(cached.catalog);
@@ -365,9 +289,9 @@ class AppState extends ChangeNotifier {
     // copy even when the server is not reachable.
     unawaited(areas.start());
     // Too old a build should not sign in (and solve a captcha) for nothing.
-    if (!_minBuildAnswered && !_minBuildReading) unawaited(_checkMinBuild());
-    await _minBuildCheck?.timeout(minBuildWait, onTimeout: () {});
-    if (_buildTooOld) {
+    if (!_version.answered && !_version.reading) unawaited(_version.check());
+    await _version.pending?.timeout(minBuildWait, onTimeout: () {});
+    if (_version.tooOld) {
       startup = StartupState.updateRequired;
       notifyListeners();
       return;
@@ -379,7 +303,7 @@ class AppState extends ChangeNotifier {
       // Nothing loaded and nothing cached: say so rather than showing an
       // empty home.
       startup = fetchedAt == null ? StartupState.offlineNoData : StartupState.ready;
-      if (startup == StartupState.ready && store.pushOptedIn && !_buildTooOld) _listenForPushTokens();
+      if (startup == StartupState.ready && store.pushOptedIn && !_version.tooOld) _push.listen();
     } on UpdateRequiredException catch (e) {
       // Not the cache either: without a session nothing refreshes.
       _requireUpdate(e);
@@ -392,47 +316,19 @@ class AppState extends ChangeNotifier {
       startup = hasCache ? StartupState.ready : StartupState.offlineNoData;
     }
     // The minimum build arrived while signing in.
-    if (_buildTooOld) startup = StartupState.updateRequired;
+    if (_version.tooOld) startup = StartupState.updateRequired;
     notifyListeners();
   }
 
-  Completer<String?>? _captcha;
-
-  /// Whether a sign-in waits for a captcha token: the app shows the captcha
-  /// over everything ([captchaAttempt] keys it, so each request gets a new
-  /// page and a new token).
-  bool get captchaPending => _captcha != null;
-  int captchaAttempt = 0;
-
-  /// A captcha token for the next anonymous sign-in; null when none can be
-  /// had (offline, blocked).
-  Future<String?> _captchaToken() async {
-    final previous = _captcha;
-    if (previous != null && !previous.isCompleted) previous.complete(null);
-    final c = _captcha = Completer<String?>();
-    captchaAttempt++;
-    notifyListeners();
-    try {
-      return await c.future;
-    } finally {
-      if (identical(_captcha, c)) {
-        _captcha = null;
-        notifyListeners();
-      }
-    }
-  }
+  /// See [CaptchaGate.pending].
+  bool get captchaPending => _captcha.pending;
+  int get captchaAttempt => _captcha.attempt;
 
   /// The captcha's token (from the captcha view).
-  void captchaSolved(String token) {
-    final c = _captcha;
-    if (c != null && !c.isCompleted) c.complete(token);
-  }
+  void captchaSolved(String token) => _captcha.solved(token);
 
   /// The captcha could not get a token (from the captcha view).
-  void captchaFailed() {
-    final c = _captcha;
-    if (c != null && !c.isCompleted) c.complete(null);
-  }
+  void captchaFailed() => _captcha.failed();
 
   /// Retry after starting without network.
   Future<void> retry() async {
@@ -454,110 +350,28 @@ class AppState extends ChangeNotifier {
       await store.setDeviceTouchedAt(now);
       // The engine clears a token FCM rejected: register again. (On start
       // the app registers anyway once the catalog is loaded.)
-      if (!hasToken && _tokenSub != null) unawaited(_registerPushToken());
+      if (!hasToken && _push.listening) unawaited(_push.register());
     } catch (e) {
       // Next time.
       if (e is! OfflineException) debugPrint('Device update failed: $e');
     }
   }
 
-  /// Registers for push. Only after the user opted in (the explanation
-  /// before the permission prompt), whatever the OS permission says: on
-  /// Android 12 and older notifications are allowed by default.
-  void _listenForPushTokens() {
-    if (!store.pushOptedIn) return;
-    _tokenSub ??= push.tokenRefresh.listen((t) async {
-      try {
-        await api.setPushToken(t);
-      } catch (e) {
-        // Registered again on the next start.
-        debugPrint('Push token not stored: $e');
-      }
-    });
-    unawaited(_registerPushToken());
-  }
-
-  /// Registers with FCM and stores the current token.
-  Future<void> _registerPushToken() async {
-    final token = await push.token();
-    if (token == null) return;
-    try {
-      await api.setPushToken(token);
-    } catch (e) {
-      // Registered again on the next start.
-      debugPrint('Push token not stored: $e');
-    }
-  }
-
   /// The app came back to the foreground.
   Future<void> resumed() async {
-    _recheckMinBuild();
+    _version.recheck();
     if (!isReady) return;
-    for (final f in _feeds.values) {
-      f.feed.start();
-    }
+    _streams.resume();
     unawaited(areas.sync());
     await _touchDevice();
     await refresh();
   }
 
-  bool get _inBackground => WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused;
-
   /// The app went to the background: no open streams.
-  void paused() {
-    for (final f in _feeds.values) {
-      f.feed.pause();
-    }
-  }
+  void paused() => _streams.pause();
 
-  final Map<LiveTarget, ({LiveFeed feed, int users})> _feeds = {};
-
-  /// Streams [target] from the engine while the returned watch is open
-  /// (a route or trip screen). Nothing without an engine.
-  LiveWatch watch(LiveTarget target) {
-    final engine = this.engine;
-    if (engine == null) return LiveWatch._(() {});
-    final entry = _feeds[target];
-    if (entry != null) {
-      _feeds[target] = (feed: entry.feed, users: entry.users + 1);
-      if (!_inBackground) entry.feed.start();
-    } else {
-      late final LiveFeed feed;
-      feed = LiveFeed(
-        engine: engine,
-        target: target,
-        onData: applyLive,
-        onGone: (_) {
-          // Not visible any more, or the trip is over: no stream until a
-          // screen opens it again (after a refresh shows it again).
-          if (identical(_feeds[target]?.feed, feed)) _feeds.remove(target);
-          unawaited(refresh());
-        },
-      );
-      _feeds[target] = (feed: feed, users: 1);
-      if (!_inBackground) feed.start();
-    }
-    var open = true;
-    return LiveWatch._(() {
-      if (!open) return;
-      open = false;
-      final e = _feeds[target];
-      if (e == null) return;
-      if (e.users <= 1) {
-        e.feed.stop();
-        _feeds.remove(target);
-      } else {
-        _feeds[target] = (feed: e.feed, users: e.users - 1);
-      }
-    });
-  }
-
-  /// The latest trip views from streams, so a refresh that read the engine
-  /// earlier (or could not reach it) does not roll them back.
-  final Map<String, ({Json view, DateTime at})> _streamViews = {};
-
-  /// Stream views at most this old stand in for a failed engine request.
-  static const _streamViewMaxAge = Duration(minutes: 2);
+  /// See [LiveStreams.watch].
+  LiveWatch watch(LiveTarget target) => _streams.watch(target);
 
   /// Trip ids a stream reported that the app does not know yet (a trip
   /// just started), already asked for with a refresh.
@@ -571,9 +385,7 @@ class AppState extends ChangeNotifier {
     if (views.isEmpty || !isReady) return;
     final now = clock();
     final byId = {for (final v in views) if (v['id'] is String) v['id'] as String: v};
-    for (final e in byId.entries) {
-      _streamViews[e.key] = (view: e.value, at: now);
-    }
+    _streams.remember(byId, now);
     final known = {for (final i in instances) i.id};
     final unknown = byId.keys.where((id) => !known.contains(id) && _unknownTrips.add(id)).toList();
     instances = [
@@ -620,60 +432,15 @@ class AppState extends ChangeNotifier {
     refreshing = true;
     notifyListeners();
     try {
-      // Imported timetables from the area files, by ref (rider-app#127).
-      // The stored area files first (a moment at a cold start), so that a
-      // catalog without the imported routes is never shown or cached.
-      if (!areas.isStoredLoaded) await areas.stored.timeout(const Duration(seconds: 5), onTimeout: () {});
-      final raw = await api.fetchCatalog();
-      final areasKey = _areasKey();
-      final catalogJson = visibleCatalog(withAreaTimetables(raw, areas.refIndex));
-      catalogJson.addAll(await _serviceDays(catalogJson));
-      final next = Catalog(catalogJson);
-      final days = {for (final op in next.operators) serviceDay(locationOf(op), clock())};
-      final dates = [for (final d in days) formatDate(d)];
-      final results = await Future.wait([
-        // Yesterday's too: its trips after midnight (times past 24:00) are
-        // still on.
-        // Imported routes have no trips on the server, only timetables.
-        live.fetchTripInstances(
-          routeIds: [
-            for (final r in next.routes)
-              if (!isImportedId(r.id)) r.id,
-          ],
-          serviceDates: {...dates, for (final d in days) formatDate(previousDay(d))}.toList(),
-        ),
-        live.fetchLiveTrips(
-          operatorIds: [
-            for (final o in next.operators)
-              if (!isImportedId(o.id)) o.id,
-          ],
-          serviceDates: dates,
-        ),
-      ]);
-      final routeIds = {for (final r in next.routes) r.id};
-      final members = next.memberOperatorIds;
-      final seen = <String>{};
-      final yesterdays = {for (final d in days) formatDate(previousDay(d))}.difference(dates.toSet());
-      final instanceJson = [
-        // Yesterday's: only trips of a pattern (after midnight on a stop's
-        // list); not live trips with their own stops, which come with
-        // their visibility from fetchLiveTrips.
-        for (final t in results[0])
-          if (t['pattern_id'] != null || !yesterdays.contains(t['service_date'])) t,
-        // Live trips of joined operators, and of the device's (followed
-        // public) routes; not every live trip a public route has.
-        for (final t in results[1])
-          if (members.contains(t['operator_id']) || routeIds.contains(t['route_id'])) t,
-      ].where((t) => seen.add(t['id'] as String)).toList();
-      final withLive = await _withEngine(next, instanceJson);
+      final loaded = await _loader.load(catalog.json);
       if (generation != _generation) return;
-      catalog = next;
-      _areasBuilt = areasKey;
-      instances = withLive.map(TripInstance.new).toList();
+      catalog = Catalog(loaded.catalog);
+      _areasBuilt = loaded.areasKey;
+      instances = loaded.instances.map(TripInstance.new).toList();
       fetchedAt = clock();
       offline = false;
       serverError = false;
-      await store.writeCache(catalogJson, withLive, fetchedAt!);
+      await store.writeCache(loaded.catalog, loaded.instances, fetchedAt!);
     } on OfflineException {
       offline = true;
       serverError = false;
@@ -687,164 +454,9 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// [rows] (trip instances from Supabase) with the engine's live state:
-  /// one request per route (`ETag`, so mostly `304`) and one per live trip
-  /// without a route pattern that is not over. A route or trip the engine
-  /// does not answer for keeps the Supabase data (fallback).
-  Future<List<Json>> _withEngine(Catalog next, List<Json> rows) async {
-    final engine = this.engine;
-    if (engine == null) return rows;
-    final started = clock();
-    final views = <String, Json>{};
-    Future<void> ask(Future<void> Function() body) async {
-      try {
-        await body();
-      } on EngineUnavailable catch (e) {
-        debugPrint('Live API: $e');
-      } catch (e) {
-        debugPrint('Live API failed: $e');
-      }
-    }
-
-    final routeIds = {for (final r in next.routes) r.id};
-    await Future.wait([
-      // Imported routes have no buses (timetables only).
-      for (final r in next.routes)
-        if (!isImportedId(r.id))
-          ask(() async {
-            for (final t in (await engine.route(r.id))?.trips ?? const <Json>[]) {
-              if (t['id'] is String) views[t['id'] as String] = t;
-            }
-          }),
-      // Live trips the route requests do not cover: without a pattern, or
-      // on a route the device reaches only through the trip's audience.
-      for (final t in rows)
-        if (t['kind'] == 'live' &&
-            (t['pattern_id'] == null || !routeIds.contains(t['route_id'])) &&
-            t['status'] != 'completed' &&
-            t['status'] != 'cancelled')
-          ask(() async {
-            final v = await engine.trip(t['id'] as String);
-            if (v != null) views[t['id'] as String] = v;
-          }),
-    ]);
-    final now = clock();
-    return [
-      for (final r in rows) _overlay(r, views[r['id']], started: started, now: now),
-    ];
-  }
-
-  /// [row] with the newest live state: a stream view received after the
-  /// refresh asked the engine, else the refresh's own [view], else a recent
-  /// stream view (the request failed while the stream works), else none.
-  Json _overlay(Json row, Json? view, {required DateTime started, required DateTime now}) {
-    final streamed = _streamViews[row['id']];
-    if (streamed != null && (streamed.at.isAfter(started) || (view == null && now.difference(streamed.at) < _streamViewMaxAge))) {
-      return overlayLiveTrip(row, streamed.view, receivedAt: streamed.at);
-    }
-    return view == null ? row : overlayLiveTrip(row, view, receivedAt: now);
-  }
-
-  /// Map geometry of a pattern or a stop. Imported routes and stops
-  /// (refs, rider-app#127) are not in the database: their stops come from
-  /// the area files and their line from the engine's shapes, the shape of
-  /// the pattern's direction that passes closest to its stops.
-  Future<MapData> mapData({String? routeId, int? direction, String? shapeId, required List<String> stopIds}) async {
-    final imported = routeId != null ? isImportedId(routeId) : stopIds.isNotEmpty && stopIds.every(isImportedId);
-    if (!imported) return api.fetchMapData(shapeId: shapeId, stopIds: stopIds);
-    final index = areas.refIndex;
-    final stops = <String, LngLat>{
-      for (final id in stopIds)
-        if (index.stop(id) case final s?) id: LngLat(s.lon, s.lat),
-    };
-    var line = const <LngLat>[];
-    final engine = this.engine;
-    if (routeId != null && engine != null) {
-      try {
-        line = closestShape(await engine.routeShapes(routeId), direction, [
-          for (final id in stopIds) ?stops[id],
-        ]);
-      } catch (e) {
-        // No line, the stops still show.
-        debugPrint('Shapes not loaded: $e');
-      }
-    }
-    return MapData(line: line, stops: stops);
-  }
-
-  /// Service days change rarely: reuse the last ones for the same range,
-  /// operators and calendars (rules and exceptions, read with every refresh)
-  /// for [_serviceDaysMaxAge], instead of loading 13 months of days with
-  /// every 30-second poll. A calendar edit loads them again at once.
-  static const _serviceDaysMaxAge = Duration(hours: 6);
-
-  Future<Json> _serviceDays(Json catalogJson) async {
-    final (from, to) = serviceDaysRange(clock());
-    // Not for imported operators (rider-app#127): their calendars come from
-    // the area files with their holidays applied, and the server no longer
-    // has them.
-    final operators = {
-      for (final r in (catalogJson['routes'] as List? ?? const []))
-        if (!isImportedId((r as Map)['operator_id'] as String)) r['operator_id'] as String,
-    }.toList()..sort();
-    // Sorted, exceptions too: PostgREST returns embedded rows in no fixed
-    // order, which must not change the key.
-    final calendars = [
-      for (final c in (catalogJson['calendars'] as List? ?? const []))
-        if (!isImportedId((c as Map)['operator_id'] as String))
-          {
-            ...c.cast<String, dynamic>(),
-            'calendar_exception': [
-              for (final e in (c['calendar_exception'] as List? ?? const [])) jsonEncode(e),
-            ]..sort(),
-          },
-    ]..sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
-    final key = [
-      formatDate(from),
-      operators.join(','),
-      _fnv1a(jsonEncode(calendars)),
-    ].join('|');
-    final old = catalog.json;
-    final at = DateTime.tryParse(old['service_days_at'] as String? ?? '');
-    if (at != null &&
-        clock().difference(at) < _serviceDaysMaxAge &&
-        !clock().isBefore(at) &&
-        old['service_days_key'] == key) {
-      return {
-        for (final k in [
-          'service_days',
-          'holidays',
-          'service_days_from',
-          'service_days_to',
-          'service_days_calendars',
-          'service_days_key',
-          'service_days_at',
-        ])
-          k: old[k],
-      };
-    }
-    final days = await api.fetchServiceDays(operatorIds: operators, from: from, to: to);
-    return {
-      'service_days': days['service_days'] ?? const [],
-      'holidays': days['holidays'] ?? const [],
-      'service_days_from': formatDate(from),
-      'service_days_to': formatDate(to),
-      // Calendars the days were loaded for; others use their own rules.
-      'service_days_calendars': [for (final c in calendars) c['id']],
-      'service_days_key': key,
-      'service_days_at': clock().toUtc().toIso8601String(),
-    };
-  }
-
-  /// FNV-1a (64 bit) of [text]: a cache key that is stable across starts.
-  static String _fnv1a(String text) {
-    var hash = 0xcbf29ce484222325;
-    for (final unit in utf8.encode(text)) {
-      hash ^= unit;
-      hash *= 0x100000001b3; // Wraps modulo 2^64 on the Dart VM.
-    }
-    return hash.toUnsigned(64).toRadixString(16);
-  }
+  /// See [DataLoader.mapData].
+  Future<MapData> mapData({String? routeId, int? direction, String? shapeId, required List<String> stopIds}) =>
+      _loader.mapData(routeId: routeId, direction: direction, shapeId: shapeId, stopIds: stopIds);
 
   /// Runs [call], which may sign in again (the session was gone); a build
   /// too old to sign in switches the app to the update screen.
@@ -873,188 +485,17 @@ class AppState extends ChangeNotifier {
   /// Imported timetables come from the area files (rider-app#127): build the
   /// catalog again when another version arrives (first start, an update).
   void _onAreas() {
-    if (_areasBuilt != null && _areasKey() != _areasBuilt && isReady) unawaited(refresh());
+    if (_areasBuilt != null && _loader.areasKey() != _areasBuilt && isReady) unawaited(refresh());
   }
 
-  String _areasKey() => [for (final a in areas.areas) '${a.id}@${a.version}'].join(',');
+  /// See [PublicLinks.open].
+  Future<PublicOpenResult> openPublicLink(PublicLink link) => _links.open(link);
 
-  /// Opens a public link (a printed QR code): resolves the code, adds the
-  /// public route (for a stop, every public route serving it) without an
-  /// invite code, and says where to go. Throws [OfflineException] without
-  /// network and other errors when the server did not answer usefully, so
-  /// the caller can offer to try again.
-  Future<PublicOpenResult> openPublicLink(PublicLink link) async {
-    final target = await api.resolvePublicCode(link.code);
-    final kind = link.kind == PublicLinkKind.stop ? 'stop' : 'route';
-    // A route's code under /s/ is not found on the web page either.
-    if (target == null || target.kind != kind || target.routeIds.isEmpty) {
-      return _endedLink(link, operatorId: target?.operatorId);
-    }
-    // An imported route is shown from its area file (rider-app#127): on a
-    // first start it may still be on its way.
-    if (isImportedId(target.operatorId) && areas.refIndex.routes[target.routeIds.first] == null) {
-      await areas.sync(force: true);
-    }
-    PublicJoinStatus? problem;
-    var changed = false;
-    // A stop served by many public routes: the first few (the server allows
-    // 30 additions an hour and 50 in all), enough to show the stop.
-    for (final id in target.routeIds.take(maxRoutesPerStopLink)) {
-      // Seen already (joined operator, added before): nothing to add.
-      if (catalog.route(id) != null) continue;
-      final status = await _signingIn(() => api.joinPublicRoute(id));
-      switch (status) {
-        case PublicJoinStatus.joined || PublicJoinStatus.alreadyJoined:
-          changed = true;
-        case PublicJoinStatus.notFound:
-          break; // Made private just now; another route may still serve it.
-        case PublicJoinStatus.limitReached || PublicJoinStatus.rateLimited || PublicJoinStatus.notChecked:
-          problem ??= status;
-      }
-    }
-    if (changed || _publicTarget(target) == null) await refresh();
-    final opened = _publicTarget(target);
-    if (opened != null) return opened;
-    if (offline) throw const OfflineException('refresh after joining');
-    return switch (problem) {
-      PublicJoinStatus.limitReached => const PublicOpenResult(PublicOpenStatus.limitReached),
-      PublicJoinStatus.rateLimited => const PublicOpenResult(PublicOpenStatus.rateLimited),
-      PublicJoinStatus.notChecked => throw StateError('join_public_route: no answer'),
-      _ when serverError => throw StateError('refresh after joining failed'),
-      _ => _endedLink(link, operatorId: target.operatorId),
-    };
-  }
+  /// See [FollowActions.leavePublicRoute].
+  Future<void> leavePublicRoute(BusRoute route) => _follows.leavePublicRoute(route);
 
-  /// Where [target] is in the catalog: the route, or for a stop the first
-  /// route and pattern that serve it, at its first visit.
-  PublicOpenResult? _publicTarget(PublicTarget target) {
-    if (target.kind == 'route') {
-      final route = catalog.route(target.id);
-      return route == null ? null : PublicOpenResult.opened(routeId: route.id);
-    }
-    for (final id in target.routeIds) {
-      final route = catalog.route(id);
-      if (route == null) continue;
-      for (final p in route.patterns) {
-        for (final s in p.stops) {
-          if (s.stopId == target.id) {
-            return PublicOpenResult.opened(routeId: route.id, patternId: p.id, stopSequence: s.sequence);
-          }
-        }
-      }
-    }
-    return null;
-  }
-
-  /// "Not shown here any more", with the operator's contact where the
-  /// server names the operator (the public page's 404 does while the
-  /// operator has a public route; a school's never).
-  Future<PublicOpenResult> _endedLink(PublicLink link, {String? operatorId}) async {
-    Operator? contact;
-    try {
-      final id = operatorId ?? await engine?.endedLinkOperator(stop: link.kind == PublicLinkKind.stop, code: link.code);
-      // An imported operator (feed key) is in the area files, not the
-      // database; it has no contact links.
-      final json = id == null
-          ? null
-          : isImportedId(id)
-          ? areaOperatorJson(areas.refIndex, id)
-          : await api.fetchOperatorContact(id);
-      if (json != null) contact = Operator(json);
-    } catch (e) {
-      // The notice shows without a contact.
-      debugPrint('Operator contact not loaded: $e');
-    }
-    return PublicOpenResult(PublicOpenStatus.ended, contact: contact);
-  }
-
-  /// Removes a public route added from a link, with the stops followed on it
-  /// (a followed stop would keep the route on this phone).
-  Future<void> leavePublicRoute(BusRoute route) async {
-    // The route first: if that fails, the followed stops are still there.
-    // If a stop fails afterwards, the route still shows and Remove finishes
-    // the job.
-    await api.leavePublicRoute(route.id);
-    // A follow that covers only this route goes; one that also covers
-    // other routes keeps them.
-    // This catalog, not the one each save refreshes (it may lack the route).
-    final known = catalog;
-    for (final s in known.subscriptions) {
-      if (s.id == null || s.isLive) continue;
-      if (s.scope == FollowScope.routes && s.routeIds.contains(route.id)) {
-        final rest = [
-          for (final r in s.routeIds)
-            if (r != route.id) r,
-        ];
-        if (rest.isEmpty) {
-          await api.deleteSubscription(s.id!);
-        } else {
-          await saveSubscription(s.copyWith(routeIds: rest));
-        }
-      } else if (s.scope == FollowScope.trip && known.routeOfTrip(s.tripId!)?.id == route.id) {
-        await api.deleteSubscription(s.id!);
-      } else if (s.scope == FollowScope.anyRoute && known.routesAt(s.stopId!).every((r) => r.id == route.id)) {
-        await api.deleteSubscription(s.id!);
-      }
-    }
-    await refresh();
-  }
-
-  /// Follows a stop or changes its alert settings. [previous] is the follow
-  /// being edited: if what it follows changed (routes, departure), the new
-  /// follow is made first and then the old one removed, so the rider never
-  /// ends up with neither. Returns true when this was a new follow (time to
-  /// ask for notification permission).
-  Future<bool> saveSubscription(Subscription s, {Subscription? previous}) async {
-    final old = previous ?? (s.id == null ? null : catalog.subscriptions.where((f) => f.id == s.id).firstOrNull);
-    if (old?.id != null && !old!.sameTarget(s)) {
-      // A follow of this trip's stop that is already there takes the
-      // settings (one per planned stop on the server).
-      final twin = s.isLive ? catalog.liveSubscriptionFor(s.tripInstanceId!, s.stopSequence!) : null;
-      if (twin?.id != null) {
-        await api.saveSubscription(s.copyWith(id: twin!.id));
-        await api.deleteSubscription(old.id!);
-        await refresh();
-        return false;
-      }
-      await api.saveSubscription(Subscription(
-        operatorId: s.operatorId,
-        stopId: s.stopId,
-        routeIds: s.routeIds,
-        tripId: s.tripId,
-        tripInstanceId: s.tripInstanceId,
-        stopSequence: s.stopSequence,
-        audienceId: s.audienceId,
-        stopNameJson: s.stopNameJson,
-        schedule: s.schedule,
-        trigger: s.trigger,
-        triggerValue: s.triggerValue,
-        notifyPassed: s.notifyPassed,
-        mutedUntil: s.mutedUntil,
-      ));
-      await api.deleteSubscription(old.id!);
-      await _endCoveredLiveFollows(s);
-      await refresh();
-      return false;
-    }
-    final isNew = s.id == null;
-    await api.saveSubscription(s);
-    await _endCoveredLiveFollows(s);
-    await refresh();
-    return isNew;
-  }
-
-  /// After a team follow is saved: the rider's follows of single trips of
-  /// the team at the same stop go, so the bus does not alert twice.
-  Future<void> _endCoveredLiveFollows(Subscription team) async {
-    if (!team.isTeam) return;
-    for (final f in catalog.subscriptions) {
-      if (f.id == null || !f.isLive) continue;
-      final trip = liveTrip(f.tripInstanceId!);
-      if (trip == null || !trip.audienceIds.contains(team.audienceId)) continue;
-      if (trip.plannedStopAt(f.stopSequence!)?.stopId == team.stopId) await api.deleteSubscription(f.id!);
-    }
-  }
+  /// See [FollowActions.save].
+  Future<bool> saveSubscription(Subscription s, {Subscription? previous}) => _follows.save(s, previous: previous);
 
   /// Whether to explain push and ask: push works in this build and the user
   /// has not opted in yet.
@@ -1064,24 +505,15 @@ class AppState extends ChangeNotifier {
   Future<void> enablePush() async {
     await store.setPushOptedIn();
     unawaited(_createChannels());
-    if (await push.requestPermission()) _listenForPushTokens();
+    if (await push.requestPermission()) _push.listen();
   }
 
-  Future<void> unfollow(Subscription s) async {
-    if (s.id != null) await api.deleteSubscription(s.id!);
-    await refresh();
-  }
+  Future<void> unfollow(Subscription s) => _follows.unfollow(s);
 
   /// The rider closed the note that a follow ended or was narrowed.
-  Future<void> dismissFollowNotice(FollowNotice n) async {
-    await api.dismissFollowNotice(n.id);
-    await refresh();
-  }
+  Future<void> dismissFollowNotice(FollowNotice n) => _follows.dismissNotice(n);
 
-  Future<void> leaveOperator(String operatorId) async {
-    await api.leaveOperator(operatorId);
-    await refresh();
-  }
+  Future<void> leaveOperator(String operatorId) => _follows.leaveOperator(operatorId);
 
   /// Deletes this device on the server and everything stored on the phone,
   /// then shows the language screen. Settings calls the two steps
@@ -1113,11 +545,7 @@ class AppState extends ChangeNotifier {
     await api.deleteMyData();
     _erased = true;
     _generation++;
-    for (final f in _feeds.values) {
-      f.feed.stop();
-    }
-    _feeds.clear();
-    _streamViews.clear();
+    _streams.clear();
     _unknownTrips.clear();
     liveAt = null;
     engine?.clearCache();
@@ -1131,8 +559,7 @@ class AppState extends ChangeNotifier {
       }
     }
 
-    await tryTo('stopping token updates', () async => _tokenSub?.cancel());
-    _tokenSub = null;
+    await tryTo('stopping token updates', _push.stop);
     await tryTo('push unregister', push.unregister);
     await tryTo('clearing the store', store.clear);
     await tryTo('clearing the area files', areas.clear);
@@ -1146,7 +573,7 @@ class AppState extends ChangeNotifier {
     instances = const [];
     fetchedAt = null;
     // Found too old meanwhile: the update screen stays.
-    startup = _buildTooOld ? StartupState.updateRequired : StartupState.chooseLanguage;
+    startup = _version.tooOld ? StartupState.updateRequired : StartupState.chooseLanguage;
     notifyListeners();
   }
 
@@ -1202,69 +629,10 @@ class AppState extends ChangeNotifier {
   void dispose() {
     areas.removeListener(notifyListeners);
     areas.removeListener(_onAreas);
-    for (final f in _feeds.values) {
-      f.feed.stop();
-    }
-    _feeds.clear();
-    _tokenSub?.cancel();
+    _streams.clear();
+    _push.dispose();
     super.dispose();
   }
-}
-
-/// Dates to load service days for: from the first day of this month to 399
-/// days later (`rpc/service_days` takes at most 400 days), in Japan's time
-/// zone, where all operators are for now. Days outside the range fall back
-/// to the calendar's own rules ([Catalog.runsOn]).
-(DateTime, DateTime) serviceDaysRange(DateTime now) {
-  final today = serviceDay(locationOf(null), now);
-  final from = DateTime.utc(today.year, today.month);
-  return (from, from.add(const Duration(days: 399)));
-}
-
-/// Public routes added at most from one stop's QR code.
-const maxRoutesPerStopLink = 5;
-
-enum PublicOpenStatus {
-  /// Added (or seen already): open [PublicOpenResult.routeId].
-  opened,
-
-  /// Unknown, revoked, not public (any more) or deleted.
-  ended,
-
-  /// The phone has the most public routes the server allows.
-  limitReached,
-  rateLimited,
-}
-
-/// What opening a public link found.
-class PublicOpenResult {
-  const PublicOpenResult(this.status, {this.routeId, this.patternId, this.stopSequence, this.contact});
-
-  const PublicOpenResult.opened({required String this.routeId, this.patternId, this.stopSequence})
-    : status = PublicOpenStatus.opened,
-      contact = null;
-
-  final PublicOpenStatus status;
-  final String? routeId;
-  final String? patternId;
-
-  /// For a stop link: the stop's (first) place on [patternId].
-  final int? stopSequence;
-
-  /// For [PublicOpenStatus.ended]: the operator, with its contact links.
-  final Operator? contact;
-}
-
-/// An open Live API stream ([AppState.watch]); [cancel] closes it.
-class LiveWatch {
-  LiveWatch._(this._cancel);
-
-  /// Watches nothing (an imported route has no live data).
-  LiveWatch.none() : _cancel = _noop;
-  static void _noop() {}
-
-  final void Function() _cancel;
-  void cancel() => _cancel();
 }
 
 /// Provides [AppState] to the widget tree.
