@@ -513,6 +513,7 @@ class FakeApi implements BuspilotApi {
       ),
     );
     if (posts != null && _member) json['posts'] = List.of(posts!);
+    if (publicRefs.isNotEmpty) json['public_routes'] = [...json['public_routes'] as List, ...publicRefs];
     if (extraTrips.isNotEmpty) {
       for (final r in json['routes'] as List) {
         if ((r as Json)['id'] != routeId) continue;
@@ -725,10 +726,18 @@ class FakeApi implements BuspilotApi {
   /// Operator ids whose contact the device may read (a public route).
   Set<String> contactVisible = {opId};
 
+  /// Codes of imported stops and routes, answered by ref (server#174).
+  final importedCodes = <String, PublicTarget>{};
+
+  /// Imported routes the device added from a link, by ref.
+  final publicRefs = <String>{};
+
   @override
   Future<PublicTarget?> resolvePublicCode(String code) async {
     _check();
     calls.add('resolve:$code');
+    final imported = importedCodes[code.toLowerCase()];
+    if (imported != null) return imported;
     if (!routePublic) return null;
     return switch (code.toLowerCase()) {
       routeCode => const PublicTarget(kind: 'route', id: routeId, operatorId: opId, routeIds: [routeId]),
@@ -744,6 +753,9 @@ class FakeApi implements BuspilotApi {
     // Needs the anonymous user: signs in again when the session is gone.
     if (!hasSession) await ensureSignedIn();
     if (joinAnswers.isNotEmpty) return joinAnswers.removeAt(0);
+    if (id.startsWith('$toyamaOp:')) {
+      return publicRefs.add(id) ? PublicJoinStatus.joined : PublicJoinStatus.alreadyJoined;
+    }
     if (id != routeId || !routePublic) return PublicJoinStatus.notFound;
     if (publicJoined) return PublicJoinStatus.alreadyJoined;
     publicJoined = true;

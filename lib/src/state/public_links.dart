@@ -31,22 +31,30 @@ class PublicLinks {
   /// the caller can offer to try again.
   Future<PublicOpenResult> open(PublicLink link) async {
     final api = app.api;
-    final target = await api.resolvePublicCode(link.code);
+    final resolved = await api.resolvePublicCode(link.code);
     final kind = link.kind == PublicLinkKind.stop ? 'stop' : 'route';
     // A route's code under /s/ is not found on the web page either.
-    if (target == null || target.kind != kind || target.routeIds.isEmpty) {
-      return _endedLink(link, operatorId: target?.operatorId);
+    if (resolved == null || resolved.kind != kind) {
+      return _endedLink(link, operatorId: resolved?.operatorId);
     }
+    final routeIds = resolved.routeIds ?? await _routesFromAreas(resolved);
+    final target = PublicTarget(
+      kind: resolved.kind,
+      id: resolved.id,
+      operatorId: resolved.operatorId,
+      routeIds: routeIds,
+    );
+    if (routeIds.isEmpty) return _endedLink(link, operatorId: target.operatorId);
     // An imported route is shown from its area file (rider-app#127): on a
     // first start it may still be on its way.
-    if (isImportedId(target.operatorId) && app.areas.refIndex.routes[target.routeIds.first] == null) {
+    if (isImportedId(target.operatorId) && app.areas.refIndex.routes[routeIds.first] == null) {
       await app.areas.sync(force: true);
     }
     PublicJoinStatus? problem;
     var changed = false;
     // A stop served by many public routes: the first few (the server allows
     // 30 additions an hour and 50 in all), enough to show the stop.
-    for (final id in target.routeIds.take(maxRoutesPerStopLink)) {
+    for (final id in routeIds.take(maxRoutesPerStopLink)) {
       // Seen already (joined operator, added before): nothing to add.
       if (app.catalog.route(id) != null) continue;
       final status = await signingIn(() => api.joinPublicRoute(id));
@@ -72,6 +80,23 @@ class PublicLinks {
     };
   }
 
+  /// The routes of an imported stop the server named without them
+  /// (server#175): those whose patterns stop there in its area file, once
+  /// the file is on the phone (rider-app#129). Sorted, so the same few are
+  /// added each time.
+  Future<List<String>> _routesFromAreas(PublicTarget target) async {
+    if (target.kind != 'stop' || !isImportedId(target.operatorId)) return const [];
+    // On a first start the stop's area file may still be on its way.
+    if (app.areas.refIndex.stops[target.id] == null) {
+      await app.areas.sync(force: true);
+      // Not downloaded (the sync does not throw): try again, not "ended".
+      if (app.areas.refIndex.stops[target.id] == null && app.areas.checkFailed) {
+        throw const OfflineException('area file for a stop code');
+      }
+    }
+    return app.areas.refIndex.routesAt(target.id).toList()..sort();
+  }
+
   /// Where [target] is in the catalog: the route, or for a stop the first
   /// route and pattern that serve it, at its first visit.
   PublicOpenResult? _publicTarget(PublicTarget target) {
@@ -80,7 +105,7 @@ class PublicLinks {
       final route = catalog.route(target.id);
       return route == null ? null : PublicOpenResult.opened(routeId: route.id);
     }
-    for (final id in target.routeIds) {
+    for (final id in target.routeIds ?? const <String>[]) {
       final route = catalog.route(id);
       if (route == null) continue;
       for (final p in route.patterns) {

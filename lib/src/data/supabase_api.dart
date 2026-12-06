@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'api.dart';
 import 'ewkb.dart';
 import 'models.dart';
+import 'public_code.dart';
 
 /// [BuspilotApi] on Supabase (PostgREST + Auth).
 class SupabaseApi implements BuspilotApi {
@@ -165,42 +166,7 @@ class SupabaseApi implements BuspilotApi {
   });
 
   @override
-  Future<PublicTarget?> resolvePublicCode(String code) => _run(() async {
-    // By ref (server#174): an imported route or stop comes back by its ref
-    // and feed key, as the app knows it from the area files.
-    final row = _firstRow(await client.rpc('resolve_public_code_ref', params: {'p_code': code}));
-    if (row == null) return null;
-    final kind = row['kind'], ref = row['ref'], feedKey = row['feed_key'];
-    if (kind is! String) return null;
-    if (ref is String && feedKey is String) {
-      return PublicTarget(
-        kind: kind,
-        id: ref,
-        operatorId: feedKey,
-        routeIds: [
-          for (final r in (row['route_refs'] as List? ?? const []))
-            if (r is String) r,
-        ],
-      );
-    }
-    // An Office code: the plain answer has its routes.
-    final office = _firstRow(await client.rpc('resolve_public_code', params: {'p_code': code}));
-    if (office == null) return null;
-    final id = office['id'], operatorId = office['operator_id'];
-    if (id is! String || operatorId is! String) return null;
-    return PublicTarget(
-      kind: kind,
-      id: id,
-      operatorId: operatorId,
-      routeIds: [
-        for (final r in (office['route_ids'] as List? ?? const []))
-          if (r is String) r,
-      ],
-    );
-  });
-
-  static Map<dynamic, dynamic>? _firstRow(Object? rows) =>
-      rows is List && rows.isNotEmpty && rows.first is Map ? rows.first as Map : null;
+  Future<PublicTarget?> resolvePublicCode(String code) => _run(() => resolvePublicCodeOn(client, code));
 
   @override
   Future<PublicJoinStatus> joinPublicRoute(String routeId) => _run(() async {

@@ -31,8 +31,10 @@ class PublicTarget {
   final String id;
   final String operatorId;
 
-  /// A route: its own id. A stop: the public routes serving it.
-  final List<String> routeIds;
+  /// A route: its own id. A stop: the public routes serving it. Null for a
+  /// stop of an imported feed (server#175): the server no longer knows its
+  /// routes, so they come from the area files (rider-app#129).
+  final List<String>? routeIds;
 }
 
 /// Result of adding a public route (`public.join_public_route`).

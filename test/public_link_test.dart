@@ -5,11 +5,13 @@ import 'package:buspilot_rider/src/data/api.dart';
 import 'package:buspilot_rider/src/data/public_link.dart';
 import 'package:buspilot_rider/src/platform/install_referrer.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
+import 'package:buspilot_rider/src/ui/route_screen.dart';
 import 'package:buspilot_rider/src/ui/scan_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes/fake_api.dart';
+import 'fakes/fake_areas.dart';
 import 'fakes/fake_engine.dart';
 import 'fakes/harness.dart';
 
@@ -187,6 +189,101 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.calls.where((c) => c.startsWith('joinPublic')), isEmpty);
       expect(find.byKey(const Key('link-stop')), findsOneWidget);
+      await links.close();
+    });
+
+    testWidgets('an imported stop code: its routes from the area file, once it is on the phone', (tester) async {
+      // Since server#175 the server names an imported stop without its
+      // routes (rider-app#129).
+      final api = FakeApi()
+        ..importedCodes[stopCode] = PublicTarget(
+          kind: 'stop',
+          id: toyamaRef('stop-eki-2'),
+          operatorId: toyamaOp,
+          routeIds: null,
+        );
+      // A first start without network for the areas: no area file yet.
+      final source = FakeAreaSource()..offline = true;
+      final links = StreamController<Uri>();
+      final state = await pumpApp(
+        tester,
+        api: api,
+        links: links.stream,
+        now: DateTime.utc(2026, 11, 23, 1),
+        areas: fakeAreas(source),
+      );
+      expect(state.areas.refIndex.stops[toyamaRef('stop-eki-2')], isNull);
+      source.offline = false;
+      links.add(Uri.parse('https://buspilot.org/s/$stopCode'));
+      await tester.pumpAndSettle();
+      // Both routes stop at this pole: the west loop ends, the east starts.
+      expect(api.publicRefs, {toyamaRef('route-east'), toyamaRef('route-west')});
+      expect(
+        api.calls,
+        containsAllInOrder([
+          'resolve:$stopCode',
+          'joinPublic:${toyamaRef('route-east')}',
+          'joinPublic:${toyamaRef('route-west')}',
+        ]),
+      );
+      final screen = tester.widget<RouteScreen>(find.byType(RouteScreen));
+      expect(screen.routeId, toyamaRef('route-east'));
+      expect(find.byKey(const Key('link-stop')), findsOneWidget);
+      await links.close();
+    });
+
+    testWidgets('an imported stop the area files do not have: the ended notice', (tester) async {
+      final api = FakeApi()
+        ..importedCodes[stopCode] = PublicTarget(
+          kind: 'stop',
+          id: toyamaRef('stop-gone'),
+          operatorId: toyamaOp,
+          routeIds: null,
+        );
+      final links = StreamController<Uri>();
+      await pumpApp(tester, api: api, links: links.stream, areas: fakeAreas(FakeAreaSource()));
+      links.add(Uri.parse('https://buspilot.org/s/$stopCode'));
+      await tester.pumpAndSettle();
+      expect(api.calls.where((c) => c.startsWith('joinPublic')), isEmpty);
+      expect(find.byType(RouteScreen), findsNothing);
+      expect(find.byKey(const Key('public-ended')), findsOneWidget);
+      await links.close();
+    });
+
+    testWidgets('an imported stop code while the area file cannot be downloaded: try again', (tester) async {
+      final api = FakeApi()
+        ..importedCodes[stopCode] = PublicTarget(
+          kind: 'stop',
+          id: toyamaRef('stop-eki-2'),
+          operatorId: toyamaOp,
+          routeIds: null,
+        );
+      final source = FakeAreaSource()..offline = true;
+      final links = StreamController<Uri>();
+      await pumpApp(tester, api: api, links: links.stream, areas: fakeAreas(source));
+      links.add(Uri.parse('https://buspilot.org/s/$stopCode'));
+      await tester.pumpAndSettle();
+      expect(api.calls.where((c) => c.startsWith('joinPublic')), isEmpty);
+      expect(find.byKey(const Key('public-ended')), findsNothing, reason: 'the code is fine');
+      expect(find.byKey(const Key('public-retry')), findsOneWidget);
+      await links.close();
+    });
+
+    testWidgets('an imported route code: that route, as before', (tester) async {
+      final api = FakeApi()
+        ..importedCodes[routeCode] = PublicTarget(
+          kind: 'route',
+          id: toyamaRef('route-west'),
+          operatorId: toyamaOp,
+          routeIds: [toyamaRef('route-west')],
+        );
+      final links = StreamController<Uri>();
+      await pumpApp(tester, api: api, links: links.stream, areas: fakeAreas(FakeAreaSource()));
+      links.add(Uri.parse('https://buspilot.org/r/$routeCode'));
+      await tester.pumpAndSettle();
+      expect(api.publicRefs, {toyamaRef('route-west')});
+      expect(tester.widget<RouteScreen>(find.byType(RouteScreen)).routeId, toyamaRef('route-west'));
+      expect(find.byKey(const Key('link-stop')), findsNothing);
       await links.close();
     });
 
