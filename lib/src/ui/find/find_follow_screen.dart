@@ -7,6 +7,7 @@ import '../../state/app_state.dart';
 import '../alert_settings_screen.dart';
 import '../widgets.dart';
 import 'find_widgets.dart';
+import 'open_data_info.dart';
 
 /// Which buses at the stop: the one found, or every bus of its route.
 enum _Which { thisBus, route }
@@ -233,7 +234,7 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
                     ],
                   ),
           ),
-          AttributionBlock(area: _run.area, operators: [op]),
+          OpenDataInfo.forArea(area: _run.area, operators: [op]),
         ],
       ),
     );

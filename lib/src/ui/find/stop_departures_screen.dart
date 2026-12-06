@@ -9,6 +9,7 @@ import '../widgets.dart';
 import 'find_follow_screen.dart';
 import 'find_search_screen.dart';
 import 'find_widgets.dart';
+import 'open_data_info.dart';
 
 /// Rebuilds every 30 seconds so countdowns stay right (the timetable itself
 /// is on the phone; nothing is fetched).
@@ -119,7 +120,10 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
               ),
             _DepartureTile(key: ValueKey('dep-${d.run.key}-${d.position}'), departure: d, now: now),
           ],
-          AttributionBlock(area: stop.area, operators: [for (final d in departures) d.run.operator, ...stop.operators]),
+          OpenDataInfo.forArea(
+            area: stop.area,
+            operators: [for (final d in departures) d.run.operator, ...stop.operators],
+          ),
         ],
       ),
     );

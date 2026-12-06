@@ -6,6 +6,7 @@ import '../route_link.dart';
 import '../widgets.dart';
 import 'find_follow_screen.dart';
 import 'find_widgets.dart';
+import 'open_data_info.dart';
 import 'stop_departures_screen.dart';
 
 /// One bus from boarding to getting off: every stop in between with its
@@ -90,7 +91,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
               first: pos == ride.from,
               last: pos == ride.to,
             ),
-          AttributionBlock(area: run.area, operators: [op]),
+          OpenDataInfo.forArea(area: run.area, operators: [op]),
         ],
       ),
     );

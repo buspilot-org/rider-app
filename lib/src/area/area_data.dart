@@ -45,8 +45,34 @@ String? _nonEmpty(Object? v) => v is String && v.isNotEmpty ? v : null;
 /// has one, else the row id.
 String _idOf(Json json, String key) => _nonEmpty(json[key]) ?? json['id'] as String;
 
+/// The open-data source a feed came from (gtfs-data.jp or ODPT,
+/// server#161), with its catalogue licence if any.
+class DataSource {
+  const DataSource({required this.name, this.url, this.licenceId});
+
+  /// Null when [json] has no name (files from before server#213).
+  static DataSource? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final name = I18nText.fromJson(json['name']);
+    if (name.values.isEmpty) return null;
+    return DataSource(name: name, url: _nonEmpty(json['url']), licenceId: _nonEmpty(json['licenceId']));
+  }
+
+  final I18nText name;
+  final String? url;
+  final String? licenceId;
+
+  /// The Public Transportation Open Data Center (公共交通オープンデータ
+  /// センター): its developer guideline asks for extra lines (rider-app#134).
+  bool get isOdpt {
+    final host = url == null ? null : Uri.tryParse(url!)?.host;
+    return host != null && (host == 'odpt.org' || host.endsWith('.odpt.org'));
+  }
+}
+
 /// Who published an imported timetable, under which licence, as of when
-/// (gtfs-data.jp terms: name the publisher and the licence).
+/// (gtfs-data.jp terms: name the publisher and the licence), where it came
+/// from and when Buspilot fetched it (ODPT guideline).
 class Attribution {
   const Attribution({
     required this.publisherName,
@@ -58,6 +84,8 @@ class Attribution {
     this.asOf,
     this.startsOn,
     this.endsOn,
+    this.obtainedAt,
+    this.provider,
   });
 
   factory Attribution.fromJson(Object? json) {
@@ -73,6 +101,8 @@ class Attribution {
       asOf: date(m['asOf']),
       startsOn: m['timetableStartsOn'] is String ? parseDate(m['timetableStartsOn'] as String) : null,
       endsOn: m['timetableEndsOn'] is String ? parseDate(m['timetableEndsOn'] as String) : null,
+      obtainedAt: date(m['obtainedAt']),
+      provider: DataSource.fromJson(m['provider']),
     );
   }
 
@@ -87,6 +117,13 @@ class Attribution {
   final DateTime? asOf;
   final DateTime? startsOn;
   final DateTime? endsOn;
+
+  /// When Buspilot fetched the file in use (an instant; server#213).
+  final DateTime? obtainedAt;
+
+  /// Where the feed came from. Null in older files: then the area's
+  /// [AreaCredit] names the source.
+  final DataSource? provider;
 }
 
 /// The data repository the feeds come from, and the "processed by" line.

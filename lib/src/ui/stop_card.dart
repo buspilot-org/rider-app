@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../area/area_places.dart';
+import '../area/area_data.dart' show AreaData;
 import '../data/arrivals.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
-import 'find/find_widgets.dart' show TimetableBadge, areaDate, timetableCountdown;
+import 'find/find_widgets.dart' show TimetableBadge, timetableCountdown;
+import 'find/open_data_info.dart';
 import 'route_link.dart';
 import 'route_screen.dart' show tripKeyOf;
 import 'theme.dart';
@@ -123,6 +124,8 @@ class StopCard extends StatelessWidget {
     final colors = status == null ? null : stopStatusColors(context, status);
     final progress = visit == null || timetableOnly ? null : tripProgress(visit, op, now);
     final offRoute = visit?.instance?.offRouteSince;
+    // Where an open timetable comes from: behind a small ⓘ (rider-app#134).
+    final openData = timetableOnly ? _openDataOf(state.areas.areas, operatorId) : const <OpenDataEntry>[];
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -193,20 +196,6 @@ class StopCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(text, key: const ValueKey('follow-summary'), style: muted),
               ],
-              // Who published the timetable (gtfs-data.jp terms).
-              if (timetableOnly)
-                if (areaOperator(state.areas.areas, operatorId) case final ao?) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    l.attributionLine(
-                      ao.attribution.publisherName,
-                      ao.attribution.licenceId,
-                      ao.attribution.asOf == null ? '–' : areaDate(ao.attribution.asOf!, ao, context.lang),
-                    ),
-                    key: const ValueKey('card-attribution'),
-                    style: muted,
-                  ),
-                ],
               const SizedBox(height: 4),
               Row(
                 children: [
@@ -223,6 +212,7 @@ class StopCard extends StatelessWidget {
                       style: muted,
                     ),
                   ),
+                  if (openData.isNotEmpty) OpenDataInfoButton(entries: openData),
                   // The route with this trip (#102): its own tap target
                   // next to the bell, since the card itself may open the
                   // live trip or the stop's timetable instead.
@@ -442,10 +432,7 @@ class _StatusChip extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (live) ...[
-          LiveDot(color: color),
-          const SizedBox(width: 5),
-        ],
+        if (live) ...[LiveDot(color: color), const SizedBox(width: 5)],
         Flexible(
           child: Text(
             text,
@@ -533,3 +520,11 @@ class TripProgressBar extends StatelessWidget {
     );
   }
 }
+
+/// The open-data entry of the imported operator [operatorId], if an area
+/// file on the phone has it.
+List<OpenDataEntry> _openDataOf(List<AreaData> areas, String operatorId) => [
+  for (final a in areas)
+    for (final o in a.operators)
+      if (o.id == operatorId) (op: o, credit: a.credit),
+].take(1).toList();

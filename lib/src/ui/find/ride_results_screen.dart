@@ -6,6 +6,7 @@ import '../../area/area_trips.dart';
 import '../../state/app_state.dart';
 import '../widgets.dart';
 import 'find_widgets.dart';
+import 'open_data_info.dart';
 import 'ride_detail_screen.dart';
 import 'stop_departures_screen.dart';
 
@@ -121,7 +122,7 @@ class _RideResultsScreenState extends State<RideResultsScreen> with Ticking {
               label: Text(l.rideReturn),
             ),
           ),
-          AttributionBlock(
+          OpenDataInfo.forArea(
             area: widget.from.area,
             operators: [
               for (final r in rides) r.run.operator,

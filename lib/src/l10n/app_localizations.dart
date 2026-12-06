@@ -2036,11 +2036,59 @@ abstract class AppLocalizations {
   /// **'No timetable data on this phone yet.'**
   String get dataNone;
 
-  /// No description provided for @attributionLine.
+  /// No description provided for @openDataTitle.
   ///
   /// In en, this message translates to:
-  /// **'Timetable: {publisher} ({licence}), as of {date}.'**
-  String attributionLine(String publisher, String licence, String date);
+  /// **'About the timetable data'**
+  String get openDataTitle;
+
+  /// No description provided for @openDataPublisher.
+  ///
+  /// In en, this message translates to:
+  /// **'Published by {publisher}'**
+  String openDataPublisher(String publisher);
+
+  /// No description provided for @openDataFeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Data: {name}'**
+  String openDataFeed(String name);
+
+  /// No description provided for @openDataAsOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Timetable as of {date}'**
+  String openDataAsOf(String date);
+
+  /// No description provided for @openDataObtained.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetched by Buspilot on {date}'**
+  String openDataObtained(String date);
+
+  /// No description provided for @openDataSource.
+  ///
+  /// In en, this message translates to:
+  /// **'From the {provider}'**
+  String openDataSource(String provider);
+
+  /// No description provided for @openDataOdpt.
+  ///
+  /// In en, this message translates to:
+  /// **'This data is provided by the Public Transportation Open Data Center. It is based on the bus operator\'s data but may not be accurate or complete. Please don\'t ask the bus operator about it; use the contact below.'**
+  String get openDataOdpt;
+
+  /// No description provided for @openDataNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Timetables change. This one may contain mistakes or be out of date, and we can\'t guarantee that it is accurate.'**
+  String get openDataNote;
+
+  /// No description provided for @openDataContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Questions about this data: {address}'**
+  String openDataContact(String address);
 
   /// No description provided for @attributionSource.
   ///

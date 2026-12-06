@@ -1252,8 +1252,44 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataNone => 'No timetable data on this phone yet.';
 
   @override
-  String attributionLine(String publisher, String licence, String date) {
-    return 'Timetable: $publisher ($licence), as of $date.';
+  String get openDataTitle => 'About the timetable data';
+
+  @override
+  String openDataPublisher(String publisher) {
+    return 'Published by $publisher';
+  }
+
+  @override
+  String openDataFeed(String name) {
+    return 'Data: $name';
+  }
+
+  @override
+  String openDataAsOf(String date) {
+    return 'Timetable as of $date';
+  }
+
+  @override
+  String openDataObtained(String date) {
+    return 'Fetched by Buspilot on $date';
+  }
+
+  @override
+  String openDataSource(String provider) {
+    return 'From the $provider';
+  }
+
+  @override
+  String get openDataOdpt =>
+      'This data is provided by the Public Transportation Open Data Center. It is based on the bus operator\'s data but may not be accurate or complete. Please don\'t ask the bus operator about it; use the contact below.';
+
+  @override
+  String get openDataNote =>
+      'Timetables change. This one may contain mistakes or be out of date, and we can\'t guarantee that it is accurate.';
+
+  @override
+  String openDataContact(String address) {
+    return 'Questions about this data: $address';
   }
 
   @override

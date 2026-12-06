@@ -1,6 +1,6 @@
 // Shared pieces of "find a bus" (rider-app#68): names with readings, route
-// chips, the timetable label and the attribution every imported timetable
-// needs wherever it is shown.
+// chips and the timetable label. Where the data comes from is behind the
+// ⓘ of open_data_info.dart.
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -202,58 +202,6 @@ Future<void> showSourceNote(BuildContext context, {required bool live}) => showM
   },
 );
 
-/// The publisher, licence (linked) and "as of" date of each operator, and
-/// the repository and "processed by" line (gtfs-data.jp terms).
-class AttributionBlock extends StatelessWidget {
-  const AttributionBlock({super.key, required this.area, required this.operators});
-
-  final AreaData area;
-  final Iterable<AreaOperator> operators;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final lang = context.lang;
-    final style = Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
-    final link = style?.copyWith(decoration: TextDecoration.underline);
-    final seen = <String>{};
-    final credit = area.credit;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final op in operators)
-            if (seen.add(op.id))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: InkWell(
-                  onTap: op.attribution.licenceUrl == null ? null : () => openWebLink(op.attribution.licenceUrl!),
-                  // Tapping the line opens the licence.
-                  child: Text(
-                    l.attributionLine(
-                      op.attribution.publisherName,
-                      op.attribution.licenceId,
-                      op.attribution.asOf == null ? '–' : areaDate(op.attribution.asOf!, op, lang),
-                    ),
-                    style: op.attribution.licenceUrl == null ? style : link,
-                  ),
-                ),
-              ),
-          InkWell(
-            onTap: credit.providerUrl == null ? null : () => openWebLink(credit.providerUrl!),
-            child: Text(
-              l.attributionSource(credit.providerName.resolve(lang), credit.processedBy.resolve(lang)),
-              style: style,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Opens a publisher's, licence or repository page in the browser; only
 /// http(s) links from the data are followed.
 Future<void> openWebLink(String url) async {
@@ -313,8 +261,7 @@ class FindCard extends StatelessWidget {
                   key: const ValueKey('find-nearby'),
                   avatar: const Icon(Icons.near_me_outlined),
                   label: Text(l.nearbyTitle),
-                  onPressed: () =>
-                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NearbyScreen())),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NearbyScreen())),
                 ),
               ),
             ],
