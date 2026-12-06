@@ -1,7 +1,7 @@
 # Checks every pull request (not drafts) and push to main (#109): the
 # analyzer and the unit and widget tests in test/; on pull requests also a
-# note when Dart files over about 500 lines grow (#131). Integration tests need a
-# device and stay local. No secrets; read-only token.
+# note when Dart files over about 500 lines grow (#131). Integration
+# tests need a device and stay local. No secrets; read-only token.
 
 name: Check
 
@@ -40,8 +40,9 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       # Notes only (warnings on growing large files, never a failure); runs
-      # even when analyze or test fail. Compared with the base branch's commit (fetched alone; the repository
-      # is public, so no token is needed).
+      # even when analyze or test fail. Compared with the base branch's
+      # commit (fetched alone; the repository is public, so no token is
+      # needed).
       - name: File sizes
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:

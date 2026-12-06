@@ -27,7 +27,7 @@ void main() {
     expect(created.message, contains('a new file'));
   });
 
-  test('a file that drops under the limit is fine', () {
+  test('a file that drops under the guide gets no note', () {
     expect(verdict('lib/a.dart', 450, 600), isNull);
   });
 
