@@ -132,7 +132,7 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
     // News of a category the rider hid in the list: no banner either. The
     // system still shows it when the app is in the background (the filter
     // is on this phone only; server#136).
-    if (alert.kind == AlertKind.news && state.hiddenCategories.contains(parsePostCategory(alert.category))) return;
+    if (alert.kind == AlertKind.news && state.news.hiddenCategories.contains(parsePostCategory(alert.category))) return;
     final context = _navigator.currentContext;
     final messenger = _messenger.currentState;
     final text = [?alert.title, ?alert.body].join('\n');
@@ -303,7 +303,7 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
       child: ListenableBuilder(
         listenable: state,
         builder: (context, _) {
-          final chosen = state.chosenLanguage;
+          final chosen = state.preferences.chosenLanguage;
           return MaterialApp(
             navigatorKey: _navigator,
             scaffoldMessengerKey: _messenger,
@@ -311,7 +311,7 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
             debugShowCheckedModeBanner: false,
             theme: buildTheme(Brightness.light),
             darkTheme: buildTheme(Brightness.dark),
-            themeMode: state.themeMode,
+            themeMode: state.preferences.themeMode,
             locale: chosen == null ? null : Locale(chosen),
             supportedLocales: AppLocalizations.supportedLocales,
             // Not AppLocalizations.localizationsDelegates: the generated list
@@ -347,8 +347,8 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
                 if (_splash) SplashOverlay(ready: state.startup != StartupState.loading, onDone: _endSplash),
                 // Above everything, splash included: a sign-in can need it at
                 // the start or later (a join that finds the session gone).
-                if (state.captchaPending)
-                  _Captcha(key: ValueKey(state.captchaAttempt), captchaView: widget.captchaView),
+                if (state.captcha.pending)
+                  _Captcha(key: ValueKey(state.captcha.attempt), captchaView: widget.captchaView),
               ],
             ),
           );
@@ -392,8 +392,8 @@ class _Captcha extends StatelessWidget {
             siteKey: state.captchaSiteKey,
             language: Localizations.localeOf(context).languageCode,
             dark: Theme.of(context).brightness == Brightness.dark,
-            onToken: state.captchaSolved,
-            onFailed: state.captchaFailed,
+            onToken: state.captcha.solved,
+            onFailed: state.captcha.failed,
           ),
         ),
       ),

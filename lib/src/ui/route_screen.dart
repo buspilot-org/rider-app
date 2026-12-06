@@ -377,7 +377,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             now: now,
           )
         : (eta: null, delay: null);
-    final showMap = catalog.canSeeMap(route) && state.mapStyleUrl.isNotEmpty;
+    final showMap = catalog.canSeeMap(route) && state.maps.url.isNotEmpty;
     final mapHidden = state.store.routeMapHidden;
     final fullscreen = showMap && !mapHidden && _fullscreen;
     final scheme = Theme.of(context).colorScheme;

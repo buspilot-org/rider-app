@@ -31,7 +31,7 @@ class _NewsScreenState extends State<NewsScreen> {
     // Opening the screen marks everything read.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      AppScope.read(context).markNewsRead();
+      AppScope.read(context).news.markRead();
       if (widget.highlightPostId != null) unawaited(_scrollToHighlight());
     });
   }
@@ -64,7 +64,7 @@ class _NewsScreenState extends State<NewsScreen> {
     final state = AppScope.of(context);
     final l = context.l10n;
     final catalog = state.catalog;
-    final shown = state.shownPosts;
+    final shown = state.news.shownPosts;
     // The tapped post, also when its category is hidden (newest first, as the list).
     final highlight = widget.highlightPostId;
     final posts = highlight == null || shown.any((p) => p.id == highlight)
@@ -85,7 +85,7 @@ class _NewsScreenState extends State<NewsScreen> {
             key: const Key('news-categories'),
             tooltip: l.newsCategories,
             icon: Badge(
-              isLabelVisible: state.hiddenCategories.isNotEmpty,
+              isLabelVisible: state.news.hiddenCategories.isNotEmpty,
               smallSize: 8,
               // A dot without a number: yamabuki is too faint on the light
               // app bar (under 3:1), so this one is in the brand colour.
@@ -280,7 +280,7 @@ class _CategorySheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final l = context.l10n;
-    final hidden = state.hiddenCategories;
+    final hidden = state.news.hiddenCategories;
     return SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -300,7 +300,7 @@ class _CategorySheet extends StatelessWidget {
               secondary: Icon(categoryIcon(c)),
               title: Text(categoryName(context, c)),
               value: !hidden.contains(c),
-              onChanged: (shown) => state.setCategoryHidden(c, shown == false),
+              onChanged: (shown) => state.news.setCategoryHidden(c, shown == false),
             ),
           const SizedBox(height: 8),
         ],

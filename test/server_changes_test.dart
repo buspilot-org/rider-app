@@ -359,7 +359,7 @@ void main() {
     expect(api.serviceDaysCalls, 4);
     expect(state.catalog.serviceDays[calendarId], isNot(contains('2026-11-30')));
     // A new operator (joined, or a followed public route): load again.
-    await state.leaveOperator(opId);
+    await state.follows.leaveOperator(opId);
     expect(api.serviceDaysCalls, 5);
   });
 
@@ -408,7 +408,7 @@ void main() {
           post('p3', 'unknown-later', 'Something new', '2026-11-22T08:00:00Z'),
         ];
       final state = await pumpApp(tester, api: api);
-      expect(state.unreadPosts, 3);
+      expect(state.news.unreadPosts, 3);
 
       await tester.tap(find.byTooltip('News'));
       await tester.pumpAndSettle();
@@ -427,7 +427,7 @@ void main() {
       expect(find.text('Lost and found'), findsNothing);
       expect(find.text('2 announcements hidden'), findsOneWidget);
       expect(state.store.hiddenCategories, {PostCategory.general});
-      expect(state.shownPosts.map((p) => p.id), ['p1']);
+      expect(state.news.shownPosts.map((p) => p.id), ['p1']);
     });
 
     Map<String, String> newsData({String postId = 'p2', String category = 'general'}) => {
@@ -462,7 +462,7 @@ void main() {
           post('p2', 'general', 'Lost and found', '2026-11-22T09:00:00Z'),
         ];
       final state = await pumpApp(tester, api: api, push: push);
-      await state.setCategoryHidden(PostCategory.general, true);
+      await state.news.setCategoryHidden(PostCategory.general, true);
       push.opened.add(PushAlert.fromData(newsData())!);
       await tester.pumpAndSettle();
       final screen = tester.widget<NewsScreen>(find.byType(NewsScreen));
@@ -510,7 +510,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await state.setCategoryHidden(PostCategory.general, true);
+      await state.news.setCategoryHidden(PostCategory.general, true);
       push.foreground.add(PushAlert.fromData(newsData(), title: 'Lost', body: 'Umbrella')!);
       await tester.pump();
       await tester.pumpAndSettle();
@@ -527,9 +527,9 @@ void main() {
         phoneLanguage: () => 'en',
       );
       await state.refresh();
-      expect(state.unreadPosts, 1);
-      await state.setCategoryHidden(PostCategory.general, true);
-      expect(state.unreadPosts, 0);
+      expect(state.news.unreadPosts, 1);
+      await state.news.setCategoryHidden(PostCategory.general, true);
+      expect(state.news.unreadPosts, 0);
     });
   });
 

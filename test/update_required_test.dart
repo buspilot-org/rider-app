@@ -96,7 +96,7 @@ void main() {
     api
       ..hasSession = false
       ..captchaRequired = true;
-    await expectLater(state.openPublicLink(const PublicLink(PublicLinkKind.route, routeCode)), throwsA(isA<UpdateRequiredException>()));
+    await expectLater(state.links.open(const PublicLink(PublicLinkKind.route, routeCode)), throwsA(isA<UpdateRequiredException>()));
     await tester.pumpAndSettle();
     expect(state.startup, StartupState.updateRequired);
     expect(find.text('on top'), findsNothing);

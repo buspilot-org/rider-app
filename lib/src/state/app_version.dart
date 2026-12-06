@@ -32,7 +32,8 @@ class AppVersion {
   /// The server's minimum is above this build's: [reason] for the log.
   final void Function(String reason) onTooOld;
 
-  /// [updateAvailable] or [newerBuildInStore] changed.
+  /// [updateAvailable] or [newerBuildInStore] changed, or the notice was
+  /// closed.
   final void Function() onChanged;
 
   /// How long the start waits for the minimum build before it signs in.
@@ -94,13 +95,13 @@ class AppVersion {
     return build != null && latest != null && build < latest && !_tooOld;
   }
 
-  /// The rider closed the "new version" notice. False when there was no
-  /// answer yet (nothing changed).
-  Future<bool> closeNotice() async {
+  /// The rider closed the "new version" notice (nothing to close before
+  /// the first answer).
+  Future<void> closeNotice() async {
     final latest = _latestBuild;
-    if (latest == null) return false;
+    if (latest == null) return;
     await store.setUpdateNoticeClosed(clock(), latest);
-    return true;
+    onChanged();
   }
 
   /// Reads the server's minimum and newest build for this app and platform.

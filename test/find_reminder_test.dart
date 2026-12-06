@@ -19,7 +19,7 @@ const _add = 'Remind me before this bus';
 Future<AppState> _start(WidgetTester tester, FakeApi api, DateTime now, List<Subscription> follows) async {
   final state = await pumpApp(tester, api: api, now: now, areas: fakeAreas(FakeAreaSource()));
   for (final f in follows) {
-    await tester.runAsync(() => state.saveSubscription(f));
+    await tester.runAsync(() => state.follows.save(f));
   }
   await tester.pumpAndSettle();
   return state;

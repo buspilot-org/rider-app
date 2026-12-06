@@ -77,7 +77,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
     final areas = state.areas.areas;
     final at = _at;
     final near = at == null ? const <NearbyStop>[] : nearestStops(areas, at);
-    final hasMap = state.mapStyleUrl.isNotEmpty && areas.isNotEmpty;
+    final hasMap = state.maps.url.isNotEmpty && areas.isNotEmpty;
     return Scaffold(
       appBar: AppBar(title: Text(l.nearbyTitle)),
       body: ListView(
@@ -266,7 +266,7 @@ class _NearbyMapState extends State<_NearbyMap> {
     // the tile host roughly where they are. Their dot is drawn on the map.
     final centre = centreOf(widget.areas.first);
     return MapLibreMap(
-      styleString: state.mapStyleFor(Theme.of(context).brightness, context.lang),
+      styleString: state.maps.styleFor(Theme.of(context).brightness, context.lang),
       initialCameraPosition: CameraPosition(target: LatLng(centre.lat, centre.lng), zoom: 11),
       myLocationEnabled: false,
       rotateGesturesEnabled: false,

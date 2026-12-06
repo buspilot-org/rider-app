@@ -1,6 +1,7 @@
 import 'package:buspilot_rider/src/config.dart';
 import 'package:buspilot_rider/src/data/api.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
+import 'package:buspilot_rider/src/state/app_version.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,7 +89,7 @@ void main() {
     final api = FakeApi(joined: true)..latestBuild = 12;
     final state = await pumpApp(tester, api: api, buildNumber: build12);
     expect(api.calls, contains('minBuild:android'));
-    expect(state.updateAvailable, isFalse);
+    expect(state.version.updateAvailable, isFalse);
     expect(notice, findsNothing);
   });
 
@@ -96,7 +97,7 @@ void main() {
     final api = FakeApi(joined: true)..latestBuild = 11;
     final state = await pumpApp(tester, api: api, buildNumber: build12);
     expect(api.calls, contains('minBuild:android'));
-    expect(state.updateAvailable, isFalse);
+    expect(state.version.updateAvailable, isFalse);
     expect(notice, findsNothing);
   });
 
@@ -112,7 +113,7 @@ void main() {
       ..latestBuild = 14;
     final state = await pumpApp(tester, api: api, buildNumber: build12);
     expect(state.startup, StartupState.updateRequired);
-    expect(state.updateAvailable, isFalse);
+    expect(state.version.updateAvailable, isFalse);
     expect(find.text('Please update Buspilot'), findsOneWidget);
     expect(notice, findsNothing);
   });
@@ -154,11 +155,11 @@ void main() {
       store: store,
       clockSource: () => now,
     );
-    expect(restarted.updateAvailable, isFalse);
+    expect(restarted.version.updateAvailable, isFalse);
     expect(notice, findsNothing);
 
-    now = mondayMorning.add(AppState.updateNoticePause);
-    expect(state.updateAvailable, isTrue);
+    now = mondayMorning.add(AppVersion.noticePause);
+    expect(state.version.updateAvailable, isTrue);
     await tester.runAsync(restarted.refresh);
     await tester.pumpAndSettle();
     expect(notice, findsOneWidget);
@@ -170,10 +171,10 @@ void main() {
     final state = await pumpApp(tester, api: api, buildNumber: build12, clockSource: () => now);
     await tester.tap(find.byKey(const Key('update-notice-close')));
     await tester.pumpAndSettle();
-    expect(state.updateAvailable, isFalse);
+    expect(state.version.updateAvailable, isFalse);
 
     now = mondayMorning;
-    expect(state.updateAvailable, isTrue);
+    expect(state.version.updateAvailable, isTrue);
   });
 
   testWidgets('a failed later read keeps the notice', (tester) async {
@@ -183,7 +184,7 @@ void main() {
     expect(notice, findsOneWidget);
 
     api.minBuildError = Exception('server error');
-    now = now.add(AppState.minBuildRecheck);
+    now = now.add(AppVersion.recheckEvery);
     await tester.runAsync(state.resumed);
     await tester.pumpAndSettle();
     expect(api.calls.where((c) => c.startsWith('minBuild')).length, 2);
@@ -210,7 +211,7 @@ void main() {
     expect(notice, findsNothing);
 
     api.latestBuild = 13;
-    now = now.add(AppState.minBuildRecheck);
+    now = now.add(AppVersion.recheckEvery);
     await tester.runAsync(state.resumed);
     await tester.pumpAndSettle();
     expect(notice, findsOneWidget);

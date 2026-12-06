@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:buspilot_rider/src/data/api.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
+import 'package:buspilot_rider/src/state/app_version.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -81,11 +82,11 @@ void main() {
       ..minBuild = 13
       ..minBuildGate = Completer<void>();
     final state = await pumpApp(tester, api: api, buildNumber: build12, start: false, settle: false);
-    // Fake time: the start waits [AppState.minBuildWait] at most.
+    // Fake time: the start waits [AppVersion.wait] at most.
     unawaited(state.start());
     await tester.pump();
     expect(api.calls, isNot(contains('signIn')));
-    await tester.pump(AppState.minBuildWait);
+    await tester.pump(AppVersion.wait);
     await tester.pumpAndSettle();
     expect(api.calls, contains('signIn'));
     expect(state.startup, StartupState.ready);
@@ -105,15 +106,15 @@ void main() {
     // Fake time: the start gives up waiting for the answer and signs in.
     unawaited(state.start());
     await tester.pump();
-    await tester.pump(AppState.minBuildWait + const Duration(milliseconds: 100));
+    await tester.pump(AppVersion.wait + const Duration(milliseconds: 100));
     await tester.pump();
-    expect(state.captchaPending, isTrue);
+    expect(state.captcha.pending, isTrue);
     expect(find.byKey(const Key('captcha')), findsOneWidget);
 
     api.minBuildGate!.complete();
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(state.captchaPending, isFalse);
+    expect(state.captcha.pending, isFalse);
     expect(state.startup, StartupState.updateRequired);
     expect(find.byKey(const Key('captcha')), findsNothing);
     expect(find.text('Please update Buspilot'), findsOneWidget);
@@ -158,7 +159,7 @@ void main() {
       expect(reads(), 1);
       expect(state.startup, StartupState.ready);
 
-      now = now.add(AppState.minBuildRecheck);
+      now = now.add(AppVersion.recheckEvery);
       await tester.runAsync(() async {
         await state.resumed();
         await Future<void>.delayed(Duration.zero);
@@ -174,7 +175,7 @@ void main() {
       final api = FakeApi(joined: true);
       final state = await pumpApp(tester, api: api, buildNumber: build12, clockSource: () => now);
       api.minBuildError = const OfflineException('fake offline');
-      now = now.add(AppState.minBuildRecheck);
+      now = now.add(AppVersion.recheckEvery);
       await tester.runAsync(() async {
         await state.resumed();
         await Future<void>.delayed(Duration.zero);

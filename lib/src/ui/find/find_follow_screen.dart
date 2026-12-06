@@ -74,7 +74,7 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
     final state = AppScope.read(context);
     final l = context.l10n;
     try {
-      final isNew = await state.saveSubscription(_build());
+      final isNew = await state.follows.save(_build());
       if (!mounted) return;
       if (isNew) await offerPush(context, state);
       if (!mounted) return;

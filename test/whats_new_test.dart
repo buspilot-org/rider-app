@@ -1,4 +1,4 @@
-import 'package:buspilot_rider/src/state/app_state.dart';
+import 'package:buspilot_rider/src/state/app_version.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher_platform_interface/link.dart';
@@ -67,7 +67,7 @@ void main() {
 
   testWidgets('at the newest build: no dot', (tester) async {
     final state = await pumpApp(tester, api: FakeApi(joined: true)..latestBuild = 12, buildNumber: build12);
-    expect(state.newerBuildInStore, isFalse);
+    expect(state.version.newerBuildInStore, isFalse);
     expect(dot, findsNothing);
     await openSettings(tester, 'Settings');
     expect(dot, findsNothing);
@@ -83,7 +83,7 @@ void main() {
   testWidgets('below the newest build: a dot on the settings button and on the entry', (tester) async {
     final semantics = tester.ensureSemantics();
     final state = await pumpApp(tester, api: FakeApi(joined: true)..latestBuild = 13, buildNumber: build12);
-    expect(state.newerBuildInStore, isTrue);
+    expect(state.version.newerBuildInStore, isTrue);
     final button = find.byTooltip('Settings');
     expect(find.descendant(of: button, matching: dot), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('A new version is available')), findsOneWidget);
@@ -105,8 +105,8 @@ void main() {
     final state = await pumpApp(tester, api: FakeApi(joined: true)..latestBuild = 13, buildNumber: build12);
     await tester.tap(find.byKey(const Key('update-notice-close')));
     await tester.pumpAndSettle();
-    expect(state.updateAvailable, isFalse);
-    expect(state.newerBuildInStore, isTrue);
+    expect(state.version.updateAvailable, isFalse);
+    expect(state.version.newerBuildInStore, isTrue);
     expect(find.descendant(of: find.byTooltip('Settings'), matching: dot), findsOneWidget);
   });
 
@@ -121,7 +121,7 @@ void main() {
       now: mondayMorning.add(const Duration(days: 1)),
     );
     expect(find.byKey(const Key('update-notice')), findsNothing);
-    expect(state.updateAvailable, isFalse);
+    expect(state.version.updateAvailable, isFalse);
     expect(find.descendant(of: find.byTooltip('Settings'), matching: dot), findsOneWidget);
   });
 
@@ -135,10 +135,10 @@ void main() {
 
     // Only the dot changes (the card stays closed for build 13).
     api.latestBuild = 13;
-    now = now.add(AppState.minBuildRecheck);
+    now = now.add(AppVersion.recheckEvery);
     await tester.runAsync(state.resumed);
     await tester.pumpAndSettle();
-    expect(state.updateAvailable, isFalse);
+    expect(state.version.updateAvailable, isFalse);
     expect(find.byKey(const Key('update-notice')), findsNothing);
     expect(find.descendant(of: find.byTooltip('Settings'), matching: dot), findsOneWidget);
   });
@@ -152,10 +152,10 @@ void main() {
     expect(find.descendant(of: find.byTooltip('Settings'), matching: dot), findsOneWidget);
 
     api.latestBuild = 12;
-    now = now.add(AppState.minBuildRecheck);
+    now = now.add(AppVersion.recheckEvery);
     await tester.runAsync(state.resumed);
     await tester.pumpAndSettle();
-    expect(state.newerBuildInStore, isFalse);
+    expect(state.version.newerBuildInStore, isFalse);
     expect(dot, findsNothing);
   });
 

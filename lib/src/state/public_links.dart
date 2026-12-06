@@ -20,6 +20,10 @@ class PublicLinks {
   /// build too old to sign in).
   final Future<T> Function<T>(Future<T> Function() call) signingIn;
 
+  /// On the very first start only: the public link the app was installed
+  /// from (the website's Play button carries it), read once.
+  Future<Uri?> installLink() => readInstallLink(app.store, app.installReferrer);
+
   /// Opens a public link (a printed QR code): resolves the code, adds the
   /// public route (for a stop, every public route serving it) without an
   /// invite code, and says where to go. Throws [OfflineException] without

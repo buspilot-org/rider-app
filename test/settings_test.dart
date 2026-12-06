@@ -230,7 +230,7 @@ void main() {
     await _openSettings(tester);
     await _tapRow(tester, 'operator-$opId');
     // Left elsewhere (or removed on the server) while the page is open.
-    await tester.runAsync(() => state.leaveOperator(opId));
+    await tester.runAsync(() => state.follows.leaveOperator(opId));
     await tester.pump();
     expect(find.text('Kitano Demo International School'), findsWidgets, reason: 'not blank while it goes');
     await tester.pumpAndSettle();
@@ -244,7 +244,7 @@ void main() {
     await _tapRow(tester, 'operator-$opId');
     await tester.tap(find.byKey(const ValueKey('operator-route-$routeId')));
     await tester.pumpAndSettle();
-    await tester.runAsync(() => state.leaveOperator(opId));
+    await tester.runAsync(() => state.follows.leaveOperator(opId));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byType(OperatorScreen, skipOffstage: false), findsNothing);

@@ -305,7 +305,7 @@ class FindCard extends StatelessWidget {
                 ),
               ),
             ),
-            if (state.mapStyleUrl.isNotEmpty || state.position.available) ...[
+            if (state.maps.url.isNotEmpty || state.position.available) ...[
               const SizedBox(height: 8),
               Align(
                 alignment: AlignmentDirectional.centerStart,

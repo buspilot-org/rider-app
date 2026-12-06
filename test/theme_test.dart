@@ -30,7 +30,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final state = await pumpApp(tester, api: FakeApi(joined: true));
 
-    expect(state.themeMode, ThemeMode.system);
+    expect(state.preferences.themeMode, ThemeMode.system);
     expect(_background(tester), BuspilotColors.dark.background);
 
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
@@ -81,7 +81,7 @@ void main() {
     await store.setTheme('dark');
     final state = await pumpApp(tester, api: FakeApi(joined: true), store: store);
 
-    expect(state.themeMode, ThemeMode.dark);
+    expect(state.preferences.themeMode, ThemeMode.dark);
     expect(_background(tester), BuspilotColors.dark.background);
   });
 
@@ -98,7 +98,7 @@ void main() {
     final store = await freshStore();
     await store.setTheme('sepia');
     final state = await pumpApp(tester, api: FakeApi(joined: true), store: store);
-    expect(state.themeMode, ThemeMode.system);
+    expect(state.preferences.themeMode, ThemeMode.system);
   });
 
   group('status colours are readable in both themes (WCAG AA, 4.5:1)', () {
