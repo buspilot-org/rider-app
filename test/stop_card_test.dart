@@ -1,6 +1,6 @@
 import 'package:buspilot_rider/src/data/models.dart';
-import 'package:buspilot_rider/src/ui/stop_card.dart';
 import 'package:buspilot_rider/src/ui/theme.dart';
+import 'package:buspilot_rider/src/ui/trip_progress_bar.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
