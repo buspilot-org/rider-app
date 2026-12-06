@@ -37,13 +37,13 @@ class PublicLinks {
     if (resolved == null || resolved.kind != kind) {
       return _endedLink(link, operatorId: resolved?.operatorId);
     }
+    final routeIds = resolved.routeIds ?? await _routesFromAreas(resolved);
     final target = PublicTarget(
       kind: resolved.kind,
       id: resolved.id,
       operatorId: resolved.operatorId,
-      routeIds: resolved.routeIds ?? await _routesFromAreas(resolved),
+      routeIds: routeIds,
     );
-    final routeIds = target.routeIds!;
     if (routeIds.isEmpty) return _endedLink(link, operatorId: target.operatorId);
     // An imported route is shown from its area file (rider-app#127): on a
     // first start it may still be on its way.
@@ -87,7 +87,13 @@ class PublicLinks {
   Future<List<String>> _routesFromAreas(PublicTarget target) async {
     if (target.kind != 'stop' || !isImportedId(target.operatorId)) return const [];
     // On a first start the stop's area file may still be on its way.
-    if (app.areas.refIndex.stops[target.id] == null) await app.areas.sync(force: true);
+    if (app.areas.refIndex.stops[target.id] == null) {
+      await app.areas.sync(force: true);
+      // Not downloaded (the sync does not throw): try again, not "ended".
+      if (app.areas.refIndex.stops[target.id] == null && app.areas.checkFailed) {
+        throw const OfflineException('area file for a stop code');
+      }
+    }
     return app.areas.refIndex.routesAt(target.id).toList()..sort();
   }
 

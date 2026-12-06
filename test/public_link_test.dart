@@ -246,6 +246,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.calls.where((c) => c.startsWith('joinPublic')), isEmpty);
       expect(find.byType(RouteScreen), findsNothing);
+      expect(find.byKey(const Key('public-ended')), findsOneWidget);
+      await links.close();
+    });
+
+    testWidgets('an imported stop code while the area file cannot be downloaded: try again', (tester) async {
+      final api = FakeApi()
+        ..importedCodes[stopCode] = PublicTarget(
+          kind: 'stop',
+          id: toyamaRef('stop-eki-2'),
+          operatorId: toyamaOp,
+          routeIds: null,
+        );
+      final source = FakeAreaSource()..offline = true;
+      final links = StreamController<Uri>();
+      await pumpApp(tester, api: api, links: links.stream, areas: fakeAreas(source));
+      links.add(Uri.parse('https://buspilot.org/s/$stopCode'));
+      await tester.pumpAndSettle();
+      expect(api.calls.where((c) => c.startsWith('joinPublic')), isEmpty);
+      expect(find.byKey(const Key('public-ended')), findsNothing, reason: 'the code is fine');
+      expect(find.byKey(const Key('public-retry')), findsOneWidget);
       await links.close();
     });
 
