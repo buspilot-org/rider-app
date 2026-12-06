@@ -1,5 +1,6 @@
 # Checks every pull request (not drafts) and push to main (#109): the
-# analyzer and the unit and widget tests in test/. Integration tests need a
+# analyzer and the unit and widget tests in test/; on pull requests also that
+# Dart files over 500 lines don't grow (#131). Integration tests need a
 # device and stay local. No secrets; read-only token.
 
 name: Check
@@ -36,5 +37,14 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      # Compared with the base branch's commit (fetched alone; the repository
+      # is public, so no token is needed).
+      - name: File sizes
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          dart run tool/check_file_sizes.dart "$BASE_SHA"
       - run: flutter analyze
       - run: flutter test
