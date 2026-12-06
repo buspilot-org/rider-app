@@ -37,14 +37,16 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      # Last, so a failure here still shows analyzer and test results; it runs
+      # even when those fail.
       # Compared with the base branch's commit (fetched alone; the repository
       # is public, so no token is needed).
       - name: File sizes
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           dart run tool/check_file_sizes.dart "$BASE_SHA"
-      - run: flutter analyze
-      - run: flutter test

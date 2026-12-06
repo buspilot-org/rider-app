@@ -26,4 +26,24 @@ void main() {
     expect(created.fails, isFalse);
     expect(created.message, contains('a new file'));
   });
+
+  test('a file that drops under the limit is fine', () {
+    expect(verdict('lib/a.dart', 450, 600), isNull);
+  });
+
+  test('generated files and translations are left out', () {
+    expect(checked('lib/src/app.dart'), isTrue);
+    expect(checked('lib/src/app.g.dart'), isFalse);
+    expect(checked('lib/src/app.freezed.dart'), isFalse);
+    expect(checked('lib/src/l10n/app_localizations.dart'), isFalse);
+    expect(checked('test/app_test.dart'), isFalse);
+    expect(checked('lib/README.md'), isFalse);
+  });
+
+  test('a moved file is compared with its old path', () {
+    const z = 'M\x00lib/a.dart\x00R087\x00lib/old.dart\x00lib/new.dart\x00'
+        'C100\x00lib/x.dart\x00lib/y.dart\x00A\x00lib/b.dart\x00';
+    expect(renames(z), {'lib/new.dart': 'lib/old.dart'});
+    expect(renames(''), isEmpty);
+  });
 }

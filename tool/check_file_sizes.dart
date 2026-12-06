@@ -14,12 +14,14 @@
 //
 //     dart run tool/check_file_sizes.dart origin/main
 //
+// Files git does not track yet (before `git add`) are left out locally.
 // No packages needed. Prints GitHub annotations when GITHUB_ACTIONS is set.
 import 'dart:io';
 
 const limit = 500;
 
-bool _checked(String path) =>
+/// Whether the check looks at [path]: Dart files in lib/, not generated ones.
+bool checked(String path) =>
     path.startsWith('lib/') &&
     path.endsWith('.dart') &&
     !path.endsWith('.g.dart') &&
@@ -37,6 +39,26 @@ int lineCount(String text) {
 int? baseLines(String base, String path) {
   final r = Process.runSync('git', ['show', '$base:$path']);
   return r.exitCode == 0 ? lineCount(r.stdout as String) : null;
+}
+
+/// Renamed files, new path to old path, from the output of
+/// `git diff -z --name-status -M` (NUL separated). A file that moved is
+/// compared with its old self, so a move does not make it "a new file".
+Map<String, String> renames(String nameStatusZ) {
+  final parts = nameStatusZ.split('\x00');
+  final moved = <String, String>{};
+  for (var i = 0; i < parts.length; i++) {
+    final status = parts[i];
+    if (status.isEmpty) continue;
+    if (status.startsWith('R') || status.startsWith('C')) {
+      if (i + 2 >= parts.length) break;
+      if (status.startsWith('R')) moved[parts[i + 2]] = parts[i + 1];
+      i += 2;
+    } else {
+      i += 1;
+    }
+  }
+  return moved;
 }
 
 /// What the check says about one file: null when it is fine.
@@ -67,22 +89,26 @@ void main(List<String> args) {
     exit(2);
   }
   final ci = Platform.environment['GITHUB_ACTIONS'] == 'true';
-  final files = (Process.runSync('git', ['ls-files', 'lib']).stdout as String).split('\n').where(_checked).toList()..sort();
+  final files =
+      (Process.runSync('git', ['-c', 'core.quotePath=false', 'ls-files', 'lib']).stdout as String).split('\n').where(checked).toList()..sort();
+  final moved = renames(
+    Process.runSync('git', ['diff', '-z', '--name-status', '-M', base, '--', 'lib']).stdout as String,
+  );
   var failed = 0;
   for (final path in files) {
     final file = File(path);
     if (!file.existsSync()) continue;
-    final v = verdict(path, lineCount(file.readAsStringSync()), baseLines(base, path));
+    final v = verdict(path, lineCount(file.readAsStringSync()), baseLines(base, moved[path] ?? path));
     if (v == null) continue;
     if (v.fails) failed++;
     if (ci) {
-      stdout.writeln('::${v.fails ? 'error' : 'warning'} file=$path::${v.message}');
+      stdout.writeln('::${v.fails ? 'error' : 'warning'} file=$path,title=File size::${v.message}');
     } else {
       stdout.writeln('${v.fails ? 'error' : 'warning'}: ${v.message}');
     }
   }
   if (failed > 0) {
-    stdout.writeln('$failed file(s) over $limit lines grew. See CONTRIBUTING in the README ("File size").');
+    stdout.writeln('$failed file(s) over $limit lines grew. See "File size" under Contributing in the README.');
     exit(1);
   }
   stdout.writeln('File sizes: OK (limit $limit lines, compared with $base).');
