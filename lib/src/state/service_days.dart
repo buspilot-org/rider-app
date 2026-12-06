@@ -12,7 +12,7 @@ const serviceDaysMaxAge = Duration(hours: 6);
 
 /// The service days and holidays for [catalogJson], as catalog keys: those
 /// of [previous] (the catalog shown now) when still good, else loaded from
-/// the server. Part of [AppState] (rider-app#130).
+/// the server. Part of `AppState` (rider-app#130).
 Future<Json> serviceDaysFor(
   Json catalogJson, {
   required Json previous,

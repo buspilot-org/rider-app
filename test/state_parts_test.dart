@@ -4,8 +4,8 @@ import 'package:buspilot_rider/src/data/live_api.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/state/app_version.dart';
 import 'package:buspilot_rider/src/state/captcha_gate.dart';
-
 import 'package:buspilot_rider/src/state/live_streams.dart';
+import 'package:buspilot_rider/src/state/local_store.dart';
 import 'package:buspilot_rider/src/state/push_registration.dart';
 import 'package:buspilot_rider/src/state/service_days.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,7 +33,9 @@ void main() {
       gate.solved('tok');
       expect(await second, 'tok');
       expect(gate.pending, isFalse);
-      expect(changes, greaterThanOrEqualTo(3));
+      // Each request, and the end of the last one; the first was replaced,
+      // so its end changes nothing.
+      expect(changes, 3);
     });
 
     test('failed gives the sign-in no token', () async {
@@ -48,7 +50,7 @@ void main() {
   });
 
   group('AppVersion', () {
-    AppVersion version(FakeApi api, store, {required int build, required List<String> tooOld, DateTime Function()? clock}) =>
+    AppVersion version(FakeApi api, LocalStore store, {required int build, required List<String> tooOld, DateTime Function()? clock}) =>
         AppVersion(
           api: api,
           store: store,

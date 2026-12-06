@@ -10,7 +10,7 @@ import 'local_store.dart';
 
 /// Push: FCM token registration and the Android notification channels. Only
 /// after the user opted in (the explanation before the permission prompt).
-/// Part of [AppState] (rider-app#130).
+/// Part of `AppState` (rider-app#130).
 class PushRegistration {
   PushRegistration({required this.push, required this.api, required this.store});
 

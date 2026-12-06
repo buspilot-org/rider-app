@@ -8,7 +8,7 @@ import 'live_feed.dart';
 
 /// The engine's live state: Live API streams while a route or trip screen
 /// is open, and the live state laid over the trips on every refresh. Part
-/// of [AppState] (rider-app#130).
+/// of `AppState` (rider-app#130).
 class LiveStreams {
   LiveStreams({required this.engine, required this.clock, required this.onData, required this.onGone});
 
@@ -163,7 +163,7 @@ class LiveStreams {
   }
 }
 
-/// An open Live API stream ([AppState.watch]); [cancel] closes it.
+/// An open Live API stream (`AppState.watch`); [cancel] closes it.
 class LiveWatch {
   LiveWatch._(this._cancel);
 

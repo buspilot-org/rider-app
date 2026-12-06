@@ -11,7 +11,7 @@ import 'service_days.dart';
 
 /// Loads what the app shows: the catalog with the area timetables and the
 /// service days, today's trips with the engine's live state, and map
-/// geometry. Part of [AppState] (rider-app#130), which keeps what was
+/// geometry. Part of `AppState` (rider-app#130), which keeps what was
 /// loaded.
 class DataLoader {
   DataLoader({required this.api, required this.live, required this.areas, required this.streams, required this.clock});
@@ -26,10 +26,10 @@ class DataLoader {
   /// built again.
   String areasKey() => [for (final a in areas.areas) '${a.id}@${a.version}'].join(',');
 
-  /// The catalog and today's trips. [previous] is the catalog shown now
-  /// (its service days may be reused). [areasKey] is the area files the
-  /// catalog was built from.
-  Future<({Json catalog, List<Json> instances, String areasKey})> load(Json previous) async {
+  /// The catalog (as JSON for the cache, and read) and today's trips.
+  /// [previous] is the catalog shown now (its service days may be reused).
+  /// The record's `areasKey` is the area files the catalog was built from.
+  Future<({Json json, Catalog catalog, List<Json> instances, String areasKey})> load(Json previous) async {
     // Imported timetables from the area files, by ref (rider-app#127).
     // The stored area files first (a moment at a cold start), so that a
     // catalog without the imported routes is never shown or cached.
@@ -76,7 +76,7 @@ class DataLoader {
         if (members.contains(t['operator_id']) || routeIds.contains(t['route_id'])) t,
     ].where((t) => seen.add(t['id'] as String)).toList();
     final withLive = await streams.withEngine(next, instanceJson);
-    return (catalog: catalogJson, instances: withLive, areasKey: builtFrom);
+    return (json: catalogJson, catalog: next, instances: withLive, areasKey: builtFrom);
   }
 
   /// Map geometry of a pattern or a stop. Imported routes and stops

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 /// The captcha for anonymous sign-in (server#10): a sign-in asks for a
-/// token, the captcha view over everything answers. Part of [AppState]
+/// token, the captcha view over everything answers. Part of `AppState`
 /// (rider-app#130).
 class CaptchaGate {
   CaptchaGate(this._onChanged);

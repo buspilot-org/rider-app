@@ -8,7 +8,7 @@ import 'local_store.dart';
 /// The server's minimum and newest build for this app and platform
 /// (server#149): below the minimum, the update screen (rider-app#97); below
 /// the newest, a notice on the home screen (rider-app#120). Part of
-/// [AppState] (rider-app#130).
+/// `AppState` (rider-app#130).
 class AppVersion {
   AppVersion({
     required this.api,

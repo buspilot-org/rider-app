@@ -40,8 +40,10 @@ enum StartupState { loading, chooseLanguage, ready, offlineNoData, updateRequire
 /// The work is done by parts in their own files (rider-app#130): the app
 /// version check ([AppVersion]), the captcha ([CaptchaGate]), push
 /// ([PushRegistration]), live streams ([LiveStreams]), loading
-/// ([DataLoader]), follows ([FollowActions]) and public links
-/// ([PublicLinks]). This class keeps the state screens read and the start.
+/// ([DataLoader], with the service days in `service_days.dart`), follows
+/// ([FollowActions]) and public links ([PublicLinks], with the install
+/// link). This class keeps the state screens read, the start and the
+/// refresh; screens move to the parts in later steps.
 class AppState extends ChangeNotifier {
   AppState({
     required this.api,
@@ -434,13 +436,13 @@ class AppState extends ChangeNotifier {
     try {
       final loaded = await _loader.load(catalog.json);
       if (generation != _generation) return;
-      catalog = Catalog(loaded.catalog);
+      catalog = loaded.catalog;
       _areasBuilt = loaded.areasKey;
       instances = loaded.instances.map(TripInstance.new).toList();
       fetchedAt = clock();
       offline = false;
       serverError = false;
-      await store.writeCache(loaded.catalog, loaded.instances, fetchedAt!);
+      await store.writeCache(loaded.json, loaded.instances, fetchedAt!);
     } on OfflineException {
       offline = true;
       serverError = false;
