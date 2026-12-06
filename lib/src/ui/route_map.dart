@@ -377,7 +377,7 @@ class _RouteMapState extends State<RouteMap> {
   /// Route line and stops, once.
   Future<void> _load() async {
     try {
-      final data = await AppScope.read(context).loader.mapData(
+      final data = await AppScope.read(context).mapData(
         routeId: widget.route.id,
         direction: widget.pattern.direction,
         shapeId: widget.pattern.shapeId,

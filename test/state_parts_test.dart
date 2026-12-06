@@ -4,9 +4,9 @@ import 'package:buspilot_rider/src/data/live_api.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/state/app_version.dart';
 import 'package:buspilot_rider/src/state/captcha_gate.dart';
+import 'package:buspilot_rider/src/state/device_registration.dart';
 import 'package:buspilot_rider/src/state/live_streams.dart';
 import 'package:buspilot_rider/src/state/local_store.dart';
-import 'package:buspilot_rider/src/state/device_registration.dart';
 import 'package:buspilot_rider/src/state/service_days.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -132,6 +132,58 @@ void main() {
       expect(api.pushToken, 'fid-123');
       await reg.stop();
       expect(reg.listening, isFalse);
+    });
+  });
+
+  group('DeviceRegistration.touch', () {
+    test('at most every 12 hours unless forced; a lost token registers again', () async {
+      final api = FakeApi();
+      final push = FakePush();
+      final store = await freshStore();
+      final reg = DeviceRegistration(push: push, api: api, store: store);
+      final t0 = DateTime.utc(2026, 12, 6, 3);
+      int touches() => api.calls.where((c) => c == 'touchDevice').length;
+
+      await reg.touch(platform: 'android', language: 'ja', now: t0);
+      expect(touches(), 1);
+      expect(api.deviceLanguage, 'ja');
+      await reg.touch(platform: 'android', language: 'ja', now: t0.add(const Duration(hours: 11)));
+      expect(touches(), 1);
+      await reg.touch(platform: 'android', language: 'en', now: t0.add(const Duration(hours: 1)), force: true);
+      expect(touches(), 2);
+      expect(api.deviceLanguage, 'en');
+
+      // Listening, and the server has no token (FCM rejected it): again.
+      await store.setPushOptedIn();
+      reg.listen();
+      await Future<void>.delayed(Duration.zero);
+      final tokenCalls = push.tokenCalls;
+      api.pushToken = null;
+      await reg.touch(platform: 'android', language: 'en', now: t0, force: true);
+      await Future<void>.delayed(Duration.zero);
+      expect(push.tokenCalls, tokenCalls + 1);
+      await reg.stop();
+    });
+  });
+
+  group('LiveStreams.apply', () {
+    test('lays views over known trips; an unknown trip asks for a refresh once', () {
+      final streams = LiveStreams(engine: null, clock: DateTime.now, onData: (_) {}, onGone: () {});
+      final now = DateTime.utc(2026, 12, 6, 3);
+      final trips = [
+        TripInstance({'id': 't1', 'service_date': '2026-12-06', 'status': 'active'}),
+      ];
+      final views = [
+        {'id': 't1', 'status': 'active', 'tracked': true},
+        {'id': 't2', 'status': 'active'},
+      ];
+      final (next, unknown) = streams.apply(views, trips, now);
+      expect(unknown, isTrue);
+      expect(next.single.id, 't1');
+      expect(next.single.live?.tracked, isTrue);
+      expect(streams.apply(views, trips, now).$2, isFalse, reason: 'asked once already');
+      streams.clear();
+      expect(streams.apply(views, trips, now).$2, isTrue, reason: 'forgotten after clear');
     });
   });
 

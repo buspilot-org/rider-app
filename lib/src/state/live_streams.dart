@@ -180,7 +180,7 @@ class LiveStreams {
   }
 }
 
-/// An open Live API stream (`AppState.streams`); [cancel] closes it.
+/// An open Live API stream (`AppState.watch`); [cancel] closes it.
 class LiveWatch {
   LiveWatch._(this._cancel);
 

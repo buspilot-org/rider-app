@@ -37,8 +37,9 @@ enum StartupState { loading, chooseLanguage, ready, offlineNoData, updateRequire
 ///
 /// The work is done by parts in their own files (rider-app#130), which
 /// screens use directly: [version], [captcha], [preferences], [maps],
-/// [news], [follows], [links], [streams] and [loader]; the device row and
-/// push ([DeviceRegistration]) and the service days stay inside. This class keeps
+/// [news], [follows] and [links]. Live streams ([watch]), loading
+/// ([mapData]), the device row and push ([DeviceRegistration]) and the
+/// service days stay inside. This class keeps
 /// the data screens read, the start and the refresh.
 class AppState extends ChangeNotifier {
   AppState({
@@ -133,11 +134,16 @@ class AppState extends ChangeNotifier {
   late final follows = FollowActions(this);
   late final links = PublicLinks(this, _signingIn);
 
-  /// Live API streams while a route or trip screen is open.
-  late final streams = LiveStreams(engine: engine, clock: clock, onData: applyLive, onGone: () => unawaited(refresh()));
+  late final _streams = LiveStreams(engine: engine, clock: clock, onData: applyLive, onGone: () => unawaited(refresh()));
 
-  /// Loading; screens use it for map geometry.
-  late final loader = DataLoader(api: api, live: live, areas: areas, streams: streams, clock: clock);
+  late final _loader = DataLoader(api: api, live: live, areas: areas, streams: _streams, clock: clock);
+
+  /// See [LiveStreams.watch].
+  LiveWatch watch(LiveTarget target) => _streams.watch(target);
+
+  /// See [DataLoader.mapData].
+  Future<MapData> mapData({String? routeId, int? direction, String? shapeId, required List<String> stopIds}) =>
+      _loader.mapData(routeId: routeId, direction: direction, shapeId: shapeId, stopIds: stopIds);
   late final _device = DeviceRegistration(push: push, api: api, store: store);
 
   StartupState startup = StartupState.loading;
@@ -265,22 +271,20 @@ class AppState extends ChangeNotifier {
     await _connect(hasCache: store.readCache() != null);
   }
 
-  /// See [DeviceRegistration.touch].
-  Future<void> _touchDevice({bool force = false}) =>
-      _device.touch(platform: platform, language: language, now: clock(), force: force);
+  Future<void> _touchDevice({bool force = false}) => _device.touch(platform: platform, language: language, now: clock(), force: force);
 
   /// The app came back to the foreground.
   Future<void> resumed() async {
     version.recheck();
     if (!isReady) return;
-    streams.resume();
+    _streams.resume();
     unawaited(areas.sync());
     await _touchDevice();
     await refresh();
   }
 
   /// The app went to the background: no open streams.
-  void paused() => streams.pause();
+  void paused() => _streams.pause();
 
   /// Lays trip views from a stream over the known trips. An unknown trip
   /// (just created) loads with one refresh.
@@ -289,7 +293,7 @@ class AppState extends ChangeNotifier {
     // Not before start or after "delete my data".
     if (views.isEmpty || !isReady) return;
     final now = clock();
-    final (next, unknown) = streams.apply(views, instances, now);
+    final (next, unknown) = _streams.apply(views, instances, now);
     instances = next;
     liveAt = now;
     notifyListeners();
@@ -331,7 +335,7 @@ class AppState extends ChangeNotifier {
     refreshing = true;
     notifyListeners();
     try {
-      final loaded = await loader.load(catalog.json);
+      final loaded = await _loader.load(catalog.json);
       if (generation != _generation) return;
       catalog = loaded.catalog;
       _areasBuilt = loaded.areasKey;
@@ -380,7 +384,7 @@ class AppState extends ChangeNotifier {
   /// Imported timetables come from the area files (rider-app#127): build the
   /// catalog again when another version arrives (first start, an update).
   void _onAreas() {
-    if (_areasBuilt != null && loader.areasKey() != _areasBuilt && isReady) unawaited(refresh());
+    if (_areasBuilt != null && _loader.areasKey() != _areasBuilt && isReady) unawaited(refresh());
   }
 
   /// Whether to explain push and ask: push works in this build and the user
@@ -424,7 +428,7 @@ class AppState extends ChangeNotifier {
     await api.deleteMyData();
     _erased = true;
     _generation++;
-    streams.clear();
+    _streams.clear();
     liveAt = null;
     engine?.clearCache();
     // The device is gone on the server: the rest is cleanup on the phone and
@@ -475,7 +479,7 @@ class AppState extends ChangeNotifier {
   void dispose() {
     areas.removeListener(notifyListeners);
     areas.removeListener(_onAreas);
-    streams.clear();
+    _streams.clear();
     _device.dispose();
     super.dispose();
   }

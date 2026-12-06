@@ -50,7 +50,7 @@ class _StopMiniMapState extends State<StopMiniMap> {
 
   Future<void> _load() async {
     try {
-      final data = await AppScope.read(context).loader.mapData(stopIds: [widget.stopId]);
+      final data = await AppScope.read(context).mapData(stopIds: [widget.stopId]);
       if (mounted) {
         setState(() {
           _point = data.stops[widget.stopId];

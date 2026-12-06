@@ -6,7 +6,7 @@ import 'widgets.dart';
 /// At the top of the home screen when a newer version is in the store
 /// (rider-app#120): the app still works, so a small card the rider can
 /// close, not a screen. Closed, it stays away for a few days
-/// ([AppVersion.noticePause]) or until an even newer build comes out.
+/// (`AppVersion.noticePause`) or until an even newer build comes out.
 class UpdateNotice extends StatelessWidget {
   const UpdateNotice({super.key});
 
