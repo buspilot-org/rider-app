@@ -11,19 +11,19 @@ void main() {
     expect(lineCount('a\nb\n'), 2);
   });
 
-  test('a file over the limit may shrink or stay, but not grow', () {
+  test('a file over the guide that grows gets a note; shrinking or staying does not', () {
     expect(verdict('lib/a.dart', 600, 600), isNull);
     expect(verdict('lib/a.dart', 590, 600), isNull);
     final grew = verdict('lib/a.dart', 601, 600)!;
-    expect(grew.fails, isTrue);
+    expect(grew.grew, isTrue);
     expect(grew.message, contains('grew from 600 to 601'));
   });
 
-  test('crossing the limit, or a new file over it, only warns', () {
+  test('crossing the guide, or a new file over it, gets a note', () {
     expect(verdict('lib/a.dart', 500, 400), isNull);
-    expect(verdict('lib/a.dart', 501, 500)!.fails, isFalse);
+    expect(verdict('lib/a.dart', 501, 500)!.grew, isFalse);
     final created = verdict('lib/b.dart', 700, null)!;
-    expect(created.fails, isFalse);
+    expect(created.grew, isFalse);
     expect(created.message, contains('a new file'));
   });
 
