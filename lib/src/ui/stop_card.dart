@@ -432,7 +432,10 @@ class _StatusChip extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (live) ...[LiveDot(color: color), const SizedBox(width: 5)],
+        if (live) ...[
+          LiveDot(color: color),
+          const SizedBox(width: 5),
+        ],
         Flexible(
           child: Text(
             text,
@@ -523,8 +526,11 @@ class TripProgressBar extends StatelessWidget {
 
 /// The open-data entry of the imported operator [operatorId], if an area
 /// file on the phone has it.
-List<OpenDataEntry> _openDataOf(List<AreaData> areas, String operatorId) => [
-  for (final a in areas)
-    for (final o in a.operators)
-      if (o.id == operatorId) (op: o, credit: a.credit),
-].take(1).toList();
+List<OpenDataEntry> _openDataOf(List<AreaData> areas, String operatorId) {
+  for (final a in areas) {
+    for (final o in a.operators) {
+      if (o.id == operatorId) return [(op: o, credit: a.credit)];
+    }
+  }
+  return const [];
+}

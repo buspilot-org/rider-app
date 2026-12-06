@@ -70,7 +70,7 @@ void main() {
     expect(find.text('About the timetable data'), findsOneWidget);
     expect(find.byKey(const ValueKey('open-data-entry-$toyamaOp')), findsOneWidget);
     expect(find.text('Published by 富山市'), findsOneWidget);
-    expect(find.text('Data: まいどはやバス'), findsOneWidget);
+    expect(find.text('Timetable data: まいどはやバス'), findsOneWidget);
     expect(find.text('Licence: CC0 1.0'), findsOneWidget);
     expect(find.text('Timetables for Apr 1, 2026 to Mar 31, 2027'), findsOneWidget);
     expect(find.text('Timetable as of Oct 4, 2026'), findsOneWidget);
@@ -167,7 +167,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-data-info')));
     await tester.pumpAndSettle();
     expect(find.text('時刻表データについて'), findsOneWidget);
-    expect(find.text('公開: 富山市'), findsOneWidget);
+    expect(find.text('公開元: 富山市'), findsOneWidget);
     expect(find.text('2026年10月4日時点の時刻表'), findsOneWidget);
     expect(find.text('Buspilot が 2026年10月5日 に取得'), findsOneWidget);
     expect(find.text('GTFSデータリポジトリから入手'), findsOneWidget);

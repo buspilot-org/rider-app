@@ -2051,7 +2051,7 @@ abstract class AppLocalizations {
   /// No description provided for @openDataFeed.
   ///
   /// In en, this message translates to:
-  /// **'Data: {name}'**
+  /// **'Timetable data: {name}'**
   String openDataFeed(String name);
 
   /// No description provided for @openDataAsOf.

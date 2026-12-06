@@ -79,6 +79,13 @@ void main() {
       expect(Attribution.fromJson({'provider': {'url': 'https://www.odpt.org/'}}).provider, isNull);
     });
 
+    test('questions go to Buspilot by email', () {
+      final uri = openDataContactUri('時刻表データについて');
+      expect(uri.scheme, 'mailto');
+      expect(uri.path, 'hello@buspilot.org');
+      expect(Uri.decodeComponent(uri.query), 'subject=時刻表データについて');
+    });
+
     test('only odpt.org counts as ODPT', () {
       bool odpt(String url) => DataSource(name: const I18nText({'en': 'x'}), url: url).isOdpt;
       expect(odpt('https://www.odpt.org/'), isTrue);

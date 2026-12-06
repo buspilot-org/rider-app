@@ -1261,7 +1261,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String openDataFeed(String name) {
-    return 'Data: $name';
+    return 'Timetable data: $name';
   }
 
   @override

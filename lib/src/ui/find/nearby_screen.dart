@@ -86,7 +86,12 @@ class _NearbyScreenState extends State<NearbyScreen> {
           if (hasMap)
             SizedBox(
               height: 320,
-              child: _NearbyMap(key: ValueKey('nearby-map-${at != null}'), areas: areas, at: at, onStop: _open),
+              child: _NearbyMap(
+                key: ValueKey('nearby-map-${at != null}'),
+                areas: areas,
+                at: at,
+                onStop: _open,
+              ),
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -125,12 +130,16 @@ class _NearbyScreenState extends State<NearbyScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: OutlinedButton.icon(
               key: const ValueKey('nearby-search'),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FindSearchScreen())),
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FindSearchScreen())),
               icon: const Icon(Icons.search),
               label: Text(l.findField),
             ),
           ),
-          if (areas.isNotEmpty) OpenDataInfo(entries: [for (final a in areas) ...openDataEntries(a, a.operators)]),
+          if (areas.isNotEmpty)
+            OpenDataInfo(
+              entries: [for (final a in areas) ...openDataEntries(a, a.operators)],
+            ),
         ],
       ),
     );

@@ -13,7 +13,7 @@ import 'find_widgets.dart' show areaDate, openWebLink, plainDate;
 /// (the source of files from before server#213, and "processed by").
 typedef OpenDataEntry = ({AreaOperator op, AreaCredit credit});
 
-/// The entries for [operators] of [area], each operator once.
+/// The entries for [operators] of [area] (the sheet shows each operator once).
 List<OpenDataEntry> openDataEntries(AreaData area, Iterable<AreaOperator> operators) => [
   for (final op in operators) (op: op, credit: area.credit),
 ];
@@ -56,6 +56,10 @@ class OpenDataInfo extends StatelessWidget {
   );
 }
 
+/// An email to Buspilot (never to the operators) about the data.
+Uri openDataContactUri(String subject) =>
+    Uri(scheme: 'mailto', path: feedbackEmail, query: 'subject=${Uri.encodeComponent(subject)}');
+
 /// The sheet: one entry per operator, then the note and Buspilot's contact.
 Future<void> showOpenDataSheet(BuildContext context, List<OpenDataEntry> entries) {
   final seen = <String>{};
@@ -71,16 +75,20 @@ Future<void> showOpenDataSheet(BuildContext context, List<OpenDataEntry> entries
       expand: false,
       initialChildSize: 0.6,
       maxChildSize: 0.9,
-      builder: (context, controller) => _OpenDataSheet(entries: unique, controller: controller),
+      builder: (sheetContext, controller) => _OpenDataSheet(entries: unique, controller: controller, screen: context),
     ),
   );
 }
 
 class _OpenDataSheet extends StatelessWidget {
-  const _OpenDataSheet({required this.entries, required this.controller});
+  const _OpenDataSheet({required this.entries, required this.controller, required this.screen});
 
   final List<OpenDataEntry> entries;
   final ScrollController controller;
+
+  /// The screen below: a note that there is no mail app shows there, after
+  /// the sheet has closed (behind the sheet nobody would see it).
+  final BuildContext screen;
 
   @override
   Widget build(BuildContext context) {
@@ -101,11 +109,15 @@ class _OpenDataSheet extends StatelessWidget {
           _Link(
             key: const ValueKey('open-data-contact'),
             text: l.openDataContact(feedbackEmail),
-            onTap: () => openExternalUri(
-              context,
-              Uri(scheme: 'mailto', path: feedbackEmail, query: 'subject=${Uri.encodeComponent(l.openDataTitle)}'),
-              failMessage: l.feedbackNoMailApp(feedbackEmail),
-            ),
+            onTap: () {
+              Navigator.of(context).pop();
+              if (!screen.mounted) return;
+              openExternalUri(
+                screen,
+                openDataContactUri(l.openDataTitle),
+                failMessage: l.feedbackNoMailApp(feedbackEmail),
+              );
+            },
           ),
         ],
       ),
@@ -141,7 +153,6 @@ class _Entry extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 4,
         children: [
           Text(op.name.resolve(lang), style: theme.textTheme.titleMedium),
           if (a.publisherName.isNotEmpty) _Link(text: l.openDataPublisher(a.publisherName), url: a.publisherUrl),
@@ -169,9 +180,12 @@ class _Line extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+    ),
   );
 }
 
@@ -193,11 +207,15 @@ class _Link extends StatelessWidget {
       link: true,
       child: InkWell(
         onTap: tap,
-        child: Text(
-          text,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.primary,
-            decoration: TextDecoration.underline,
+        // Taller than the text: links follow each other closely.
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text(
+            text,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.primary,
+              decoration: TextDecoration.underline,
+            ),
           ),
         ),
       ),

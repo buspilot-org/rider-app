@@ -261,7 +261,8 @@ class FindCard extends StatelessWidget {
                   key: const ValueKey('find-nearby'),
                   avatar: const Icon(Icons.near_me_outlined),
                   label: Text(l.nearbyTitle),
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NearbyScreen())),
+                  onPressed: () =>
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NearbyScreen())),
                 ),
               ),
             ],

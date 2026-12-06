@@ -1203,12 +1203,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String openDataPublisher(String publisher) {
-    return '公開: $publisher';
+    return '公開元: $publisher';
   }
 
   @override
   String openDataFeed(String name) {
-    return 'データ: $name';
+    return '時刻表データ: $name';
   }
 
   @override
@@ -1228,7 +1228,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get openDataOdpt =>
-      'このデータは公共交通オープンデータセンターから提供されています。バス事業者のデータを元にしていますが、正確で完全とは限りません。内容についてはバス事業者ではなく、下の連絡先にお問い合わせください。';
+      'このデータは公共交通オープンデータセンターが提供しています。バス事業者のデータを元にしていますが、正確で完全とは限りません。内容についてはバス事業者ではなく、下の連絡先にお問い合わせください。';
 
   @override
   String get openDataNote => '時刻表は変わることがあります。誤りや古い内容が含まれることもあり、正確さは保証できません。';

@@ -458,7 +458,7 @@
   "openDataTitle": "About the timetable data",
   "openDataPublisher": "Published by {publisher}",
   "@openDataPublisher": {"placeholders": {"publisher": {"type": "String"}}},
-  "openDataFeed": "Data: {name}",
+  "openDataFeed": "Timetable data: {name}",
   "@openDataFeed": {"placeholders": {"name": {"type": "String"}}},
   "openDataAsOf": "Timetable as of {date}",
   "@openDataAsOf": {"placeholders": {"date": {"type": "String"}}},
