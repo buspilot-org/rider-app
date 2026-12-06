@@ -173,14 +173,19 @@ class SupabaseApi implements BuspilotApi {
     final kind = row['kind'], ref = row['ref'], feedKey = row['feed_key'];
     if (kind is! String) return null;
     if (ref is String && feedKey is String) {
+      // A stop of an imported feed has no routes here since server#175
+      // (null): the app takes them from the area files (rider-app#129).
+      final routeRefs = row['route_refs'] as List?;
       return PublicTarget(
         kind: kind,
         id: ref,
         operatorId: feedKey,
-        routeIds: [
-          for (final r in (row['route_refs'] as List? ?? const []))
-            if (r is String) r,
-        ],
+        routeIds: routeRefs == null && kind == 'stop'
+            ? null
+            : [
+                for (final r in routeRefs ?? const [])
+                  if (r is String) r,
+              ],
       );
     }
     // An Office code: the plain answer has its routes.
