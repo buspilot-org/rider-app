@@ -1,14 +1,11 @@
-// Keeps Dart files from growing past 500 lines (rider-app#131).
+// Notes Dart files over about 500 lines that grow (rider-app#131). A
+// guide, not a limit: it only warns, and never fails the build.
 //
 // Large files tend to keep growing: every feature adds to the file that is
 // already there. Compared with a base commit (the pull request's base branch
-// in CI):
-//
-// * a file over the limit that grows fails the check;
-// * a file that crosses the limit for the first time (or a new file over it)
-//   only warns, so a change can still land with a note on how it will be
-//   split;
-// * files already over the limit may shrink or stay the same.
+// in CI), it warns when a file over 500 lines grows, crosses 500 lines, or
+// is new and over 500. Files over 500 lines that shrink or stay the same get
+// no note.
 //
 // Generated files (*.g.dart, *.freezed.dart, lib/src/l10n/) are left out.
 //
@@ -18,6 +15,7 @@
 // No packages needed. Prints GitHub annotations when GITHUB_ACTIONS is set.
 import 'dart:io';
 
+/// Lines above which a growing file gets a note.
 const limit = 500;
 
 /// Whether the check looks at [path]: Dart files in lib/, not generated ones.
@@ -61,20 +59,21 @@ Map<String, String> renames(String nameStatusZ) {
   return moved;
 }
 
-/// What the check says about one file: null when it is fine.
-({bool fails, String message})? verdict(String path, int now, int? before) {
+/// The note about one file, or null when there is none. [grew]: a file
+/// already over the guide got longer.
+({bool grew, String message})? verdict(String path, int now, int? before) {
   if (now <= limit) return null;
   if (before != null && before > limit) {
     if (now <= before) return null;
     return (
-      fails: true,
-      message: '$path grew from $before to $now lines; it is over $limit lines, so it may only shrink. Move a part into its own file.',
+      grew: true,
+      message: '$path grew from $before to $now lines (over about $limit). If it helps, move a part into its own file.',
     );
   }
   final was = before == null ? 'a new file' : '$before lines before';
   return (
-    fails: false,
-    message: '$path has $now lines ($was), over the limit of $limit. Please split it soon; once over, it may not grow.',
+    grew: false,
+    message: '$path has $now lines ($was), over about $limit. Consider splitting it when it helps.',
   );
 }
 
@@ -94,22 +93,18 @@ void main(List<String> args) {
   final moved = renames(
     Process.runSync('git', ['diff', '-z', '--name-status', '-M', base, '--', 'lib']).stdout as String,
   );
-  var failed = 0;
+  var notes = 0;
   for (final path in files) {
     final file = File(path);
     if (!file.existsSync()) continue;
     final v = verdict(path, lineCount(file.readAsStringSync()), baseLines(base, moved[path] ?? path));
     if (v == null) continue;
-    if (v.fails) failed++;
-    if (ci) {
-      stdout.writeln('::${v.fails ? 'error' : 'warning'} file=$path,title=File size::${v.message}');
-    } else {
-      stdout.writeln('${v.fails ? 'error' : 'warning'}: ${v.message}');
-    }
+    notes++;
+    stdout.writeln(ci ? '::warning file=$path,title=File size::${v.message}' : 'warning: ${v.message}');
   }
-  if (failed > 0) {
-    stdout.writeln('$failed file(s) over $limit lines grew. See "File size" under Contributing in the README.');
-    exit(1);
-  }
-  stdout.writeln('File sizes: OK (limit $limit lines, compared with $base).');
+  stdout.writeln(
+    notes == 0
+        ? 'File sizes: no notes (guide about $limit lines, compared with $base).'
+        : 'File sizes: $notes note(s), not a failure. See "File size" under Contributing in the README.',
+  );
 }

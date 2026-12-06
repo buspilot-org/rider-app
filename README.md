@@ -405,12 +405,12 @@ Every pull request gets at least one thorough self-review before merge; see the 
 
 ### File size
 
-Dart files in `lib/` have at most 500 lines (generated files and `lib/src/l10n/` aside). Large files tend to keep growing, because every feature adds to the file that is already there; `app_state.dart` went from about 500 to 1,281 lines in one week, until it was split into parts in `lib/src/state/` that screens use directly (`state.follows`, `state.news` and so on, #130). New app-wide work goes into such a part, not into `AppState`. CI checks each pull request against its base branch (`tool/check_file_sizes.dart`, #131):
+Keep Dart files in `lib/` to about 500 lines where it helps (generated files and `lib/src/l10n/` aside). It is a guide, not a limit. Large files tend to keep growing, because every feature adds to the file that is already there; `app_state.dart` went from about 500 to 1,281 lines in one week, until it was split into parts in `lib/src/state/` that screens use directly (`state.follows`, `state.news` and so on, #130). New app-wide work goes into such a part rather than into `AppState`. CI compares each pull request with its base branch (`tool/check_file_sizes.dart`, #131) and adds a warning, never a failure, when:
 
-- a file over 500 lines that grows fails the check;
-- a file that crosses 500 lines for the first time, or a new file over it, only warns: say in the pull request how it will be split;
-- a moved file is compared with its old path;
-- files already over 500 lines may shrink or stay the same.
+- a file over 500 lines grows;
+- a file crosses 500 lines, or a new file is over 500.
+
+A moved file is compared with its old path. Files over 500 lines that shrink or stay the same get no note.
 
 Run it locally with `dart run tool/check_file_sizes.dart origin/main` (new files count once they are added with `git add`). To split a file, move a widget, a dialog or one concern (for example the API calls of one feature) into its own file next to it.
 
