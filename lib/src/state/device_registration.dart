@@ -8,17 +8,37 @@ import '../push/push_alert.dart';
 import '../push/push_service.dart';
 import 'local_store.dart';
 
-/// Push: FCM token registration and the Android notification channels. Only
-/// after the user opted in (the explanation before the permission prompt).
-/// Part of `AppState` (rider-app#130).
-class PushRegistration {
-  PushRegistration({required this.push, required this.api, required this.store});
+/// This phone's device row: kept fresh (`last_seen_at`, language), and push
+/// (FCM token registration, the Android notification channels) only after
+/// the user opted in (the explanation before the permission prompt). Part
+/// of `AppState` (rider-app#130).
+class DeviceRegistration {
+  DeviceRegistration({required this.push, required this.api, required this.store});
 
   final PushService push;
   final BuspilotApi api;
   final LocalStore store;
 
   StreamSubscription<String>? _tokenSub;
+
+  /// Keeps `device.last_seen_at` fresh: on every start and at most twice a
+  /// day while the app is used ([force]: now, e.g. a new [language]).
+  Future<void> touch({required String platform, required String language, required DateTime now, bool force = false}) async {
+    final last = store.deviceTouchedAt;
+    if (!force && last != null && now.difference(last) < const Duration(hours: 12)) {
+      return;
+    }
+    try {
+      final hasToken = await api.touchDevice(platform: platform, language: language);
+      await store.setDeviceTouchedAt(now);
+      // The engine clears a token FCM rejected: register again. (On start
+      // the app registers anyway once the catalog is loaded.)
+      if (!hasToken && listening) unawaited(register());
+    } catch (e) {
+      // Next time.
+      if (e is! OfflineException) debugPrint('Device update failed: $e');
+    }
+  }
 
   /// Token updates are being sent to the server.
   bool get listening => _tokenSub != null;

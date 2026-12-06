@@ -30,7 +30,7 @@ class FollowActions {
         if (rest.isEmpty) {
           await api.deleteSubscription(s.id!);
         } else {
-          await app.saveSubscription(s.copyWith(routeIds: rest));
+          await save(s.copyWith(routeIds: rest));
         }
       } else if (s.scope == FollowScope.trip && known.routeOfTrip(s.tripId!)?.id == route.id) {
         await api.deleteSubscription(s.id!);

@@ -122,14 +122,14 @@ void main() {
   test('dark maps only with a dark style URL', () async {
     final store = await freshStore();
     final light = AppState(api: FakeApi(), store: store, mapStyleUrl: 'light.json', mapStyleUrlDark: '');
-    expect(light.mapIsDark(Brightness.dark), isFalse);
-    expect(light.mapStyleFor(Brightness.dark, 'ja'), 'light.json');
+    expect(light.maps.isDark(Brightness.dark), isFalse);
+    expect(light.maps.styleFor(Brightness.dark, 'ja'), 'light.json');
     final both = AppState(api: FakeApi(), store: store, mapStyleUrl: 'light.json', mapStyleUrlDark: 'dark.json');
-    expect(both.mapIsDark(Brightness.dark), isTrue);
-    expect(both.mapStyleFor(Brightness.dark, 'ja'), 'dark.json');
-    expect(both.mapStyleFor(Brightness.light, 'ja'), 'light.json');
+    expect(both.maps.isDark(Brightness.dark), isTrue);
+    expect(both.maps.styleFor(Brightness.dark, 'ja'), 'dark.json');
+    expect(both.maps.styleFor(Brightness.light, 'ja'), 'light.json');
     final none = AppState(api: FakeApi(), store: store, mapStyleUrl: '', mapStyleUrlDark: 'dark.json');
-    expect(none.mapIsDark(Brightness.dark), isFalse, reason: 'no maps in this build');
+    expect(none.maps.isDark(Brightness.dark), isFalse, reason: 'no maps in this build');
   });
 
   test('Buspilot map style by language and theme', () async {
@@ -140,12 +140,12 @@ void main() {
       mapStyleUrlDark: AppConfig.buspilotMapStyleDark,
     );
     const base = 'https://buspilot.org/maps/styles';
-    expect(state.mapStyleFor(Brightness.light, 'ja'), '$base/buspilot-ja.json');
-    expect(state.mapStyleFor(Brightness.dark, 'ja'), '$base/buspilot-ja-dark.json');
-    expect(state.mapStyleFor(Brightness.light, 'en'), '$base/buspilot-en.json');
-    expect(state.mapStyleFor(Brightness.dark, 'en'), '$base/buspilot-en-dark.json');
+    expect(state.maps.styleFor(Brightness.light, 'ja'), '$base/buspilot-ja.json');
+    expect(state.maps.styleFor(Brightness.dark, 'ja'), '$base/buspilot-ja-dark.json');
+    expect(state.maps.styleFor(Brightness.light, 'en'), '$base/buspilot-en.json');
+    expect(state.maps.styleFor(Brightness.dark, 'en'), '$base/buspilot-en-dark.json');
     // A language without its own map labels gets the English map.
-    expect(state.mapStyleFor(Brightness.light, 'de'), '$base/buspilot-en.json');
+    expect(state.maps.styleFor(Brightness.light, 'de'), '$base/buspilot-en.json');
   });
 
   test('builds use the Buspilot styles unless overridden for development', () {

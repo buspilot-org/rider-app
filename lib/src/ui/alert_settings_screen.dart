@@ -385,7 +385,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     try {
       // [previous]: switching between this trip and the team replaces the
       // follow (new one first).
-      final isNew = await state.saveSubscription(_build(routesHere), previous: _existing);
+      final isNew = await state.follows.save(_build(routesHere), previous: _existing);
       if (!mounted) return;
       if (isNew) await offerPush(context, state);
       if (!mounted) return;
@@ -402,7 +402,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   Future<void> _unfollow() async {
     setState(() => _busy = true);
     try {
-      await AppScope.read(context).unfollow(_existing!);
+      await AppScope.read(context).follows.unfollow(_existing!);
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {

@@ -66,7 +66,7 @@ class SettingsScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.language),
             title: Text(l.settingsLanguage),
-            subtitle: Text(languageName(context, state.chosenLanguage)),
+            subtitle: Text(languageName(context, state.preferences.chosenLanguage)),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const LanguageScreen(onboarding: false)),
             ),
@@ -135,14 +135,14 @@ class SettingsScreen extends StatelessWidget {
             key: const ValueKey('whats-new'),
             // Screen readers say the dot after the title, with the subtitle.
             leading: NewerBuildDot(
-              show: state.newerBuildInStore,
+              show: state.version.newerBuildInStore,
               announce: false,
               child: const Icon(Icons.new_releases_outlined),
             ),
             title: Text(l.whatsNew),
             subtitle: Text(
               l.whatsNewSubtitle,
-              semanticsLabel: state.newerBuildInStore ? '${l.whatsNewSubtitle}\n${l.whatsNewNewerBuild}' : null,
+              semanticsLabel: state.version.newerBuildInStore ? '${l.whatsNewSubtitle}\n${l.whatsNewNewerBuild}' : null,
             ),
             trailing: const Icon(Icons.open_in_new),
             onTap: () => openExternalUri(context, Uri.parse(AppConfig.updatesUrl(context.lang))),
@@ -213,7 +213,7 @@ class SettingsScreen extends StatelessWidget {
     );
     if (ok != true || !context.mounted) return;
     try {
-      await AppScope.read(context).leavePublicRoute(route);
+      await AppScope.read(context).follows.leavePublicRoute(route);
     } catch (e) {
       if (context.mounted) showError(context, e);
     }
@@ -344,8 +344,8 @@ class ThemeChoice extends StatelessWidget {
                   label: Text(l.themeDark, key: const Key('theme-dark')),
                 ),
               ],
-              selected: {state.themeMode},
-              onSelectionChanged: (s) => unawaited(AppScope.read(context).setThemeMode(s.single)),
+              selected: {state.preferences.themeMode},
+              onSelectionChanged: (s) => unawaited(AppScope.read(context).preferences.setThemeMode(s.single)),
             ),
           ),
           const SizedBox(height: 4),

@@ -133,7 +133,7 @@ void main() {
       testWidgets('scene: screen colours in settings, $mode ($lang)', skip: !_write, (tester) async {
         _phone(tester);
         final state = await _app(tester, FakeApi(joined: true), lang: lang);
-        await tester.runAsync(() => state.setThemeMode(mode == 'dark' ? ThemeMode.dark : ThemeMode.light));
+        await tester.runAsync(() => state.preferences.setThemeMode(mode == 'dark' ? ThemeMode.dark : ThemeMode.light));
         await tester.tap(find.byIcon(Icons.settings_outlined));
         await _shoot(tester, '${60 + n}-theme-$mode-$lang');
       });

@@ -57,7 +57,7 @@ class _OperatorScreenState extends State<OperatorScreen> {
     if (live != null && catalog.memberOperatorIds.contains(widget.operatorId)) {
       _op = live;
       _routes = catalog.routes.where((r) => r.operatorId == live.id).toList();
-      _posts = state.shownPosts.where((p) => p.operatorId == live.id).toList();
+      _posts = state.news.shownPosts.where((p) => p.operatorId == live.id).toList();
     } else {
       _close();
     }
@@ -153,7 +153,7 @@ class _OperatorScreenState extends State<OperatorScreen> {
     );
     if (ok != true || !context.mounted) return;
     try {
-      await AppScope.read(context).leaveOperator(operatorId);
+      await AppScope.read(context).follows.leaveOperator(operatorId);
     } catch (e) {
       if (context.mounted) showError(context, e);
       return;

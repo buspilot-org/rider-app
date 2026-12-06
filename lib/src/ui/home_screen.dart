@@ -62,7 +62,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
     final l = context.l10n;
     final catalog = state.catalog;
     final now = state.clock();
-    final unread = state.unreadPosts;
+    final unread = state.news.unreadPosts;
 
     final cards = <StopCard>[];
     // Followed stops of live trips that are no longer shown (ended, or no
@@ -154,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
           ),
           IconButton(
             tooltip: l.settingsTitle,
-            icon: NewerBuildDot(show: state.newerBuildInStore, child: const Icon(Icons.settings_outlined)),
+            icon: NewerBuildDot(show: state.version.newerBuildInStore, child: const Icon(Icons.settings_outlined)),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const SettingsScreen()),
             ),
@@ -166,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 88),
           children: [
-            if (state.updateAvailable) const UpdateNotice(),
+            if (state.version.updateAvailable) const UpdateNotice(),
             const UpdatedLine(),
             // Once timetables are on the phone: never a card that cannot be used.
             if (state.areas.areas.isNotEmpty) const FindCard(),
@@ -370,7 +370,7 @@ class _FollowNoticeCardState extends State<_FollowNoticeCard> {
   Future<void> _close() async {
     setState(() => _busy = true);
     try {
-      await AppScope.read(context).dismissFollowNotice(widget.notice);
+      await AppScope.read(context).follows.dismissNotice(widget.notice);
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -451,7 +451,7 @@ class _EndedLiveFollowState extends State<_EndedLiveFollow> {
   Future<void> _unfollow() async {
     setState(() => _busy = true);
     try {
-      await AppScope.read(context).unfollow(widget.subscription);
+      await AppScope.read(context).follows.unfollow(widget.subscription);
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {

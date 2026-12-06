@@ -29,7 +29,7 @@ class _LanguageScreenState extends State<LanguageScreen> {
     super.didChangeDependencies();
     if (!_init) {
       _init = true;
-      _choice = AppScope.read(context).chosenLanguage;
+      _choice = AppScope.read(context).preferences.chosenLanguage;
     }
   }
 

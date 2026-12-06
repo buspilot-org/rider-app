@@ -43,7 +43,7 @@ class _PublicLinkScreenState extends State<PublicLinkScreen> {
       _error = null;
     });
     try {
-      final result = await state.openPublicLink(widget.link);
+      final result = await state.links.open(widget.link);
       if (!mounted) return;
       if (result.status == PublicOpenStatus.opened) {
         await Navigator.of(context).pushReplacement(

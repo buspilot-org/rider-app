@@ -173,7 +173,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     final state = await pumpApp(tester, api: FakeApi(), language: 'de', phoneLanguage: 'ja');
     expect(supportedLanguages, ['ja', 'en']);
-    expect(state.chosenLanguage, isNull);
+    expect(state.preferences.chosenLanguage, isNull);
     expect(state.language, 'ja');
     // The UI follows the phone too: the Japanese app bar name.
     expect(find.text('バスパイロット'), findsWidgets);

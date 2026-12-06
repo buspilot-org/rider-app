@@ -103,31 +103,31 @@ void main() {
       final store = await freshStore(onboarded: false);
       final referrer = _Referrer(referrerFor('https://buspilot.org/s/5f11dww'));
       final state = AppState(api: FakeApi(), store: store, installReferrer: referrer);
-      expect(await state.installLink(), Uri.parse('https://buspilot.org/s/5f11dww'));
-      expect(await state.installLink(), isNull);
+      expect(await state.links.installLink(), Uri.parse('https://buspilot.org/s/5f11dww'));
+      expect(await state.links.installLink(), isNull);
       expect(referrer.reads, 1);
       // "Delete my data" must not open that stop again.
       await store.clear();
       expect(store.installReferrerRead, isTrue);
-      expect(await state.installLink(), isNull);
+      expect(await state.links.installLink(), isNull);
     });
 
     test('Play did not answer: asked again on the next start', () async {
       final store = await freshStore(onboarded: false);
       final state = AppState(api: FakeApi(), store: store, installReferrer: _NoAnswer());
-      expect(await state.installLink(), isNull);
+      expect(await state.links.installLink(), isNull);
       expect(store.installReferrerRead, isFalse);
     });
 
     test('not read when the app was used before, nothing for an organic install', () async {
       final referrer = _Referrer(referrerFor('https://buspilot.org/s/5f11dww'));
       final used = AppState(api: FakeApi(), store: await freshStore(), installReferrer: referrer);
-      expect(await used.installLink(), isNull);
+      expect(await used.links.installLink(), isNull);
       expect(referrer.reads, 0);
 
       final organic = _Referrer('utm_source=google-play&utm_medium=organic');
       final fresh = AppState(api: FakeApi(), store: await freshStore(onboarded: false), installReferrer: organic);
-      expect(await fresh.installLink(), isNull);
+      expect(await fresh.links.installLink(), isNull);
       expect(organic.reads, 1);
     });
   });
@@ -152,7 +152,7 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(state.store.onboarded, isTrue);
-      expect(state.chosenLanguage, isNull, reason: 'follows the phone; changeable in settings');
+      expect(state.preferences.chosenLanguage, isNull, reason: 'follows the phone; changeable in settings');
       expect(find.byKey(const Key('language-continue')), findsNothing);
       expect(api.calls, containsAllInOrder(['resolve:5f11dww', 'joinPublic:$routeId']));
       // The route at Sannomiya, with that stop's next bus on top.
@@ -333,7 +333,7 @@ void main() {
     await state.start();
     final route = state.catalog.route(routeId)!;
     api.offline = true;
-    await expectLater(state.leavePublicRoute(route), throwsA(isA<OfflineException>()));
+    await expectLater(state.follows.leavePublicRoute(route), throwsA(isA<OfflineException>()));
     expect(api.subscriptions, hasLength(1));
   });
 

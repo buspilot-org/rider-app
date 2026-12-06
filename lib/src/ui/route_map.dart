@@ -314,8 +314,8 @@ class _RouteMapState extends State<RouteMap> {
     super.didChangeDependencies();
     final state = AppScope.of(context);
     final brightness = Theme.of(context).brightness;
-    final dark = state.mapIsDark(brightness);
-    final style = state.mapStyleFor(brightness, context.lang);
+    final dark = state.maps.isDark(brightness);
+    final style = state.maps.styleFor(brightness, context.lang);
     if (style != _style || dark != _dark) {
       // The style changes (theme or language): lines, symbols and images
       // are drawn again once it has loaded.
@@ -377,7 +377,7 @@ class _RouteMapState extends State<RouteMap> {
   /// Route line and stops, once.
   Future<void> _load() async {
     try {
-      final data = await AppScope.read(context).mapData(
+      final data = await AppScope.read(context).loader.mapData(
         routeId: widget.route.id,
         direction: widget.pattern.direction,
         shapeId: widget.pattern.shapeId,

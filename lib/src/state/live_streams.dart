@@ -80,14 +80,15 @@ class LiveStreams {
     }
   }
 
-  /// Closes every stream and forgets the stream views ("delete my data",
-  /// dispose).
+  /// Closes every stream and forgets the stream views and unknown trips
+  /// ("delete my data", dispose).
   void clear() {
     for (final f in _feeds.values) {
       f.feed.stop();
     }
     _feeds.clear();
     _streamViews.clear();
+    _unknownTrips.clear();
   }
 
   /// The latest trip views from streams, so a refresh that read the engine
@@ -97,11 +98,27 @@ class LiveStreams {
   /// Stream views at most this old stand in for a failed engine request.
   static const _streamViewMaxAge = Duration(minutes: 2);
 
-  /// Remembers trip views a stream delivered at [at], by trip id.
-  void remember(Map<String, Json> views, DateTime at) {
-    for (final e in views.entries) {
-      _streamViews[e.key] = (view: e.value, at: at);
+  /// Trip ids a stream reported that the app does not know yet (a trip
+  /// just started), already asked for with a refresh.
+  final Set<String> _unknownTrips = {};
+
+  /// [instances] with the trip views a stream delivered at [now] laid over
+  /// them, and whether a trip unknown so far came (it loads with one
+  /// refresh). The views are remembered for the next refresh.
+  (List<TripInstance>, bool) apply(List<Json> views, List<TripInstance> instances, DateTime now) {
+    final byId = {for (final v in views) if (v['id'] is String) v['id'] as String: v};
+    for (final e in byId.entries) {
+      _streamViews[e.key] = (view: e.value, at: now);
     }
+    final known = {for (final i in instances) i.id};
+    final unknown = byId.keys.where((id) => !known.contains(id) && _unknownTrips.add(id)).toList();
+    return (
+      [
+        for (final i in instances)
+          if (byId[i.id] case final v?) TripInstance(overlayLiveTrip(i.json, v, receivedAt: now)) else i,
+      ],
+      unknown.isNotEmpty,
+    );
   }
 
   /// [rows] (trip instances from Supabase) with the engine's live state:
@@ -163,7 +180,7 @@ class LiveStreams {
   }
 }
 
-/// An open Live API stream (`AppState.watch`); [cancel] closes it.
+/// An open Live API stream (`AppState.streams`); [cancel] closes it.
 class LiveWatch {
   LiveWatch._(this._cancel);
 

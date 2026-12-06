@@ -79,7 +79,7 @@ Future<void> main() async {
   // installing from a stop's web page, that page's link from the Play
   // install referrer), then links while it runs.
   final links = () async* {
-    final initial = await initialLink ?? await state.installLink();
+    final initial = await initialLink ?? await state.links.installLink();
     if (initial != null) yield initial;
     yield* appLinks.uriLinkStream;
   }();

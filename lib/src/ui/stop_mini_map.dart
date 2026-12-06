@@ -38,7 +38,7 @@ class _StopMiniMapState extends State<StopMiniMap> {
   bool _started = false;
 
   /// Whether this build has maps (the light style; dark is optional).
-  String get _style => AppScope.read(context).mapStyleUrl;
+  String get _style => AppScope.read(context).maps.url;
 
   @override
   void didChangeDependencies() {
@@ -50,7 +50,7 @@ class _StopMiniMapState extends State<StopMiniMap> {
 
   Future<void> _load() async {
     try {
-      final data = await AppScope.read(context).mapData(stopIds: [widget.stopId]);
+      final data = await AppScope.read(context).loader.mapData(stopIds: [widget.stopId]);
       if (mounted) {
         setState(() {
           _point = data.stops[widget.stopId];
@@ -91,7 +91,7 @@ class _StopMiniMapState extends State<StopMiniMap> {
         child: SizedBox(
           height: widget.height,
           child: MapLibreMap(
-            styleString: AppScope.read(context).mapStyleFor(Theme.of(context).brightness, context.lang),
+            styleString: AppScope.read(context).maps.styleFor(Theme.of(context).brightness, context.lang),
             initialCameraPosition: CameraPosition(target: LatLng(p.lat, p.lng), zoom: 15.5),
             myLocationEnabled: false,
             scrollGesturesEnabled: false,

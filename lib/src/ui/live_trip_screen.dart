@@ -31,7 +31,7 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
   @override
   void initState() {
     super.initState();
-    _watch = AppScope.read(context).watch(LiveTarget.trip(widget.tripInstanceId));
+    _watch = AppScope.read(context).streams.watch(LiveTarget.trip(widget.tripInstanceId));
   }
 
   @override

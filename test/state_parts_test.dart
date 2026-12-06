@@ -6,7 +6,7 @@ import 'package:buspilot_rider/src/state/app_version.dart';
 import 'package:buspilot_rider/src/state/captcha_gate.dart';
 import 'package:buspilot_rider/src/state/live_streams.dart';
 import 'package:buspilot_rider/src/state/local_store.dart';
-import 'package:buspilot_rider/src/state/push_registration.dart';
+import 'package:buspilot_rider/src/state/device_registration.dart';
 import 'package:buspilot_rider/src/state/service_days.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -50,7 +50,14 @@ void main() {
   });
 
   group('AppVersion', () {
-    AppVersion version(FakeApi api, LocalStore store, {required int build, required List<String> tooOld, DateTime Function()? clock}) =>
+    AppVersion version(
+      FakeApi api,
+      LocalStore store, {
+      required int build,
+      required List<String> tooOld,
+      DateTime Function()? clock,
+      void Function()? onChanged,
+    }) =>
         AppVersion(
           api: api,
           store: store,
@@ -58,7 +65,7 @@ void main() {
           clock: clock ?? DateTime.now,
           buildNumber: () async => build,
           onTooOld: tooOld.add,
-          onChanged: () {},
+          onChanged: onChanged ?? () {},
         );
 
     test('below the minimum: too old once, no notice', () async {
@@ -80,7 +87,8 @@ void main() {
     test('a newer build in the store; reads again only after the recheck interval', () async {
       final api = FakeApi()..latestBuild = 12;
       var now = DateTime.utc(2026, 12, 6, 3);
-      final v = version(api, await freshStore(), build: 11, tooOld: [], clock: () => now);
+      var changes = 0;
+      final v = version(api, await freshStore(), build: 11, tooOld: [], clock: () => now, onChanged: () => changes++);
       await v.check();
       expect(v.newerBuildInStore, isTrue);
       expect(v.updateAvailable, isTrue);
@@ -92,23 +100,27 @@ void main() {
       await v.pending;
       expect(api.calls.where((c) => c.startsWith('minBuild')), hasLength(2));
 
-      expect(await v.closeNotice(), isTrue);
+      final before = changes;
+      await v.closeNotice();
+      expect(changes, before + 1);
       expect(v.updateAvailable, isFalse);
       expect(v.newerBuildInStore, isTrue);
     });
 
     test('closing the notice before any answer changes nothing', () async {
-      final v = version(FakeApi(), await freshStore(), build: 11, tooOld: []);
-      expect(await v.closeNotice(), isFalse);
+      var changes = 0;
+      final v = version(FakeApi(), await freshStore(), build: 11, tooOld: [], onChanged: () => changes++);
+      await v.closeNotice();
+      expect(changes, 0);
     });
   });
 
-  group('PushRegistration', () {
+  group('DeviceRegistration', () {
     test('nothing before the rider opted in; stop is safe when not listening', () async {
       final api = FakeApi();
       final push = FakePush();
       final store = await freshStore();
-      final reg = PushRegistration(push: push, api: api, store: store);
+      final reg = DeviceRegistration(push: push, api: api, store: store);
       reg.listen();
       expect(reg.listening, isFalse);
       await reg.stop();

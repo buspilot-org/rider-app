@@ -40,15 +40,15 @@ void main() {
   testWidgets('with a site key the first sign-in waits for the captcha token', (tester) async {
     final api = FakeApi(joined: true);
     final state = await startWithCaptcha(tester, api);
-    expect(state.captchaPending, isTrue);
+    expect(state.captcha.pending, isTrue);
     expect(find.byKey(const Key('captcha')), findsOneWidget);
     expect(api.calls.where((c) => c.startsWith('signIn')), isEmpty);
 
-    state.captchaSolved('token-site');
+    state.captcha.solved('token-site');
     await settle(tester);
     expect(api.calls, contains('signIn:token-site'));
     expect(state.startup, StartupState.ready);
-    expect(state.captchaPending, isFalse);
+    expect(state.captcha.pending, isFalse);
     expect(find.byKey(const Key('captcha')), findsNothing);
   });
 
@@ -63,7 +63,7 @@ void main() {
   testWidgets('no token (offline, blocked): the start screen offers to try again', (tester) async {
     final api = FakeApi(joined: true);
     final state = await startWithCaptcha(tester, api);
-    state.captchaFailed();
+    state.captcha.failed();
     await settle(tester);
     expect(state.startup, StartupState.offlineNoData);
     expect(api.calls.where((c) => c.startsWith('signIn')), isEmpty);
@@ -71,8 +71,8 @@ void main() {
     unawaited(state.retry());
     await tester.pump();
     await tester.pump();
-    expect(state.captchaPending, isTrue);
-    state.captchaSolved('token-site');
+    expect(state.captcha.pending, isTrue);
+    state.captcha.solved('token-site');
     await settle(tester);
     expect(state.startup, StartupState.ready);
   });
@@ -80,13 +80,13 @@ void main() {
   testWidgets('a token Supabase refuses is replaced once', (tester) async {
     final api = FakeApi(joined: true)..rejectedCaptchaTokens.add('token-site');
     final state = await startWithCaptcha(tester, api);
-    state.captchaSolved('token-site');
+    state.captcha.solved('token-site');
     await settle(tester);
     // Asked again: the second token is refused too, so the start fails as a
     // server error (not offline), with the retry screen.
     expect(api.calls, contains('signIn:rejected:token-site'));
-    expect(state.captchaPending, isTrue);
-    state.captchaSolved('token-site');
+    expect(state.captcha.pending, isTrue);
+    state.captcha.solved('token-site');
     await settle(tester);
     expect(api.calls.where((c) => c == 'signIn:rejected:token-site'), hasLength(2));
     expect(state.startup, StartupState.offlineNoData);
@@ -96,10 +96,10 @@ void main() {
   testWidgets('after a refused token a fresh one signs in', (tester) async {
     final api = FakeApi(joined: true)..rejectedCaptchaTokens.add('expired');
     final state = await startWithCaptcha(tester, api);
-    state.captchaSolved('expired');
+    state.captcha.solved('expired');
     await settle(tester);
-    expect(state.captchaPending, isTrue);
-    state.captchaSolved('fresh');
+    expect(state.captcha.pending, isTrue);
+    state.captcha.solved('fresh');
     await settle(tester);
     expect(api.calls, containsAllInOrder(['signIn:rejected:expired', 'signIn:fresh']));
     expect(state.startup, StartupState.ready);
@@ -107,13 +107,13 @@ void main() {
   testWidgets('each request gets a new captcha page', (tester) async {
     final api = FakeApi(joined: true)..rejectedCaptchaTokens.add('expired');
     final state = await startWithCaptcha(tester, api);
-    final attempt = state.captchaAttempt;
-    state.captchaSolved('expired');
+    final attempt = state.captcha.attempt;
+    state.captcha.solved('expired');
     await settle(tester);
-    expect(state.captchaAttempt, attempt + 1);
-    expect(find.byKey(ValueKey(state.captchaAttempt)), findsOneWidget);
+    expect(state.captcha.attempt, attempt + 1);
+    expect(find.byKey(ValueKey(state.captcha.attempt)), findsOneWidget);
     expect(find.byKey(ValueKey(attempt)), findsNothing);
-    state.captchaSolved('fresh');
+    state.captcha.solved('fresh');
     await settle(tester);
     expect(state.startup, StartupState.ready);
   });
@@ -125,7 +125,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byKey(const Key('captcha')).hitTestable(), findsOneWidget);
-    state.captchaSolved('token');
+    state.captcha.solved('token');
     await settle(tester);
     expect(api.calls, contains('signIn:token'));
     // The splash plays out (its timers end with it).
