@@ -1,0 +1,165 @@
+import 'package:flutter/foundation.dart';
+
+import '../area/area_catalog.dart';
+import '../data/api.dart';
+import '../data/models.dart';
+import '../data/public_link.dart';
+import '../platform/install_referrer.dart';
+import 'app_state.dart';
+import 'local_store.dart';
+
+/// Public links (printed QR codes and the website's Play button): opening
+/// them, and the link the app was installed from. Part of [AppState]
+/// (rider-app#130).
+class PublicLinks {
+  PublicLinks(this.app, this.signingIn);
+
+  final AppState app;
+
+  /// Runs a server call that may sign in again ([AppState]'s handling of a
+  /// build too old to sign in).
+  final Future<T> Function<T>(Future<T> Function() call) signingIn;
+
+  /// Opens a public link (a printed QR code): resolves the code, adds the
+  /// public route (for a stop, every public route serving it) without an
+  /// invite code, and says where to go. Throws [OfflineException] without
+  /// network and other errors when the server did not answer usefully, so
+  /// the caller can offer to try again.
+  Future<PublicOpenResult> open(PublicLink link) async {
+    final api = app.api;
+    final target = await api.resolvePublicCode(link.code);
+    final kind = link.kind == PublicLinkKind.stop ? 'stop' : 'route';
+    // A route's code under /s/ is not found on the web page either.
+    if (target == null || target.kind != kind || target.routeIds.isEmpty) {
+      return _endedLink(link, operatorId: target?.operatorId);
+    }
+    // An imported route is shown from its area file (rider-app#127): on a
+    // first start it may still be on its way.
+    if (isImportedId(target.operatorId) && app.areas.refIndex.routes[target.routeIds.first] == null) {
+      await app.areas.sync(force: true);
+    }
+    PublicJoinStatus? problem;
+    var changed = false;
+    // A stop served by many public routes: the first few (the server allows
+    // 30 additions an hour and 50 in all), enough to show the stop.
+    for (final id in target.routeIds.take(maxRoutesPerStopLink)) {
+      // Seen already (joined operator, added before): nothing to add.
+      if (app.catalog.route(id) != null) continue;
+      final status = await signingIn(() => api.joinPublicRoute(id));
+      switch (status) {
+        case PublicJoinStatus.joined || PublicJoinStatus.alreadyJoined:
+          changed = true;
+        case PublicJoinStatus.notFound:
+          break; // Made private just now; another route may still serve it.
+        case PublicJoinStatus.limitReached || PublicJoinStatus.rateLimited || PublicJoinStatus.notChecked:
+          problem ??= status;
+      }
+    }
+    if (changed || _publicTarget(target) == null) await app.refresh();
+    final opened = _publicTarget(target);
+    if (opened != null) return opened;
+    if (app.offline) throw const OfflineException('refresh after joining');
+    return switch (problem) {
+      PublicJoinStatus.limitReached => const PublicOpenResult(PublicOpenStatus.limitReached),
+      PublicJoinStatus.rateLimited => const PublicOpenResult(PublicOpenStatus.rateLimited),
+      PublicJoinStatus.notChecked => throw StateError('join_public_route: no answer'),
+      _ when app.serverError => throw StateError('refresh after joining failed'),
+      _ => _endedLink(link, operatorId: target.operatorId),
+    };
+  }
+
+  /// Where [target] is in the catalog: the route, or for a stop the first
+  /// route and pattern that serve it, at its first visit.
+  PublicOpenResult? _publicTarget(PublicTarget target) {
+    final catalog = app.catalog;
+    if (target.kind == 'route') {
+      final route = catalog.route(target.id);
+      return route == null ? null : PublicOpenResult.opened(routeId: route.id);
+    }
+    for (final id in target.routeIds) {
+      final route = catalog.route(id);
+      if (route == null) continue;
+      for (final p in route.patterns) {
+        for (final s in p.stops) {
+          if (s.stopId == target.id) {
+            return PublicOpenResult.opened(routeId: route.id, patternId: p.id, stopSequence: s.sequence);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /// "Not shown here any more", with the operator's contact where the
+  /// server names the operator (the public page's 404 does while the
+  /// operator has a public route; a school's never).
+  Future<PublicOpenResult> _endedLink(PublicLink link, {String? operatorId}) async {
+    Operator? contact;
+    try {
+      final id = operatorId ?? await app.engine?.endedLinkOperator(stop: link.kind == PublicLinkKind.stop, code: link.code);
+      // An imported operator (feed key) is in the area files, not the
+      // database; it has no contact links.
+      final json = id == null
+          ? null
+          : isImportedId(id)
+          ? areaOperatorJson(app.areas.refIndex, id)
+          : await app.api.fetchOperatorContact(id);
+      if (json != null) contact = Operator(json);
+    } catch (e) {
+      // The notice shows without a contact.
+      debugPrint('Operator contact not loaded: $e');
+    }
+    return PublicOpenResult(PublicOpenStatus.ended, contact: contact);
+  }
+}
+
+/// On the very first start only: the public link the app was installed
+/// from (the website's Play button carries it), read once.
+Future<Uri?> readInstallLink(LocalStore store, InstallReferrer installReferrer) async {
+  if (store.onboarded || store.installReferrerRead) return null;
+  final String? referrer;
+  try {
+    referrer = await installReferrer.read();
+  } catch (e) {
+    // Play did not answer (yet): try again on the next start.
+    debugPrint('Install referrer not read: $e');
+    return null;
+  }
+  // Play answered (with or without a referrer): never again.
+  await store.setInstallReferrerRead();
+  return publicLinkFromReferrer(referrer)?.uri;
+}
+
+/// Public routes added at most from one stop's QR code.
+const maxRoutesPerStopLink = 5;
+
+enum PublicOpenStatus {
+  /// Added (or seen already): open [PublicOpenResult.routeId].
+  opened,
+
+  /// Unknown, revoked, not public (any more) or deleted.
+  ended,
+
+  /// The phone has the most public routes the server allows.
+  limitReached,
+  rateLimited,
+}
+
+/// What opening a public link found.
+class PublicOpenResult {
+  const PublicOpenResult(this.status, {this.routeId, this.patternId, this.stopSequence, this.contact});
+
+  const PublicOpenResult.opened({required String this.routeId, this.patternId, this.stopSequence})
+    : status = PublicOpenStatus.opened,
+      contact = null;
+
+  final PublicOpenStatus status;
+  final String? routeId;
+  final String? patternId;
+
+  /// For a stop link: the stop's (first) place on [patternId].
+  final int? stopSequence;
+
+  /// For [PublicOpenStatus.ended]: the operator, with its contact links.
+  final Operator? contact;
+}

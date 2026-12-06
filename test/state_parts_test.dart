@@ -1,0 +1,153 @@
+// The parts AppState is made of (rider-app#130), on their own. The app's
+// behaviour with them is covered by the screen and state tests.
+import 'package:buspilot_rider/src/data/live_api.dart';
+import 'package:buspilot_rider/src/data/models.dart';
+import 'package:buspilot_rider/src/state/app_version.dart';
+import 'package:buspilot_rider/src/state/captcha_gate.dart';
+import 'package:buspilot_rider/src/state/live_streams.dart';
+import 'package:buspilot_rider/src/state/local_store.dart';
+import 'package:buspilot_rider/src/state/push_registration.dart';
+import 'package:buspilot_rider/src/state/service_days.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fakes/fake_api.dart';
+import 'fakes/fake_push.dart';
+import 'fakes/harness.dart';
+
+void main() {
+  setUpAll(initTimeZones);
+
+  group('CaptchaGate', () {
+    test('a sign-in waits for the token; a new request ends the one before', () async {
+      var changes = 0;
+      final gate = CaptchaGate(() => changes++);
+      expect(gate.pending, isFalse);
+
+      final first = gate.token();
+      expect(gate.pending, isTrue);
+      expect(gate.attempt, 1);
+      final second = gate.token();
+      expect(await first, isNull);
+      expect(gate.attempt, 2);
+
+      gate.solved('tok');
+      expect(await second, 'tok');
+      expect(gate.pending, isFalse);
+      // Each request, and the end of the last one; the first was replaced,
+      // so its end changes nothing.
+      expect(changes, 3);
+    });
+
+    test('failed gives the sign-in no token', () async {
+      final gate = CaptchaGate(() {});
+      final t = gate.token();
+      gate.failed();
+      expect(await t, isNull);
+      // Nothing waiting: no error.
+      gate.failed();
+      gate.solved('late');
+    });
+  });
+
+  group('AppVersion', () {
+    AppVersion version(FakeApi api, LocalStore store, {required int build, required List<String> tooOld, DateTime Function()? clock}) =>
+        AppVersion(
+          api: api,
+          store: store,
+          platform: 'android',
+          clock: clock ?? DateTime.now,
+          buildNumber: () async => build,
+          onTooOld: tooOld.add,
+          onChanged: () {},
+        );
+
+    test('below the minimum: too old once, no notice', () async {
+      final api = FakeApi()
+        ..minBuild = 10
+        ..latestBuild = 12;
+      final tooOld = <String>[];
+      final v = version(api, await freshStore(), build: 9, tooOld: tooOld);
+      await v.check();
+      expect(v.tooOld, isTrue);
+      expect(v.answered, isTrue);
+      expect(tooOld, ['build 9 is below the minimum 10']);
+      expect(v.newerBuildInStore, isFalse);
+      // Too old stays: no more reads.
+      await v.check();
+      expect(api.calls.where((c) => c.startsWith('minBuild')), hasLength(1));
+    });
+
+    test('a newer build in the store; reads again only after the recheck interval', () async {
+      final api = FakeApi()..latestBuild = 12;
+      var now = DateTime.utc(2026, 12, 6, 3);
+      final v = version(api, await freshStore(), build: 11, tooOld: [], clock: () => now);
+      await v.check();
+      expect(v.newerBuildInStore, isTrue);
+      expect(v.updateAvailable, isTrue);
+
+      v.recheck();
+      expect(api.calls.where((c) => c.startsWith('minBuild')), hasLength(1));
+      now = now.add(AppVersion.recheckEvery);
+      v.recheck();
+      await v.pending;
+      expect(api.calls.where((c) => c.startsWith('minBuild')), hasLength(2));
+
+      expect(await v.closeNotice(), isTrue);
+      expect(v.updateAvailable, isFalse);
+      expect(v.newerBuildInStore, isTrue);
+    });
+
+    test('closing the notice before any answer changes nothing', () async {
+      final v = version(FakeApi(), await freshStore(), build: 11, tooOld: []);
+      expect(await v.closeNotice(), isFalse);
+    });
+  });
+
+  group('PushRegistration', () {
+    test('nothing before the rider opted in; stop is safe when not listening', () async {
+      final api = FakeApi();
+      final push = FakePush();
+      final store = await freshStore();
+      final reg = PushRegistration(push: push, api: api, store: store);
+      reg.listen();
+      expect(reg.listening, isFalse);
+      await reg.stop();
+
+      await store.setPushOptedIn();
+      reg.listen();
+      expect(reg.listening, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(api.pushToken, 'fid-123');
+      await reg.stop();
+      expect(reg.listening, isFalse);
+    });
+  });
+
+  group('LiveStreams', () {
+    test('without an engine: no streams, the rows stay as they are', () async {
+      final streams = LiveStreams(engine: null, clock: DateTime.now, onData: (_) {}, onGone: () {});
+      streams.watch(const LiveTarget.route('r1')).cancel();
+      final rows = [
+        {'id': 't1', 'status': 'active'},
+      ];
+      expect(await streams.withEngine(Catalog.empty(), rows), same(rows));
+    });
+  });
+
+  group('service days', () {
+    test('the cache key hash is stable and tells texts apart', () {
+      // FNV-1a's bits as a signed 64-bit hex string (the VM has no larger
+      // int); only used as a key, so the sign does not matter.
+      expect(fnv1a(''), '-340d631b7bdddcdb');
+      expect(fnv1a('a'), fnv1a('a'));
+      expect(fnv1a('a'), isNot(fnv1a('b')));
+    });
+
+    test('the range starts on the first of the month in Japan, 400 days long', () {
+      // 2026-11-30 20:00 UTC is 1 December in Japan.
+      final (from, to) = serviceDaysRange(DateTime.utc(2026, 11, 30, 20));
+      expect(from, DateTime.utc(2026, 12));
+      expect(to.difference(from).inDays, 399);
+    });
+  });
+}

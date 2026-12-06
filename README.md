@@ -405,7 +405,7 @@ Every pull request gets at least one thorough self-review before merge; see the 
 
 ### File size
 
-Dart files in `lib/` have at most 500 lines (generated files and `lib/src/l10n/` aside). Large files tend to keep growing, because every feature adds to the file that is already there; `app_state.dart` went from about 500 to 1,281 lines in one week (#130). CI checks each pull request against its base branch (`tool/check_file_sizes.dart`, #131):
+Dart files in `lib/` have at most 500 lines (generated files and `lib/src/l10n/` aside). Large files tend to keep growing, because every feature adds to the file that is already there; `app_state.dart` went from about 500 to 1,281 lines in one week, before its work was moved into parts in `lib/src/state/` (#130); the rest still has to come under the limit. CI checks each pull request against its base branch (`tool/check_file_sizes.dart`, #131):
 
 - a file over 500 lines that grows fails the check;
 - a file that crosses 500 lines for the first time, or a new file over it, only warns: say in the pull request how it will be split;
