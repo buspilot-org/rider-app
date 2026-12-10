@@ -337,8 +337,12 @@ class AppState extends ChangeNotifier {
   Future<void> refresh() => _load(RefreshLevel.catalog);
 
   /// Reloads the live state of today's trips (and with [trips] which trips
-  /// exist), not the catalog (rider-app#140).
-  Future<void> refreshLive({bool trips = false}) => _load(trips ? RefreshLevel.trips : RefreshLevel.live);
+  /// exist), not the catalog (rider-app#140). With [now] (a push), Supabase
+  /// is read where the engine does not answer even if it was a moment ago.
+  Future<void> refreshLive({bool trips = false, bool now = false}) {
+    if (now) _loader.supabaseNow();
+    return _load(trips ? RefreshLevel.trips : RefreshLevel.live);
+  }
 
   /// The periodic refresh while a screen is shown: the live state, and the
   /// catalog when it is older than [catalogMaxAge] (or not loaded since the
@@ -377,6 +381,7 @@ class AppState extends ChangeNotifier {
         _areasBuilt = loaded.areasKey;
         catalogJson = loaded.json;
         rows = loaded.instances;
+        // A route the engine no longer shows (gone) is read just now.
         if (loaded.unknown) _queue.again(RefreshLevel.trips);
       } else {
         final loaded = await _loader.loadLive(catalog, current, trips: what == RefreshLevel.trips);
@@ -384,10 +389,13 @@ class AppState extends ChangeNotifier {
         rows = loaded.instances;
         fresh = loaded.fresh;
         if (loaded.unknown) _queue.again(RefreshLevel.trips);
+        // The engine no longer shows a route: access may be lost.
+        if (loaded.gone) _queue.again(RefreshLevel.catalog);
       }
       instances = rows.map(TripInstance.new).toList();
-      // The engine did not answer for some trips and Supabase was read a
-      // moment ago: their state is not new, nor is the network known to
+      // Nothing was read (every route streamed, or none with live data),
+      // or the engine did not answer for some trips and Supabase was read
+      // a moment ago: their state is not new, nor is the network known to
       // work.
       if (!fresh) return;
       fetchedAt = clock();
@@ -479,6 +487,9 @@ class AppState extends ChangeNotifier {
     _erased = true;
     _generation++;
     _streams.clear();
+    // A refresh asked for while the device was being deleted may still
+    // run: the trips are forgotten after it.
+    await _queue.inflight;
     _loader.clear();
     liveAt = null;
     engine?.clearCache();

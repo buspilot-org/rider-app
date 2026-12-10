@@ -270,6 +270,110 @@ void main() {
     state.dispose();
   });
 
+  test('a trip after midnight that ended stays ended over many polls', () async {
+    // 00:20 on Tuesday: Monday's trip i0 ran after midnight.
+    now = DateTime.utc(2026, 11, 23, 15, 20);
+    api.instances
+      ..clear()
+      ..add(instance(id: 'i0', tripId: trip0730, serviceDate: '2026-11-23', status: 'active'));
+    engine.routes[routeId] = [tripView('i0')];
+    final state = await started();
+    api.instances.single['status'] = 'completed';
+    engine.routes[routeId] = [];
+    final statuses = <TripStatus>[];
+    for (var i = 0; i < 6; i++) {
+      now = now.add(const Duration(seconds: 30));
+      await state.poll();
+      statuses.add(state.instances.single.status);
+    }
+    // Ended at the first poll with a Supabase read, and stays so.
+    expect(statuses.first, TripStatus.active, reason: 'Supabase was read 30 s ago');
+    expect(statuses.skip(1), everyElement(TripStatus.completed));
+    expect(api.stateCalls, 1);
+    state.dispose();
+  });
+
+  test('with the route streamed, a trip after midnight the stream no longer lists ends', () async {
+    now = DateTime.utc(2026, 11, 23, 15, 20);
+    api.instances
+      ..clear()
+      ..add(instance(id: 'i0', tripId: trip0730, serviceDate: '2026-11-23', status: 'active'));
+    engine.routes[routeId] = [tripView('i0')];
+    final state = await started();
+    final watch = state.watch(const LiveTarget.route(routeId));
+    await Future<void>.delayed(Duration.zero);
+    engine.streams.single.add(LiveStreamData([tripView('i0')]));
+    await Future<void>.delayed(Duration.zero);
+    api.instances.single['status'] = 'completed';
+    engine.streams.single.add(const LiveStreamData([]));
+    await Future<void>.delayed(Duration.zero);
+    engine.calls.clear();
+    for (var i = 0; i < 4; i++) {
+      now = now.add(const Duration(seconds: 30));
+      await state.poll();
+    }
+    expect(engine.calls, isEmpty);
+    expect(state.instances.single.status, TripStatus.completed);
+    expect(api.stateCalls, 1);
+    watch.cancel();
+    state.dispose();
+  });
+
+  test('a tour on a route keeps its stops when the engine is down', () async {
+    final tour = liveTrip(routeId: routeId, status: 'active', events: [event(1, 'departed')]);
+    api.liveTrips.add(tour);
+    api.instances.add({...tour});
+    final state = await started();
+    engine.error = const EngineUnavailable('down');
+    now = now.add(DataLoader.supabaseLiveEvery);
+    await state.poll();
+    expect(api.stateCalls, 1);
+    final trip = state.liveTrip('live-1')!;
+    expect(trip.plannedStops, hasLength(3));
+    expect(trip.operatorId, opId);
+    expect(trip.eventAt(1)!.state, StopState.departed);
+    state.dispose();
+  });
+
+  test('a route the engine no longer shows reads the catalog once', () async {
+    final state = await started();
+    engine.routes.remove(routeId);
+    now = now.add(const Duration(seconds: 30));
+    await state.poll();
+    expect(api.catalogCalls, 2);
+    await state.poll();
+    await state.poll();
+    expect(api.catalogCalls, 2);
+    state.dispose();
+  });
+
+  test('a poll that reads nothing leaves the time and the offline note', () async {
+    final state = await started();
+    final watch = state.watch(const LiveTarget.route(routeId));
+    await Future<void>.delayed(Duration.zero);
+    engine.streams.single.add(LiveStreamData([tripView('i1'), tripView('i2', status: 'planned')]));
+    await Future<void>.delayed(Duration.zero);
+    final updated = state.fetchedAt;
+    state.offline = true;
+    now = now.add(const Duration(seconds: 30));
+    await state.poll();
+    expect(state.fetchedAt, updated);
+    expect(state.offline, isTrue);
+    watch.cancel();
+    state.dispose();
+  });
+
+  test('a push reads Supabase at once while the engine is down', () async {
+    final state = await started();
+    engine.error = const EngineUnavailable('down');
+    api.instances[1]['status'] = 'cancelled';
+    now = now.add(const Duration(seconds: 10));
+    await state.refreshLive(now: true);
+    expect(api.stateCalls, 1);
+    expect(state.instances.firstWhere((i) => i.id == 'i2').status, TripStatus.cancelled);
+    state.dispose();
+  });
+
   group('back in the app', () {
     test('within a minute: nothing; later the live state; after 20 minutes the catalog', () async {
       final state = await started();

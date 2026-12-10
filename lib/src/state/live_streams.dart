@@ -33,6 +33,22 @@ class LiveStreams {
   /// stream, a refresh does not ask the engine for it.
   bool streaming(LiveTarget target) => _connected.contains(target);
 
+  /// The trips a route stream listed last (every trip of the route, as the
+  /// engine shows them), by route id.
+  final Map<String, Set<String>> _streamListed = {};
+
+  /// Routes the engine answered `404` for, already reported once
+  /// ([EngineRound.gone]); forgotten when it answers again.
+  final Set<String> _goneRoutes = {};
+
+  /// Forgets the stream's last view of [tripId] (the stream no longer
+  /// lists the trip: it ended), so it is not laid over Supabase's state.
+  void forgetView(String tripId) => _streamViews.remove(tripId);
+
+  /// Whether [tripId] is unknown for the first time (a refresh of the
+  /// trips is asked once per trip).
+  bool firstUnknown(String tripId) => _unknownTrips.add(tripId);
+
   bool get _inBackground => WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused;
 
   /// Streams [target] from the engine while the returned watch is open
@@ -49,7 +65,15 @@ class LiveStreams {
       feed = LiveFeed(
         engine: engine,
         target: target,
-        onData: onData,
+        onData: (views) {
+          if (target.isRoute && identical(_feeds[target]?.feed, feed)) {
+            _streamListed[target.id] = {
+              for (final v in views)
+                if (v['id'] is String) v['id'] as String,
+            };
+          }
+          onData(views);
+        },
         onConnected: (connected) {
           if (!identical(_feeds[target]?.feed, feed)) return;
           connected ? _connected.add(target) : _connected.remove(target);
@@ -60,6 +84,7 @@ class LiveStreams {
           if (identical(_feeds[target]?.feed, feed)) {
             _feeds.remove(target);
             _connected.remove(target);
+            _streamListed.remove(target.id);
           }
           onGone(reason);
         },
@@ -77,6 +102,7 @@ class LiveStreams {
         e.feed.stop();
         _feeds.remove(target);
         _connected.remove(target);
+        if (target.isRoute) _streamListed.remove(target.id);
       } else {
         _feeds[target] = (feed: e.feed, users: e.users - 1);
       }
@@ -105,6 +131,8 @@ class LiveStreams {
     }
     _feeds.clear();
     _connected.clear();
+    _streamListed.clear();
+    _goneRoutes.clear();
     _streamViews.clear();
     _unknownTrips.clear();
   }
@@ -181,19 +209,28 @@ class LiveStreams {
     await Future.wait([
       for (final id in routes)
         if (streaming(LiveTarget.route(id)))
-          Future(() => round.streamedRoutes.add(id))
+          Future(() {
+            round.streamedRoutes.add(id);
+            round.listed[id] = _streamListed[id] ?? const {};
+          })
         else
           ask(() async {
             final route = await engine.route(id);
-            // Not (or no longer) visible to the engine: Supabase decides.
+            round.reached = true;
+            // Not (or no longer) visible to the engine: Supabase decides,
+            // and the catalog is read once (access lost, e.g. a membership
+            // revoked).
             if (route == null) {
               round.failedRoutes.add(id);
+              if (_goneRoutes.add(id)) round.gone = true;
               return;
             }
-            round.answeredRoutes.add(id);
+            _goneRoutes.remove(id);
+            final listed = round.listed[id] = <String>{};
             for (final t in route.trips) {
               if (t['id'] is! String) continue;
               final tripId = t['id'] as String;
+              listed.add(tripId);
               round.views[tripId] = t;
               // A trip the app does not know yet (just created): it
               // loads with the trips once.
@@ -206,6 +243,7 @@ class LiveStreams {
         else
           ask(() async {
             final v = await engine.trip(id);
+            round.reached = true;
             if (v == null) {
               round.failedTrips.add(id);
             } else {
@@ -246,8 +284,18 @@ class EngineRound {
   /// Trip views by trip instance id.
   final Map<String, Json> views = {};
 
-  /// Routes the engine answered for: their trips' live state is in [views].
-  final Set<String> answeredRoutes = {};
+  /// The trips the engine lists now per route, from its answer or from the
+  /// route's connected stream: every trip of the route it shows (today's
+  /// and running ones). A trip shown as running that is not listed has
+  /// ended.
+  final Map<String, Set<String>> listed = {};
+
+  /// The engine answered at least one request (the network works).
+  bool reached = false;
+
+  /// The engine answered `404` for a route the catalog has, the first time:
+  /// the catalog should be read again.
+  bool gone = false;
 
   /// Routes and trips the engine did not answer for (not reachable, not
   /// configured, or not shown): Supabase has their live state.

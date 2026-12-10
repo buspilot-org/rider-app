@@ -629,10 +629,15 @@ class FakeApi implements BuspilotApi {
     _check();
     stateCalls++;
     calls.add('states:${routeIds.join(',')}');
-    return instances
-        .where((i) =>
-            routeIds.contains(i['route_id']) && serviceDates.contains(i['service_date']) && i['status'] != 'planned')
-        .toList();
+    // The server's columns only.
+    const columns = {
+      'id', 'trip_id', 'pattern_id', 'route_id', 'service_date', 'kind', 'status', 'off_route_since', 'title', 'stop_event',
+    };
+    return [
+      for (final i in instances)
+        if (routeIds.contains(i['route_id']) && serviceDates.contains(i['service_date']) && i['status'] != 'planned')
+          {for (final e in i.entries) if (columns.contains(e.key)) e.key: e.value},
+    ];
   }
 
   @override

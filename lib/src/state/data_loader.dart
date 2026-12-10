@@ -59,6 +59,10 @@ class DataLoader {
   /// When Supabase was last read for live state.
   DateTime? _supabaseLiveAt;
 
+  /// The next [loadLive] reads Supabase where the engine does not answer,
+  /// even if it was read less than [supabaseLiveEvery] ago (after a push).
+  void supabaseNow() => _supabaseLiveAt = null;
+
   /// Forgets the trips ("delete my data").
   void clear() {
     _index = {};
@@ -72,7 +76,7 @@ class DataLoader {
   /// [previous] is the catalog shown now (its service days may be reused),
   /// [current] the trips shown now.
   /// The record's `areasKey` is the area files the catalog was built from.
-  Future<({Json json, Catalog catalog, List<Json> instances, String areasKey, bool unknown})> load(
+  Future<({Json json, Catalog catalog, List<Json> instances, String areasKey, bool unknown, bool gone})> load(
     Json previous,
     List<Json> current,
   ) async {
@@ -86,7 +90,14 @@ class DataLoader {
     catalogJson.addAll(await serviceDaysFor(catalogJson, previous: previous, api: api, clock: clock));
     final next = Catalog(catalogJson);
     final trips = await loadLive(next, current, trips: true);
-    return (json: catalogJson, catalog: next, instances: trips.instances, areasKey: builtFrom, unknown: trips.unknown);
+    return (
+      json: catalogJson,
+      catalog: next,
+      instances: trips.instances,
+      areasKey: builtFrom,
+      unknown: trips.unknown,
+      gone: trips.gone,
+    );
   }
 
   /// Today's trips of [catalog] with their live state; [current] are the
@@ -94,12 +105,15 @@ class DataLoader {
   /// routes) which trips exist is read again first, and Supabase's live
   /// state wherever the engine does not answer.
   ///
-  /// `fresh` is false when some live state could not be read this time
-  /// (the engine did not answer and Supabase was read less than
+  /// `fresh` is false when nothing was read (every route streamed, or no
+  /// route with live data), or when some live state could not be read this
+  /// time (the engine did not answer and Supabase was read less than
   /// [supabaseLiveEvery] ago): those trips keep their last state.
-  /// `unknown`: the engine named a trip the app does not know yet; it
-  /// loads with `trips` once.
-  Future<({List<Json> instances, bool fresh, bool unknown})> loadLive(
+  /// `unknown`: the engine or Supabase named a trip the app does not know
+  /// yet; it loads with `trips` once. `gone`: the engine no longer shows a
+  /// route of the catalog (`404`, the first time): the catalog should be
+  /// read again.
+  Future<({List<Json> instances, bool fresh, bool unknown, bool gone})> loadLive(
     Catalog catalog,
     List<Json> current, {
     bool trips = false,
@@ -169,49 +183,101 @@ class DataLoader {
     final round = await streams.ask(catalog, base);
 
     final currentById = {for (final t in current) t['id'] as String: t};
-    // Routes the engine answered for: a trip it still showed as running
-    // that it no longer lists has ended (a trip after midnight): Supabase
-    // has how.
-    final fallback = {...round.failedRoutes};
-    for (final t in base) {
-      final routeId = t['route_id'];
-      if (!round.answeredRoutes.contains(routeId) || round.views.containsKey(t['id'])) continue;
-      if (LiveStreams.askedByTrip(t, catalogRoutes)) continue;
-      if ((currentById[t['id']] ?? t)['status'] == 'active') fallback.add(routeId as String);
-    }
-    _states.removeWhere((_, t) => round.answeredRoutes.contains(t['route_id']));
+    bool byTrip(Json t) => LiveStreams.askedByTrip(t, catalogRoutes);
+    // Trips shown as running that the engine no longer lists for their
+    // route (answered or streamed): they ended (a trip after midnight), and
+    // only Supabase says how.
+    final ended = <String>{
+      for (final t in base)
+        if (!byTrip(t) &&
+            round.listed[t['route_id']] != null &&
+            !round.listed[t['route_id']]!.contains(t['id']) &&
+            (currentById[t['id']] ?? _supabaseRow(t))['status'] == 'active')
+          t['id'] as String,
+    };
+    ended.forEach(streams.forgetView);
+    // Supabase's state of a trip the engine lists again is not needed; that
+    // of an ended trip stays (how it ended).
+    _states.removeWhere((id, _) => round.views.containsKey(id) || round.listed.values.any((l) => l.contains(id)));
+    final fallback = <String>{
+      ...round.failedRoutes,
+      for (final t in base)
+        if (ended.contains(t['id'])) t['route_id'] as String,
+    };
     var statesRead = false;
+    var statesUnknown = false;
     if (fallback.isNotEmpty && supabaseDue) {
       final routes = fallback.toList()..sort();
       final rows = await live.fetchTripStates(routeIds: routes, serviceDates: withYesterday);
+      final ids = {for (final t in base) t['id']};
       _states.removeWhere((_, t) => fallback.contains(t['route_id']));
       for (final t in rows) {
-        if (_index.containsKey(t['id'])) _states[t['id'] as String] = t;
+        final id = t['id'] as String;
+        if (ids.contains(id)) {
+          _states[id] = t;
+        } else if (streams.firstUnknown(id)) {
+          // Added while the engine does not answer: with the trips once.
+          statesUnknown = true;
+        }
       }
       statesRead = true;
       _supabaseLiveAt = now;
     }
 
-    var fresh = true;
+    var fresh = readTrips || liveTripsRead || statesRead || round.reached;
     final out = <Json>[];
     for (final t in base) {
       final id = t['id'] as String;
-      final byTrip = LiveStreams.askedByTrip(t, catalogRoutes);
-      final supabase = _states[id] ?? t;
+      final trip = byTrip(t);
       final Json row;
-      if (byTrip ? round.streamedTrips.contains(id) : round.streamedRoutes.contains(t['route_id'])) {
-        // The stream has the newest state.
-        row = currentById[id] ?? supabase;
-      } else if (byTrip ? round.failedTrips.contains(id) : fallback.contains(t['route_id'])) {
-        final read = byTrip ? liveTripsRead : statesRead;
-        if (!read) fresh = false;
-        row = read ? supabase : (currentById[id] ?? supabase);
-      } else {
-        row = supabase;
+      switch (_sourceOf(t, trip: trip, round: round, fallback: ended.contains(id))) {
+        case _Source.supabase:
+          final read = trip ? liveTripsRead : statesRead;
+          if (!read) fresh = false;
+          row = read ? _supabaseRow(t) : (currentById[id] ?? _supabaseRow(t));
+        case _Source.stream:
+          row = currentById[id] ?? _supabaseRow(t);
+        case _Source.engine:
+          row = _supabaseRow(t);
       }
       out.add(streams.overlay(row, round));
     }
-    return (instances: out, fresh: fresh, unknown: round.unknown);
+    return (instances: out, fresh: fresh, unknown: round.unknown || statesUnknown, gone: round.gone);
+  }
+
+  /// Where the live state of trip [t] comes from in [round]. [trip]: asked
+  /// by trip, not with its route; [ended]: shown as running but no longer
+  /// listed by the engine.
+  ///
+  /// - [_Source.supabase]: the engine did not answer for it (down, not
+  ///   configured, `404`), or it ended: Supabase's state when read this
+  ///   time, else the last state shown.
+  /// - [_Source.stream]: its stream (or its route's) is connected: the last
+  ///   state shown, which the stream keeps current.
+  /// - [_Source.engine]: the engine's answer laid over Supabase's row (the
+  ///   trip list, or how it ended).
+  static _Source _sourceOf(Json t, {required bool trip, required EngineRound round, required bool fallback}) {
+    final id = t['id'] as String;
+    final routeId = t['route_id'];
+    if (fallback || (trip ? round.failedTrips.contains(id) : round.failedRoutes.contains(routeId))) {
+      return _Source.supabase;
+    }
+    if (trip ? round.streamedTrips.contains(id) : round.streamedRoutes.contains(routeId)) return _Source.stream;
+    return _Source.engine;
+  }
+
+  /// Supabase's row of trip [t] (from the trip list or from
+  /// fetchLiveTrips) with the live state [LiveSource.fetchTripStates] read
+  /// for it, keeping the columns only the row has (a tour's planned stops,
+  /// audiences, visibility).
+  Json _supabaseRow(Json t) {
+    final state = _states[t['id']];
+    if (state == null) return t;
+    return {
+      ...t,
+      for (final k in const ['status', 'off_route_since', 'stop_event'])
+        if (state.containsKey(k)) k: state[k],
+    };
   }
 
   /// Map geometry of a pattern or a stop. Imported routes and stops
@@ -241,3 +307,7 @@ class DataLoader {
     return MapData(line: line, stops: stops);
   }
 }
+
+/// Where a trip's live state comes from in one refresh
+/// ([DataLoader._sourceOf]).
+enum _Source { engine, stream, supabase }

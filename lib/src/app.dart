@@ -131,7 +131,9 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
     // A post or a follow notice is in the catalog; an arrival or a
     // cancellation only needs the live state (rider-app#140).
     unawaited(
-      alert.kind == AlertKind.news || alert.kind == AlertKind.followNotice ? state.refresh() : state.refreshLive(),
+      alert.kind == AlertKind.news || alert.kind == AlertKind.followNotice
+          ? state.refresh()
+          : state.refreshLive(now: true),
     );
     // News of a category the rider hid in the list: no banner either. The
     // system still shows it when the app is in the background (the filter
