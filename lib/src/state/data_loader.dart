@@ -164,9 +164,10 @@ class DataLoader {
       _states = {};
       _liveTrips = ownLiveTrips(results[1]);
       liveTripsRead = true;
-    } else if (supabaseDue && (members.isNotEmpty || _liveTrips.isNotEmpty)) {
+    } else if (supabaseDue && !streams.connected && (members.isNotEmpty || _liveTrips.isNotEmpty)) {
       // New live trips without a route pattern: only Supabase lists them
-      // (for their audiences, so for members).
+      // (for their audiences, so for members). While the topic stream is
+      // connected, its `me` topic tells when they change (rider-app#148).
       _liveTrips = ownLiveTrips(await live.fetchLiveTrips(operatorIds: operatorIds, serviceDates: dates));
       liveTripsRead = true;
     }

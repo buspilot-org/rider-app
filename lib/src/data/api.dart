@@ -259,6 +259,24 @@ abstract class BuspilotApi implements LiveSource {
   /// for [Catalog].
   Future<Json> fetchCatalog();
 
+  /// What changed in a part of an Office operator's catalog since version
+  /// [since] (`rpc/catalog_changes`, server#253): `{version, reset,
+  /// holidays, changed: {table: [ids]}, deleted: {table: [ids]}}`, or
+  /// `{version, reset: true}` when the server's log cannot tell. Null for an
+  /// operator the device may not see (or an unknown or imported one).
+  Future<Json?> catalogChanges({required String operatorId, required String part, required int since});
+
+  /// Rows of the catalog by id (at most about 100 per call), read as
+  /// [fetchCatalog] reads them, so row-level security decides: an id that
+  /// does not come back is gone for this device. [CatalogRows.patternStops]
+  /// takes pattern ids, [CatalogRows.calendars] operator ids.
+  Future<List<Json>> fetchCatalogRows(CatalogRows rows, List<String> ids);
+
+  /// The device's follows and the notes that a follow ended or was
+  /// narrowed, as [fetchCatalog] has them: `{subscriptions,
+  /// follow_notices}`.
+  Future<Json> fetchFollows();
+
   /// Service days of [operatorIds]' calendars (`rpc/service_days`, national
   /// holidays applied) and the national holidays from [from] to [to] (at
   /// most 400 days): `{"service_days": [...], "holidays": [...]}`.
@@ -299,6 +317,35 @@ abstract class BuspilotApi implements LiveSource {
   /// row. Readable without a session, so the app reads it before it signs
   /// in.
   Future<VersionPolicy?> fetchVersionPolicy({required String platform});
+}
+
+/// What [BuspilotApi.fetchCatalogRows] reads.
+enum CatalogRows {
+  /// Routes with their patterns, stops and trips, through `rpc/my_routes`
+  /// (only the device's routes).
+  routes,
+
+  /// Patterns with their stops and trips, and `route_id`.
+  patterns,
+
+  /// The stops of patterns (by pattern id), with `pattern_id`.
+  patternStops,
+
+  /// Timetable trips with `pattern_id`.
+  trips,
+
+  /// Stops: id and name.
+  stops,
+
+  /// Operators with their links.
+  operators,
+
+  /// Service calendars with their exceptions, of operators (by operator
+  /// id).
+  calendars,
+
+  /// Published posts.
+  posts,
 }
 
 /// One row of `public.app_version_policy`. Either build may be missing

@@ -5,7 +5,10 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import 'ewkb.dart' show LngLat;
+import 'live_events.dart';
 import 'models.dart';
+
+export 'live_events.dart';
 
 /// The engine's Live API (server `engine/README.md`, "Live API", format
 /// `v: 1`): trip states, ETAs and, at map level, the bus position, served
@@ -24,11 +27,19 @@ abstract class EngineLive {
   /// `GET /v1/live/trips/:id`: one trip view, or null when not visible.
   Future<Json?> trip(String tripInstanceId);
 
-  /// `GET /v1/live/routes/:id/stream` (or `trips/:id/stream`) as events.
-  /// The stream ends after an [LiveStreamEnd] or with an error. With
-  /// [freshToken] the session is refreshed first (after `token_expired` or
-  /// a 401). Cancelling closes the connection.
-  Stream<LiveStreamEvent> stream(LiveTarget target, {bool freshToken = false});
+  /// `GET /v1/live/stream?topics=…` (server#253): one stream per app for
+  /// [topics] (`me`, `operator:<id>`, `route:<id>`, `trip:<id>`) as events.
+  /// The stream ends after an [LiveStreamEnd] or with an error; a `404`
+  /// (no topic visible) ends it with `not_found`. With [freshToken] the
+  /// session is refreshed first (after `token_expired` or a 401).
+  /// Cancelling closes the connection.
+  Stream<LiveStreamEvent> topicStream(List<String> topics, {bool freshToken = false});
+
+  /// `GET /v1/live/catalog-versions?operators=…` (server#253): the catalog
+  /// versions of the Office operators among [operatorIds] (at most 100)
+  /// that the device may see, by lower-case operator id. Others are left
+  /// out. Throws [EngineUnavailable].
+  Future<Map<String, Map<String, int>>> catalogVersions(List<String> operatorIds);
 
   /// Forgets cached responses (after "delete my data").
   void clearCache();
@@ -54,12 +65,16 @@ class RouteShape {
   final List<LngLat> line;
 }
 
-/// What a stream follows.
+/// A route or a trip whose live state the app shows.
 class LiveTarget {
   const LiveTarget.route(this.id) : isRoute = true;
   const LiveTarget.trip(this.id) : isRoute = false;
   final String id;
   final bool isRoute;
+
+  /// Its topic on the topic stream (`route:<id>`, `trip:<id>`), as the
+  /// engine names it in events (uuids in lower case).
+  String get topic => isRoute ? 'route:${id.toLowerCase()}' : 'trip:${id.toLowerCase()}';
 
   /// The id as one path segment: an imported route's ref
   /// (`<feed key>:<GTFS id>`, server#174) may hold `:`, `%` and `/`.
@@ -88,29 +103,6 @@ class LiveRoute {
     access: json['access'] as String? ?? 'eta',
     trips: [for (final t in json['trips'] as List? ?? const []) (t as Map).cast<String, dynamic>()],
   );
-}
-
-sealed class LiveStreamEvent {
-  const LiveStreamEvent();
-}
-
-/// New trip views: all trips of a route, or the one trip.
-class LiveStreamData extends LiveStreamEvent {
-  const LiveStreamData(this.trips);
-  final List<Json> trips;
-}
-
-/// `event: end` with its reason (`token_expired`, `not_found`,
-/// `trip_ended`, `unavailable`, `shutdown`).
-class LiveStreamEnd extends LiveStreamEvent {
-  const LiveStreamEnd(this.reason);
-  final String reason;
-}
-
-/// `retry:` from the server: the delay before reconnecting.
-class LiveStreamRetry extends LiveStreamEvent {
-  const LiveStreamRetry(this.delay);
-  final Duration delay;
 }
 
 /// The engine did not answer usefully (network, 401, 429, 5xx, bad JSON).
@@ -149,7 +141,7 @@ class HttpEngineLive implements EngineLive {
   /// nothing changed).
   final Map<Uri, ({String etag, String body})> _etags = {};
 
-  Uri _uri(String path) => _base.replace(path: '${_base.path}$path');
+  Uri _uri(String path, {String? query}) => _base.replace(path: '${_base.path}$path', query: query);
 
   Future<Map<String, String>> _headers({bool force = false}) async {
     final t = await token(force: force);
@@ -157,9 +149,10 @@ class HttpEngineLive implements EngineLive {
     return {'Authorization': 'Bearer $t', 'Accept': 'application/json'};
   }
 
-  /// GET [path]: the JSON body, or null on 404.
-  Future<Json?> _get(String path) async {
-    final uri = _uri(path);
+  /// GET [path] (with [query], already encoded): the JSON body, or null
+  /// on 404.
+  Future<Json?> _get(String path, {String? query}) async {
+    final uri = _uri(path, query: query);
     final headers = await _headers();
     final cached = _etags[uri];
     if (cached != null) headers['If-None-Match'] = cached.etag;
@@ -282,7 +275,23 @@ class HttpEngineLive implements EngineLive {
   }
 
   @override
-  Stream<LiveStreamEvent> stream(LiveTarget target, {bool freshToken = false}) {
+  Future<Map<String, Map<String, int>>> catalogVersions(List<String> operatorIds) async {
+    if (operatorIds.isEmpty) return const {};
+    final ids = (operatorIds.map((id) => id.toLowerCase()).toSet().toList()..sort()).take(100).join(',');
+    final json = await _get('/v1/live/catalog-versions', query: 'operators=$ids');
+    final ops = json?['operators'];
+    if (ops is! Map) return const {};
+    return {
+      for (final e in ops.entries)
+        '${e.key}'.toLowerCase(): ?parseCatalogVersions(e.value),
+    };
+  }
+
+  @override
+  Stream<LiveStreamEvent> topicStream(List<String> topics, {bool freshToken = false}) {
+    // One query parameter, the whole list encoded once (README "Topic
+    // stream").
+    final query = 'topics=${Uri.encodeComponent(topics.join(','))}';
     // A controller, not async*: cancelling must abort a connect that is
     // still waiting and close the response, or the engine keeps counting
     // the stream (4 per user) until it ends it itself.
@@ -299,7 +308,7 @@ class HttpEngineLive implements EngineLive {
 
     Future<void> connect() async {
       try {
-        final request = http.AbortableRequest('GET', _uri('${target.path}/stream'), abortTrigger: abort.future)
+        final request = http.AbortableRequest('GET', _uri('/v1/live/stream', query: query), abortTrigger: abort.future)
           ..headers.addAll(await _headers(force: freshToken))
           ..headers['Accept'] = 'text/event-stream';
         if (abort.isCompleted) return;
@@ -347,60 +356,6 @@ class HttpEngineLive implements EngineLive {
       },
     );
     return out.stream;
-  }
-}
-
-/// Server-Sent Events from [lines] as [LiveStreamEvent]s: `event: route` /
-/// `event: trip` with the same JSON as polling, `event: end`, `retry:`.
-/// Comments (`: ping`) and unknown events are skipped.
-Stream<LiveStreamEvent> parseServerSentEvents(Stream<String> lines) async* {
-  String? event;
-  final data = StringBuffer();
-  await for (final line in lines) {
-    if (line.isEmpty) {
-      final name = event ?? 'message';
-      final text = data.toString();
-      event = null;
-      data.clear();
-      if (text.isEmpty) continue;
-      final Object? json;
-      try {
-        json = jsonDecode(text);
-      } on FormatException {
-        continue;
-      }
-      if (json is! Map) continue;
-      switch (name) {
-        case 'end':
-          yield LiveStreamEnd(json['reason'] as String? ?? 'unknown');
-          return;
-        case 'route' when json['v'] == 1:
-          yield LiveStreamData(LiveRoute.fromJson(json.cast<String, dynamic>()).trips);
-        case 'trip' when json['v'] == 1 && json['trip'] is Map:
-          yield LiveStreamData([(json['trip'] as Map).cast<String, dynamic>()]);
-      }
-      continue;
-    }
-    if (line.startsWith(':')) continue;
-    final colon = line.indexOf(':');
-    final field = colon < 0 ? line : line.substring(0, colon);
-    var value = colon < 0 ? '' : line.substring(colon + 1);
-    if (value.startsWith(' ')) value = value.substring(1);
-    switch (field) {
-      case 'event':
-        event = value;
-      case 'data':
-        // A server that never ends an event must not fill the memory.
-        if (data.length > 1 << 20) {
-          data.clear();
-          continue;
-        }
-        if (data.isNotEmpty) data.write('\n');
-        data.write(value);
-      case 'retry':
-        final ms = int.tryParse(value);
-        if (ms != null) yield LiveStreamRetry(Duration(milliseconds: ms));
-    }
   }
 }
 

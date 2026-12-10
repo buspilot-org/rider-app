@@ -6,6 +6,10 @@ enum RefreshLevel {
   /// Which trips exist, and their live state.
   trips,
 
+  /// The parts of the catalog the topic stream says changed (rider-app#148),
+  /// the trips and their live state.
+  delta,
+
   /// The catalog, the trips and their live state.
   catalog,
 }

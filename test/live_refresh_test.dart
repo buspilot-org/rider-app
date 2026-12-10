@@ -150,7 +150,7 @@ void main() {
     engine.streams.single.add(
       LiveStreamData([
         tripView('i1', states: {1: 'departed'}),
-      ]),
+      ], topic: 'route:$routeId'),
     );
     await Future<void>.delayed(Duration.zero);
     engine.calls.clear();
@@ -302,10 +302,10 @@ void main() {
     final state = await started();
     final watch = state.watch(const LiveTarget.route(routeId));
     await Future<void>.delayed(Duration.zero);
-    engine.streams.single.add(LiveStreamData([tripView('i0')]));
+    engine.streams.single.add(LiveStreamData([tripView('i0')], topic: 'route:$routeId'));
     await Future<void>.delayed(Duration.zero);
     api.instances.single['status'] = 'completed';
-    engine.streams.single.add(const LiveStreamData([]));
+    engine.streams.single.add(const LiveStreamData([], topic: 'route:$routeId'));
     await Future<void>.delayed(Duration.zero);
     engine.calls.clear();
     for (var i = 0; i < 4; i++) {
@@ -351,7 +351,7 @@ void main() {
     final state = await started();
     final watch = state.watch(const LiveTarget.route(routeId));
     await Future<void>.delayed(Duration.zero);
-    engine.streams.single.add(LiveStreamData([tripView('i1'), tripView('i2', status: 'planned')]));
+    engine.streams.single.add(LiveStreamData([tripView('i1'), tripView('i2', status: 'planned')], topic: 'route:$routeId'));
     await Future<void>.delayed(Duration.zero);
     final updated = state.fetchedAt;
     state.offline = true;

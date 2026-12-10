@@ -65,16 +65,22 @@ class _NewsScreenState extends State<NewsScreen> {
     final l = context.l10n;
     final catalog = state.catalog;
     final shown = state.news.shownPosts;
+    // Not expired (the server's copy may be older than the expiry).
+    final now = state.clock();
+    final current = [
+      for (final p in catalog.posts)
+        if (p.shownAt(now)) p,
+    ];
     // The tapped post, also when its category is hidden (newest first, as the list).
     final highlight = widget.highlightPostId;
     final posts = highlight == null || shown.any((p) => p.id == highlight)
         ? shown
         : [
-            for (final p in catalog.posts)
+            for (final p in current)
               if (p.id == highlight || shown.contains(p)) p,
           ];
     // Hidden: not shown at all (the tapped post is shown).
-    final hiddenCount = catalog.posts.length - posts.length;
+    final hiddenCount = current.length - posts.length;
     final withLinks = catalog.operators.where((o) => o.links.isNotEmpty).toList();
 
     return Scaffold(

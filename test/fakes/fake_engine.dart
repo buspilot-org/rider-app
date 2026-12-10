@@ -61,10 +61,28 @@ class FakeEngine implements EngineLive {
   @override
   void clearCache() => cacheCleared = true;
 
+  /// Operator id → catalog versions (`GET /v1/live/catalog-versions`);
+  /// an operator not here is left out, as a hidden one.
+  final Map<String, Map<String, int>> versions = {};
+
   @override
-  Stream<LiveStreamEvent> stream(LiveTarget target, {bool freshToken = false}) {
+  Future<Map<String, Map<String, int>>> catalogVersions(List<String> operatorIds) async {
+    calls.add('versions:${operatorIds.join(',')}');
+    if (error != null) throw error!;
+    return {
+      for (final id in operatorIds)
+        if (versions[id] case final v?) id: Map.of(v),
+    };
+  }
+
+  /// The topics of each stream connection.
+  final topicLists = <List<String>>[];
+
+  @override
+  Stream<LiveStreamEvent> topicStream(List<String> topics, {bool freshToken = false}) {
     freshTokens.add(freshToken);
-    calls.add('stream:${target.path}');
+    topicLists.add(List.of(topics));
+    calls.add('stream:${topics.join(',')}');
     final c = StreamController<LiveStreamEvent>();
     streams.add(c);
     if (error != null) {

@@ -12,6 +12,7 @@ import '../platform/install_referrer.dart';
 import '../push/push_service.dart';
 import 'app_version.dart';
 import 'captcha_gate.dart';
+import 'catalog_updates.dart';
 import 'data_loader.dart';
 import 'device_registration.dart';
 import 'follow_actions.dart';
@@ -94,7 +95,8 @@ class AppState extends ChangeNotifier {
 
   /// The engine's Live API (null: not configured). Its live state is laid
   /// over the trips from [live] on every refresh ([refreshLive]), and
-  /// streamed while a route or trip screen is open.
+  /// streamed with the catalog's changes while the app is in the
+  /// foreground (one topic stream, rider-app#148).
   final EngineLive? engine;
   final LocalStore store;
   final PushService push;
@@ -142,6 +144,22 @@ class AppState extends ChangeNotifier {
     // Access lost (not_found): the catalog changed. A trip is over: the
     // trips once more.
     onGone: (reason) => unawaited(reason == 'not_found' ? refresh() : refreshLive(trips: true)),
+    onOperator: (id, versions) {
+      if (isReady) _updates.operatorVersions(id, versions, catalog);
+    },
+    onMe: (hashes) {
+      if (!isReady || !_updates.me(hashes, catalog)) return;
+      // The first hashes, kept with the catalog for the next start.
+      if (fetchedAt case final at?) unawaited(store.writeCache(catalog.json, [for (final i in instances) i.json], at));
+    },
+  );
+
+  /// The catalog's changes as the topic stream tells them (rider-app#148).
+  late final _updates = CatalogUpdates(
+    api: api,
+    engine: engine,
+    clock: clock,
+    request: (level) => unawaited(_load(level)),
   );
 
   late final _loader = DataLoader(api: api, live: live, areas: areas, streams: _streams, clock: clock);
@@ -165,11 +183,20 @@ class AppState extends ChangeNotifier {
   /// start; the cached one is shown).
   DateTime? catalogAt;
 
-  /// The catalog (routes, timetables, calendars, follows, news) is read
-  /// again after this long, at the next poll or return to the app
+  /// Without the topic stream (no engine, or it does not connect), the
+  /// catalog (routes, timetables, calendars, follows, news) is read again
+  /// after this long, at the next poll or return to the app
   /// (rider-app#140); the rider's own changes, a push and pull-to-refresh
   /// read it at once.
   static const catalogMaxAge = Duration(minutes: 20);
+
+  /// With the topic stream, changes arrive as they happen and only the
+  /// changed rows are read (rider-app#148); the whole catalog is read
+  /// again only after this long, as a safety net: for what no event
+  /// reports (follows the engine does not hold, a post's time passing
+  /// until server#256, a lost notification) and for the service days of a
+  /// new month. The same age as the service days' ([serviceDaysMaxAge]).
+  static const catalogSafetyNet = Duration(hours: 6);
 
   /// Back in the app within this long of the last update: nothing is read
   /// (rider-app#141).
@@ -230,6 +257,12 @@ class AppState extends ChangeNotifier {
       catalog = Catalog(cached.catalog);
       instances = cached.instances.map(TripInstance.new).toList();
       fetchedAt = cached.fetchedAt;
+      // Recent and with its versions: brought up to date by the topic
+      // stream's first messages (deltas) instead of read whole.
+      if (_updates.canCatchUp(cached.catalog, catalogSafetyNet)) {
+        catalogAt = CatalogUpdates.loadedAt(cached.catalog);
+        _areasBuilt = cached.catalog['areas_key'] as String?;
+      }
     }
     if (!store.onboarded) {
       startup = StartupState.chooseLanguage;
@@ -265,11 +298,17 @@ class AppState extends ChangeNotifier {
     try {
       await api.ensureSignedIn();
       await _touchDevice(force: true);
-      await refresh();
+      // A catalog to catch up: the trips now, the catalog's changes when
+      // the stream tells them.
+      await (catalogAt == null ? refresh() : refreshLive(trips: true));
       // Nothing loaded and nothing cached: say so rather than showing an
       // empty home.
       startup = fetchedAt == null ? StartupState.offlineNoData : StartupState.ready;
       if (startup == StartupState.ready && store.pushOptedIn && !version.tooOld) _device.listen();
+      if (startup == StartupState.ready) {
+        _streams.update(catalog, instances);
+        _streams.open();
+      }
     } on UpdateRequiredException catch (e) {
       // Not the cache either: without a session nothing refreshes.
       _requireUpdate(e);
@@ -295,9 +334,10 @@ class AppState extends ChangeNotifier {
 
   Future<void> _touchDevice({bool force = false}) => _device.touch(platform: platform, language: language, now: clock(), force: force);
 
-  /// The app came back to the foreground: the open streams again, and the
-  /// live state unless it is from the last minute (rider-app#141); the
-  /// catalog too when it is old.
+  /// The app came back to the foreground: the topic stream again (its first
+  /// messages tell what changed in the catalog meanwhile), and the live
+  /// state unless it is from the last minute (rider-app#141); the whole
+  /// catalog only when it is old.
   Future<void> resumed() async {
     version.recheck();
     if (!isReady) return;
@@ -309,7 +349,7 @@ class AppState extends ChangeNotifier {
     await poll();
   }
 
-  /// The app went to the background: no open streams.
+  /// The app went to the background: no stream (FCM stays for alerts).
   void paused() => _streams.pause();
 
   /// Lays trip views from a stream over the known trips. An unknown trip
@@ -344,13 +384,17 @@ class AppState extends ChangeNotifier {
     return _load(trips ? RefreshLevel.trips : RefreshLevel.live);
   }
 
-  /// The periodic refresh while a screen is shown: the live state, and the
-  /// catalog when it is older than [catalogMaxAge] (or not loaded since the
+  /// The periodic refresh while a screen is shown: the live state; the
+  /// catalog's changes the stream told (or posts due to be asked again);
+  /// and the whole catalog when it is older than [catalogSafetyNet] while
+  /// the topic stream works, else [catalogMaxAge] (or not loaded since the
   /// start). Nothing while another refresh runs.
   Future<void> poll() {
     if (_queue.inflight case final running?) return running;
     final at = catalogAt, now = clock();
-    if (at == null || now.isBefore(at) || now.difference(at) >= catalogMaxAge) return refresh();
+    final maxAge = _streams.catalogSignals ? catalogSafetyNet : catalogMaxAge;
+    if (at == null || now.isBefore(at) || now.difference(at) >= maxAge) return refresh();
+    if (_updates.due(catalog)) return _load(RefreshLevel.delta);
     return refreshLive();
   }
 
@@ -373,26 +417,50 @@ class AppState extends ChangeNotifier {
       var catalogJson = catalog.json;
       final List<Json> rows;
       var fresh = true;
+      var deltaRead = false, deltaTrips = false;
+      if (what == RefreshLevel.delta) {
+        final r = await _updates.run(catalog);
+        if (generation != _generation) return;
+        if (r.full) {
+          what = RefreshLevel.catalog;
+        } else {
+          if (r.json case final json?) {
+            catalog = Catalog(json);
+            catalogJson = json;
+          }
+          deltaRead = r.read;
+          deltaTrips = r.trips;
+        }
+      }
       if (what == RefreshLevel.catalog) {
+        // The versions first: a change during the load comes again.
+        final versions = await _updates.beforeFullLoad(catalog);
+        final me = _updates.latestMe;
         final loaded = await _loader.load(catalog.json, current);
         if (generation != _generation) return;
-        catalog = loaded.catalog;
+        catalogJson = await _updates.afterFullLoad({...loaded.json, 'areas_key': loaded.areasKey}, versions, me);
+        if (generation != _generation) return;
+        catalog = Catalog(catalogJson);
         catalogAt = clock();
         _areasBuilt = loaded.areasKey;
-        catalogJson = loaded.json;
         rows = loaded.instances;
         // A route the engine no longer shows (gone) is read just now.
         if (loaded.unknown) _queue.again(RefreshLevel.trips);
       } else {
-        final loaded = await _loader.loadLive(catalog, current, trips: what == RefreshLevel.trips);
+        final loaded = await _loader.loadLive(
+          catalog,
+          current,
+          trips: what == RefreshLevel.trips || deltaTrips,
+        );
         if (generation != _generation) return;
         rows = loaded.instances;
-        fresh = loaded.fresh;
+        fresh = loaded.fresh || deltaRead;
         if (loaded.unknown) _queue.again(RefreshLevel.trips);
         // The engine no longer shows a route: access may be lost.
         if (loaded.gone) _queue.again(RefreshLevel.catalog);
       }
       instances = rows.map(TripInstance.new).toList();
+      if (isReady) _streams.update(catalog, instances);
       // Nothing was read (every route streamed, or none with live data),
       // or the engine did not answer for some trips and Supabase was read
       // a moment ago: their state is not new, nor is the network known to
@@ -487,6 +555,7 @@ class AppState extends ChangeNotifier {
     _erased = true;
     _generation++;
     _streams.clear();
+    _updates.clear();
     // A refresh asked for while the device was being deleted may still
     // run: the trips are forgotten after it.
     await _queue.inflight;
