@@ -1,5 +1,7 @@
 // The app's one topic stream (rider-app#148, server#253): which topics,
 // what each event reads, catalog versions and deltas, the safety net.
+import 'dart:async';
+
 import 'package:buspilot_rider/src/data/live_api.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
@@ -144,10 +146,16 @@ void main() {
     });
 
     test('one stream from the start: me, the route, the operator; versions stored with the catalog', () async {
+      final before = <String>[];
+      api.onCatalog = () => before
+        ..addAll(api.calls)
+        ..addAll(engine.calls);
       final state = await started();
       expect(engine.topicLists.single, ['me', 'route:$routeId', 'operator:$opId']);
-      // A new operator's versions: right after its first load.
-      expect(engine.calls, contains('versions:$opId'));
+      // Also a new operator's versions: read before the load, for every
+      // operator the device may see.
+      expect(before, containsAll(['operator ids', 'versions:$opId']));
+      expect(engine.calls.where((c) => c.startsWith('versions:')), hasLength(1));
       expect(held(state), {'timetable': 1, 'places': 1, 'posts': 1});
       expect(store.readCache()!.catalog['catalog_versions'], {
         opId: {'timetable': 1, 'places': 1, 'posts': 1},
@@ -301,9 +309,17 @@ void main() {
     test('a route topic gone: the catalog once, and the topic is left out until the app returns', () async {
       final state = await started();
       await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      engine.calls.clear();
       await send(const LiveStreamGone('route:$routeId', 'not_found'));
       expect(api.catalogCalls, 2);
-      expect(engine.topicLists.last, ['me', 'operator:$opId']);
+      // Only a dropped topic left the list: the stream goes on as it is.
+      expect(engine.topicLists, hasLength(1));
+      expect(engine.streams.last.hasListener, isTrue);
+      // Not asked of the engine either, and its 404 reads nothing more.
+      now = now.add(const Duration(seconds: 30));
+      await state.poll();
+      expect(engine.calls, isNot(contains('route:$routeId')));
+      expect(api.catalogCalls, 2);
       state.paused();
       expect(engine.streams.last.hasListener, isFalse);
       await state.resumed();
@@ -329,6 +345,7 @@ void main() {
     test('safety net: with the stream the catalog after 6 hours, without it after 20 minutes', () async {
       final state = await started();
       await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      await send(const LiveStreamOperator(opId, {'timetable': 1, 'places': 1, 'posts': 1}));
       now = now.add(const Duration(minutes: 21));
       await state.poll();
       expect(api.catalogCalls, 1);
@@ -346,11 +363,15 @@ void main() {
       state.dispose();
     });
 
-    test('tours: no once-a-minute read while the stream is connected', () async {
+    test('tours: no once-a-minute read while the stream is connected, every 10 minutes with tours', () async {
       final state = await started();
       final reads = api.liveTripCalls;
       await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
       now = now.add(const Duration(minutes: 2));
+      await state.poll();
+      expect(api.liveTripCalls, reads);
+      // No tours: not after 10 minutes either.
+      now = now.add(const Duration(minutes: 10));
       await state.poll();
       expect(api.liveTripCalls, reads);
       engine.streams.last.addError(const EngineUnavailable('down'));
@@ -421,6 +442,124 @@ void main() {
       expect(round.streamedRoutes, {routeId});
       expect(round.listed[routeId], {'b', 'c'});
       streams.clear();
+    });
+
+    test('tours while streaming: their planned stops are read every 10 minutes', () async {
+      api.liveTrips.add(liveTrip(id: _uuid(77), status: 'planned'));
+      final state = await started();
+      await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      final reads = api.liveTripCalls;
+      now = now.add(const Duration(minutes: 2));
+      await state.poll();
+      expect(api.liveTripCalls, reads);
+      now = now.add(const Duration(minutes: 9));
+      await state.poll();
+      expect(api.liveTripCalls, reads + 1);
+      state.dispose();
+    });
+
+    test('a trips request during a delta is not lost', () async {
+      final state = await started();
+      await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      final gate = Completer<void>();
+      api.changesGate = gate;
+      api.changes['$opId:posts'] = {'version': 2, 'reset': false, 'changed': {}, 'deleted': {}};
+      final trips = api.tripCalls;
+      // posts moved: a delta runs and waits; the trips are asked for
+      // meanwhile, then posts move again (a delta ranks above trips).
+      await send(const LiveStreamOperator(opId, {'timetable': 1, 'places': 1, 'posts': 2}));
+      final asked = state.refreshLive(trips: true);
+      api.changes['$opId:posts'] = {'version': 3, 'reset': false, 'changed': {}, 'deleted': {}};
+      await send(const LiveStreamOperator(opId, {'timetable': 1, 'places': 1, 'posts': 3}));
+      gate.complete();
+      await asked;
+      expect(api.tripCalls, trips + 1);
+      expect(held(state)['posts'], 3);
+      state.dispose();
+    });
+
+    test('a failing delta: the live state all the same, again later, the catalog after three failures', () async {
+      final state = await started();
+      await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      api.changesError = StateError('down');
+      engine.versions[opId] = {'timetable': 1, 'places': 1, 'posts': 2};
+      final live = engine.calls.length;
+      await send(const LiveStreamOperator(opId, {'timetable': 1, 'places': 1, 'posts': 2}));
+      expect(api.calls.where((c) => c.startsWith('changes:')), hasLength(1));
+      expect(engine.calls.length, greaterThanOrEqualTo(live));
+      expect(api.catalogCalls, 1);
+      // Within the minute: not again.
+      now = now.add(const Duration(seconds: 30));
+      await state.poll();
+      expect(api.calls.where((c) => c.startsWith('changes:')), hasLength(1));
+      now = now.add(const Duration(seconds: 31));
+      await state.poll();
+      expect(api.calls.where((c) => c.startsWith('changes:')), hasLength(2));
+      now = now.add(const Duration(minutes: 2, seconds: 1));
+      await state.poll();
+      expect(api.calls.where((c) => c.startsWith('changes:')), hasLength(3));
+      expect(api.catalogCalls, 2, reason: 'the third failure reads the catalog whole');
+      expect(held(state)['posts'], 2);
+      state.dispose();
+    });
+
+    test('the stream connected but no operator told its versions: the 20 minutes', () async {
+      final state = await started();
+      await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      now = now.add(const Duration(minutes: 21));
+      await state.poll();
+      expect(api.catalogCalls, 2);
+      state.dispose();
+    });
+
+    test('a route counts as streamed only once its topic delivered on this connection', () async {
+      final state = await started();
+      await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      engine.calls.clear();
+      now = now.add(const Duration(seconds: 30));
+      await state.poll();
+      expect(engine.calls, contains('route:$routeId'), reason: 'connected, but the route said nothing yet');
+      await send(LiveStreamData([tripView('i1', status: 'planned')], topic: 'route:$routeId'));
+      engine.calls.clear();
+      now = now.add(const Duration(seconds: 30));
+      await state.poll();
+      expect(engine.calls, isNot(contains('route:$routeId')));
+      // A new connection: again only after its first message for the route.
+      engine.streams.last.add(const LiveStreamEnd('shutdown'));
+      await settle();
+      await state.resumed();
+      await settle();
+      await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      engine.calls.clear();
+      now = now.add(const Duration(seconds: 30));
+      await state.poll();
+      expect(engine.calls, contains('route:$routeId'));
+      state.dispose();
+    });
+
+    test('an operator that joins during a load: the catalog once more, with its versions from before', () async {
+      api.hiddenFromOperatorIds = [opId];
+      final state = await started();
+      expect(api.catalogCalls, 2);
+      expect(held(state), {'timetable': 1, 'places': 1, 'posts': 1});
+      state.dispose();
+    });
+
+    test('hashes told only during a load are not taken as matching it', () async {
+      final state = await started();
+      final gate = Completer<void>();
+      api.catalogGate = gate;
+      final load = state.refresh();
+      await settle();
+      await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      gate.complete();
+      await load;
+      api.catalogGate = null;
+      expect(CatalogUpdates.heldMe(state.catalog.json), isEmpty);
+      await state.poll();
+      expect(api.catalogCalls, 3, reason: 'read again with the hashes known before it');
+      expect(CatalogUpdates.heldMe(state.catalog.json)!['access'], 'a1');
+      state.dispose();
     });
 
     test('without versions from the engine, the first ones the stream tells are taken after a load', () async {

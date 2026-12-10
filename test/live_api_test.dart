@@ -365,6 +365,77 @@ void main() {
         feed.pause();
       });
     });
+
+    test('two changes in a row: the delivering stream stays, the one that never delivered goes', () {
+      fakeAsync((async) {
+        final engine = FakeEngine();
+        final feed = feedOf(engine, [])
+          ..setTopics(const ['me'])
+          ..start();
+        async.flushMicrotasks();
+        engine.streams[0].add(const LiveStreamMe({'access': 'a'}));
+        async.flushMicrotasks();
+        feed.setTopics(const ['me', 'route:r1']);
+        async.flushMicrotasks();
+        feed.setTopics(const ['me', 'route:r1', 'route:r2']);
+        async.flushMicrotasks();
+        expect(engine.streams, hasLength(3));
+        expect(engine.streams[0].hasListener, isTrue, reason: 'still the one that delivers');
+        expect(engine.streams[1].hasListener, isFalse);
+        expect(engine.streams[2].hasListener, isTrue);
+        engine.streams[2].add(const LiveStreamMe({'access': 'a'}));
+        async.flushMicrotasks();
+        expect(engine.streams[0].hasListener, isFalse);
+        feed.pause();
+      });
+    });
+
+    test('429: waits at least as long as asked and longer each time; new topics do not skip the wait', () {
+      fakeAsync((async) {
+        final clock = async.getClock(DateTime.utc(2026, 11, 23));
+        final engine = FakeEngine()
+          ..error = const EngineUnavailable('too many', retryAfter: Duration(seconds: 30), status: 429);
+        final feed = TopicFeed(engine: engine, onEvent: (_) {}, clock: clock.now, random: _NoJitter())
+          ..setTopics(const ['me'])
+          ..start();
+        async.flushMicrotasks();
+        expect(feed.attempts, 1);
+        // Retry-After 30 s beats the first backoff (5 s); +10 % at most.
+        expect(feed.scheduled, const Duration(seconds: 33));
+        feed.setTopics(const ['me', 'route:r1']);
+        async.flushMicrotasks();
+        expect(feed.attempts, 1, reason: 'new topics wait too');
+        async.elapse(const Duration(seconds: 33));
+        expect(feed.attempts, 2);
+        expect(engine.topicLists.last, ['me', 'route:r1']);
+        // Backoff grows past Retry-After: 5, 10, 20, 40 s.
+        for (var i = 0; i < 2; i++) {
+          async.elapse(feed.scheduled!);
+        }
+        expect(feed.attempts, 4);
+        expect(feed.scheduled, const Duration(seconds: 44));
+        feed.pause();
+      });
+    });
+
+    test('a list that found no topic is tried again on return to the foreground', () {
+      fakeAsync((async) {
+        final engine = FakeEngine();
+        final feed = feedOf(engine, [])
+          ..setTopics(const ['me', 'route:r1'])
+          ..start();
+        async.flushMicrotasks();
+        engine.streams[0].add(const LiveStreamEnd('not_found'));
+        async.elapse(const Duration(minutes: 5));
+        expect(engine.streams, hasLength(1));
+        feed
+          ..pause()
+          ..start();
+        async.flushMicrotasks();
+        expect(engine.streams, hasLength(2));
+        feed.pause();
+      });
+    });
   });
 
   group('app state', () {

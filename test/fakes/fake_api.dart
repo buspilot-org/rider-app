@@ -501,6 +501,7 @@ class FakeApi implements BuspilotApi {
   @override
   Future<Json> fetchCatalog() async {
     catalogCalls++;
+    onCatalog?.call();
     await catalogGate?.future;
     _check();
     calls.add('catalog');
@@ -511,10 +512,21 @@ class FakeApi implements BuspilotApi {
   /// is not visible); without one, nothing changed since the version asked.
   final Map<String, Json?> changes = {};
 
+  /// Holds [catalogChanges] until completed.
+  Completer<void>? changesGate;
+
+  /// Thrown by [catalogChanges] (after counting the call).
+  Object? changesError;
+
+  /// Called when [fetchCatalog] reads (what was read before it).
+  void Function()? onCatalog;
+
   @override
   Future<Json?> catalogChanges({required String operatorId, required String part, required int since}) async {
     _check();
     calls.add('changes:$part:$since');
+    await changesGate?.future;
+    if (changesError case final e?) throw e;
     final key = '$operatorId:$part';
     if (changes.containsKey(key)) return changes[key];
     return {'version': since, 'reset': false, 'holidays': false, 'changed': {}, 'deleted': {}};
@@ -560,6 +572,20 @@ class FakeApi implements BuspilotApi {
   }
 
   int followCalls = 0;
+
+  /// Operators that join the catalog after [fetchOfficeOperatorIds] was
+  /// read (a join during a full load).
+  List<String> hiddenFromOperatorIds = [];
+
+  @override
+  Future<List<String>> fetchOfficeOperatorIds() async {
+    _check();
+    calls.add('operator ids');
+    return [
+      for (final o in (_serverCatalog()['operators'] as List).cast<Map>())
+        if (o['source'] != 'import' && !hiddenFromOperatorIds.contains(o['id'])) o['id'] as String,
+    ];
+  }
 
   @override
   Future<Json> fetchFollows() async {

@@ -33,6 +33,24 @@ void main() {
     expect(runs, [RefreshLevel.live, RefreshLevel.trips]);
   });
 
+  test('trips asked during a run are read with a delta that ranks above them', () async {
+    final runs = <(RefreshLevel, bool)>[];
+    final gate = Completer<void>();
+    late final RefreshQueue queue;
+    queue = RefreshQueue((level) async {
+      runs.add((level, queue.withTrips));
+      if (runs.length == 1) await gate.future;
+    });
+    final first = queue.request(RefreshLevel.live);
+    queue.request(RefreshLevel.trips);
+    queue.request(RefreshLevel.delta);
+    gate.complete();
+    await first;
+    expect(runs, [(RefreshLevel.live, false), (RefreshLevel.delta, true)]);
+    await queue.request(RefreshLevel.delta);
+    expect(runs.last, (RefreshLevel.delta, false));
+  });
+
   test('a failing run ends the queue and the next request runs', () async {
     final queue = RefreshQueue((level) async => throw StateError('x'));
     await expectLater(queue.request(RefreshLevel.live), throwsStateError);
