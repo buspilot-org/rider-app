@@ -24,9 +24,13 @@ class Catalog {
   ];
 
   late final List<Operator> operators = _list('operators').map(Operator.new).toList();
-  late final List<BusRoute> routes =
-      _list('routes').map(BusRoute.new).toList()
-        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+  /// By `sort_order`, then id: the same order whether the catalog
+  /// was read whole or changed rows were merged in (rider-app#148).
+  late final List<BusRoute> routes = _list('routes').map(BusRoute.new).toList()
+    ..sort((a, b) {
+      final c = a.sortOrder.compareTo(b.sortOrder);
+      return c != 0 ? c : a.id.compareTo(b.id);
+    });
   late final List<ServiceCalendar> calendars =
       _list('calendars').map(ServiceCalendar.new).toList();
   late final List<Membership> memberships =

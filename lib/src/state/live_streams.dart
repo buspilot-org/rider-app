@@ -1,39 +1,110 @@
-import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
 import '../data/live_api.dart';
 import '../data/models.dart';
-import 'live_feed.dart';
+import 'catalog_updates.dart';
+import 'topic_feed.dart';
+import 'topics.dart';
 
-/// The engine's live state: Live API streams while a route or trip screen
-/// is open, and the live state laid over the trips on every refresh. Part
-/// of `AppState` (rider-app#130). A route or trip whose stream delivers is
-/// not asked again by the periodic refresh (rider-app#140).
+/// The engine's live state: one topic stream per app while it is in the
+/// foreground (server#253, rider-app#148), and the live state laid over the
+/// trips on every refresh. Part of `AppState` (rider-app#130).
+///
+/// The stream carries the routes and trips on screen, then those the
+/// device follows, then its other routes (at most [maxViewTopics]), its
+/// operators' catalog versions and its own access (`me`). A route or trip
+/// whose topic delivers is not asked again by the periodic refresh
+/// (rider-app#140); what does not fit is.
 class LiveStreams {
-  LiveStreams({required this.engine, required this.clock, required this.onData, required this.onGone});
+  LiveStreams({
+    required this.engine,
+    required this.clock,
+    required this.onData,
+    required this.onGone,
+    this.onOperator,
+    this.onMe,
+    Random? random,
+  }) {
+    final engine = this.engine;
+    if (engine != null) {
+      _feed = TopicFeed(engine: engine, onEvent: _onEvent, clock: clock, onConnection: _delivered.clear, random: random);
+    }
+  }
 
   /// The engine's Live API (null: not configured).
   final EngineLive? engine;
   final DateTime Function() clock;
 
-  /// Trip views a stream delivered.
+  /// Trip views the stream delivered.
   final void Function(List<Json> views) onData;
 
-  /// A stream's target is not visible any more (`not_found`), or the trip
-  /// is over (`trip_ended`).
+  /// A route, trip or operator topic is not visible any more
+  /// (`not_found`), or the trip is over (`trip_ended`).
   final void Function(String reason) onGone;
 
-  final Map<LiveTarget, ({LiveFeed feed, int users})> _feeds = {};
+  /// An operator's catalog versions (on connecting, and when they move).
+  final void Function(String operatorId, Map<String, int> versions)? onOperator;
 
-  /// Targets whose stream is connected and delivers now.
-  final Set<LiveTarget> _connected = {};
+  /// The hashes of the device's own access, trips and follows.
+  final void Function(Map<String, String> hashes)? onMe;
 
-  /// Whether [target]'s stream is connected: its live state comes from the
-  /// stream, a refresh does not ask the engine for it.
-  bool streaming(LiveTarget target) => _connected.contains(target);
+  TopicFeed? _feed;
 
-  /// The trips a route stream listed last (every trip of the route, as the
+  /// The stream (for tests).
+  @visibleForTesting
+  TopicFeed? get feed => _feed;
+
+  /// Open watches (screens), one entry each, the newest last.
+  final List<LiveTarget> _screens = [];
+
+  /// The device's routes and trips besides the screens, by priority.
+  List<LiveTarget> _followed = const [];
+  List<String> _operators = const [];
+  TopicPlan _plan = TopicPlan.empty;
+
+  /// Topics the engine dropped (`gone`): not asked for again until the app
+  /// returns to the foreground.
+  final Set<String> _gone = {};
+
+  /// Started (signed in, data shown): the stream may open.
+  bool _open = false;
+
+  /// The topics of the stream now.
+  List<String> get topics => _plan.topics;
+
+  /// Whether the stream delivers now.
+  bool get connected => _feed?.connected ?? false;
+
+  /// Topics that delivered on the current connection.
+  final Set<String> _delivered = {};
+
+  /// Whether [target]'s topic delivered on the connected stream: its live
+  /// state comes from the stream, a refresh does not ask the engine for it.
+  /// Not before its first message (a new list is still connecting).
+  bool streaming(LiveTarget target) =>
+      connected && _plan.targets.contains(target) && !_gone.contains(target.topic) && _delivered.contains(target.topic);
+
+  /// Catalog changes reach the app through the stream: every operator
+  /// topic of the connection told its versions (the engine sends none while
+  /// it cannot load them), or the stream was opened less than
+  /// [connectGrace] ago (it is connecting, and its first messages will tell
+  /// what changed meanwhile).
+  bool get catalogSignals {
+    final feed = _feed;
+    if (feed == null || !_open) return false;
+    if (feed.connected &&
+        _plan.topics.every((t) => !t.startsWith('operator:') || _gone.contains(t) || _delivered.contains(t))) {
+      return true;
+    }
+    final at = feed.startedAt;
+    return feed.running && at != null && clock().difference(at) < connectGrace;
+  }
+
+  static const connectGrace = Duration(minutes: 1);
+
+  /// The trips a route topic listed last (every trip of the route, as the
   /// engine shows them), by route id.
   final Map<String, Set<String>> _streamListed = {};
 
@@ -51,90 +122,171 @@ class LiveStreams {
 
   bool get _inBackground => WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused;
 
-  /// Streams [target] from the engine while the returned watch is open
-  /// (a route or trip screen). Nothing without an engine.
+  /// Streams [target] while the returned watch is open (a route or trip
+  /// screen): it goes first on the stream. Nothing without an engine.
   LiveWatch watch(LiveTarget target) {
-    final engine = this.engine;
     if (engine == null) return LiveWatch._(() {});
-    final entry = _feeds[target];
-    if (entry != null) {
-      _feeds[target] = (feed: entry.feed, users: entry.users + 1);
-      if (!_inBackground) entry.feed.start();
-    } else {
-      late final LiveFeed feed;
-      feed = LiveFeed(
-        engine: engine,
-        target: target,
-        onData: (views) {
-          if (target.isRoute && identical(_feeds[target]?.feed, feed)) {
-            _streamListed[target.id] = {
-              for (final v in views)
-                if (v['id'] is String) v['id'] as String,
-            };
-          }
-          onData(views);
-        },
-        onConnected: (connected) {
-          if (!identical(_feeds[target]?.feed, feed)) return;
-          connected ? _connected.add(target) : _connected.remove(target);
-        },
-        onGone: (reason) {
-          // Not visible any more, or the trip is over: no stream until a
-          // screen opens it again (after a refresh shows it again).
-          if (identical(_feeds[target]?.feed, feed)) {
-            _feeds.remove(target);
-            _connected.remove(target);
-            _streamListed.remove(target.id);
-          }
-          onGone(reason);
-        },
-      );
-      _feeds[target] = (feed: feed, users: 1);
-      if (!_inBackground) feed.start();
-    }
+    _screens.add(target);
+    _replan();
     var open = true;
     return LiveWatch._(() {
       if (!open) return;
       open = false;
-      final e = _feeds[target];
-      if (e == null) return;
-      if (e.users <= 1) {
-        e.feed.stop();
-        _feeds.remove(target);
-        _connected.remove(target);
-        if (target.isRoute) _streamListed.remove(target.id);
-      } else {
-        _feeds[target] = (feed: e.feed, users: e.users - 1);
-      }
+      final i = _screens.lastIndexOf(target);
+      if (i >= 0) _screens.removeAt(i);
+      _replan();
     });
   }
 
-  /// Back in the foreground: the open streams again.
+  /// The device's routes, trips and operators changed (after a refresh).
+  void update(Catalog catalog, List<TripInstance> instances) {
+    if (engine == null) return;
+    _followed = followedTargets(catalog, instances);
+    // Imported operators have no versions: their topic would be gone.
+    _operators = CatalogUpdates.officeOperators(catalog.json);
+    _replan();
+  }
+
+  /// The routes and trips of [catalog] by priority, after the screens: the
+  /// routes of follows, live trips followed, live trips the routes do not
+  /// cover (tours), then the other routes. Not trips that are over, nor
+  /// imported routes (no live data).
+  static List<LiveTarget> followedTargets(Catalog catalog, List<TripInstance> instances) {
+    final routeIds = {for (final r in catalog.routes) r.id};
+    final followedRoutes = <String>{};
+    final followedTrips = <String>{};
+    for (final s in catalog.subscriptions) {
+      if (s.tripInstanceId case final id?) {
+        followedTrips.add(id);
+      } else if (s.stopId case final stopId?) {
+        for (final r in catalog.routesAt(stopId)) {
+          if (s.isTeam || s.coversRoute(r.id, catalog)) followedRoutes.add(r.id);
+        }
+      }
+    }
+    final over = {
+      for (final i in instances)
+        if (i.status == TripStatus.completed || i.status == TripStatus.cancelled) i.id,
+    };
+    final tours = [
+      for (final i in instances)
+        if (askedByTrip(i.json, routeIds) && !over.contains(i.id)) i.id,
+    ];
+    return [
+      for (final id in followedRoutes)
+        if (!isImportedId(id)) LiveTarget.route(id),
+      for (final id in followedTrips)
+        if (!over.contains(id) && tours.contains(id)) LiveTarget.trip(id),
+      for (final id in tours) LiveTarget.trip(id),
+      for (final r in catalog.routes)
+        if (!isImportedId(r.id)) LiveTarget.route(r.id),
+    ];
+  }
+
+  void _replan() {
+    final plan = planTopics(
+      targets: [..._screens.reversed, ..._followed],
+      operators: _operators,
+      skip: _gone,
+    );
+    final changed = !plan.sameAs(_plan);
+    _plan = plan;
+    if (!changed) return;
+    final routes = {for (final t in plan.targets) if (t.isRoute) t.id};
+    _streamListed.removeWhere((id, _) => !routes.contains(id));
+    final feed = _feed;
+    if (feed == null) return;
+    // Only topics the engine already dropped left the list: the stream
+    // goes on as it is.
+    final live = [
+      for (final t in feed.topics)
+        if (!_gone.contains(t)) t,
+    ];
+    if (live.length == plan.topics.length && live.toSet().containsAll(plan.topics)) return;
+    feed.setTopics(plan.topics);
+  }
+
+  /// Signed in and showing data: the stream opens (in the foreground).
+  void open() {
+    _open = true;
+    if (!_inBackground) _feed?.start();
+  }
+
+  /// Back in the foreground: the stream again, with the topics the engine
+  /// dropped asked once more.
   void resume() {
-    for (final f in _feeds.values) {
-      f.feed.start();
-    }
+    if (!_open) return;
+    _gone.clear();
+    _replan();
+    _feed?.start();
   }
 
-  /// In the background: no open streams.
-  void pause() {
-    for (final f in _feeds.values) {
-      f.feed.pause();
-    }
-  }
+  /// In the background: no stream (FCM stays for alerts).
+  void pause() => _feed?.pause();
 
-  /// Closes every stream and forgets the stream views and unknown trips
+  /// Closes the stream and forgets the stream views and unknown trips
   /// ("delete my data", dispose).
   void clear() {
-    for (final f in _feeds.values) {
-      f.feed.stop();
-    }
-    _feeds.clear();
-    _connected.clear();
+    _open = false;
+    _feed?.pause();
+    _feed?.setTopics(const []);
+    _screens.clear();
+    _followed = const [];
+    _operators = const [];
+    _plan = TopicPlan.empty;
+    _gone.clear();
     _streamListed.clear();
     _goneRoutes.clear();
     _streamViews.clear();
     _unknownTrips.clear();
+  }
+
+  void _onEvent(LiveStreamEvent event) {
+    switch (event) {
+      case LiveStreamData(:final trips, :final topic, :final partial, :final removed):
+        if (topic != null) _delivered.add(topic);
+        if (topic != null && topic.startsWith('route:')) {
+          final routeId = _routeOf(topic);
+          if (routeId != null) {
+            final ids = {
+              for (final v in trips)
+                if (v['id'] is String) v['id'] as String,
+            };
+            // A partial message has only the trips that changed, and those
+            // that left the view (server#224).
+            _streamListed[routeId] = partial ? ({...?_streamListed[routeId], ...ids}..removeAll(removed)) : ids;
+          }
+        }
+        onData(trips);
+      case LiveStreamOperator(:final operatorId, :final versions):
+        _delivered.add('operator:${operatorId.toLowerCase()}');
+        onOperator?.call(operatorId, versions);
+      case LiveStreamMe(:final hashes):
+        onMe?.call(hashes);
+      case LiveStreamGone(:final topic, :final reason):
+        // Not visible any more, or the trip is over: dropped from the
+        // stream; the catalog (or the trips) are read again.
+        _gone.add(topic);
+        final routeId = _routeOf(topic);
+        if (routeId != null) {
+          _streamListed.remove(routeId);
+          // Its 404 on the live poll must not read the catalog once more.
+          _goneRoutes.add(routeId);
+        }
+        onGone(reason);
+      case LiveStreamEnd(:final reason):
+        onGone(reason);
+      case LiveStreamRetry():
+        break;
+    }
+  }
+
+  /// The route id of a `route:` topic on the stream.
+  String? _routeOf(String topic) {
+    for (final t in _plan.targets) {
+      if (t.isRoute && t.topic == topic) return t.id;
+    }
+    return null;
   }
 
   /// The latest trip views from streams, so a refresh that read the engine
@@ -208,7 +360,11 @@ class LiveStreams {
 
     await Future.wait([
       for (final id in routes)
-        if (streaming(LiveTarget.route(id)))
+        // Dropped by the stream (`gone`): not visible to the engine, so not
+        // asked; Supabase decides until the catalog says otherwise.
+        if (_gone.contains(LiveTarget.route(id).topic))
+          Future(() => round.failedRoutes.add(id))
+        else if (streaming(LiveTarget.route(id)))
           Future(() {
             round.streamedRoutes.add(id);
             round.listed[id] = _streamListed[id] ?? const {};

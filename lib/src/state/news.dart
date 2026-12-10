@@ -23,12 +23,14 @@ class News {
     onChanged();
   }
 
-  /// Posts to show: newest first, without hidden categories.
+  /// Posts to show: newest first, without hidden categories and without
+  /// posts that expired since they were loaded.
   List<Post> get shownPosts {
     final hidden = hiddenCategories;
+    final now = clock();
     return [
       for (final p in catalog().posts)
-        if (!hidden.contains(p.category)) p,
+        if (!hidden.contains(p.category) && p.shownAt(now)) p,
     ];
   }
 

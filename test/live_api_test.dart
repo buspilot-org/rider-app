@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:buspilot_rider/src/data/live_api.dart';
 import 'package:buspilot_rider/src/data/models.dart';
-import 'package:buspilot_rider/src/state/live_feed.dart';
+import 'package:buspilot_rider/src/state/topic_feed.dart';
 import 'package:buspilot_rider/src/ui/route_screen.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,6 +66,34 @@ void main() {
       expect((events[3] as LiveStreamEnd).reason, 'token_expired');
     });
 
+    test('topic events: operator, me, gone, a partial route', () async {
+      final lines = Stream.fromIterable([
+        'event: operator',
+        'data: ${jsonEncode({'topic': 'operator:ABC', 'v': 1, 'versions': {'timetable': 3, 'places': 1, 'posts': 7}})}',
+        '',
+        'event: me',
+        'data: ${jsonEncode({'topic': 'me', 'v': 1, 'access': 'a1', 'trips': 't1', 'follows': 'f1', 'changed': ['access']})}',
+        '',
+        'event: route',
+        'data: ${jsonEncode({'topic': 'route:R1', 'v': 1, 'partial': true, 'removed': ['t9'], 'trips': [tripView('t1')]})}',
+        '',
+        'event: gone',
+        'data: {"topic": "trip:t2", "reason": "trip_ended"}',
+        '',
+      ]);
+      final events = await parseServerSentEvents(lines).toList();
+      final op = events[0] as LiveStreamOperator;
+      expect(op.operatorId, 'abc');
+      expect(op.versions, {'timetable': 3, 'places': 1, 'posts': 7});
+      expect((events[1] as LiveStreamMe).hashes, {'access': 'a1', 'trips': 't1', 'follows': 'f1'});
+      final route = events[2] as LiveStreamData;
+      expect(route.topic, 'route:r1');
+      expect(route.partial, isTrue);
+      expect(route.removed, ['t9']);
+      final gone = events[3] as LiveStreamGone;
+      expect((gone.topic, gone.reason), ('trip:t2', 'trip_ended'));
+    });
+
     test('a newer format version is skipped', () async {
       final events = await parseServerSentEvents(
         Stream.fromIterable(['event: route', 'data: {"v": 2, "trips": []}', '']),
@@ -117,7 +146,7 @@ void main() {
         return respond.future;
       });
       final engine = HttpEngineLive(baseUrl: 'http://engine.test', token: ({bool force = false}) async => 'tok', client: client);
-      final sub = engine.stream(const LiveTarget.route('r1')).listen((_) {});
+      final sub = engine.topicStream(const ['me']).listen((_) {});
       await sent.future;
       await sub.cancel();
       final body = StreamController<List<int>>(onCancel: () => bodyCancelled = true);
@@ -138,10 +167,42 @@ void main() {
         client: MockClient((_) async => http.Response('', 401)),
       );
       await expectLater(
-        engine.stream(const LiveTarget.trip('t1'), freshToken: true).toList(),
+        engine.topicStream(const ['me'], freshToken: true).toList(),
         throwsA(isA<EngineUnavailable>().having((e) => e.unauthorized, 'unauthorized', isTrue)),
       );
       expect(forced, [true]);
+    });
+
+    test('the topic list is one encoded parameter; catalog versions by operator', () async {
+      final seen = <Uri>[];
+      final client = MockClient((req) async {
+        seen.add(req.url);
+        if (req.url.path.endsWith('/catalog-versions')) {
+          return http.Response(
+            jsonEncode({
+              'v': 1,
+              'operators': {
+                'op-1': {'timetable': 2, 'places': 0, 'posts': 5},
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('', 404);
+      });
+      final engine = HttpEngineLive(baseUrl: 'http://engine.test', token: ({bool force = false}) async => 'tok', client: client);
+      final events = await engine.topicStream(const ['me', 'operator:op-1', 'route:r1']).toList();
+      expect(seen.single.path, '/v1/live/stream');
+      expect(seen.single.query, 'topics=me%2Coperator%3Aop-1%2Croute%3Ar1');
+      expect(seen.single.queryParameters['topics'], 'me,operator:op-1,route:r1');
+      // No topic visible: a 404, not a stream.
+      expect((events.single as LiveStreamEnd).reason, 'not_found');
+
+      final versions = await engine.catalogVersions(const ['OP-2', 'op-1']);
+      expect(seen.last.queryParameters['operators'], 'op-1,op-2');
+      expect(versions, {
+        'op-1': {'timetable': 2, 'places': 0, 'posts': 5},
+      });
     });
 
     test('not signed in: no request', () async {
@@ -198,68 +259,181 @@ void main() {
     });
   });
 
-  group('feed', () {
-    test('reconnects after token_expired and a dropped connection, stops on not_found', () {
+  group('topic feed', () {
+    TopicFeed feedOf(FakeEngine engine, List<LiveStreamEvent> got) =>
+        TopicFeed(engine: engine, onEvent: got.add, clock: DateTime.now, random: _NoJitter());
+
+    test('reconnects after token_expired and a dropped connection; not_found waits for other topics', () {
       fakeAsync((async) {
         final engine = FakeEngine();
-        final data = <List<Json>>[];
-        final gone = <String>[];
-        final feed = LiveFeed(
-          engine: engine,
-          target: const LiveTarget.route('r1'),
-          onData: data.add,
-          onGone: gone.add,
-        )..start();
+        final got = <LiveStreamEvent>[];
+        final feed = feedOf(engine, got)
+          ..setTopics(const ['me', 'route:r1'])
+          ..start();
         async.flushMicrotasks();
         expect(engine.streams, hasLength(1));
-        engine.streams[0].add(LiveStreamData([tripView('t1')]));
+        engine.streams[0].add(LiveStreamData([tripView('t1')], topic: 'route:r1'));
+        async.flushMicrotasks();
+        expect(feed.connected, isTrue);
         engine.streams[0].add(const LiveStreamEnd('token_expired'));
         async.elapse(const Duration(seconds: 1));
-        expect(data, hasLength(1));
+        expect(got, hasLength(1));
         expect(engine.streams, hasLength(2));
         // The reconnect refreshes the session first.
         expect(engine.freshTokens, [false, true]);
 
         // Dropped without an end event: after the retry delay.
         engine.streams[1].add(const LiveStreamRetry(Duration(seconds: 3)));
-        engine.streams[1].add(LiveStreamData([tripView('t1')]));
+        engine.streams[1].add(const LiveStreamMe({'access': 'a'}));
         engine.streams[1].close();
         async.elapse(const Duration(seconds: 2));
         expect(engine.streams, hasLength(2));
         async.elapse(const Duration(seconds: 1));
         expect(engine.streams, hasLength(3));
 
+        // No topic visible: told once, then quiet until the list changes.
         engine.streams[2].add(const LiveStreamEnd('not_found'));
         async.elapse(const Duration(minutes: 5));
-        expect(gone, ['not_found']);
+        expect(got.last, isA<LiveStreamEnd>());
         expect(engine.streams, hasLength(3));
-        expect(feed.running, isFalse);
+        feed.setTopics(const ['me']);
+        async.flushMicrotasks();
+        expect(engine.streams, hasLength(4));
+        feed.pause();
       });
     });
 
-    test('errors back off, pause closes the stream', () {
+    test('errors back off with jitter, up to a few minutes; pause closes the stream', () {
       fakeAsync((async) {
         final engine = FakeEngine()..error = const EngineUnavailable('down');
-        final feed = LiveFeed(engine: engine, target: const LiveTarget.trip('t1'), onData: (_) {}, onGone: (_) {})
+        final feed = TopicFeed(engine: engine, onEvent: (_) {}, clock: DateTime.now, random: _MaxJitter())
+          ..setTopics(const ['me'])
           ..start();
-        async.elapse(const Duration(seconds: 1));
+        async.flushMicrotasks();
         expect(feed.attempts, 1);
-        async.elapse(const Duration(seconds: 5));
+        // 5 s, +20 %.
+        expect(feed.scheduled, const Duration(seconds: 6));
+        async.elapse(const Duration(seconds: 6));
         expect(feed.attempts, 2);
-        async.elapse(const Duration(seconds: 8));
-        expect(feed.attempts, 2); // 10 s now
-        async.elapse(const Duration(seconds: 1));
-        expect(feed.attempts, 3);
+        expect(feed.scheduled, const Duration(seconds: 12));
+        for (var i = 0; i < 10; i++) {
+          async.elapse(feed.scheduled!);
+        }
+        expect(feed.scheduled, TopicFeed.maxBackoff * 1.2);
+        final attempts = feed.attempts;
         feed.pause();
-        async.elapse(const Duration(minutes: 5));
-        expect(feed.attempts, 3);
+        async.elapse(const Duration(minutes: 10));
+        expect(feed.attempts, attempts);
         engine.error = null;
         feed.start();
         async.flushMicrotasks();
-        expect(feed.attempts, 4);
+        expect(feed.attempts, attempts + 1);
         expect(engine.streams.last.hasListener, isTrue);
         feed.pause();
         expect(engine.streams.last.hasListener, isFalse);
+      });
+    });
+
+    test('new topics: the new stream opens, the old one closes once the new one delivers', () {
+      fakeAsync((async) {
+        final engine = FakeEngine();
+        final got = <LiveStreamEvent>[];
+        final feed = feedOf(engine, got)
+          ..setTopics(const ['me', 'route:r1'])
+          ..start();
+        async.flushMicrotasks();
+        engine.streams[0].add(const LiveStreamMe({'access': 'a'}));
+        async.flushMicrotasks();
+        // The same topics in another order: no new stream.
+        feed.setTopics(const ['route:r1', 'me']);
+        expect(engine.streams, hasLength(1));
+
+        feed.setTopics(const ['me', 'route:r1', 'route:r2']);
+        async.flushMicrotasks();
+        expect(engine.streams, hasLength(2));
+        expect(engine.topicLists.last, ['me', 'route:r1', 'route:r2']);
+        // Until the new one delivers, the old one stays and its data counts.
+        expect(engine.streams[0].hasListener, isTrue);
+        engine.streams[0].add(LiveStreamData([tripView('t1')], topic: 'route:r1'));
+        async.flushMicrotasks();
+        expect(got, hasLength(2));
+        engine.streams[1].add(const LiveStreamMe({'access': 'a'}));
+        async.flushMicrotasks();
+        expect(engine.streams[0].hasListener, isFalse);
+        expect(engine.streams[1].hasListener, isTrue);
+        expect(feed.connected, isTrue);
+        feed.pause();
+      });
+    });
+
+    test('two changes in a row: the delivering stream stays, the one that never delivered goes', () {
+      fakeAsync((async) {
+        final engine = FakeEngine();
+        final feed = feedOf(engine, [])
+          ..setTopics(const ['me'])
+          ..start();
+        async.flushMicrotasks();
+        engine.streams[0].add(const LiveStreamMe({'access': 'a'}));
+        async.flushMicrotasks();
+        feed.setTopics(const ['me', 'route:r1']);
+        async.flushMicrotasks();
+        feed.setTopics(const ['me', 'route:r1', 'route:r2']);
+        async.flushMicrotasks();
+        expect(engine.streams, hasLength(3));
+        expect(engine.streams[0].hasListener, isTrue, reason: 'still the one that delivers');
+        expect(engine.streams[1].hasListener, isFalse);
+        expect(engine.streams[2].hasListener, isTrue);
+        engine.streams[2].add(const LiveStreamMe({'access': 'a'}));
+        async.flushMicrotasks();
+        expect(engine.streams[0].hasListener, isFalse);
+        feed.pause();
+      });
+    });
+
+    test('429: waits at least as long as asked and longer each time; new topics do not skip the wait', () {
+      fakeAsync((async) {
+        final clock = async.getClock(DateTime.utc(2026, 11, 23));
+        final engine = FakeEngine()
+          ..error = const EngineUnavailable('too many', retryAfter: Duration(seconds: 30), status: 429);
+        final feed = TopicFeed(engine: engine, onEvent: (_) {}, clock: clock.now, random: _NoJitter())
+          ..setTopics(const ['me'])
+          ..start();
+        async.flushMicrotasks();
+        expect(feed.attempts, 1);
+        // Retry-After 30 s beats the first backoff (5 s); +10 % at most.
+        expect(feed.scheduled, const Duration(seconds: 33));
+        feed.setTopics(const ['me', 'route:r1']);
+        async.flushMicrotasks();
+        expect(feed.attempts, 1, reason: 'new topics wait too');
+        async.elapse(const Duration(seconds: 33));
+        expect(feed.attempts, 2);
+        expect(engine.topicLists.last, ['me', 'route:r1']);
+        // Backoff grows past Retry-After: 5, 10, 20, 40 s.
+        for (var i = 0; i < 2; i++) {
+          async.elapse(feed.scheduled!);
+        }
+        expect(feed.attempts, 4);
+        expect(feed.scheduled, const Duration(seconds: 44));
+        feed.pause();
+      });
+    });
+
+    test('a list that found no topic is tried again on return to the foreground', () {
+      fakeAsync((async) {
+        final engine = FakeEngine();
+        final feed = feedOf(engine, [])
+          ..setTopics(const ['me', 'route:r1'])
+          ..start();
+        async.flushMicrotasks();
+        engine.streams[0].add(const LiveStreamEnd('not_found'));
+        async.elapse(const Duration(minutes: 5));
+        expect(engine.streams, hasLength(1));
+        feed
+          ..pause()
+          ..start();
+        async.flushMicrotasks();
+        expect(engine.streams, hasLength(2));
+        feed.pause();
       });
     });
   });
@@ -288,13 +462,17 @@ void main() {
       expect(state.instances.single.live, isNull);
     });
 
-    testWidgets('the route screen streams while open; an unknown trip refreshes', (tester) async {
+    testWidgets('one stream with the routes of the device; an unknown trip refreshes', (tester) async {
       final api = FakeApi(joined: true, instances: [_instance('i1', tripId: trip0730)]);
       final engine = FakeEngine()..routes[routeId] = [tripView('i1')];
       final state = await pumpApp(tester, api: api, engine: engine);
+      // The app's one stream, from the start: its own data, its route and
+      // its operator.
+      expect(engine.topicLists.single, ['me', 'route:$routeId', 'operator:$opId']);
       await tester.tap(find.text('Morning route A'));
       await tester.pumpAndSettle();
-      expect(engine.calls, contains('stream:/v1/live/routes/$routeId'));
+      // The route is on the stream already: no other.
+      expect(engine.streams, hasLength(1));
       final stream = engine.streams.single;
 
       final catalogCalls = api.catalogCalls;
@@ -303,7 +481,7 @@ void main() {
       stream.add(LiveStreamData([
         tripView('i1', states: {1: 'departed', 2: 'arrived'}),
         tripView('i-new'),
-      ]));
+      ], topic: 'route:$routeId'));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
       expect(state.instances.single.eventAt(2)!.state, StopState.arrived);
@@ -315,7 +493,7 @@ void main() {
       // A refresh that read the engine before a stream update keeps the
       // update; one that cannot reach the engine keeps the stream's state.
       engine.routes[routeId] = [tripView('i1', states: {1: 'departed'})];
-      stream.add(LiveStreamData([tripView('i1', states: {1: 'departed', 2: 'departed', 3: 'arrived'})]));
+      stream.add(LiveStreamData([tripView('i1', states: {1: 'departed', 2: 'departed', 3: 'arrived'})], topic: 'route:$routeId'));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       engine.error = const EngineUnavailable('down');
       await tester.runAsync(state.refresh);
@@ -323,10 +501,13 @@ void main() {
       expect(state.instances.single.live, isNotNull);
       engine.error = null;
 
-      // Closing the screen closes the stream.
+      // Closing the screen leaves the app's stream as it is.
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(stream.hasListener, isFalse);
+      expect(stream.hasListener, isTrue);
+      expect(engine.streams, hasLength(1));
+      state.paused();
+      expect(stream.hasListener, isFalse, reason: 'closed in the background');
     });
   });
 }
@@ -344,4 +525,20 @@ class _GateClient extends http.BaseClient {
     }
     return onSend(request);
   }
+}
+
+/// No jitter: the middle of the range, every delay as the rule says.
+class _NoJitter implements Random {
+  @override
+  double nextDouble() => 0.5;
+  @override
+  int nextInt(int max) => 0;
+  @override
+  bool nextBool() => false;
+}
+
+/// The most jitter: every delay 20 % longer.
+class _MaxJitter extends _NoJitter {
+  @override
+  double nextDouble() => 1.0;
 }

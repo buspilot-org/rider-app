@@ -211,6 +211,16 @@ class SupabaseApi implements BuspilotApi {
       e.code == '401' || (e.code?.startsWith('PGRST30') ?? false) || e.code == '42501';
 
   @override
+  Future<List<String>> fetchOfficeOperatorIds() => _run(() async {
+    // Filtered here: `source` may be null (an SQL `<>` drops those rows).
+    final rows = await client.from('operator').select('id,source');
+    return [
+      for (final r in rows)
+        if (r['source'] != 'import') r['id'] as String,
+    ];
+  });
+
+  @override
   Future<Json> fetchCatalog() => _run(() async {
     final results = await Future.wait<List<dynamic>>([
       // Routes of joined operators and followed routes only; reading `route`
@@ -218,18 +228,13 @@ class SupabaseApi implements BuspilotApi {
       // a link is still read from `route` by id.
       client
           .rpc('my_routes')
-          .select(
-            'id,operator_id,name,short_name,color,text_color,visibility,sort_order,'
-            'trip_pattern(id,name,shape_id,direction,'
-            'pattern_stop(stop_sequence,stop_id,arrival_offset,departure_offset,stop(name)),'
-            'trip(id,start_time,service_calendar_id,headsign))',
-          ),
+          .select(_routeColumns),
       client.from('audience_route').select('route_id,can_see_map'),
       client
           .from('membership')
           .select('id,operator_id,audience_id,revoked_at,audience(name)')
           .eq('device_id', _uid),
-      client.from('subscription').select(_subscriptionColumns).eq('device_id', _uid),
+      _subscriptions(),
       // Public routes added from a link (they can be removed again).
       // A server without the table (before server#65) must not break home.
       client
@@ -244,22 +249,7 @@ class SupabaseApi implements BuspilotApi {
               return const [];
             },
           ),
-      // Follows that ended or were narrowed (server#73), until closed.
-      client
-          .from(_noticeTable)
-          // All columns: names and a nearby stop where the server has them.
-          .select()
-          .eq('device_id', _uid)
-          .isFilter('read_at', null)
-          .order('created_at')
-          .then<List<dynamic>>(
-            (rows) => rows,
-            onError: (Object e) {
-              if (e is! PostgrestException) throw e;
-              debugPrint('Follow notices not read: ${e.message}');
-              return const [];
-            },
-          ),
+      _followNotices(),
     ]);
     final routes = results[0];
     final members = {
@@ -285,25 +275,19 @@ class SupabaseApi implements BuspilotApi {
           ? none
           : client
                 .from('operator')
-                .select(
-                  'id,name,timezone,languages,branding,default_visibility,source,'
-                  'operator_link(id,label,url,sort_order)',
-                )
+                .select(_operatorColumns)
                 .inFilter('id', operatorIds),
       operatorIds.isEmpty
           ? none
           : client
                 .from('service_calendar')
-                .select(
-                  'id,operator_id,name,weekdays,start_date,end_date,skip_national_holidays,'
-                  'calendar_exception(start_date,end_date,type,reason)',
-                )
+                .select(_calendarColumns)
                 .inFilter('operator_id', operatorIds),
       filters.isEmpty
           ? none
           : client
                 .from('post')
-                .select('id,operator_id,route_id,category,title,body,published_at')
+                .select(_postColumns)
                 .or(filters.join(','))
                 .order('published_at', ascending: false)
                 .limit(100),
@@ -320,6 +304,58 @@ class SupabaseApi implements BuspilotApi {
       'follow_notices': results[5],
       'posts': more[2],
     };
+  });
+
+  Future<List<dynamic>> _subscriptions() =>
+      client.from('subscription').select(_subscriptionColumns).eq('device_id', _uid);
+
+  /// Follows that ended or were narrowed (server#73), until closed.
+  Future<List<dynamic>> _followNotices() => client
+      .from(_noticeTable)
+      // All columns: names and a nearby stop where the server has them.
+      .select()
+      .eq('device_id', _uid)
+      .isFilter('read_at', null)
+      .order('created_at')
+      .then<List<dynamic>>(
+        (rows) => rows,
+        onError: (Object e) {
+          if (e is! PostgrestException) throw e;
+          debugPrint('Follow notices not read: ${e.message}');
+          return const [];
+        },
+      );
+
+  @override
+  Future<Json> fetchFollows() => _run(() async {
+    final results = await Future.wait([_subscriptions(), _followNotices()]);
+    return {'subscriptions': results[0], 'follow_notices': results[1]};
+  });
+
+  @override
+  Future<Json?> catalogChanges({required String operatorId, required String part, required int since}) => _run(() async {
+    final json = await client.rpc<dynamic>(
+      'catalog_changes',
+      params: {'p_operator': operatorId, 'p_part': part, 'p_since': since},
+    );
+    return json is Map ? json.cast<String, dynamic>() : null;
+  });
+
+  @override
+  Future<List<Json>> fetchCatalogRows(CatalogRows rows, List<String> ids) => _run(() async {
+    if (ids.isEmpty) return const <Json>[];
+    final List<Map<String, dynamic>> out = switch (rows) {
+      CatalogRows.routes => await client.rpc('my_routes').inFilter('id', ids).select(_routeColumns),
+      CatalogRows.patterns => await client.from('trip_pattern').select('route_id,$_patternColumns').inFilter('id', ids),
+      CatalogRows.patternStops =>
+        await client.from('pattern_stop').select('pattern_id,$_patternStopColumns').inFilter('pattern_id', ids),
+      CatalogRows.trips => await client.from('trip').select('pattern_id,$_tripColumns').inFilter('id', ids),
+      CatalogRows.stops => await client.from('stop').select('id,name').inFilter('id', ids),
+      CatalogRows.operators => await client.from('operator').select(_operatorColumns).inFilter('id', ids),
+      CatalogRows.calendars => await client.from('service_calendar').select(_calendarColumns).inFilter('operator_id', ids),
+      CatalogRows.posts => await client.from('post').select(_postColumns).inFilter('id', ids),
+    };
+    return [for (final r in out) r.cast<String, dynamic>()];
   });
 
   @override
@@ -561,6 +597,24 @@ class SupabaseApi implements BuspilotApi {
     }
   });
 }
+
+/// The columns of the catalog's reads ([SupabaseApi.fetchCatalog]), shared
+/// with the reads of changed rows ([SupabaseApi.fetchCatalogRows]), so a
+/// changed row looks as it would after a full load.
+const _patternStopColumns = 'stop_sequence,stop_id,arrival_offset,departure_offset,stop(name)';
+const _tripColumns = 'id,start_time,service_calendar_id,headsign';
+const _patternColumns = 'id,name,shape_id,direction,pattern_stop($_patternStopColumns),trip($_tripColumns)';
+const _routeColumns =
+    'id,operator_id,name,short_name,color,text_color,visibility,sort_order,trip_pattern($_patternColumns)';
+const _operatorColumns =
+    'id,name,timezone,languages,branding,default_visibility,source,operator_link(id,label,url,sort_order)';
+// Exception ids too: a changed exception is found in its calendar.
+const _calendarColumns =
+    'id,operator_id,name,weekdays,start_date,end_date,skip_national_holidays,'
+    'calendar_exception(id,start_date,end_date,type,reason)';
+// expires_at: the app hides an expired post itself (time passing is not a
+// change the server reports, server#256).
+const _postColumns = 'id,operator_id,route_id,category,title,body,published_at,expires_at';
 
 /// The follow columns (server#73), with the chosen routes.
 const _subscriptionColumns =

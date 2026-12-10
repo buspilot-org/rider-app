@@ -501,9 +501,103 @@ class FakeApi implements BuspilotApi {
   @override
   Future<Json> fetchCatalog() async {
     catalogCalls++;
+    onCatalog?.call();
     await catalogGate?.future;
     _check();
     calls.add('catalog');
+    return _serverCatalog();
+  }
+
+  /// Answers of rpc/catalog_changes by `operator:part` (null: the operator
+  /// is not visible); without one, nothing changed since the version asked.
+  final Map<String, Json?> changes = {};
+
+  /// Holds [catalogChanges] until completed.
+  Completer<void>? changesGate;
+
+  /// Thrown by [catalogChanges] (after counting the call).
+  Object? changesError;
+
+  /// Called when [fetchCatalog] reads (what was read before it).
+  void Function()? onCatalog;
+
+  @override
+  Future<Json?> catalogChanges({required String operatorId, required String part, required int since}) async {
+    _check();
+    calls.add('changes:$part:$since');
+    await changesGate?.future;
+    if (changesError case final e?) throw e;
+    final key = '$operatorId:$part';
+    if (changes.containsKey(key)) return changes[key];
+    return {'version': since, 'reset': false, 'holidays': false, 'changed': {}, 'deleted': {}};
+  }
+
+  /// The ids of each read of changed rows ([fetchCatalogRows]).
+  final rowReads = <(CatalogRows, List<String>)>[];
+
+  @override
+  Future<List<Json>> fetchCatalogRows(CatalogRows rows, List<String> ids) async {
+    _check();
+    rowReads.add((rows, List.of(ids)));
+    calls.add('rows:${rows.name}:${ids.length}');
+    final json = _serverCatalog();
+    List<Json> list(Object? v) => [for (final e in v as List? ?? const []) (e as Map).cast<String, dynamic>()];
+    final routes = list(json['routes']);
+    final patterns = [
+      for (final r in routes)
+        for (final p in list(r['trip_pattern'])) {...p, 'route_id': r['id']},
+    ];
+    return switch (rows) {
+      CatalogRows.routes => [for (final r in routes) if (ids.contains(r['id'])) r],
+      CatalogRows.patterns => [for (final p in patterns) if (ids.contains(p['id'])) p],
+      CatalogRows.patternStops => [
+        for (final p in patterns)
+          if (ids.contains(p['id']))
+            for (final s in list(p['pattern_stop'])) {...s, 'pattern_id': p['id']},
+      ],
+      CatalogRows.trips => [
+        for (final p in patterns)
+          for (final t in list(p['trip']))
+            if (ids.contains(t['id'])) {...t, 'pattern_id': p['id']},
+      ],
+      CatalogRows.stops => {
+        for (final p in patterns)
+          for (final s in list(p['pattern_stop']))
+            if (ids.contains(s['stop_id'])) s['stop_id']: {'id': s['stop_id'], 'name': (s['stop'] as Map?)?['name']},
+      }.values.toList(),
+      CatalogRows.operators => [for (final o in list(json['operators'])) if (ids.contains(o['id'])) o],
+      CatalogRows.calendars => [for (final c in list(json['calendars'])) if (ids.contains(c['operator_id'])) c],
+      CatalogRows.posts => [for (final p in list(json['posts'])) if (ids.contains(p['id'])) p],
+    };
+  }
+
+  int followCalls = 0;
+
+  /// Operators that join the catalog after [fetchOfficeOperatorIds] was
+  /// read (a join during a full load).
+  List<String> hiddenFromOperatorIds = [];
+
+  @override
+  Future<List<String>> fetchOfficeOperatorIds() async {
+    _check();
+    calls.add('operator ids');
+    return [
+      for (final o in (_serverCatalog()['operators'] as List).cast<Map>())
+        if (o['source'] != 'import' && !hiddenFromOperatorIds.contains(o['id'])) o['id'] as String,
+    ];
+  }
+
+  @override
+  Future<Json> fetchFollows() async {
+    _check();
+    followCalls++;
+    calls.add('follows');
+    final json = _serverCatalog();
+    return {'subscriptions': json['subscriptions'], 'follow_notices': json['follow_notices']};
+  }
+
+  /// What the server's reads return now (fetchCatalog without counting).
+  Json _serverCatalog() {
     final json = _withExceptions(
       demoCatalog(
         subscriptions: List.of(subscriptions),
@@ -590,12 +684,16 @@ class FakeApi implements BuspilotApi {
     return json;
   }
 
+  /// Reads of live trips with their own stops ([fetchLiveTrips]).
+  int liveTripCalls = 0;
+
   @override
   Future<List<Json>> fetchLiveTrips({
     required List<String> operatorIds,
     required List<String> serviceDates,
   }) async {
     _check();
+    liveTripCalls++;
     if (!_member) return const [];
     return liveTrips.where((t) => operatorIds.contains(t['operator_id'])).toList();
   }
