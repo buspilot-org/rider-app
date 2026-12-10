@@ -298,6 +298,7 @@ void main() {
       final stream = engine.streams.single;
 
       final catalogCalls = api.catalogCalls;
+      final tripCalls = api.tripCalls;
       engine.routes[routeId] = [tripView('i1', states: {1: 'departed', 2: 'arrived'})];
       stream.add(LiveStreamData([
         tripView('i1', states: {1: 'departed', 2: 'arrived'}),
@@ -307,7 +308,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(state.instances.single.eventAt(2)!.state, StopState.arrived);
       expect(state.liveAt, isNotNull);
-      expect(api.catalogCalls, catalogCalls + 1);
+      // The unknown trip: the trips once more, not the catalog.
+      expect(api.tripCalls, tripCalls + 1);
+      expect(api.catalogCalls, catalogCalls);
 
       // A refresh that read the engine before a stream update keeps the
       // update; one that cannot reach the engine keeps the stream's state.

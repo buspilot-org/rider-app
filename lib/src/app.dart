@@ -128,7 +128,11 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   void _onForegroundAlert(PushAlert alert) {
     // Not before start or after "delete my data" (signed out).
     if (!state.isReady) return;
-    unawaited(state.refresh());
+    // A post or a follow notice is in the catalog; an arrival or a
+    // cancellation only needs the live state (rider-app#140).
+    unawaited(
+      alert.kind == AlertKind.news || alert.kind == AlertKind.followNotice ? state.refresh() : state.refreshLive(),
+    );
     // News of a category the rider hid in the list: no banner either. The
     // system still shows it when the app is in the background (the filter
     // is on this phone only; server#136).

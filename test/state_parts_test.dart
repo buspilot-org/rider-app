@@ -168,7 +168,7 @@ void main() {
 
   group('LiveStreams.apply', () {
     test('lays views over known trips; an unknown trip asks for a refresh once', () {
-      final streams = LiveStreams(engine: null, clock: DateTime.now, onData: (_) {}, onGone: () {});
+      final streams = LiveStreams(engine: null, clock: DateTime.now, onData: (_) {}, onGone: (_) {});
       final now = DateTime.utc(2026, 12, 6, 3);
       final trips = [
         TripInstance({'id': 't1', 'service_date': '2026-12-06', 'status': 'active'}),
@@ -188,13 +188,17 @@ void main() {
   });
 
   group('LiveStreams', () {
-    test('without an engine: no streams, the rows stay as they are', () async {
-      final streams = LiveStreams(engine: null, clock: DateTime.now, onData: (_) {}, onGone: () {});
+    test('without an engine: no streams, every route and live trip is left to Supabase', () async {
+      final streams = LiveStreams(engine: null, clock: DateTime.now, onData: (_) {}, onGone: (_) {});
       streams.watch(const LiveTarget.route('r1')).cancel();
       final rows = [
-        {'id': 't1', 'status': 'active'},
+        {'id': 't1', 'status': 'active', 'kind': 'live', 'pattern_id': null},
+        {'id': 't2', 'status': 'completed', 'kind': 'live', 'pattern_id': null},
       ];
-      expect(await streams.withEngine(Catalog.empty(), rows), same(rows));
+      final round = await streams.ask(Catalog.empty(), rows);
+      expect(round.views, isEmpty);
+      expect(round.failedTrips, {'t1'});
+      expect(streams.overlay(rows.first, round), same(rows.first));
     });
   });
 

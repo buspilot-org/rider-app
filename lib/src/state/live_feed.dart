@@ -12,8 +12,10 @@ import '../data/models.dart';
 /// never after `not_found` / `trip_ended` ([onGone]). Paused while the app
 /// is in the background.
 ///
-/// Polling keeps running underneath, so a stream that cannot connect only
-/// means updates every 30 s instead of within seconds.
+/// While the stream delivers ([onConnected]), the periodic refresh does not
+/// ask the engine for this route or trip (rider-app#140); while it cannot
+/// connect, the refresh does, so updates come every 30 s instead of within
+/// seconds.
 class LiveFeed {
   LiveFeed({
     required this.engine,

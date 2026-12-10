@@ -21,6 +21,7 @@ import 'map_style.dart';
 import 'news.dart';
 import 'preferences.dart';
 import 'public_links.dart';
+import 'refresh_queue.dart';
 
 export 'live_streams.dart' show LiveWatch;
 export 'preferences.dart' show supportedLanguages;
@@ -92,8 +93,8 @@ class AppState extends ChangeNotifier {
   final LiveSource live;
 
   /// The engine's Live API (null: not configured). Its live state is laid
-  /// over the trips from [live] on every refresh, and streamed while a route
-  /// or trip screen is open.
+  /// over the trips from [live] on every refresh ([refreshLive]), and
+  /// streamed while a route or trip screen is open.
   final EngineLive? engine;
   final LocalStore store;
   final PushService push;
@@ -134,7 +135,14 @@ class AppState extends ChangeNotifier {
   late final follows = FollowActions(this);
   late final links = PublicLinks(this, _signingIn);
 
-  late final _streams = LiveStreams(engine: engine, clock: clock, onData: applyLive, onGone: () => unawaited(refresh()));
+  late final _streams = LiveStreams(
+    engine: engine,
+    clock: clock,
+    onData: applyLive,
+    // Access lost (not_found): the catalog changed. A trip is over: the
+    // trips once more.
+    onGone: (reason) => unawaited(reason == 'not_found' ? refresh() : refreshLive(trips: true)),
+  );
 
   late final _loader = DataLoader(api: api, live: live, areas: areas, streams: _streams, clock: clock);
 
@@ -150,8 +158,22 @@ class AppState extends ChangeNotifier {
   Catalog catalog = Catalog.empty();
   List<TripInstance> instances = const [];
 
-  /// When [catalog] and [instances] were fetched from the server.
+  /// When [catalog] or [instances] were last fetched from the server.
   DateTime? fetchedAt;
+
+  /// When [catalog] was last fetched from the server (null: not since the
+  /// start; the cached one is shown).
+  DateTime? catalogAt;
+
+  /// The catalog (routes, timetables, calendars, follows, news) is read
+  /// again after this long, at the next poll or return to the app
+  /// (rider-app#140); the rider's own changes, a push and pull-to-refresh
+  /// read it at once.
+  static const catalogMaxAge = Duration(minutes: 20);
+
+  /// Back in the app within this long of the last update: nothing is read
+  /// (rider-app#141).
+  static const resumeQuiet = Duration(seconds: 60);
 
   /// When a Live API stream last delivered data (newer than [fetchedAt]
   /// while a route screen is open).
@@ -273,14 +295,18 @@ class AppState extends ChangeNotifier {
 
   Future<void> _touchDevice({bool force = false}) => _device.touch(platform: platform, language: language, now: clock(), force: force);
 
-  /// The app came back to the foreground.
+  /// The app came back to the foreground: the open streams again, and the
+  /// live state unless it is from the last minute (rider-app#141); the
+  /// catalog too when it is old.
   Future<void> resumed() async {
     version.recheck();
     if (!isReady) return;
     _streams.resume();
     unawaited(areas.sync());
     await _touchDevice();
-    await refresh();
+    final at = updatedAt, now = clock();
+    if (at != null && !now.isBefore(at) && now.difference(at) < resumeQuiet && catalogAt != null) return;
+    await poll();
   }
 
   /// The app went to the background: no open streams.
@@ -297,53 +323,77 @@ class AppState extends ChangeNotifier {
     instances = next;
     liveAt = now;
     notifyListeners();
-    if (unknown) unawaited(refresh());
+    if (unknown) unawaited(refreshLive(trips: true));
   }
 
-  Future<void>? _inflight;
-  bool _again = false;
+  late final _queue = RefreshQueue(_refreshOnce);
 
   /// Reloads the catalog and today's trips. Keeps the old data when that
   /// fails. A call during a running refresh runs once more afterwards (so a
   /// change just made is never missed) and completes with it.
-  Future<void> refresh() {
-    // Signed out after "delete my data", before the language screen; or
-    // too old to sign in: nothing to refresh until the app is updated.
-    if (_erased || updateRequired) return Future.value();
-    if (_inflight != null) {
-      _again = true;
-      return _inflight!;
-    }
-    return _inflight = () async {
-      try {
-        do {
-          _again = false;
-          await _refreshOnce();
-        } while (_again);
-      } finally {
-        _inflight = null;
-      }
-    }();
+  ///
+  /// For the rider's own changes, a push, pull-to-refresh and the start;
+  /// the periodic poll uses [poll].
+  Future<void> refresh() => _load(RefreshLevel.catalog);
+
+  /// Reloads the live state of today's trips (and with [trips] which trips
+  /// exist), not the catalog (rider-app#140).
+  Future<void> refreshLive({bool trips = false}) => _load(trips ? RefreshLevel.trips : RefreshLevel.live);
+
+  /// The periodic refresh while a screen is shown: the live state, and the
+  /// catalog when it is older than [catalogMaxAge] (or not loaded since the
+  /// start). Nothing while another refresh runs.
+  Future<void> poll() {
+    if (_queue.inflight case final running?) return running;
+    final at = catalogAt, now = clock();
+    if (at == null || now.isBefore(at) || now.difference(at) >= catalogMaxAge) return refresh();
+    return refreshLive();
   }
+
+  // Signed out after "delete my data", before the language screen; or too
+  // old to sign in: nothing to refresh until the app is updated.
+  Future<void> _load(RefreshLevel level) => _erased || updateRequired ? Future.value() : _queue.request(level);
 
   /// Bumped by [eraseMyData]: a refresh that started before must not write
   /// the deleted device's data back.
   int _generation = 0;
 
-  Future<void> _refreshOnce() async {
+  Future<void> _refreshOnce(RefreshLevel what) async {
     final generation = _generation;
+    // No catalog read since the start (the cached one is shown): that first.
+    if (catalogAt == null) what = RefreshLevel.catalog;
     refreshing = true;
     notifyListeners();
     try {
-      final loaded = await _loader.load(catalog.json);
-      if (generation != _generation) return;
-      catalog = loaded.catalog;
-      _areasBuilt = loaded.areasKey;
-      instances = loaded.instances.map(TripInstance.new).toList();
+      final current = [for (final i in instances) i.json];
+      var catalogJson = catalog.json;
+      final List<Json> rows;
+      var fresh = true;
+      if (what == RefreshLevel.catalog) {
+        final loaded = await _loader.load(catalog.json, current);
+        if (generation != _generation) return;
+        catalog = loaded.catalog;
+        catalogAt = clock();
+        _areasBuilt = loaded.areasKey;
+        catalogJson = loaded.json;
+        rows = loaded.instances;
+        if (loaded.unknown) _queue.again(RefreshLevel.trips);
+      } else {
+        final loaded = await _loader.loadLive(catalog, current, trips: what == RefreshLevel.trips);
+        if (generation != _generation) return;
+        rows = loaded.instances;
+        fresh = loaded.fresh;
+        if (loaded.unknown) _queue.again(RefreshLevel.trips);
+      }
+      instances = rows.map(TripInstance.new).toList();
+      // The engine did not answer for some trips and Supabase was read a
+      // moment ago: their state is not new, nor is the network known to
+      // work.
+      if (!fresh) return;
       fetchedAt = clock();
       offline = false;
       serverError = false;
-      await store.writeCache(loaded.json, loaded.instances, fetchedAt!);
+      await store.writeCache(catalogJson, rows, fetchedAt!);
     } on OfflineException {
       offline = true;
       serverError = false;
@@ -424,11 +474,12 @@ class AppState extends ChangeNotifier {
   Future<void> eraseMyData() async {
     // Let a running refresh finish; anything still in flight afterwards is
     // discarded through the generation.
-    await _inflight;
+    await _queue.inflight;
     await api.deleteMyData();
     _erased = true;
     _generation++;
     _streams.clear();
+    _loader.clear();
     liveAt = null;
     engine?.clearCache();
     // The device is gone on the server: the rest is cleanup on the phone and
@@ -454,6 +505,7 @@ class AppState extends ChangeNotifier {
     catalog = Catalog.empty();
     instances = const [];
     fetchedAt = null;
+    catalogAt = null;
     // Found too old meanwhile: the update screen stays.
     startup = version.tooOld ? StartupState.updateRequired : StartupState.chooseLanguage;
     notifyListeners();

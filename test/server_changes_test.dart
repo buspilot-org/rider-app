@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes/fake_api.dart';
+import 'fakes/fake_engine.dart';
 import 'fakes/fake_push.dart';
 import 'fakes/harness.dart';
 
@@ -225,15 +226,19 @@ void main() {
       phoneSize(tester);
       final push = FakePush();
       final api = FakeApi(joined: true);
-      await pumpApp(tester, api: api, push: push);
+      final engine = FakeEngine();
+      await pumpApp(tester, api: api, push: push, engine: engine);
       final before = api.catalogCalls;
+      engine.calls.clear();
       push.foreground.add(
         PushAlert.fromData(_alertData(), title: 'A Morning route A', body: 'The bus arrives in about 5 min.')!,
       );
       await tester.pump();
       await tester.pumpAndSettle(); // Snack bar in.
       expect(find.text('A Morning route A\nThe bus arrives in about 5 min.'), findsOneWidget);
-      expect(api.catalogCalls, greaterThan(before)); // Fresh ETAs.
+      // Fresh ETAs from the engine; an arrival does not change the catalog.
+      expect(engine.calls, contains('route:$routeId'));
+      expect(api.catalogCalls, before);
       await tester.tap(find.text('Show'));
       await tester.pumpAndSettle();
       expect(find.byType(RouteScreen), findsOneWidget);

@@ -600,14 +600,38 @@ class FakeApi implements BuspilotApi {
     return liveTrips.where((t) => operatorIds.contains(t['operator_id'])).toList();
   }
 
+  /// Reads of trip instances ([fetchTripInstances]) and of their live state
+  /// ([fetchTripStates]).
+  int tripCalls = 0;
+  int stateCalls = 0;
+
+  /// Without stop events, like the server's.
   @override
   Future<List<Json>> fetchTripInstances({
     required List<String> routeIds,
     required List<String> serviceDates,
   }) async {
     _check();
+    tripCalls++;
+    calls.add('trips');
+    return [
+      for (final i in instances)
+        if (routeIds.contains(i['route_id']) && serviceDates.contains(i['service_date']))
+          {...i}..remove('stop_event'),
+    ];
+  }
+
+  @override
+  Future<List<Json>> fetchTripStates({
+    required List<String> routeIds,
+    required List<String> serviceDates,
+  }) async {
+    _check();
+    stateCalls++;
+    calls.add('states:${routeIds.join(',')}');
     return instances
-        .where((i) => routeIds.contains(i['route_id']) && serviceDates.contains(i['service_date']))
+        .where((i) =>
+            routeIds.contains(i['route_id']) && serviceDates.contains(i['service_date']) && i['status'] != 'planned')
         .toList();
   }
 

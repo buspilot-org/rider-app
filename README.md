@@ -195,18 +195,29 @@ reads its routes through `rpc/my_routes` (routes of joined operators plus
 followed routes, with the same embeds as `route`; a public route opened from a
 link is read from `route` by id), service days through `rpc/service_days`
 (national holidays applied on the server) and holiday names from
-`national_holiday`, for about 13 months from this month, plus
-`service_calendar`, `post` (general posts are members-only on the server) and
-the device's memberships and subscriptions. All of it is cached as JSON for
+`national_holiday`, for about 13 months from this month, plus `operator` and
+`service_calendar` of the device's operators only, `post` (general posts are
+members-only on the server) and the device's memberships and subscriptions. All of it is cached as JSON for
 offline use. Stop locations come only from the `stop_location` view: at map
 level all stops, for arrival-times-only audiences the first two followed stops
 per operator (the mini map), else none.
 
-**Live data:** trip progress, stop states and ETAs (`trip_instance`,
-`stop_event`, and live trips with their planned stops, `trip_instance_stop`)
-are polled every 30 seconds while a screen is open, behind the `LiveSource`
-interface. They will come from the engine's Live API instead, not from
-Supabase Realtime.
+The catalog is read at start, after the rider's own changes (join, follow,
+leave), after a news or follow notice push, on pull-to-refresh, and otherwise
+only when it is older than 20 minutes (at the next poll or return to the
+app; rider-app#140). Back in the app within a minute of the last update,
+nothing is read (rider-app#141).
+
+**Live data:** which trips exist is read from `trip_instance` without stop
+events, with the catalog, on a new service day, and when the engine names a
+trip the app does not know. Trip progress, stop states and ETAs come from the
+engine's Live API: polled every 30 seconds while a screen is open (`ETag`, so
+mostly `304`), except for a route or trip whose stream is connected (the
+route and live trip screens stream). Supabase (`trip_instance` with
+`stop_event`, only trips that are not planned) is read for live state only
+where the engine does not answer, at most once a minute; live trips with
+their planned stops (`trip_instance_stop`) are read once a minute for
+members, as only Supabase lists them. No Supabase Realtime.
 
 **Push:** Android uses Firebase project `buspilot-84a51` (`android/app/google-services.json`,
 `lib/firebase_options.dart`: public identifiers). After the user follows a stop

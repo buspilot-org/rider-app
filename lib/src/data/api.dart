@@ -73,16 +73,24 @@ class VehiclePosition {
   final DateTime? recordedAt;
 }
 
-/// Live state: trip progress, stop states, ETAs and the bus position.
-///
-/// Read from Supabase by polling for now. The engine's Live API
-/// (`GET /v1/live/routes/:id`, SSE, authenticated with the Supabase access
-/// token; internal/concept/engine.md) replaces it later behind this
-/// interface; there are no Supabase Realtime subscriptions.
+/// Trip instances from Supabase: which trips exist (ids for the
+/// engine's live state and for follows), and the live state itself only
+/// when the engine's Live API does not answer (rider-app#140). There are no
+/// Supabase Realtime subscriptions.
 abstract class LiveSource {
-  /// Trip instances with their stop events for [routeIds] on [serviceDates]
-  /// ("2026-11-23").
+  /// Trip instances of [routeIds] on [serviceDates] ("2026-11-23"), every
+  /// status, without stop events: which trips exist. Planned trips change
+  /// only when staff change the plan, so this is read with the catalog and
+  /// when the engine names a trip the app does not know.
   Future<List<Json>> fetchTripInstances({
+    required List<String> routeIds,
+    required List<String> serviceDates,
+  });
+
+  /// The trips of [routeIds] on [serviceDates] that are not planned
+  /// (running, ended or cancelled), with their stop events: the live state
+  /// when the engine is not reachable.
+  Future<List<Json>> fetchTripStates({
     required List<String> routeIds,
     required List<String> serviceDates,
   });
