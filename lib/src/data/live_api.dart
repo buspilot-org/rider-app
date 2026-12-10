@@ -318,17 +318,17 @@ class HttpEngineLive implements EngineLive {
         if (abort.isCompleted) return;
         final res = await _client.send(request).timeout(_timeout);
         if (abort.isCompleted) {
-          unawaited(res.stream.listen(null).cancel());
+          unawaited(res.stream.listen(null, onError: (Object _) {}).cancel().catchError((Object _) {}));
           return;
         }
         if (res.statusCode == 404) {
-          unawaited(res.stream.listen(null).cancel());
+          unawaited(res.stream.listen(null, onError: (Object _) {}).cancel().catchError((Object _) {}));
           out.add(const LiveStreamEnd('not_found'));
           await out.close();
           return;
         }
         if (res.statusCode != 200) {
-          unawaited(res.stream.listen(null).cancel());
+          unawaited(res.stream.listen(null, onError: (Object _) {}).cancel().catchError((Object _) {}));
           throw _failure(res.statusCode, res.headers);
         }
         // The engine pings every 20 s: silence for longer means a dead link.
@@ -355,8 +355,13 @@ class HttpEngineLive implements EngineLive {
     out = StreamController<LiveStreamEvent>(
       onListen: connect,
       onCancel: () async {
+        // Stop listening first, then abort the request. Aborting makes the
+        // response stream fail with a ClientException; that failure is
+        // expected here and must not surface as an unhandled error.
+        try {
+          await events?.cancel();
+        } catch (_) {}
         if (!abort.isCompleted) abort.complete();
-        await events?.cancel();
       },
     );
     return out.stream;
