@@ -66,10 +66,6 @@ class DeltaEffect {
   /// Calendars changed or national holidays did: the service days again.
   bool calendars = false;
   bool holidays = false;
-
-  /// Post ids that were listed as changed but did not come back (not
-  /// published yet, for another audience, or unpublished).
-  final Set<String> postsNotReturned = {};
 }
 
 /// More changed rows than this in one part: the part is loaded again
@@ -130,8 +126,9 @@ Future<void> _posts(Json json, CatalogChanges c, RowReader read, DeltaEffect eff
   final touched = c.touched('post');
   if (touched.isEmpty) return;
   final fetched = await read(CatalogRows.posts, c.changedIn('post'));
-  final back = {for (final p in fetched) p['id']};
-  effect.postsNotReturned.addAll(c.changedIn('post').where((id) => !back.contains(id)));
+  // Not returned: gone for this device (unpublished, expired, for another
+  // audience, or published for later: listed again when its time comes,
+  // server#258).
   setPosts(json, [
     for (final p in _list(json, 'posts'))
       if (!touched.contains(p['id'])) p,

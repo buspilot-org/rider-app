@@ -21,9 +21,10 @@ import 'service_days.dart';
 /// tell.
 ///
 /// Stored in the catalog JSON (and so in the phone's cache):
-/// `catalog_versions` ({operator: {part: n}}), `me_hashes`, `catalog_at`
-/// (the last full load), and `posts_pending` (posts listed as changed that
-/// did not come back: published for later, see [pendingEvery]).
+/// `catalog_versions` ({operator: {part: n}}), `me_hashes` and `catalog_at`
+/// (the last full load). A changed id that does not come back is dropped,
+/// posts too: the server lists a post published for later again when its
+/// time comes, and an expired one when it expires (server#258).
 /// What [CatalogUpdates.beforeFullLoad] read: the versions by operator,
 /// the operators asked, and the `me` hashes.
 typedef PreLoad = ({Map<String, Map<String, int>> versions, Set<String> asked, Map<String, String> me});
@@ -40,14 +41,6 @@ class CatalogUpdates {
 
   /// Ids per read of changed rows, to keep URLs short.
   static const chunk = 100;
-
-  /// A post listed as changed that the device may not read (yet) is asked
-  /// for again this often while the app is used, for up to
-  /// [pendingFor]: a post published for a later time becomes visible
-  /// without any change the server reports (until server#256).
-  static const pendingEvery = Duration(minutes: 15);
-  static const pendingFor = Duration(days: 7);
-  static const maxPending = 100;
 
   /// A part found without a held version right after a full load (the
   /// engine did not answer before it) is taken as loaded at the version
@@ -98,6 +91,19 @@ class CatalogUpdates {
   };
 
   static Map<String, String>? heldMe(Json json) => (json['me_hashes'] as Map?)?.cast<String, String>();
+
+  /// Keys older builds stored with the catalog and no longer used
+  /// (`posts_pending`, `posts_checked_at`: rechecks of posts published for
+  /// later, rider-app#152). Dropped from a cached catalog when it is loaded.
+  static const retiredKeys = ['posts_pending', 'posts_checked_at'];
+
+  /// [json] without [retiredKeys] (changed in place).
+  static Json withoutRetired(Json json) {
+    for (final k in retiredKeys) {
+      json.remove(k);
+    }
+    return json;
+  }
 
   static DateTime? loadedAt(Json json) => DateTime.tryParse(json['catalog_at'] as String? ?? '');
 
@@ -158,21 +164,13 @@ class CatalogUpdates {
     return false;
   }
 
-  /// Whether [run] has work: versions or hashes moved, or pending posts are
-  /// due.
+  /// Whether [run] has work: versions or hashes moved.
   bool due(Catalog catalog) {
     if (_waiting) return false;
     final json = catalog.json;
     final held = heldMe(json);
     if (held != null && _latestMe.entries.any((e) => held[e.key] != e.value)) return true;
-    if (_latest.keys.any((op) => _moved(json, op))) return true;
-    return _pendingDue(json);
-  }
-
-  bool _pendingDue(Json json) {
-    if ((json['posts_pending'] as Map? ?? const {}).isEmpty) return false;
-    final at = DateTime.tryParse(json['posts_checked_at'] as String? ?? ''), now = clock();
-    return at == null || now.isBefore(at) || now.difference(at) >= pendingEvery;
+    return _latest.keys.any((op) => _moved(json, op));
   }
 
   /// Before a full load: the versions to store with it, read first so that
@@ -230,7 +228,7 @@ class CatalogUpdates {
   }
 
   /// Brings [catalog] up to date where the stream told of changes: the
-  /// changed rows of each moved part, the follows, and pending posts.
+  /// changed rows of each moved part, and the follows.
   /// `json` is the new catalog JSON (null: nothing changed); `full`: the
   /// catalog is to be read whole instead; `trips`: which trips exist is to
   /// be read again (the device's tours changed); `read`: something was read.
@@ -259,13 +257,6 @@ class CatalogUpdates {
     final now = clock();
     final loaded = loadedAt(catalog.json);
     final recent = loaded != null && !now.isBefore(loaded) && now.difference(loaded) < adoptAfterLoad;
-
-    // Posts pending from earlier runs first: those this run finds not
-    // returned are asked again only after [pendingEvery].
-    if (_pendingDue(catalog.json)) {
-      read = true;
-      await _recheckPending(copy(), now);
-    }
 
     for (final op in officeOperators(catalog.json)) {
       final latest = _latest[op];
@@ -296,7 +287,6 @@ class CatalogUpdates {
         network |= effect.network;
         calendars |= effect.calendars;
         holidays |= effect.holidays;
-        _addPending(copy(), effect.postsNotReturned, now);
         (versions[op] ??= {})[part] = changes.version;
         latest[part] = changes.version;
       }
@@ -333,40 +323,6 @@ class CatalogUpdates {
   void _settleMe(Json json, Set<String> moved) {
     if (moved.isEmpty) return;
     json['me_hashes'] = {...?heldMe(json), for (final k in moved) k: ?_latestMe[k]};
-  }
-
-  void _addPending(Json json, Set<String> ids, DateTime now) {
-    if (ids.isEmpty) return;
-    final pending = {...(json['posts_pending'] as Map? ?? const {}).cast<String, dynamic>()};
-    for (final id in ids) {
-      pending[id] = now.toUtc().toIso8601String();
-    }
-    // The newest at most.
-    final keep = pending.entries.toList()..sort((a, b) => '${b.value}'.compareTo('${a.value}'));
-    json['posts_pending'] = {for (final e in keep.take(maxPending)) e.key: e.value};
-    json['posts_checked_at'] = now.toUtc().toIso8601String();
-  }
-
-  /// Asks for the pending posts again; those that come back are shown,
-  /// those older than [pendingFor] are given up.
-  Future<void> _recheckPending(Json json, DateTime now) async {
-    final pending = (json['posts_pending'] as Map? ?? const {}).cast<String, dynamic>();
-    final ids = [
-      for (final e in pending.entries)
-        if (DateTime.tryParse('${e.value}') case final at? when now.difference(at) < pendingFor) e.key,
-    ];
-    final fetched = ids.isEmpty ? const <Json>[] : await _read(CatalogRows.posts, ids);
-    final back = {for (final p in fetched) p['id']};
-    setPosts(json, [
-      for (final p in json['posts'] as List? ?? const [])
-        if (p is Map && !back.contains(p['id'])) p.cast<String, dynamic>(),
-      ...fetched,
-    ]);
-    json['posts_pending'] = {
-      for (final id in ids)
-        if (!back.contains(id)) id: pending[id],
-    };
-    json['posts_checked_at'] = now.toUtc().toIso8601String();
   }
 
   /// [ids] read in chunks of [chunk].

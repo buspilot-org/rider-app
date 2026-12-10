@@ -193,9 +193,9 @@ class AppState extends ChangeNotifier {
   /// With the topic stream, changes arrive as they happen and only the
   /// changed rows are read (rider-app#148); the whole catalog is read
   /// again only after this long, as a safety net: for what no event
-  /// reports (follows the engine does not hold, a post's time passing
-  /// until server#256, a lost notification) and for the service days of a
-  /// new month. The same age as the service days' ([serviceDaysMaxAge]).
+  /// reports (follows the engine does not hold, a lost notification) and
+  /// for the service days of a new month. The same age as the service
+  /// days' ([serviceDaysMaxAge]).
   static const catalogSafetyNet = Duration(hours: 6);
 
   /// Back in the app within this long of the last update: nothing is read
@@ -254,7 +254,7 @@ class AppState extends ChangeNotifier {
     unawaited(version.check());
     final cached = store.readCache();
     if (cached != null) {
-      catalog = Catalog(cached.catalog);
+      catalog = Catalog(CatalogUpdates.withoutRetired(cached.catalog));
       instances = cached.instances.map(TripInstance.new).toList();
       fetchedAt = cached.fetchedAt;
       // Recent and with its versions: brought up to date by the topic
