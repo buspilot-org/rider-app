@@ -202,22 +202,42 @@ offline use. Stop locations come only from the `stop_location` view: at map
 level all stops, for arrival-times-only audiences the first two followed stops
 per operator (the mini map), else none.
 
-The catalog is read at start, after the rider's own changes (join, follow,
-leave), after a news or follow notice push, on pull-to-refresh, and otherwise
-only when it is older than 20 minutes (at the next poll or return to the
-app; rider-app#140). Back in the app within a minute of the last update,
-nothing is read (rider-app#141).
+**Keeping it current (rider-app#148):** while the app is in the foreground
+it holds one Server-Sent Events stream to the engine (`/v1/live/stream`,
+server `engine/README.md`, "Topic stream"), closed in the background. Its
+topics: the device's own data (`me`), the routes and trips on screen, then
+those the device follows, then its other routes and tours (at most 20), and
+its Office operators. The catalog is stored with the version of each part
+(`timetable`, `places`, `posts`) of each operator it matches. When the stream
+tells that a version moved (on connecting too), the app asks
+`rpc/catalog_changes` what changed since its version and reads only those
+rows by id, 100 per request (a reset, or more than 500 rows: the whole
+catalog). `me` tells when the device's access (the whole catalog), its follows
+or its group's tours changed. A change of routes, stops or the timetable
+reads the follows too (staff changes can end follows). A post listed as
+changed that does not come back (published for later) is asked again every
+15 minutes for up to a week; an expired post is hidden by the app itself
+(server#256).
+
+The whole catalog is read at a cold start without a recent copy, after the
+rider's own changes (join, follow, leave), after a news or follow notice
+push, on pull-to-refresh, and otherwise when it is older than 6 hours (a
+safety net) while the stream works, or 20 minutes without it (rider-app#140).
+A copy younger than 6 hours with its versions is brought up to date at start
+by the stream's first messages instead. Back in the app within a minute of
+the last update, nothing is read (rider-app#141).
 
 **Live data:** which trips exist is read from `trip_instance` without stop
-events, with the catalog, on a new service day, and when the engine names a
-trip the app does not know. Trip progress, stop states and ETAs come from the
-engine's Live API: polled every 30 seconds while a screen is open (`ETag`, so
-mostly `304`), except for a route or trip whose stream is connected (the
-route and live trip screens stream). Supabase (`trip_instance` with
-`stop_event`, only trips that are not planned) is read for live state only
-where the engine does not answer, at most once a minute; live trips with
-their planned stops (`trip_instance_stop`) are read once a minute for
-members, as only Supabase lists them. No Supabase Realtime.
+events, with the catalog, on a new service day, when the engine names a trip
+the app does not know, and when `me` says the group's tours changed. Trip
+progress, stop states and ETAs come from the stream; the Live API is polled
+every 30 seconds while a screen is open (`ETag`, so mostly `304`) only for
+routes and trips that are not on the stream (or while it is not connected).
+Supabase (`trip_instance` with `stop_event`, only trips that are not planned)
+is read for live state only where the engine does not answer, at most once a
+minute; live trips with their planned stops (`trip_instance_stop`) are read
+once a minute for members while the stream is not connected, as only
+Supabase lists them. No Supabase Realtime.
 
 **Push:** Android uses Firebase project `buspilot-84a51` (`android/app/google-services.json`,
 `lib/firebase_options.dart`: public identifiers). After the user follows a stop
