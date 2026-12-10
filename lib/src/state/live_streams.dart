@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../data/live_api.dart';
 import '../data/models.dart';
+import 'catalog_updates.dart';
 import 'topic_feed.dart';
 import 'topics.dart';
 
@@ -129,10 +130,8 @@ class LiveStreams {
   void update(Catalog catalog, List<TripInstance> instances) {
     if (engine == null) return;
     _followed = followedTargets(catalog, instances);
-    _operators = [
-      for (final o in catalog.operators)
-        if (!isImportedId(o.id)) o.id,
-    ];
+    // Imported operators have no versions: their topic would be gone.
+    _operators = CatalogUpdates.officeOperators(catalog.json);
     _replan();
   }
 

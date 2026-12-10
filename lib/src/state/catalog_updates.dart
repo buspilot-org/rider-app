@@ -68,10 +68,12 @@ class CatalogUpdates {
 
   static DateTime? loadedAt(Json json) => DateTime.tryParse(json['catalog_at'] as String? ?? '');
 
-  /// The Office operators of [catalog] (imported ones have no versions).
+  /// The Office operators of the catalog [json]: imported ones (by ref, or
+  /// a row with `source: import`) have no versions.
   static List<String> officeOperators(Json json) => [
     for (final o in json['operators'] as List? ?? const [])
-      if (o is Map && o['id'] is String && !isImportedId(o['id'] as String)) (o['id'] as String).toLowerCase(),
+      if (o is Map && o['id'] is String && !isImportedId(o['id'] as String) && o['source'] != 'import')
+        (o['id'] as String).toLowerCase(),
   ];
 
   /// Whether the cached [json] can be brought up to date by deltas at start
@@ -156,8 +158,8 @@ class CatalogUpdates {
 
   /// [json] of a full load with what it matches: [versions] from
   /// [beforeFullLoad] (operators new to the device are asked now), the
-  /// `me` hashes the stream told before (none: the next ones are taken as
-  /// they are), and the time.
+  /// `me` hashes the stream told before the load (or, if none, during it;
+  /// none at all: the next ones are taken as they are), and the time.
   Future<Json> afterFullLoad(Json json, Map<String, Map<String, int>> versions, Map<String, String> meBefore) async {
     final ops = officeOperators(json);
     final missing = [
@@ -178,7 +180,7 @@ class CatalogUpdates {
         for (final op in ops)
           op: ?known[op],
       },
-      if (meBefore.isNotEmpty) 'me_hashes': meBefore,
+      if ((meBefore.isNotEmpty ? meBefore : _latestMe) case final me when me.isNotEmpty) 'me_hashes': Map.of(me),
       'catalog_at': clock().toUtc().toIso8601String(),
     };
   }

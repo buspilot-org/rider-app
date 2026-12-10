@@ -386,6 +386,43 @@ void main() {
       later.dispose();
     });
 
+    test('a tour on its trip topic; trip_ended reads the trips, not the catalog', () async {
+      final tourId = _uuid(77);
+      api.liveTrips.add(liveTrip(id: tourId, status: 'active'));
+      final state = await started();
+      expect(engine.topicLists.last, ['me', 'trip:$tourId', 'route:$routeId', 'operator:$opId']);
+      await send(LiveStreamData([tripView(tourId, states: {1: 'departed'})], topic: 'trip:$tourId'));
+      expect(state.liveTrip(tourId)!.eventAt(1)!.state, StopState.departed);
+      engine.calls.clear();
+      now = now.add(const Duration(seconds: 30));
+      await state.poll();
+      expect(engine.calls, isNot(contains('trip:$tourId')), reason: 'streamed');
+      final trips = api.tripCalls;
+      await send(LiveStreamGone('trip:$tourId', 'trip_ended'));
+      expect(api.tripCalls, trips + 1);
+      expect(api.catalogCalls, 1);
+      state.dispose();
+    });
+
+    test('a partial route message adds and removes trips from what the route lists', () async {
+      final streams = LiveStreams(engine: engine, clock: () => now, onData: (_) {}, onGone: (_) {});
+      final catalog = Catalog(demoCatalog());
+      streams
+        ..update(catalog, const [])
+        ..open();
+      await settle();
+      engine.streams.last.add(LiveStreamData([tripView('a'), tripView('b')], topic: 'route:$routeId'));
+      await settle();
+      engine.streams.last.add(
+        LiveStreamData([tripView('c')], topic: 'route:$routeId', partial: true, removed: const ['a']),
+      );
+      await settle();
+      final round = await streams.ask(catalog, const []);
+      expect(round.streamedRoutes, {routeId});
+      expect(round.listed[routeId], {'b', 'c'});
+      streams.clear();
+    });
+
     test('without versions from the engine, the first ones the stream tells are taken after a load', () async {
       engine.versions.clear();
       final state = await started();
