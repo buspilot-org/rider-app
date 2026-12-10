@@ -25,6 +25,10 @@ import 'service_days.dart';
 ///   trips with a connected stream; from Supabase only where the engine does
 ///   not answer, and then at most every [supabaseLiveEvery].
 class DataLoader {
+  /// How often the tours (live trips with planned stops) are read while
+  /// the topic stream is connected.
+  static const toursWhileStreaming = Duration(minutes: 10);
+
   DataLoader({required this.api, required this.live, required this.areas, required this.streams, required this.clock});
 
   final BuspilotApi api;
@@ -164,10 +168,17 @@ class DataLoader {
       _states = {};
       _liveTrips = ownLiveTrips(results[1]);
       liveTripsRead = true;
-    } else if (supabaseDue && !streams.connected && (members.isNotEmpty || _liveTrips.isNotEmpty)) {
+    } else if (supabaseDue &&
+        (members.isNotEmpty || _liveTrips.isNotEmpty) &&
+        (!streams.connected ||
+            (_liveTrips.isNotEmpty &&
+                (last == null || now.isBefore(last) || now.difference(last) >= toursWhileStreaming)))) {
       // New live trips without a route pattern: only Supabase lists them
       // (for their audiences, so for members). While the topic stream is
-      // connected, its `me` topic tells when they change (rider-app#148).
+      // connected, its `me` topic tells when one is added or removed
+      // (rider-app#148); edits of a tour's planned stops reach only its
+      // `trip:` topic, and not every tour has one (20 at most, ended ones
+      // none), so with tours they are read now and then all the same.
       _liveTrips = ownLiveTrips(await live.fetchLiveTrips(operatorIds: operatorIds, serviceDates: dates));
       liveTripsRead = true;
     }
@@ -297,9 +308,7 @@ class DataLoader {
     final engine = streams.engine;
     if (routeId != null && engine != null) {
       try {
-        line = closestShape(await engine.routeShapes(routeId), direction, [
-          for (final id in stopIds) ?stops[id],
-        ]);
+        line = closestShape(await engine.routeShapes(routeId), direction, [for (final id in stopIds) ?stops[id]]);
       } catch (e) {
         // No line, the stops still show.
         debugPrint('Shapes not loaded: $e');

@@ -272,6 +272,11 @@ abstract class BuspilotApi implements LiveSource {
   /// takes pattern ids, [CatalogRows.calendars] operator ids.
   Future<List<Json>> fetchCatalogRows(CatalogRows rows, List<String> ids);
 
+  /// The ids of the Office operators the device may see now (row-level
+  /// security decides, as for [fetchCatalog]): read before a full load, so
+  /// their catalog versions are known from before it (rider-app#148).
+  Future<List<String>> fetchOfficeOperatorIds();
+
   /// The device's follows and the notes that a follow ended or was
   /// narrowed, as [fetchCatalog] has them: `{subscriptions,
   /// follow_notices}`.

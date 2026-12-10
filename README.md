@@ -207,12 +207,17 @@ it holds one Server-Sent Events stream to the engine (`/v1/live/stream`,
 server `engine/README.md`, "Topic stream"), closed in the background. Its
 topics: the device's own data (`me`), the routes and trips on screen, then
 those the device follows, then its other routes and tours (at most 20), and
-its Office operators. The catalog is stored with the version of each part
-(`timetable`, `places`, `posts`) of each operator it matches. When the stream
+its Office operators. To change the topics it opens a new stream, then closes
+the old one once the new one delivers; it reconnects with backoff and jitter
+(after a `429` at least as long as asked). The catalog is stored with the
+version of each part (`timetable`, `places`, `posts`) of each operator it
+matches, read before the load for every Office operator the device may see
+(an operator that came during the load: the catalog once more). When the stream
 tells that a version moved (on connecting too), the app asks
 `rpc/catalog_changes` what changed since its version and reads only those
 rows by id, 100 per request (a reset, or more than 500 rows: the whole
-catalog). `me` tells when the device's access (the whole catalog), its follows
+catalog; a failed read is tried again after 1, then 2 minutes, the third
+failure reads the whole catalog). `me` tells when the device's access (the whole catalog), its follows
 or its group's tours changed. A change of routes, stops or the timetable
 reads the follows too (staff changes can end follows). A post listed as
 changed that does not come back (published for later) is asked again every
@@ -222,7 +227,8 @@ changed that does not come back (published for later) is asked again every
 The whole catalog is read at a cold start without a recent copy, after the
 rider's own changes (join, follow, leave), after a news or follow notice
 push, on pull-to-refresh, and otherwise when it is older than 6 hours (a
-safety net) while the stream works, or 20 minutes without it (rider-app#140).
+safety net) while the stream works and every Office operator on it told its
+versions, or 20 minutes otherwise (rider-app#140).
 A copy younger than 6 hours with its versions is brought up to date at start
 by the stream's first messages instead. Back in the app within a minute of
 the last update, nothing is read (rider-app#141).
@@ -232,12 +238,14 @@ events, with the catalog, on a new service day, when the engine names a trip
 the app does not know, and when `me` says the group's tours changed. Trip
 progress, stop states and ETAs come from the stream; the Live API is polled
 every 30 seconds while a screen is open (`ETag`, so mostly `304`) only for
-routes and trips that are not on the stream (or while it is not connected).
+routes and trips that are not on the stream or have not said anything on this
+connection yet (or while it is not connected).
 Supabase (`trip_instance` with `stop_event`, only trips that are not planned)
 is read for live state only where the engine does not answer, at most once a
 minute; live trips with their planned stops (`trip_instance_stop`) are read
 once a minute for members while the stream is not connected, as only
-Supabase lists them. No Supabase Realtime.
+Supabase lists them, and every 10 minutes while it is and the device has
+tours (edits of planned stops reach only a tour's own `trip:` topic). No Supabase Realtime.
 
 **Push:** Android uses Firebase project `buspilot-84a51` (`android/app/google-services.json`,
 `lib/firebase_options.dart`: public identifiers). After the user follows a stop

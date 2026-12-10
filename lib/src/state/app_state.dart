@@ -319,6 +319,12 @@ class AppState extends ChangeNotifier {
       offline = e is OfflineException;
       serverError = !offline;
       startup = hasCache ? StartupState.ready : StartupState.offlineNoData;
+      // The cache is shown: the stream tries too (with its backoff), so its
+      // first messages tell what changed once the network is back.
+      if (startup == StartupState.ready && !version.tooOld) {
+        _streams.update(catalog, instances);
+        _streams.open();
+      }
     }
     // The minimum build arrived while signing in.
     if (version.tooOld) startup = StartupState.updateRequired;
@@ -419,9 +425,19 @@ class AppState extends ChangeNotifier {
       var fresh = true;
       var deltaRead = false, deltaTrips = false;
       if (what == RefreshLevel.delta) {
-        final r = await _updates.run(catalog);
+        ({Json? json, bool full, bool trips, bool read})? r;
+        try {
+          r = await _updates.run(catalog);
+        } catch (e) {
+          // The live state is read all the same; the delta again later, or
+          // after repeated failures the catalog whole.
+          debugPrint('Catalog changes not read: $e');
+          if (_updates.failed()) what = RefreshLevel.catalog;
+        }
         if (generation != _generation) return;
-        if (r.full) {
+        if (r == null) {
+          // Nothing applied.
+        } else if (r.full) {
           what = RefreshLevel.catalog;
         } else {
           if (r.json case final json?) {
@@ -434,12 +450,13 @@ class AppState extends ChangeNotifier {
       }
       if (what == RefreshLevel.catalog) {
         // The versions first: a change during the load comes again.
-        final versions = await _updates.beforeFullLoad(catalog);
-        final me = _updates.latestMe;
+        final before = await _updates.beforeFullLoad(catalog);
+        if (generation != _generation) return;
         final loaded = await _loader.load(catalog.json, current);
         if (generation != _generation) return;
-        catalogJson = await _updates.afterFullLoad({...loaded.json, 'areas_key': loaded.areasKey}, versions, me);
-        if (generation != _generation) return;
+        final after = _updates.afterFullLoad({...loaded.json, 'areas_key': loaded.areasKey}, before);
+        catalogJson = after.json;
+        if (after.again) _queue.again(RefreshLevel.catalog);
         catalog = Catalog(catalogJson);
         catalogAt = clock();
         _areasBuilt = loaded.areasKey;
@@ -450,7 +467,7 @@ class AppState extends ChangeNotifier {
         final loaded = await _loader.loadLive(
           catalog,
           current,
-          trips: what == RefreshLevel.trips || deltaTrips,
+          trips: what == RefreshLevel.trips || deltaTrips || _queue.withTrips,
         );
         if (generation != _generation) return;
         rows = loaded.instances;

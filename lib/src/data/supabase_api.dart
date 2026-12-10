@@ -211,6 +211,16 @@ class SupabaseApi implements BuspilotApi {
       e.code == '401' || (e.code?.startsWith('PGRST30') ?? false) || e.code == '42501';
 
   @override
+  Future<List<String>> fetchOfficeOperatorIds() => _run(() async {
+    // Filtered here: `source` may be null (an SQL `<>` drops those rows).
+    final rows = await client.from('operator').select('id,source');
+    return [
+      for (final r in rows)
+        if (r['source'] != 'import') r['id'] as String,
+    ];
+  });
+
+  @override
   Future<Json> fetchCatalog() => _run(() async {
     final results = await Future.wait<List<dynamic>>([
       // Routes of joined operators and followed routes only; reading `route`

@@ -107,9 +107,12 @@ class LiveRoute {
 
 /// The engine did not answer usefully (network, 401, 429, 5xx, bad JSON).
 class EngineUnavailable implements Exception {
-  const EngineUnavailable(this.reason, {this.retryAfter, this.unauthorized = false});
+  const EngineUnavailable(this.reason, {this.retryAfter, this.unauthorized = false, this.status});
   final String reason;
   final Duration? retryAfter;
+
+  /// The HTTP status, when the engine answered.
+  final int? status;
 
   /// 401: the token was refused (expired); retry with a refreshed one.
   final bool unauthorized;
@@ -202,6 +205,7 @@ class HttpEngineLive implements EngineLive {
       'HTTP $status',
       retryAfter: seconds == null ? null : Duration(seconds: seconds),
       unauthorized: status == 401,
+      status: status,
     );
   }
 

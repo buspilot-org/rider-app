@@ -17,7 +17,7 @@ import '../data/live_api.dart';
 /// stream, and the old one is closed once the new one delivers (README
 /// "Topic stream"), so nothing is missed in between.
 class TopicFeed {
-  TopicFeed({required this.engine, required this.onEvent, required this.clock, Random? random})
+  TopicFeed({required this.engine, required this.onEvent, required this.clock, this.onConnection, Random? random})
     : _random = random ?? Random();
 
   final EngineLive engine;
@@ -26,6 +26,10 @@ class TopicFeed {
   /// topic is visible).
   final void Function(LiveStreamEvent event) onEvent;
   final DateTime Function() clock;
+
+  /// A connection delivers its first message: what earlier connections
+  /// delivered no longer counts (called before that message's event).
+  final void Function()? onConnection;
   final Random _random;
 
   static const minBackoff = Duration(seconds: 5);
@@ -46,13 +50,16 @@ class TopicFeed {
   Duration _backoff = minBackoff;
   Duration _serverRetry = const Duration(seconds: 5);
 
-  /// The stream ended with `not_found` (no topic visible): no reconnect
-  /// until the topics change.
-  bool _waitForTopics = false;
-
   /// The next connection refreshes the session first (the engine refused
   /// the token).
   bool _freshToken = false;
+
+  /// The engine answered `429` (too many streams, per device, address or
+  /// in all): no connection before then, also not for new topics.
+  DateTime? _blockedUntil;
+
+  /// The current stream has delivered.
+  bool _subDelivered = false;
 
   /// When the feed was last started (opened in the foreground).
   DateTime? startedAt;
@@ -74,14 +81,23 @@ class TopicFeed {
   void setTopics(List<String> topics) {
     if (topics.length == _topics.length && _topics.toSet().containsAll(topics)) return;
     _topics = List.unmodifiable(topics);
-    _waitForTopics = false;
     if (!_running) return;
     if (_topics.isEmpty) {
       _close();
       return;
     }
+    // Waiting after a 429: the scheduled connection takes the new list.
+    if (_blocked) {
+      if (_timer == null) _schedule(_blockedUntil!.difference(clock()), jitter: false);
+      return;
+    }
     _cancelTimer();
     _connect(replacing: true);
+  }
+
+  bool get _blocked {
+    final until = _blockedUntil;
+    return until != null && clock().isBefore(until);
   }
 
   void start() {
@@ -89,7 +105,14 @@ class TopicFeed {
     _running = true;
     startedAt = clock();
     _backoff = minBackoff;
-    if (_topics.isNotEmpty && !_waitForTopics) _connect();
+    // Back in the foreground: also a list that found no topic is tried
+    // again.
+    if (_topics.isEmpty) return;
+    if (_blocked) {
+      _schedule(_blockedUntil!.difference(clock()), jitter: false);
+    } else {
+      _connect();
+    }
   }
 
   /// Background (or "delete my data"): closes the connection; [start]
@@ -126,11 +149,18 @@ class TopicFeed {
     scheduled = null;
     attempts++;
     if (replacing && _sub != null) {
-      _dropOld();
-      _old = _sub;
+      if (_old != null && !_subDelivered) {
+        // Two changes in a row: the stream that delivers stays until the
+        // newest delivers; the one that never did goes.
+        _sub!.cancel();
+      } else {
+        _dropOld();
+        _old = _sub;
+      }
     } else {
       _sub?.cancel();
     }
+    _subDelivered = false;
     var ended = false;
     var gotData = false;
     final fresh = _freshToken;
@@ -153,7 +183,9 @@ class TopicFeed {
           default:
             if (!gotData) {
               gotData = true;
+              _subDelivered = true;
               _dropOld();
+              onConnection?.call();
             }
             _backoff = minBackoff;
             _setConnected(true);
@@ -174,6 +206,15 @@ class TopicFeed {
         final retryAfter = e is EngineUnavailable ? e.retryAfter : null;
         if (e is EngineUnavailable && e.unauthorized) _freshToken = true;
         if (e is! EngineUnavailable) debugPrint('Topic stream failed: $e');
+        if (e is EngineUnavailable && e.status == 429) {
+          // Too many streams (many phones behind one address, or the
+          // engine full): wait at least as asked, and longer each time.
+          final backoff = _nextBackoff();
+          final wait = retryAfter != null && retryAfter > backoff ? retryAfter : backoff;
+          _blockedUntil = clock().add(wait);
+          _schedule(wait, jitter: false);
+          return;
+        }
         _schedule(retryAfter ?? _nextBackoff());
       },
       onDone: () {
@@ -206,9 +247,8 @@ class TopicFeed {
         _freshToken = true;
         _schedule(const Duration(seconds: 1));
       case 'not_found':
-        // No topic visible (`me` always is, so not expected): wait for
-        // another list.
-        _waitForTopics = true;
+        // No topic visible (`me` always is, so not expected): no reconnect
+        // until another list or the next return to the foreground.
         onEvent(const LiveStreamEnd('not_found'));
       case 'shutdown':
         _schedule(_serverRetry);
@@ -224,11 +264,11 @@ class TopicFeed {
     return d;
   }
 
-  void _schedule(Duration delay) {
+  void _schedule(Duration delay, {bool jitter = true}) {
     if (!_running) return;
     _cancelTimer();
-    // ±20 %, so phones do not reconnect in step.
-    final jittered = delay * (0.8 + 0.4 * _random.nextDouble());
+    // ±20 %, so phones do not reconnect in step (not below a 429's wait).
+    final jittered = jitter ? delay * (0.8 + 0.4 * _random.nextDouble()) : delay * (1 + 0.2 * _random.nextDouble());
     scheduled = jittered;
     _timer = Timer(jittered, _connect);
   }

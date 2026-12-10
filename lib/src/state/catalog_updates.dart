@@ -24,6 +24,10 @@ import 'service_days.dart';
 /// `catalog_versions` ({operator: {part: n}}), `me_hashes`, `catalog_at`
 /// (the last full load), and `posts_pending` (posts listed as changed that
 /// did not come back: published for later, see [pendingEvery]).
+/// What [CatalogUpdates.beforeFullLoad] read: the versions by operator,
+/// the operators asked, and the `me` hashes.
+typedef PreLoad = ({Map<String, Map<String, int>> versions, Set<String> asked, Map<String, String> me});
+
 class CatalogUpdates {
   CatalogUpdates({required this.api, required this.engine, required this.clock, required this.request});
 
@@ -45,18 +49,47 @@ class CatalogUpdates {
   static const pendingFor = Duration(days: 7);
   static const maxPending = 100;
 
-  /// A part found without a held version shortly after a full load is taken
-  /// as loaded at the version the stream tells, not loaded again.
-  static const adoptAfterLoad = Duration(minutes: 10);
+  /// A part found without a held version right after a full load (the
+  /// engine did not answer before it) is taken as loaded at the version
+  /// the stream tells, not loaded again.
+  static const adoptAfterLoad = Duration(minutes: 1);
 
   /// The versions and hashes the engine told last.
   final Map<String, Map<String, int>> _latest = {};
   Map<String, String> _latestMe = const {};
 
+  /// Delta reads that failed in a row, and when to try again.
+  int _failures = 0;
+  DateTime? _retryAt;
+
+  /// After this many failed delta reads in a row the catalog is read whole.
+  static const maxFailures = 3;
+
   /// Forgets what the engine told ("delete my data").
   void clear() {
     _latest.clear();
     _latestMe = const {};
+    _failures = 0;
+    _retryAt = null;
+  }
+
+  bool get _waiting {
+    final at = _retryAt;
+    return at != null && clock().isBefore(at);
+  }
+
+  /// A delta read ([run]) failed: tried again after 1, then 2 minutes (the
+  /// live state is read meanwhile); true: the catalog is to be read whole
+  /// now instead.
+  bool failed() {
+    _failures++;
+    if (_failures >= maxFailures) {
+      _failures = 0;
+      _retryAt = null;
+      return true;
+    }
+    _retryAt = clock().add(Duration(minutes: 1 << (_failures - 1)));
+    return false;
   }
 
   static Map<String, Map<String, int>> heldVersions(Json json) => {
@@ -91,7 +124,8 @@ class CatalogUpdates {
   void operatorVersions(String operatorId, Map<String, int> versions, Catalog catalog) {
     final op = operatorId.toLowerCase();
     _latest[op] = Map.of(versions);
-    if (_moved(catalog.json, op)) request(RefreshLevel.delta);
+    // After a failed read: the poll asks again once it is time ([due]).
+    if (_moved(catalog.json, op) && !_waiting) request(RefreshLevel.delta);
   }
 
   bool _moved(Json json, String op) {
@@ -118,7 +152,7 @@ class CatalogUpdates {
     if (moved.contains('access')) {
       // Which routes, stops and posts the device may read changed.
       request(RefreshLevel.catalog);
-    } else if (moved.isNotEmpty) {
+    } else if (moved.isNotEmpty && !_waiting) {
       request(RefreshLevel.delta);
     }
     return false;
@@ -127,6 +161,7 @@ class CatalogUpdates {
   /// Whether [run] has work: versions or hashes moved, or pending posts are
   /// due.
   bool due(Catalog catalog) {
+    if (_waiting) return false;
     final json = catalog.json;
     final held = heldMe(json);
     if (held != null && _latestMe.entries.any((e) => held[e.key] != e.value)) return true;
@@ -142,58 +177,72 @@ class CatalogUpdates {
 
   /// Before a full load: the versions to store with it, read first so that
   /// a change during the load comes again as a delta (README "Delta
-  /// reads"). From the engine, else as the stream told them.
-  Future<Map<String, Map<String, int>>> beforeFullLoad(Catalog previous) async {
-    final known = {..._latest};
-    final ops = {...officeOperators(previous.json), ..._latest.keys}.toList()..sort();
-    if (engine != null && ops.isNotEmpty) {
+  /// reads"), for every Office operator the device may see now (so also
+  /// one it is about to see for the first time); from the engine, else as
+  /// the stream told them. And the `me` hashes as they are now.
+  Future<PreLoad> beforeFullLoad(Catalog previous) async {
+    final me = Map.of(_latestMe);
+    final known = {for (final e in _latest.entries) e.key: Map.of(e.value)};
+    final ops = {...officeOperators(previous.json), ..._latest.keys};
+    if (engine == null) return (versions: known, asked: ops, me: me);
+    try {
+      for (final id in await api.fetchOfficeOperatorIds()) {
+        if (!isImportedId(id)) ops.add(id.toLowerCase());
+      }
+    } catch (e) {
+      debugPrint('Operators not read: $e');
+    }
+    if (ops.isNotEmpty) {
       try {
-        known.addAll(await engine!.catalogVersions(ops));
+        known.addAll(await engine!.catalogVersions(ops.toList()..sort()));
       } catch (e) {
         debugPrint('Catalog versions not read: $e');
       }
     }
-    return known;
+    return (versions: known, asked: ops, me: me);
   }
 
-  /// [json] of a full load with what it matches: [versions] from
-  /// [beforeFullLoad] (operators new to the device are asked now), the
-  /// `me` hashes the stream told before the load (or, if none, during it;
-  /// none at all: the next ones are taken as they are), and the time.
-  Future<Json> afterFullLoad(Json json, Map<String, Map<String, int>> versions, Map<String, String> meBefore) async {
+  /// [json] of a full load with what it matches: the versions and `me`
+  /// hashes of [before] (none told yet: the next ones are taken as they
+  /// are), and
+  /// the time. `again`: an operator came that was not asked before the
+  /// load (the device joined it meanwhile); its version is not known from
+  /// before the load, so the catalog is to be read once more.
+  ({Json json, bool again}) afterFullLoad(Json json, PreLoad before) {
     final ops = officeOperators(json);
-    final missing = [
-      for (final op in ops)
-        if (!versions.containsKey(op)) op,
-    ];
-    final known = {...versions};
-    if (missing.isNotEmpty && engine != null) {
-      try {
-        known.addAll(await engine!.catalogVersions(missing));
-      } catch (e) {
-        debugPrint('Catalog versions not read: $e');
-      }
-    }
-    return {
-      ...json,
-      'catalog_versions': {
-        for (final op in ops)
-          op: ?known[op],
+    return (
+      json: {
+        ...json,
+        'catalog_versions': {
+          for (final op in ops)
+            if (before.asked.contains(op)) op: ?before.versions[op],
+        },
+        // Told only during the load: not known to match it; held empty, so
+        // the next hashes read it again.
+        if (before.me.isNotEmpty)
+          'me_hashes': Map.of(before.me)
+        else if (_latestMe.isNotEmpty)
+          'me_hashes': <String, String>{},
+        'catalog_at': clock().toUtc().toIso8601String(),
       },
-      if ((meBefore.isNotEmpty ? meBefore : _latestMe) case final me when me.isNotEmpty) 'me_hashes': Map.of(me),
-      'catalog_at': clock().toUtc().toIso8601String(),
-    };
+      again: engine != null && ops.any((op) => !before.asked.contains(op)),
+    );
   }
-
-  /// The hashes the stream told last (for [afterFullLoad]).
-  Map<String, String> get latestMe => Map.of(_latestMe);
 
   /// Brings [catalog] up to date where the stream told of changes: the
   /// changed rows of each moved part, the follows, and pending posts.
   /// `json` is the new catalog JSON (null: nothing changed); `full`: the
   /// catalog is to be read whole instead; `trips`: which trips exist is to
   /// be read again (the device's tours changed); `read`: something was read.
+  /// Throws when a read fails (then [failed]).
   Future<({Json? json, bool full, bool trips, bool read})> run(Catalog catalog) async {
+    final result = await _run(catalog);
+    _failures = 0;
+    _retryAt = null;
+    return result;
+  }
+
+  Future<({Json? json, bool full, bool trips, bool read})> _run(Catalog catalog) async {
     final held = heldMe(catalog.json);
     final moved = {
       if (held != null)
@@ -210,6 +259,13 @@ class CatalogUpdates {
     final now = clock();
     final loaded = loadedAt(catalog.json);
     final recent = loaded != null && !now.isBefore(loaded) && now.difference(loaded) < adoptAfterLoad;
+
+    // Posts pending from earlier runs first: those this run finds not
+    // returned are asked again only after [pendingEvery].
+    if (_pendingDue(catalog.json)) {
+      read = true;
+      await _recheckPending(copy(), now);
+    }
 
     for (final op in officeOperators(catalog.json)) {
       final latest = _latest[op];
@@ -246,10 +302,6 @@ class CatalogUpdates {
       }
     }
 
-    if (_pendingDue(catalog.json)) {
-      read = true;
-      await _recheckPending(copy(), now);
-    }
     // A route, stop or trip staff removed ends follows by cascade; those
     // changes are not in `me` (README "Topic stream").
     if (follows || network) {

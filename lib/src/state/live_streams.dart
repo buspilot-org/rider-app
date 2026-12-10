@@ -28,7 +28,9 @@ class LiveStreams {
     Random? random,
   }) {
     final engine = this.engine;
-    if (engine != null) _feed = TopicFeed(engine: engine, onEvent: _onEvent, clock: clock, random: random);
+    if (engine != null) {
+      _feed = TopicFeed(engine: engine, onEvent: _onEvent, clock: clock, onConnection: _delivered.clear, random: random);
+    }
   }
 
   /// The engine's Live API (null: not configured).
@@ -75,17 +77,27 @@ class LiveStreams {
   /// Whether the stream delivers now.
   bool get connected => _feed?.connected ?? false;
 
-  /// Whether [target]'s topic is on the connected stream: its live state
-  /// comes from the stream, a refresh does not ask the engine for it.
-  bool streaming(LiveTarget target) => connected && _plan.targets.contains(target) && !_gone.contains(target.topic);
+  /// Topics that delivered on the current connection.
+  final Set<String> _delivered = {};
 
-  /// Catalog changes reach the app through the stream: it is connected,
-  /// or was opened less than [connectGrace] ago (it is connecting, and its
-  /// first messages will tell what changed meanwhile).
+  /// Whether [target]'s topic delivered on the connected stream: its live
+  /// state comes from the stream, a refresh does not ask the engine for it.
+  /// Not before its first message (a new list is still connecting).
+  bool streaming(LiveTarget target) =>
+      connected && _plan.targets.contains(target) && !_gone.contains(target.topic) && _delivered.contains(target.topic);
+
+  /// Catalog changes reach the app through the stream: every operator
+  /// topic of the connection told its versions (the engine sends none while
+  /// it cannot load them), or the stream was opened less than
+  /// [connectGrace] ago (it is connecting, and its first messages will tell
+  /// what changed meanwhile).
   bool get catalogSignals {
     final feed = _feed;
     if (feed == null || !_open) return false;
-    if (feed.connected) return true;
+    if (feed.connected &&
+        _plan.topics.every((t) => !t.startsWith('operator:') || _gone.contains(t) || _delivered.contains(t))) {
+      return true;
+    }
     final at = feed.startedAt;
     return feed.running && at != null && clock().difference(at) < connectGrace;
   }
@@ -182,7 +194,16 @@ class LiveStreams {
     if (!changed) return;
     final routes = {for (final t in plan.targets) if (t.isRoute) t.id};
     _streamListed.removeWhere((id, _) => !routes.contains(id));
-    _feed?.setTopics(plan.topics);
+    final feed = _feed;
+    if (feed == null) return;
+    // Only topics the engine already dropped left the list: the stream
+    // goes on as it is.
+    final live = [
+      for (final t in feed.topics)
+        if (!_gone.contains(t)) t,
+    ];
+    if (live.length == plan.topics.length && live.toSet().containsAll(plan.topics)) return;
+    feed.setTopics(plan.topics);
   }
 
   /// Signed in and showing data: the stream opens (in the foreground).
@@ -223,6 +244,7 @@ class LiveStreams {
   void _onEvent(LiveStreamEvent event) {
     switch (event) {
       case LiveStreamData(:final trips, :final topic, :final partial, :final removed):
+        if (topic != null) _delivered.add(topic);
         if (topic != null && topic.startsWith('route:')) {
           final routeId = _routeOf(topic);
           if (routeId != null) {
@@ -237,6 +259,7 @@ class LiveStreams {
         }
         onData(trips);
       case LiveStreamOperator(:final operatorId, :final versions):
+        _delivered.add('operator:${operatorId.toLowerCase()}');
         onOperator?.call(operatorId, versions);
       case LiveStreamMe(:final hashes):
         onMe?.call(hashes);
@@ -245,7 +268,11 @@ class LiveStreams {
         // stream; the catalog (or the trips) are read again.
         _gone.add(topic);
         final routeId = _routeOf(topic);
-        if (routeId != null) _streamListed.remove(routeId);
+        if (routeId != null) {
+          _streamListed.remove(routeId);
+          // Its 404 on the live poll must not read the catalog once more.
+          _goneRoutes.add(routeId);
+        }
         onGone(reason);
       case LiveStreamEnd(:final reason):
         onGone(reason);
@@ -333,7 +360,11 @@ class LiveStreams {
 
     await Future.wait([
       for (final id in routes)
-        if (streaming(LiveTarget.route(id)))
+        // Dropped by the stream (`gone`): not visible to the engine, so not
+        // asked; Supabase decides until the catalog says otherwise.
+        if (_gone.contains(LiveTarget.route(id).topic))
+          Future(() => round.failedRoutes.add(id))
+        else if (streaming(LiveTarget.route(id)))
           Future(() {
             round.streamedRoutes.add(id);
             round.listed[id] = _streamListed[id] ?? const {};
