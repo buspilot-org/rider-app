@@ -612,8 +612,8 @@ const _operatorColumns =
 const _calendarColumns =
     'id,operator_id,name,weekdays,start_date,end_date,skip_national_holidays,'
     'calendar_exception(id,start_date,end_date,type,reason)';
-// expires_at: the app hides an expired post itself (time passing is not a
-// change the server reports, server#256).
+// expires_at: the app hides an expired post itself, also offline and in the
+// minute before the server reports the expiry (server#258).
 const _postColumns = 'id,operator_id,route_id,category,title,body,published_at,expires_at';
 
 /// The follow columns (server#73), with the chosen routes.

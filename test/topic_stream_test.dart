@@ -190,21 +190,31 @@ void main() {
       expect(api.catalogCalls, 1);
       expect([for (final p in state.catalog.posts) p.id], ['pc', 'pb']);
       expect(held(state)['posts'], 3);
-      // Not returned: maybe published for later; asked again in a while.
-      expect((state.catalog.json['posts_pending'] as Map).keys, ['px']);
       expect(store.readCache()!.catalog['catalog_versions'][opId]['posts'], 3);
 
-      // Published meanwhile: asked again after 15 minutes, then shown.
-      api.posts = [...api.posts!, _post('px', publishedAt: '2026-11-22T22:50:00Z')];
+      // Not returned (maybe published for later): dropped, not asked again
+      // by the app; the server lists it again when its time comes
+      // (server#258, rider-app#152).
       api.calls.clear();
-      now = now.add(const Duration(minutes: 5));
-      await state.poll();
-      expect(api.calls.where((c) => c.startsWith('rows:')), isEmpty);
-      now = now.add(CatalogUpdates.pendingEvery);
-      await state.poll();
-      expect(api.calls, contains('rows:posts:1'));
+      for (var i = 0; i < 4; i++) {
+        now = now.add(const Duration(minutes: 15));
+        await state.poll();
+      }
+      expect(api.calls.where((c) => c.startsWith('rows:') || c.startsWith('changes:')), isEmpty);
+
+      // Its time came: listed as changed again, read and shown.
+      api.posts = [...api.posts!, _post('px', publishedAt: '2026-11-22T23:00:00Z')];
+      api.changes['$opId:posts'] = {
+        'version': 4,
+        'reset': false,
+        'changed': {
+          'post': ['px'],
+        },
+      };
+      await send(const LiveStreamOperator(opId, {'timetable': 1, 'places': 1, 'posts': 4}));
+      expect(api.calls, ['changes:posts:3', 'rows:posts:1']);
       expect([for (final p in state.catalog.posts) p.id], ['px', 'pc', 'pb']);
-      expect(state.catalog.json['posts_pending'], isEmpty);
+      expect(api.catalogCalls, 1);
       state.dispose();
     });
 
@@ -405,6 +415,40 @@ void main() {
       final later = await started();
       expect(api.catalogCalls, 2);
       later.dispose();
+    });
+
+    test('a cached catalog from an older build with posts_pending loads and drops it (rider-app#152)', () async {
+      final first = await started();
+      await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      now = now.add(const Duration(minutes: 1));
+      await first.refreshLive();
+      first.dispose();
+      final cached = store.readCache()!;
+      await store.writeCache(
+        {
+          ...cached.catalog,
+          'posts_pending': {'px': now.toUtc().toIso8601String()},
+          'posts_checked_at': now.subtract(const Duration(hours: 1)).toUtc().toIso8601String(),
+        },
+        cached.instances,
+        cached.fetchedAt,
+      );
+
+      now = now.add(const Duration(hours: 1));
+      api.calls.clear();
+      final state = await started();
+      // Caught up from the cache as before: not read whole.
+      expect(api.catalogCalls, 1);
+      expect(state.catalog.routes, hasLength(1));
+      expect([for (final p in state.catalog.posts) p.id], ['pa', 'pb']);
+      expect(state.catalog.json.containsKey('posts_pending'), isFalse);
+      expect(state.catalog.json.containsKey('posts_checked_at'), isFalse);
+      await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      await send(const LiveStreamOperator(opId, {'timetable': 1, 'places': 1, 'posts': 1}));
+      now = now.add(const Duration(minutes: 30));
+      await state.poll();
+      expect(api.calls.where((c) => c.startsWith('rows:') || c.startsWith('changes:')), isEmpty);
+      state.dispose();
     });
 
     test('a tour on its trip topic; trip_ended reads the trips, not the catalog', () async {

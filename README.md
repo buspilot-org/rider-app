@@ -219,10 +219,12 @@ rows by id, 100 per request (a reset, or more than 500 rows: the whole
 catalog; a failed read is tried again after 1, then 2 minutes, the third
 failure reads the whole catalog). `me` tells when the device's access (the whole catalog), its follows
 or its group's tours changed. A change of routes, stops or the timetable
-reads the follows too (staff changes can end follows). A post listed as
-changed that does not come back (published for later) is asked again every
-15 minutes for up to a week; an expired post is hidden by the app itself
-(server#256).
+reads the follows too (staff changes can end follows). A changed row that
+does not come back is dropped, posts too: the server counts timed posts
+(server#258), so a post published for later is listed as changed again
+when its time comes and an expired one when it expires, within about a
+minute; the app does not ask for them again (rider-app#152). It still hides
+an expired post itself, for a phone that is offline or within that minute.
 
 The whole catalog is read at a cold start without a recent copy, after the
 rider's own changes (join, follow, leave), after a news or follow notice
