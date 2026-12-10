@@ -600,15 +600,44 @@ class FakeApi implements BuspilotApi {
     return liveTrips.where((t) => operatorIds.contains(t['operator_id'])).toList();
   }
 
+  /// Reads of trip instances ([fetchTripInstances]) and of their live state
+  /// ([fetchTripStates]).
+  int tripCalls = 0;
+  int stateCalls = 0;
+
+  /// Without stop events, like the server's.
   @override
   Future<List<Json>> fetchTripInstances({
     required List<String> routeIds,
     required List<String> serviceDates,
   }) async {
     _check();
-    return instances
-        .where((i) => routeIds.contains(i['route_id']) && serviceDates.contains(i['service_date']))
-        .toList();
+    tripCalls++;
+    calls.add('trips');
+    return [
+      for (final i in instances)
+        if (routeIds.contains(i['route_id']) && serviceDates.contains(i['service_date']))
+          {...i}..remove('stop_event'),
+    ];
+  }
+
+  @override
+  Future<List<Json>> fetchTripStates({
+    required List<String> routeIds,
+    required List<String> serviceDates,
+  }) async {
+    _check();
+    stateCalls++;
+    calls.add('states:${routeIds.join(',')}');
+    // The server's columns only.
+    const columns = {
+      'id', 'trip_id', 'pattern_id', 'route_id', 'service_date', 'kind', 'status', 'off_route_since', 'title', 'stop_event',
+    };
+    return [
+      for (final i in instances)
+        if (routeIds.contains(i['route_id']) && serviceDates.contains(i['service_date']) && i['status'] != 'planned')
+          {for (final e in i.entries) if (columns.contains(e.key)) e.key: e.value},
+    ];
   }
 
   @override

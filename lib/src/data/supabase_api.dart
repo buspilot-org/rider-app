@@ -213,12 +213,6 @@ class SupabaseApi implements BuspilotApi {
   @override
   Future<Json> fetchCatalog() => _run(() async {
     final results = await Future.wait<List<dynamic>>([
-      client
-          .from('operator')
-          .select(
-            'id,name,timezone,languages,branding,default_visibility,source,'
-            'operator_link(id,label,url,sort_order)',
-          ),
       // Routes of joined operators and followed routes only; reading `route`
       // would return every public route as well. A public route opened from
       // a link is still read from `route` by id.
@@ -231,12 +225,6 @@ class SupabaseApi implements BuspilotApi {
             'trip(id,start_time,service_calendar_id,headsign))',
           ),
       client.from('audience_route').select('route_id,can_see_map'),
-      client
-          .from('service_calendar')
-          .select(
-            'id,operator_id,name,weekdays,start_date,end_date,skip_national_holidays,'
-            'calendar_exception(start_date,end_date,type,reason)',
-          ),
       client
           .from('membership')
           .select('id,operator_id,audience_id,revoked_at,audience(name)')
@@ -273,11 +261,17 @@ class SupabaseApi implements BuspilotApi {
             },
           ),
     ]);
+    final routes = results[0];
     final members = {
-      for (final m in results[4])
+      for (final m in results[2])
         if ((m as Map)['revoked_at'] == null) m['operator_id'] as String,
     };
-    final routeIds = {for (final r in results[1]) (r as Map)['id'] as String};
+    final routeIds = {for (final r in routes) (r as Map)['id'] as String};
+    // Only the device's operators (joined, or of its routes) and their
+    // calendars (rider-app#140): `operator` and `service_calendar` also
+    // return every public operator's rows, which the app drops anyway
+    // ([visibleCatalog]).
+    final operatorIds = {...members, for (final r in routes) (r as Map)['operator_id'] as String}.toList()..sort();
     // Posts: RLS shows general posts to members only, but also the route
     // posts of every public route; ask for the device's own so those do not
     // crowd them out under the limit.
@@ -285,25 +279,46 @@ class SupabaseApi implements BuspilotApi {
       if (members.isNotEmpty) 'operator_id.in.(${members.join(',')})',
       if (routeIds.isNotEmpty) 'route_id.in.(${routeIds.join(',')})',
     ];
-    final posts = filters.isEmpty
-        ? const <Map<String, dynamic>>[]
-        : await client
-              .from('post')
-              .select('id,operator_id,route_id,category,title,body,published_at')
-              .or(filters.join(','))
-              .order('published_at', ascending: false)
-              .limit(100);
+    final none = Future<List<dynamic>>.value(const []);
+    final more = await Future.wait<List<dynamic>>([
+      operatorIds.isEmpty
+          ? none
+          : client
+                .from('operator')
+                .select(
+                  'id,name,timezone,languages,branding,default_visibility,source,'
+                  'operator_link(id,label,url,sort_order)',
+                )
+                .inFilter('id', operatorIds),
+      operatorIds.isEmpty
+          ? none
+          : client
+                .from('service_calendar')
+                .select(
+                  'id,operator_id,name,weekdays,start_date,end_date,skip_national_holidays,'
+                  'calendar_exception(start_date,end_date,type,reason)',
+                )
+                .inFilter('operator_id', operatorIds),
+      filters.isEmpty
+          ? none
+          : client
+                .from('post')
+                .select('id,operator_id,route_id,category,title,body,published_at')
+                .or(filters.join(','))
+                .order('published_at', ascending: false)
+                .limit(100),
+    ]);
     return {
-      'operators': results[0],
-      'routes': results[1],
-      'audience_routes': results[2],
-      'calendars': results[3],
-      'memberships': results[4],
-      'subscriptions': results[5],
+      'operators': more[0],
+      'routes': routes,
+      'audience_routes': results[1],
+      'calendars': more[1],
+      'memberships': results[2],
+      'subscriptions': results[3],
       // An imported route by its ref (server#174), as the area files have it.
-      'public_routes': [for (final r in results[6]) (r as Map)['route_ref'] ?? r['route_id']],
-      'follow_notices': results[7],
-      'posts': posts,
+      'public_routes': [for (final r in results[4]) (r as Map)['route_ref'] ?? r['route_id']],
+      'follow_notices': results[5],
+      'posts': more[2],
     };
   });
 
@@ -333,6 +348,10 @@ class SupabaseApi implements BuspilotApi {
     };
   });
 
+  /// Columns of a trip instance without its stop events: which trips
+  /// exist, for the timetable's trips and the live state laid over them.
+  static const _instanceColumns = 'id,trip_id,pattern_id,route_id,service_date,kind,status,off_route_since,title';
+
   @override
   Future<List<Json>> fetchTripInstances({
     required List<String> routeIds,
@@ -341,13 +360,28 @@ class SupabaseApi implements BuspilotApi {
     if (routeIds.isEmpty || serviceDates.isEmpty) return const <Json>[];
     final rows = await client
         .from('trip_instance')
-        .select(
-          'id,trip_id,pattern_id,route_id,service_date,kind,status,'
-          'off_route_since,progress_at,title,updated_at,'
-          'stop_event(stop_sequence,state,eta,arrived_at,departed_at,passed_at,updated_at)',
-        )
+        .select(_instanceColumns)
         .inFilter('route_id', routeIds)
         .inFilter('service_date', serviceDates);
+    return [for (final r in rows) r.cast<String, dynamic>()];
+  });
+
+  @override
+  Future<List<Json>> fetchTripStates({
+    required List<String> routeIds,
+    required List<String> serviceDates,
+  }) => _run(() async {
+    if (routeIds.isEmpty || serviceDates.isEmpty) return const <Json>[];
+    final rows = await client
+        .from('trip_instance')
+        .select(
+          '$_instanceColumns,'
+          'stop_event(stop_sequence,state,eta,arrived_at,departed_at,passed_at)',
+        )
+        .inFilter('route_id', routeIds)
+        .inFilter('service_date', serviceDates)
+        // Planned trips have blank stop events: the index has them.
+        .neq('status', 'planned');
     return [for (final r in rows) r.cast<String, dynamic>()];
   });
 

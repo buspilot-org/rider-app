@@ -22,9 +22,10 @@ import 'stop_card.dart';
 import 'update_notice.dart';
 import 'widgets.dart';
 
-/// Refreshes the app state every [interval] while the screen is shown and
-/// the app is in the foreground. The engine's Live API replaces polling
-/// later, behind [LiveSource].
+/// Refreshes the live state every [interval] while the screen is shown and
+/// the app is in the foreground ([AppState.poll]): from the engine, except
+/// for routes and trips whose stream delivers; the catalog only when it is
+/// old (rider-app#140).
 mixin Polling<T extends StatefulWidget> on State<T> {
   Timer? _timer;
   Duration get interval => const Duration(seconds: 30);
@@ -36,7 +37,7 @@ mixin Polling<T extends StatefulWidget> on State<T> {
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       final isTop = ModalRoute.of(context)?.isCurrent ?? true;
       if (mounted && isTop && (lifecycle == null || lifecycle == AppLifecycleState.resumed)) {
-        AppScope.read(context).refresh();
+        AppScope.read(context).poll();
       }
     });
   }
