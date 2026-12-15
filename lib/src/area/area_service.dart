@@ -149,8 +149,11 @@ abstract class AreaCache {
   Future<void> clear();
 }
 
-/// Files in the app's support directory (`areas/`), not backed up as user
-/// data and not shared with other apps.
+/// Files in the app's support directory (`areas/`), not shared with other
+/// apps. On Android they stay out of backups and device-to-device transfer
+/// because the app turns both off for all its data (`AndroidManifest.xml`,
+/// rider-app#161); on iOS the support directory is part of the phone's
+/// backup.
 class FileAreaCache implements AreaCache {
   FileAreaCache([Future<Directory> Function()? root]) : _root = root ?? getApplicationSupportDirectory;
 

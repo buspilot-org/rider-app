@@ -6,7 +6,7 @@
   "scope_subpath": null,
   "description": "Buspilot tracks privately operated buses (schools, kindergartens, driving schools, hotel shuttles, sports clubs) and tells riders and parents when the bus arrives. The rider app is how a family follows its stop: it needs no account and no personal data, a rider joins an operator with an invite code or QR code, and alerts are computed on the server without the phone's location. What the phone may see is decided by the server's row-level security.",
   "confidence": {
-    "documented": 199,
+    "documented": 202,
     "inferred": 0
   },
   "components": [
@@ -393,7 +393,7 @@
     "does_not": [
       "**Transport**: HTTPS to Supabase, the Engine, the map hosts and the store. Android debug builds may use plain HTTP to `127.0.0.1`, `localhost` and `10.0.2.2` only. The iOS app allows plain HTTP to local network addresses in every build (`ios/Runner/Info.plist:31`, comment: \"Plain HTTP only to local addresses\"). Release builds trust the platform's certificate store; there is no certificate pinning.",
       "**Session**: `supabase_flutter` keeps the anonymous session (access and refresh token) in the app's shared preferences, its default storage; the client is told not to read sessions from links \")*.",
-      "**Backups**: the app sets no Android backup rules, so Android's default auto backup applies to its shared preferences and support directory.",
+      "**Backups**: on Android the app turns off backup and device-to-device transfer for all its data (`P-NO-BACKUP`); on iOS the shared preferences and the support directory are part of the phone's backup, as by default.",
       "**Outbound network**: the Supabase project (Auth, Data API, RPCs) through `supabase_flutter`; the Engine (`/v1/live/…`, `/v1/live/stream`, `/v1/public/…`) through `package:http`; the map style and the hosts it names, through MapLibre; Firebase (installations and messaging) on Android; Cloudflare Turnstile inside the captcha web view when the build has a site key; on Android, Google's bundled ML Kit barcode model inside `mobile_scanner`, which Google documents as sending usage metrics; nothing else: no analytics, no crash reporting, no advertising identifier. Search: `grep -rn 'http.Client\\|_client.get\\|_client.send\\|WebSocket' lib` — the Engine and area clients only; `grep -rn 'analytics\\|crashlytics\\|sentry' lib pubspec.yaml` — 0 hits.",
       "**On the phone**: shared preferences hold the settings, the push opt-in, the last catalog and trips (as JSON) and the session; the support directory holds the area files and their catalogue. MapLibre keeps its own tile cache, which the app neither configures nor clears, so tiles of the areas viewed (also around a followed stop) stay on the phone.",
       "**Logs**: the app writes error messages with `debugPrint`, which also prints in release builds to the system log; it does not log tokens, codes, links or positions on purpose. Search: `grep -rn 'debugPrint(' lib` — 39 calls, each a fixed text with an exception message.",
@@ -582,6 +582,14 @@
       "source": "maintainer ruling, 2026-12"
     },
     {
+      "property": "P-NO-BACKUP",
+      "violation_symptom": "x-data-retained",
+      "severity_tier": "security",
+      "conditions": "on Android, no data of the app goes into a cloud backup or a device-to-device transfer: the manifest sets android:allowBackup=\"false\" (cloud backup on every version, transfer up to Android 11), android:dataExtractionRules that exclude every storage domain from both (from Android 12 on, where some phones transfer an app's data despite allowBackup), and android:fullBackupContent that excludes every ",
+      "provenance": "documented",
+      "source": "android/app/src/main/AndroidManifest.xml comment on the application element: \"No backups and no device-to-device transfer of the app's data\"; android/app/src/main/res/xml/data_extraction_rules.xml and backup_rules.xml headers"
+    },
+    {
       "property": "P-DELETE-MY-DATA",
       "violation_symptom": "x-data-retained",
       "severity_tier": "security",
@@ -608,7 +616,7 @@
     },
     {
       "property": "D-DEVICE-DATA",
-      "reason": "protection of the phone's data from whoever holds the unlocked phone, its app data or its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, and the settings are stored unencrypted in the app's shared preferences, the area files lie in the app's support directory, and MapLibre's tile cache keeps the tiles of areas viewed; the app sets no b",
+      "reason": "protection of the phone's data from whoever holds the unlocked phone or its app data, and on iOS its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, and the settings are stored unencrypted in the app's shared preferences, the area files lie in the app's support directory, and MapLibre's tile cache keeps the tiles of areas viewed; iOS ba",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
@@ -730,7 +738,7 @@
     {
       "reported_as": "the README publishes the upload key's and the app signing key's certificate SHA-256",
       "why_safe": "Covers release; symptom 'info-leak'. Exact-match conditions (§1.15): the values are certificate fingerprints, not keys.",
-      "cites": "properties_provided[14]",
+      "cites": "properties_provided[15]",
       "suppression": "the values are certificate fingerprints, not keys"
     }
   ],

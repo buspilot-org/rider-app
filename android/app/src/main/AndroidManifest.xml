@@ -8,10 +8,22 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove"/>
+    <!-- No backups and no device-to-device transfer of the app's data
+         (rider-app#161): the session, the cached catalog with the follows,
+         the area files and the tile cache stay on this phone. allowBackup
+         turns off cloud backup, and the transfer up to Android 11. From
+         Android 12 on, some phones transfer the data of an app like this
+         one (target API 31+) despite allowBackup; the extraction rules
+         exclude everything from that transfer. The full backup rules say
+         the same for Android 11 and older, as a second guard. See
+         res/xml/data_extraction_rules.xml and res/xml/backup_rules.xml. -->
     <application
         android:label="Buspilot"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"
