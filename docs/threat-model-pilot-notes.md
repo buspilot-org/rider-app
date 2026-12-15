@@ -8,8 +8,9 @@ mode: the agent wrote version 1 from the repository and collected three
 waves of questions for the maintainer in §1.18. This is the third Buspilot
 model (buspilot-org/internal#29; this repository's issue is
 buspilot-org/rider-app#65), after the server's and Office's, which it cites
-as siblings. No wave is answered yet: the model is an *unratified draft*
-with 61 **inferred** and 8 **assumption** tags, all resolving to Q1–Q14.
+as siblings. The maintainer answered all three waves on 2026-12-16, every
+question as proposed; the model is *accepted*, with the 69 **inferred** and
+**assumption** tags of the draft promoted to *(maintainer, 2026-12)*.
 
 ## Time spent
 
@@ -20,6 +21,7 @@ with 61 **inferred** and 8 **assumption** tags, all resolving to Q1–Q14.
 | Draft | about 30 min | Most claims are **documented**: the README and the source files' doc comments already state the contract, often with the reason. |
 | Backtest, sidecar, JSON export, validator | about 15 min | Synthesized only (18 cases). A new sidecar generator was written for this model (the server's and Office's were not kept in a repository). One validator round failed on one rule (below). |
 | Fresh-subagent review, fixes | about 25 min | A read-only subagent on the same model (no network writes) checked every quote, the backtest figures, the cited server IDs and the code. It found two blocking problems and about 25 smaller ones, all applied before the waves were sent (see below). |
+| Apply the waves, `SECURITY.md`, second review | about 30 min | Tags promoted with a script; the disclaimers' "Basis" cells changed from "open question" or "absence of a statement" to "stated by the maintainer"; §1.18 retired; backtest cases in the changed areas routed again; two issues filed (Q5). |
 
 ## Question-bank sections used
 
@@ -140,19 +142,57 @@ promise through every screen**, not only through the requests the code
 names. The followed-stop map was in a screen file the surface pass did not
 read, because it makes no request of its own; the map library does.
 
-## The waves (open)
+## The waves (answered 2026-12-16)
 
-Q1–Q14 in §1.18, in three waves: scope, configuration, side effects and
-policy (Q1–Q5); inputs, links, push and rendering (Q6–Q9); network,
-platform and release (Q10–Q14). Every question carries a proposed answer,
-so "all as proposed" is a complete answer. Once answered, the tags are
-promoted to *(maintainer, 2026-12)*, §1.18 is retired and the questions with
-their answers move here, and `SECURITY.md` is added.
+The maintainer answered "all as proposed", with two additions: file the two
+backup and tile-cache issues (Q5), and no issue for the followed stop's
+mini map (Q11). Each answer, with the Geolonia bank number it came from:
+
+- **Q1** (plugin scope question; Geolonia Q40, Q60): the app is a client;
+  access decisions are the server's. The N/A matrix rows and the "not
+  checked" status for an unknown RPC result are as written.
+- **Q2** (plugin configuration question): the Android app from Play, built
+  from `main` with the release script, is the one supported deployment; iOS
+  builds, a secret key, a map style override and debug builds are
+  unsupported for riders; a build without `ENGINE_URL` is supported.
+- **Q3** (plugin side-effects question): the outbound list in §1.5 is
+  complete, including Turnstile in the captcha and ML Kit in the QR scanner.
+- **Q4** (Geolonia Q111, Q112): policy `strict`; reports through private
+  vulnerability reporting; `SECURITY.md` added.
+- **Q5**: whoever holds the unlocked phone, its app data or its backup is
+  out of scope; `D-DEVICE-DATA` is a stated, security-critical limit. Filed
+  as improvements: buspilot-org/rider-app#161 (keep the session and caches
+  out of Android backups, and fix the `FileAreaCache` comment) and #162
+  ("Delete my data" also clears the map tile cache).
+- **Q6**: a public link, QR code or Play referrer adds public routes without
+  asking, by design (`D-PUBLIC-LINK-ADDS`, correctness-only); the join
+  screen's own scan button joins at once, by design.
+- **Q7**: operator text as plain text is correctness-only (`P-TEXT-PLAIN`);
+  the branding host check stays security-critical.
+- **Q8** (Geolonia Q71, Q80): the Engine is trusted for content, with no
+  size limit beyond timeouts (`D-ENGINE-CONTENT`, correctness-only).
+- **Q9**: the Firebase Installation ID and the push text through the
+  platforms are a stated limit (`D-PUSH-VIA-PLATFORMS`).
+- **Q10**: no certificate pinning, stated (`D-NO-PINNING`, security-critical).
+- **Q11**: what the map hosts learn, including the tiles around a followed
+  stop, is a stated, correctness-only limit (`D-MAP-REQUESTS`); no issue.
+- **Q12** (Geolonia Q53): IDs and public codes in URLs are acceptable
+  (`D-IDS-IN-URLS`, correctness-only).
+- **Q13**: the app never logs a token, code, link or position; error
+  messages in release builds' system log are accepted (`D-SYSTEM-LOG`).
+- **Q14** (Geolonia Q52, Q96): the release path is a stated,
+  security-critical limit (`D-RELEASE-BY-ONE`).
+
+After the answers, the backtest cases in the changed areas (4, 5, 9–13, 16)
+were routed again: same dispositions, and the seven that escalated in the
+draft now close on **maintainer** claims.
 
 ## Candidate issues (kept out of the model)
 
 The model describes the app as it is at `0c7bec1`. These came up while
-writing it and are for the maintainer to file or drop; none is filed yet.
+writing it and are for the maintainer to file or drop. Filed on
+2026-12-16: items 1 and 11 as buspilot-org/rider-app#161, item 8 as #162.
+Item 7 was dropped with the answer to Q11. The others are not filed.
 
 1. **Exclude the session and cache from Android backups**: the app sets no
    `android:allowBackup`, `dataExtractionRules` or `fullBackupContent`, so

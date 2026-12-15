@@ -13,7 +13,8 @@
   bound to the commit. A report against a later commit is triaged against the
   model as it stood at that commit.
 - **Date / author**: 2026-12-16, written for the maintainer in draft-first
-  mode; no question has been answered yet. Tracking:
+  mode; the maintainer answered all three waves (Q1–Q14) on 2026-12-16.
+  Tracking:
   buspilot-org/rider-app#65, part of buspilot-org/internal#29.
 - **Generation metadata**: produced with AI assistance. Model/agent: Claude
   Opus 5.5 (`claude-opus-5-5`) in Claude Code; effort: default. Skills used:
@@ -25,28 +26,34 @@
   (`geolonia-skills:threat-model-geolonia`), sections A (hosted service, read
   from the client's side), C (multi-tenant service, as a client of one), D
   (published artefacts, for the area files the app reads), E (GitHub Actions,
-  for the check job) and G (meta). No MCP servers were used; a fresh
-  read-only subagent reviewed the draft before the waves were sent, and
-  its findings were applied (pilot notes, "Fresh-subagent review").
+  for the check job) and G (meta). No MCP servers were used; two fresh
+  read-only subagents reviewed the text (before the waves were sent and
+  before ready), and their findings were applied (pilot notes,
+  "Fresh-subagent review").
 - **Reporting cross-reference**: a finding that violates a §1.11 property
   is reported privately through GitHub's private vulnerability reporting for
-  this repository, which is enabled; not in a public issue. A finding that
+  this repository, which is enabled, as `SECURITY.md` says; not in a public
+  issue. A finding that
   lands in §1.3 or §1.12 is closed citing this document once the cited claim
   is **documented** or **maintainer**.
-- **Status**: unratified draft, 2026-12-16. The open questions are in §1.18
-  (three waves, Q1–Q14). Closure constraint: an **inferred** claim may
+- **Status**: accepted, 2026-12-16. The maintainer answered the three
+  waves (Q1–Q14) on 2026-12-16, accepting every proposed answer; the claims
+  they ratified carry *(maintainer, 2026-12)* and no **inferred** or
+  **assumption** tag remains. Closure constraint: an **inferred** claim may
   escalate a report but never close it, and an **assumption** closes only
   what the triage policy below permits.
-- **Triage policy**: `strict` (proposed, Q4; the server and Office models are
-  `strict` by maintainer ruling). An **assumption** escalates and never
+- **Triage policy**: `strict`, by maintainer ruling (2026-12-16), as for the
+  server and Office models. An **assumption** escalates and never
   closes. See §1.17.
 - **Provenance legend**: *(documented, source)* = stated in the named source
   of this repository (README, a source file's header or doc comment, a
   manifest comment) or of a sibling model; *(maintainer, YYYY-MM)* =
-  confirmed by the maintainer in answer to this process (none yet);
+  confirmed by the maintainer in answer to this process;
   *(assumption, QN)* = a conservative default the author applies now, to be
-  ratified by question `QN` in §1.18; *(inferred, QN)* = reasoned from code
-  or settings without a committed statement, open as question `QN` in §1.18.
+  ratified by question `QN` in §1.18 (none present in this revision);
+  *(inferred, QN)* = reasoned from code or settings without a committed
+  statement, open as question `QN` in §1.18 (none present in this
+  revision).
   The design notes in the private repository buspilot-org/internal are not
   cited: a reader of this public repository cannot check them. README
   sources are cited by their heading or by the bold label of the paragraph
@@ -54,11 +61,11 @@
   with **Push:** under "Code layout").
 - **Glossary**: a short plain-language glossary is at the end of this
   document (Appendix A).
-- **Confidence**: 130 documented / 0 maintainer / 61 inferred / 8 assumption.
+- **Confidence**: 130 documented / 70 maintainer / 0 inferred / 0 assumption.
   Counted as the plugin's validator counts, over §1.2 to §1.19: one count per
   parenthesised tag, by its first kind; the tags in this header and its
   legend are not counted.
-- **Backtest note**: no historical corpus was available; the backtest routed N synthesized cases only (N = 18). The repository has no advisories, no issues labelled security and no issues closed as "by design"; the one privacy-related fix in its history (buspilot-org/rider-app#114, the privacy text listed less than the server stores) changed user-facing text, not code, and is the model for one synthesized case. The 18 cases cover all 7 in-scope families, the out-of-scope seed (the server) and the three project-specific dimensions, in 17 clusters. Dispositions: 5 `VALID`, 1 `VALID-HARDENING`, 1 `KNOWN-NON-FINDING`, 6 `BY-DESIGN: property-disclaimed`, 2 `OUT-OF-MODEL: adversary-not-in-scope`, 1 `OUT-OF-MODEL: trusted-input`, 1 `OUT-OF-MODEL: unsupported-component`, 1 `OUT-OF-MODEL: dependency-contract`, 0 `OUT-OF-MODEL: non-default-build`, 0 `MODEL-GAP`. Fail-safe figure: 0 of 0 historically-fixed items route to a closing disposition (there are none). Of the 12 closing routes, 5 close outright, each licensed by a **documented** claim; 7 are escalated because their licensing claim is **inferred**, or an **assumption** under `strict` (a restored backup, map requests, IDs in stream URLs, certificate trust, the push installation ID, an absolute URL in the area catalogue, malware on a rooted phone), each naming its blocking `QN` (Q5, Q8, Q9, Q10, Q11, Q12). No contradictions, because there is no historical call to contradict. The routing table is producer-side (`.threat-model/backtest.md`, ignored by git); the figures here are its only published part.
+- **Backtest note**: no historical corpus was available; the backtest routed N synthesized cases only (N = 18). The repository has no advisories, no issues labelled security and no issues closed as "by design"; the one privacy-related fix in its history (buspilot-org/rider-app#114, the privacy text listed less than the server stores) changed user-facing text, not code, and is the model for one synthesized case. The 18 cases cover all 7 in-scope families, the out-of-scope seed (the server) and the three project-specific dimensions, in 17 clusters. Dispositions: 5 `VALID`, 1 `VALID-HARDENING`, 1 `KNOWN-NON-FINDING`, 6 `BY-DESIGN: property-disclaimed`, 2 `OUT-OF-MODEL: adversary-not-in-scope`, 1 `OUT-OF-MODEL: trusted-input`, 1 `OUT-OF-MODEL: unsupported-component`, 1 `OUT-OF-MODEL: dependency-contract`, 0 `OUT-OF-MODEL: non-default-build`, 0 `MODEL-GAP`. Fail-safe figure: 0 of 0 historically-fixed items route to a closing disposition (there are none). All 12 closing routes close, each licensed by a **documented** or **maintainer** claim; none escalates. The 7 that escalated in the draft (a restored backup, map requests, IDs in stream URLs, certificate trust, the push installation ID, an absolute URL in the area catalogue, malware on a rooted phone) close since the maintainer's answers of 2026-12-16; the cases in the changed areas (Q5, Q6, Q8 to Q12) were routed again after the waves, with the same dispositions. No contradictions, because there is no historical call to contradict. The routing table is producer-side (`.threat-model/backtest.md`, ignored by git); the figures here are its only published part.
 - **Sibling models**: the server model in buspilot-org/server
   (`threat-model.md`, accepted 2026-12-02 in buspilot-org/server#83) covers
   everything the app reaches on the server: row-level security, the RPCs
@@ -144,16 +151,16 @@ images that operators wrote; what a push message can make it do; and who can
 change what reaches riders' phones. Whether the device may read a route,
 follow a stop or join an operator is decided by the server (server
 `P-TENANT-RLS`, `P-INVITE-CODE-HASHED`, `P-PUBLIC-ONLY-BY-VISIBILITY`),
-never by the app *(assumption, Q1)*. A report that a device can read another
+never by the app *(maintainer, 2026-12)*. A report that a device can read another
 device's follows, or a route it may not see, is a server report even when it
 is found through the app (§1.3).
 
 The supported deployment is the Android app built from `main` with the
 release script and uploaded to Google Play; iOS builds are for development
-until an App Store release *(assumption, Q2)*. The app is AGPL and can be
+until an App Store release *(maintainer, 2026-12)*. The app is AGPL and can be
 built for another Supabase project.
 
-Roles, as this model uses them *(assumption, Q1)*:
+Roles, as this model uses them *(maintainer, 2026-12)*:
 
 - **Rider**: whoever uses the app on a phone, signed in as an anonymous
   Supabase account that the app creates on the first start *(documented,
@@ -217,7 +224,7 @@ Roles, as this model uses them *(assumption, Q1)*:
   web app. A report about them is a §1.16 trigger once they exist.
 - **The rider's own phone**: malware, a rooted phone, another person who
   holds the unlocked phone, and the phone's own backups (see `D-DEVICE-DATA`)
-  are out of layer *(assumption, Q5)*.
+  are out of layer *(maintainer, 2026-12)*.
 - **Work in progress**: open pull requests that change caching, polling and
   push-token writes (buspilot-org/rider-app#142, #143, #146) are not in the
   bound commit; they are §1.16 triggers when they land.
@@ -301,7 +308,7 @@ Reachability preconditions:
 
 - **Runtime**: Android with Google Play services for push; iOS builds run
   without push. Flutter, compiled ahead of time *(documented, README "Push")*. The
-  only web view is the captcha's *(inferred, Q3)*; search:
+  only web view is the captcha's *(maintainer, 2026-12)*; search:
   `grep -rln 'WebView' lib` — `lib/src/ui/captcha_view.dart` only.
 - **Transport**: HTTPS to Supabase, the Engine, the map hosts and the store.
   Android debug builds may use plain HTTP to `127.0.0.1`, `localhost` and
@@ -311,15 +318,15 @@ Reachability preconditions:
   addresses in every build (`ios/Runner/Info.plist:31`, comment: "Plain HTTP
   only to local addresses") *(documented, `ios/Runner/Info.plist`)*. Release
   builds trust the platform's certificate store; there is no certificate
-  pinning *(inferred, Q10)*.
+  pinning *(maintainer, 2026-12)*.
 - **Session**: `supabase_flutter` keeps the anonymous session (access and
   refresh token) in the app's shared preferences, its default storage
-  *(inferred, Q5)*; the client is told not to read sessions from links
+  *(maintainer, 2026-12)*; the client is told not to read sessions from links
   *(documented, `lib/main.dart` comment: "No auth deep links (anonymous
   sign-in only)")*.
 - **Backups**: the app sets no Android backup rules, so Android's default
   auto backup applies to its shared preferences and support directory
-  *(inferred, Q5)*.
+  *(maintainer, 2026-12)*.
 - **Build-time configuration**: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,
   `ENGINE_URL`, `TURNSTILE_SITE_KEY` and the map style overrides are passed
   with `--dart-define-from-file` and compiled into the app *(documented,
@@ -343,7 +350,7 @@ modeled tree.
   has a site key; on Android, Google's bundled ML Kit barcode model inside
   `mobile_scanner`, which Google documents as sending usage metrics; nothing
   else: no analytics, no crash reporting, no
-  advertising identifier *(inferred, Q3)*. Search:
+  advertising identifier *(maintainer, 2026-12)*. Search:
   `grep -rn 'http.Client\|_client.get\|_client.send\|WebSocket' lib` — the
   Engine and area clients only; `grep -rn 'analytics\|crashlytics\|sentry' lib pubspec.yaml`
   — 0 hits.
@@ -360,7 +367,7 @@ modeled tree.
   and the last known state for offline use"; `lib/src/area/area_service.dart`
   comment on `FileAreaCache`)*. MapLibre keeps its own tile cache, which the
   app neither configures nor clears, so tiles of the areas viewed (also
-  around a followed stop) stay on the phone *(inferred, Q5)*.
+  around a followed stop) stay on the phone *(maintainer, 2026-12)*.
 - **Location**: one fix while the app is open, after the rider taps "use
   my position"; the background location permission is removed from the
   manifest *(documented, `AndroidManifest.xml` comment: "Never in the
@@ -370,11 +377,11 @@ modeled tree.
   codes for bus services and stops.")*.
 - **Logs**: the app writes error messages with `debugPrint`, which also
   prints in release builds to the system log; it does not log tokens,
-  codes, links or positions on purpose *(inferred, Q13)*. Search:
+  codes, links or positions on purpose *(maintainer, 2026-12)*. Search:
   `grep -rn 'debugPrint(' lib` — 39 calls, each a fixed text with an
   exception message.
 - **Child processes, background jobs**: none; no background fetch, no
-  background location, no work manager *(inferred, Q3)*.
+  background location, no work manager *(maintainer, 2026-12)*.
 
 ## 1.6 Build-time and configuration variants
 
@@ -383,12 +390,12 @@ configuration is in-model even when the configuration is not the default.
 
 | Knob | Where | Default | Effect on the model | Posture | Provenance |
 | --- | --- | --- | --- | --- | --- |
-| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | dart-define file | none (required; the app shows "not configured") | the project the app talks to and the key compiled into it | an `https` URL and the publishable key only; a secret key is unsupported | *(documented, `lib/src/config.dart` comment: "Public by design; RLS protects data")*; posture *(assumption, Q2)* |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | dart-define file | none (required; the app shows "not configured") | the project the app talks to and the key compiled into it | an `https` URL and the publishable key only; a secret key is unsupported | *(documented, `lib/src/config.dart` comment: "Public by design; RLS protects data")*; posture *(maintainer, 2026-12)* |
 | `ENGINE_URL` | dart-define file | empty | empty: no live API, no topic stream, no area files, no "Stops near you" (no position source) | supported both ways; `https` in release | *(documented, `lib/src/config.dart` comment: "Empty: live data from Supabase only (polling)")* |
 | `TURNSTILE_SITE_KEY` | dart-define file | empty | set: every new anonymous sign-in first gets a Turnstile token in a web view | supported both ways; must match the project's captcha setting | *(documented, README "Captcha")* |
 | `MAP_STYLE_OVERRIDE`, `MAP_STYLE_OVERRIDE_DARK` | dart-define file | empty (the Buspilot styles) | another style host, or `none` for no maps | dev-only | *(documented, `lib/src/config.dart` comment: "Development only")* |
 | debug vs release build | `flutter run` / release script | release for Play | debug builds allow plain HTTP to local addresses on Android | debug is dev-only | *(documented, README "Development")* |
-| iOS build | Xcode / `flutter build ios` | no store release | no push; plain HTTP to local network addresses allowed | dev-only until an App Store release | *(assumption, Q2)* |
+| iOS build | Xcode / `flutter build ios` | no store release | no push; plain HTTP to local network addresses allowed | dev-only until an App Store release | *(maintainer, 2026-12)* |
 | release signing | env or `android/key.properties` | debug key when none is set | without the upload key Play rejects the bundle | the upload key for Play; debug-signed release builds are for contributors | *(documented, README "Signing config")* |
 
 ## 1.7 Assumptions about inputs
@@ -414,7 +421,7 @@ and the release inputs.
 | Data API answers | `operator_link.url` | yes: staff | data | none — `P-LINK-SCHEMES` | *(documented, `lib/src/ui/widgets.dart` comment: "The server allows only https, mailto and tel; check again here.")* |
 | Data API answers | `branding.logo_url`, `branding.cover_url` | yes: owners; the server accepts any https URL | data, resource-name | none — `P-BRANDING-OWN-HOST` | *(documented, `lib/src/data/branding.dart` comment: "The server accepts any https URL")* |
 | Data API answers | rows of other devices and of operators the device may not see | no: the server refuses them (server `P-TENANT-RLS`, `P-STAFF-NO-FOLLOWS`) | — | trusted | *(documented, README "Data")* |
-| RPC answers | `redeem_invite_code`, `join_public_route` status | no: the server | collaborator-implementation | trusted for content; an unknown status is shown as "not checked" | *(inferred, Q1)* |
+| RPC answers | `redeem_invite_code`, `join_public_route` status | no: the server | collaborator-implementation | trusted for content; an unknown status is shown as "not checked" | *(maintainer, 2026-12)* |
 | `app_version_policy` | `min_build`, `latest_build` | no: the operator of the deployment (server `R-MIN-BUILD`) | collaborator-implementation | trusted; below `min_build` the app stops signing in | *(documented, `lib/src/state/app_version.dart` header)* |
 | Engine live API and topic stream | trip views, ETAs, positions, catalog versions, `me` hashes | no: the Engine, a trusted collaborator (server `P-LIVE-MIRRORS-RLS`) | collaborator-implementation | trusted for content; unknown format versions are not read | *(documented, `lib/src/data/live_api.dart` header: "format `v: 1`")* |
 | Engine public answers | the operator named by a public `404` | no: the Engine | collaborator-implementation | trusted | *(documented, README "Public stop and route links")* |
@@ -422,7 +429,7 @@ and the release inputs.
 | area catalogue and files | JSON from `/v1/public/areas` and the files it names | no: the Engine (server area files), trusted for content | collaborator-implementation, size | trusted for content; format version checked; file names restricted; no size limit (`D-ENGINE-CONTENT`) | *(documented, `lib/src/area/area_service.dart` header; README "Open timetables")* |
 | map style at run time | style JSON, sprites, glyphs, tiles | no: the style host (the Buspilot website) and the tile hosts it names | collaborator-implementation | trusted | *(documented, README "Development": "The styles decide which tiles are loaded")* |
 | phone position | one fix from the platform location service | no: the platform | collaborator-implementation | trusted; used on the phone only (`P-POSITION-STAYS-ON-PHONE`) | *(documented, `lib/src/platform/device_position.dart` header)* |
-| shared preferences | settings, the cache, the session | only the app itself, or whoever holds the unlocked phone or its backup | serialized-state | none — `D-DEVICE-DATA`; a cache that is not valid JSON is dropped | *(inferred, Q5)* |
+| shared preferences | settings, the cache, the session | only the app itself, or whoever holds the unlocked phone or its backup | serialized-state | none — `D-DEVICE-DATA`; a cache that is not valid JSON is dropped | *(maintainer, 2026-12)* |
 | area file cache | files in the support directory | only the app itself | serialized-state | trusted; names are checked before use | *(documented, `lib/src/area/area_service.dart` comment on `FileAreaCache`: "not shared with other apps")* |
 | build configuration | dart-define values | no: the operator of the deployment | data | trusted (`R-BUILD-CONFIG`) | *(documented, `lib/src/config.dart` header)* |
 | release inputs | the commit on `main`, packages from pub.dev per `pubspec.lock`, the upload key | no: the operator of the deployment; pub.dev a trusted collaborator | collaborator-implementation | trusted (`D-RELEASE-BY-ONE`) | *(documented, README "Version": "build from `main` after it is merged")* |
@@ -461,68 +468,68 @@ row to a §1.11 ID.
 
 | Component | Dimension | Status | Conditions / boundary | Routes to | Provenance |
 | --- | --- | --- | --- | --- | --- |
-| identity | numeric domain | N/A — no numbers from users | — | — | *(inferred, Q1)* |
+| identity | numeric domain | N/A — no numbers from users | — | — | *(maintainer, 2026-12)* |
 | identity | failure atomicity | claimed | "Delete my data" deletes the device on the server first; the phone's store, area files and push registration are cleared after, each step on its own | §1.11 `P-DELETE-MY-DATA` | *(documented, `lib/src/state/app_state.dart` comment on `eraseMyData`: "The device is gone on the server: the rest is cleanup on the phone")* |
-| identity | recursive/cyclic topology | N/A — flat values | — | — | *(inferred, Q1)* |
+| identity | recursive/cyclic topology | N/A — flat values | — | — | *(maintainer, 2026-12)* |
 | identity | callback execution | claimed | the captcha web view runs only the app's page and Cloudflare's frames; links in it open in the browser | §1.11 `P-CAPTCHA-PAGE-ONLY` | *(documented, `lib/src/ui/captcha_view.dart` comment)* |
 | identity | serialization/reconstruction | claimed | the Supabase client does not read a session from a link | §1.11 `P-NO-SESSION-FROM-LINKS` | *(documented, `lib/main.dart` comment on `detectSessionInUri`)* |
-| identity | reference lifecycle | disclaimed | the session lives on the phone until "Delete my data" or 90 days without use (server `P-RETENTION`) | §1.12 `D-DEVICE-DATA` | *(inferred, Q5)* |
+| identity | reference lifecycle | disclaimed | the session lives on the phone until "Delete my data" or 90 days without use (server `P-RETENTION`) | §1.12 `D-DEVICE-DATA` | *(maintainer, 2026-12)* |
 | identity | concurrency/reentrancy | N/A — one anonymous sign-in at a time, so a start and a join do not make two accounts | — | — | *(documented, `lib/src/data/supabase_api.dart` comment on `_signIn`)* |
 | identity | resource complexity | N/A — limits are the server's | — | — | *(documented, server model `D-ANON-ACCOUNTS-FREE`)* |
 | identity | x-rider-location | claimed | the app asks for no name, email or phone number; the account is anonymous | §1.11 `P-NO-PERSONAL-DATA-ASKED` | *(documented, README introduction)* |
 | links | numeric domain | claimed | codes are checked for length and alphabet before anything is sent | §1.11 `P-LINKS-STRICT` | *(documented, `lib/src/data/public_link.dart` comment on `_code`)* |
 | links | failure atomicity | claimed | a link that does not parse is ignored; an invite code that does not parse is not sent | §1.11 `P-LINKS-STRICT` | *(documented, `lib/src/data/invite_link.dart` comment: "Returns null for anything else")* |
-| links | recursive/cyclic topology | N/A — one URL | — | — | *(inferred, Q1)* |
-| links | callback execution | N/A — a link names a screen, never code | — | — | *(inferred, Q1)* |
+| links | recursive/cyclic topology | N/A — one URL | — | — | *(maintainer, 2026-12)* |
+| links | callback execution | N/A — a link names a screen, never code | — | — | *(maintainer, 2026-12)* |
 | links | serialization/reconstruction | claimed | URLs are parsed with `Uri`; malformed escapes are refused | §1.11 `P-LINKS-STRICT` | *(documented, `lib/src/data/invite_link.dart` comment: "A malformed %-escape.")* |
 | links | reference lifecycle | claimed | the install referrer opens its stop once, on the first start | §1.11 `P-LINKS-STRICT` | *(documented, `lib/src/state/local_store.dart` comment on `installReferrerRead`: "it must not reopen that stop every time")* |
 | links | concurrency/reentrancy | N/A — links are opened one at a time after the app is ready | — | — | *(documented, `lib/src/app.dart` comment on `_maybeOpenPending`)* |
-| links | resource complexity | N/A — bounded by the code lengths | — | — | *(inferred, Q1)* |
+| links | resource complexity | N/A — bounded by the code lengths | — | — | *(maintainer, 2026-12)* |
 | links | x-link-handling | disclaimed | an invite link only fills the join screen; a public link adds public routes without asking | §1.12 `D-PUBLIC-LINK-ADDS` | *(documented, README "Public stop and route links")* |
 | follows-push | numeric domain | N/A — follow settings are checked by the server | — | — | *(documented, server model `P-INPUT-SIZE`)* |
 | follows-push | failure atomicity | claimed | no FCM registration and no token on the server before the rider agrees and the OS allows notifications | §1.11 `P-PUSH-OPT-IN` | *(documented, `lib/src/push/fcm_push_service.dart` comment: "no token, no device identifier on the server")* |
-| follows-push | recursive/cyclic topology | N/A — flat key-value data | — | — | *(inferred, Q1)* |
+| follows-push | recursive/cyclic topology | N/A — flat key-value data | — | — | *(maintainer, 2026-12)* |
 | follows-push | callback execution | claimed | a push message opens a screen of the app; it carries no URL or code that the app follows | §1.11 `P-PUSH-CLOSED-SET` | *(documented, README "Push")* |
 | follows-push | serialization/reconstruction | claimed | messages with a `v` other than `1`, unknown types and unknown kinds are ignored | §1.11 `P-PUSH-CLOSED-SET` | *(documented, README "Push": "ignores messages with a `v` other than `1`, unknown types and unknown `kind` values")* |
 | follows-push | reference lifecycle | claimed | "Delete my data" unregisters from FCM and stops token updates | §1.11 `P-DELETE-MY-DATA` | *(documented, `lib/src/push/push_service.dart` comment on `unregister`: "Removes this app instance's registration (delete my data)."; `lib/src/state/device_registration.dart` comment on `stop`: "Stops sending token updates")* |
-| follows-push | concurrency/reentrancy | N/A — one token subscription | — | — | *(inferred, Q1)* |
+| follows-push | concurrency/reentrancy | N/A — one token subscription | — | — | *(maintainer, 2026-12)* |
 | follows-push | resource complexity | N/A — the server limits follows | — | — | *(documented, server model `P-INPUT-SIZE`)* |
-| follows-push | x-rider-location | disclaimed | push text and identifiers pass through Google and Apple; the FID identifies the app instance to Firebase | §1.12 `D-PUSH-VIA-PLATFORMS` | *(inferred, Q9)* |
-| catalog-live | numeric domain | N/A — the server's values, shown as text | — | — | *(inferred, Q1)* |
-| catalog-live | failure atomicity | N/A — a cached catalog that is not valid JSON is dropped and read again | — | — | *(inferred, Q1)* |
-| catalog-live | recursive/cyclic topology | N/A — rows and embeds from PostgREST | — | — | *(inferred, Q1)* |
-| catalog-live | callback execution | N/A — no code from the server | — | — | *(inferred, Q1)* |
+| follows-push | x-rider-location | disclaimed | push text and identifiers pass through Google and Apple; the FID identifies the app instance to Firebase | §1.12 `D-PUSH-VIA-PLATFORMS` | *(maintainer, 2026-12)* |
+| catalog-live | numeric domain | N/A — the server's values, shown as text | — | — | *(maintainer, 2026-12)* |
+| catalog-live | failure atomicity | N/A — a cached catalog that is not valid JSON is dropped and read again | — | — | *(maintainer, 2026-12)* |
+| catalog-live | recursive/cyclic topology | N/A — rows and embeds from PostgREST | — | — | *(maintainer, 2026-12)* |
+| catalog-live | callback execution | N/A — no code from the server | — | — | *(maintainer, 2026-12)* |
 | catalog-live | serialization/reconstruction | N/A — live answers of an unknown format version are not read | — | — | *(documented, `lib/src/data/live_api.dart` header)* |
 | catalog-live | reference lifecycle | disclaimed | the cached catalog, follows and posts stay on the phone until replaced or deleted | §1.12 `D-DEVICE-DATA` | *(documented, README "Data": "All of it is cached as JSON for offline use")* |
 | catalog-live | concurrency/reentrancy | N/A — refreshes are queued; stale answers are dropped by generation | — | — | *(documented, `lib/src/state/app_state.dart` comment in `eraseMyData`: "anything still in flight afterwards is discarded through the generation")* |
-| catalog-live | resource complexity | disclaimed | no limit on the size of server or Engine answers beyond timeouts | §1.12 `D-ENGINE-CONTENT` | *(inferred, Q8)* |
+| catalog-live | resource complexity | disclaimed | no limit on the size of server or Engine answers beyond timeouts | §1.12 `D-ENGINE-CONTENT` | *(maintainer, 2026-12)* |
 | catalog-live | x-outbound-requests | claimed | the access token goes only to the Supabase project and the Engine the build names, in the header | §1.11 `P-TOKEN-ONLY-IN-HEADER` | *(documented, `lib/src/data/live_api.dart` comment: "Members send the Supabase access token of the anonymous device")* |
-| areas-nearby | numeric domain | N/A — times and distances computed on the phone | — | — | *(inferred, Q1)* |
+| areas-nearby | numeric domain | N/A — times and distances computed on the phone | — | — | *(maintainer, 2026-12)* |
 | areas-nearby | failure atomicity | claimed | area files are written in full or not at all | §1.11 `P-AREA-REQUESTS-ANONYMOUS` | *(documented, `lib/src/area/area_service.dart` comment: "Written in full or not at all")* |
-| areas-nearby | recursive/cyclic topology | N/A — flat tables in JSON | — | — | *(inferred, Q1)* |
-| areas-nearby | callback execution | N/A — data only | — | — | *(inferred, Q1)* |
+| areas-nearby | recursive/cyclic topology | N/A — flat tables in JSON | — | — | *(maintainer, 2026-12)* |
+| areas-nearby | callback execution | N/A — data only | — | — | *(maintainer, 2026-12)* |
 | areas-nearby | serialization/reconstruction | claimed | a catalogue of another format version is not read; cache file names allow only letters, digits, `_` and `-` | §1.11 `P-AREA-REQUESTS-ANONYMOUS` | *(documented, `lib/src/area/area_service.dart` `AreaCatalogue.fromJson`)* |
 | areas-nearby | reference lifecycle | claimed | files of versions no longer listed are pruned; "Delete my data" removes all | §1.11 `P-DELETE-MY-DATA` | *(documented, `lib/src/area/area_service.dart` comment on `prune`)* |
-| areas-nearby | concurrency/reentrancy | N/A — parsed in an isolate, one sync at a time | — | — | *(inferred, Q1)* |
-| areas-nearby | resource complexity | disclaimed | no size limit on area files; a 60-second timeout | §1.12 `D-ENGINE-CONTENT` | *(inferred, Q8)* |
+| areas-nearby | concurrency/reentrancy | N/A — parsed in an isolate, one sync at a time | — | — | *(maintainer, 2026-12)* |
+| areas-nearby | resource complexity | disclaimed | no size limit on area files; a 60-second timeout | §1.12 `D-ENGINE-CONTENT` | *(maintainer, 2026-12)* |
 | areas-nearby | x-rider-location | claimed | the position is used on the phone only; area requests carry no position, search or token | §1.11 `P-POSITION-STAYS-ON-PHONE` | *(documented, `lib/src/area/area_service.dart` header: "No request carries anything about the rider: no position, no search, no token.")* |
-| render | numeric domain | N/A | — | — | *(inferred, Q1)* |
+| render | numeric domain | N/A | — | — | *(maintainer, 2026-12)* |
 | render | failure atomicity | claimed | an image URL that fails the check is not loaded; a link with another scheme is not opened | §1.11 `P-BRANDING-OWN-HOST` | *(documented, `lib/src/data/branding.dart` header)* |
-| render | recursive/cyclic topology | N/A | — | — | *(inferred, Q1)* |
-| render | callback execution | claimed | operator text is shown as text; nothing is rendered as HTML or Markdown | §1.11 `P-TEXT-PLAIN` | *(inferred, Q7)* |
+| render | recursive/cyclic topology | N/A | — | — | *(maintainer, 2026-12)* |
+| render | callback execution | claimed | operator text is shown as text; nothing is rendered as HTML or Markdown | §1.11 `P-TEXT-PLAIN` | *(maintainer, 2026-12)* |
 | render | serialization/reconstruction | claimed | branding paths are checked on decoded segments, so `..` and encoded slashes cannot leave the operator's folder | §1.11 `P-BRANDING-OWN-HOST` | *(documented, `lib/src/data/branding.dart` comment: "Decoded segments")* |
-| render | reference lifecycle | N/A | — | — | *(inferred, Q1)* |
-| render | concurrency/reentrancy | N/A | — | — | *(inferred, Q1)* |
-| render | resource complexity | N/A — images and tiles are bounded by the platforms | — | — | *(inferred, Q1)* |
-| render | x-outbound-requests | disclaimed | the map style and tile hosts learn the phone's address and the map area shown, including the area around a followed stop on its alert settings screen | §1.12 `D-MAP-REQUESTS` | *(inferred, Q11)* |
-| release | numeric domain | N/A | — | — | *(inferred, Q14)* |
+| render | reference lifecycle | N/A | — | — | *(maintainer, 2026-12)* |
+| render | concurrency/reentrancy | N/A | — | — | *(maintainer, 2026-12)* |
+| render | resource complexity | N/A — images and tiles are bounded by the platforms | — | — | *(maintainer, 2026-12)* |
+| render | x-outbound-requests | disclaimed | the map style and tile hosts learn the phone's address and the map area shown, including the area around a followed stop on its alert settings screen | §1.12 `D-MAP-REQUESTS` | *(maintainer, 2026-12)* |
+| release | numeric domain | N/A | — | — | *(maintainer, 2026-12)* |
 | release | failure atomicity | claimed | the release script fails rather than produce a bundle not signed with the upload key | §1.11 `P-UPLOAD-KEY-CHECKED` | *(documented, README "Build": "fails (renaming the bundle) unless it is signed with the upload key")* |
-| release | recursive/cyclic topology | N/A | — | — | *(inferred, Q14)* |
-| release | callback execution | disclaimed | whatever is on `main` when the maintainer builds runs on riders' phones after the upload | §1.12 `D-RELEASE-BY-ONE` | *(inferred, Q14)* |
-| release | serialization/reconstruction | N/A | — | — | *(inferred, Q14)* |
-| release | reference lifecycle | N/A | — | — | *(inferred, Q14)* |
-| release | concurrency/reentrancy | N/A | — | — | *(inferred, Q14)* |
-| release | resource complexity | N/A | — | — | *(inferred, Q14)* |
+| release | recursive/cyclic topology | N/A | — | — | *(maintainer, 2026-12)* |
+| release | callback execution | disclaimed | whatever is on `main` when the maintainer builds runs on riders' phones after the upload | §1.12 `D-RELEASE-BY-ONE` | *(maintainer, 2026-12)* |
+| release | serialization/reconstruction | N/A | — | — | *(maintainer, 2026-12)* |
+| release | reference lifecycle | N/A | — | — | *(maintainer, 2026-12)* |
+| release | concurrency/reentrancy | N/A | — | — | *(maintainer, 2026-12)* |
+| release | resource complexity | N/A | — | — | *(maintainer, 2026-12)* |
 
 ## 1.8 Assumptions and guarantees about outputs
 
@@ -532,8 +539,8 @@ row to a §1.11 ID.
 | requests to the Engine (member) | catalog-live | the access token in the `Authorization` header; route and trip IDs in the path or the `topics` query, operator IDs in the `topics` and `operators` queries | that the IDs are secret (`D-IDS-IN-URLS`) | *(documented, `lib/src/data/live_api.dart` comment: "Members send the Supabase access token of the anonymous device")* |
 | requests to the Engine (public) | areas-nearby, links | area IDs and versions, public codes, route refs (`/v1/public/shapes/routes/…`); no token, position or search text | that the Engine does not learn the phone's address and when it asked | *(documented, `lib/src/area/area_service.dart` header)* |
 | registration with Firebase | follows-push | the Firebase Installation ID, after the rider agreed | that Google cannot link it to the phone | *(documented, README "Push")* |
-| requests to the map hosts | render | the phone's address, the map area and zoom (for a followed stop's mini map: the tiles around that stop at zoom 15.5), the screen language and theme in the style URL | that the hosts do not learn them (`D-MAP-REQUESTS`) | *(inferred, Q11)* |
-| system log | all | error messages with exception text | that they never hold an ID (`D-SYSTEM-LOG`) | *(inferred, Q13)* |
+| requests to the map hosts | render | the phone's address, the map area and zoom (for a followed stop's mini map: the tiles around that stop at zoom 15.5), the screen language and theme in the style URL | that the hosts do not learn them (`D-MAP-REQUESTS`) | *(maintainer, 2026-12)* |
+| system log | all | error messages with exception text | that they never hold an ID (`D-SYSTEM-LOG`) | *(maintainer, 2026-12)* |
 | other apps (browser, mail, phone) | render | the operator's contact link or a data publisher's page | that the target is safe: it is the operator's or publisher's choice | *(documented, `lib/src/ui/widgets.dart` comment on `openOperatorLink`)* |
 
 ## 1.9 Assumptions about dependencies
@@ -555,10 +562,10 @@ ranges in `pubspec.yaml` and fixed in `pubspec.lock`.
 | `webview_flutter` | calling the navigation delegate for every page and frame | `OUT-OF-MODEL: dependency-contract` | *(documented, `lib/src/ui/captcha_view.dart` comment on `_navigation`)* |
 | `url_launcher` | opening a URI in another app, not in the app | `OUT-OF-MODEL: dependency-contract` | *(documented, `lib/src/ui/widgets.dart` comment on `openExternalUri`)* |
 | `maplibre_gl` | drawing the style without running code from it | `OUT-OF-MODEL: dependency-contract` | *(documented, README "Development")* |
-| `mobile_scanner` | returning the text of a QR code; on Android its bundled ML Kit model | `OUT-OF-MODEL: dependency-contract` | *(inferred, Q3)* |
-| Flutter `Text` widgets | showing strings as text, not markup | `OUT-OF-MODEL: dependency-contract` | *(inferred, Q7)* |
+| `mobile_scanner` | returning the text of a QR code; on Android its bundled ML Kit model | `OUT-OF-MODEL: dependency-contract` | *(maintainer, 2026-12)* |
+| Flutter `Text` widgets | showing strings as text, not markup | `OUT-OF-MODEL: dependency-contract` | *(maintainer, 2026-12)* |
 | Google Play (App Signing, Install Referrer API) | re-signing with the app signing key; returning the store link's referrer | `OUT-OF-MODEL: dependency-contract` | *(documented, README "Release (Android)"; "After installing from the web page")* |
-| pub.dev and the Flutter tool | serving the packages `pubspec.lock` names | `OUT-OF-MODEL: dependency-contract` | *(inferred, Q14)* |
+| pub.dev and the Flutter tool | serving the packages `pubspec.lock` names | `OUT-OF-MODEL: dependency-contract` | *(maintainer, 2026-12)* |
 
 Routing rule: a dependency that fails its own documented contract, while
 the app uses it as documented, is `OUT-OF-MODEL: dependency-contract` and
@@ -580,9 +587,9 @@ listing, one Supabase project and one Engine shared by every operator
 | **Operator staff** | yes, as a limited actor | write names, posts, contact links and branding URLs that riders of their operator see | follows and devices (server `P-STAFF-NO-FOLLOWS`); push to devices of another operator | learn riders' addresses through images or links, run markup in the app, send riders to a harmful app | *(documented, `lib/src/data/branding.dart` comment: "that host would see every rider's IP address")* |
 | **Another rider** (another anonymous device) | yes | any request the app can send, from their own account | this device's session | read this device's follows or memberships | *(documented, server model `P-TENANT-RLS`)* |
 | **Holder of a leaked invite code** | yes | redeem the code (server limits) | — | join an operator's audience | *(documented, server model `P-INVITE-CODE-HASHED`)* |
-| **Network attacker** | yes, against TLS only | observe and change traffic on the network | breaking TLS with a certificate the phone trusts | read tokens, follows or positions in transit | *(inferred, Q10)* |
-| **Another app on the phone** | no — the platform's app sandbox keeps the app's storage apart; such an app can only send links, which makes it a link author | send `VIEW` intents | read the app's files | — | *(assumption, Q5)* |
-| **Holder of the unlocked phone or its backup** | no — owns the rider's account on that phone | open the app, read its storage, restore a backup | — | — | *(assumption, Q5)* |
+| **Network attacker** | yes, against TLS only | observe and change traffic on the network | breaking TLS with a certificate the phone trusts | read tokens, follows or positions in transit | *(maintainer, 2026-12)* |
+| **Another app on the phone** | no — the platform's app sandbox keeps the app's storage apart; such an app can only send links, which makes it a link author | send `VIEW` intents | read the app's files | — | *(maintainer, 2026-12)* |
+| **Holder of the unlocked phone or its backup** | no — owns the rider's account on that phone | open the app, read its storage, restore a backup | — | — | *(maintainer, 2026-12)* |
 | **Contributor without write access** (a pull request from a fork) | no — the fork's code runs only in this repository's check, with a read-only token and no secrets; no release is built from it | run code in the check | merging; the upload key | run code on riders' phones | *(documented, `.github/workflows/check.yml` header)* |
 | **Operator of the deployment** (merge rights on `main`, the upload key, the Play Console, the Firebase project, the Supabase project, the Engine) | no — has already won | everything | — | — | *(documented, README "Release (Android)")* |
 | **Google Play, Firebase, Supabase, the Engine, the map hosts, Cloudflare** | no — trusted platforms and collaborators | — | — | — | *(documented, README "Push", "Data")* |
@@ -597,17 +604,17 @@ plugin's closed set use an `x-` value.
 - **`P-POSITION-STAYS-ON-PHONE`** — the app reads the phone's position only after the rider taps "use my position" on "Stops near you" and reads one sentence why, only while the app is open, one fix at a time, and uses it on the phone to sort stops; it sends the position to no server, and no request for area files carries a position, a search text or a token. Alerts are computed on the server without the position. The Android manifest removes the background location permission. The nearby map does not move the camera to the rider, so its tiles do not tell the tile host where they are. Symptom: `x-location-disclosure`. Tier: security-critical. *(documented, README introduction: "the position is never sent"; `lib/src/platform/device_position.dart` header: "The position is used on the phone and never sent; nothing runs in the background."; `lib/src/area/area_service.dart` header; `lib/src/ui/find/nearby_screen.dart` comment: "The camera does not move to the rider: the tiles it loads would tell the tile host roughly where they are.")*. Voided by: the map of a followed stop, which shows the stop rather than the rider (`D-MAP-REQUESTS`). Search: `grep -rn 'LngLat\|latitude' lib/src/data lib/src/state` and check that no request body or URL carries the phone's position; the permission removal at `android/app/src/main/AndroidManifest.xml:10`.
 - **`P-NO-PERSONAL-DATA-ASKED`** — the app asks for no name, email address or phone number and makes no account with one: the device is an anonymous Supabase account, and the device row holds only its language, platform, last use and, after opt-in, the push identifier. Symptom: `info-leak`. Tier: security-critical. *(documented, README introduction; `lib/src/data/supabase_api.dart` `touchDevice`)*. Voided by: nothing a rider can switch.
 - **`P-LINKS-STRICT`** — the app acts only on `https` links to `buspilot.org` (and `www.buspilot.org`; for invite links also `app.buspilot.org`) with the known paths, on bare invite codes of the known alphabet and length, and on public codes of exactly seven Crockford base32 characters; anything else (another host or scheme, a malformed escape; for public links also a port other than 443 or a fragment) is ignored without a request; invite links are not checked for a port, user info or a query, which the code ignores. The install referrer is read once, on the first start, and only a public link in it is used. Symptom: `x-link-handling`. Tier: security-critical. *(documented, `lib/src/data/invite_link.dart` comment: "Returns null for anything else (other URLs, empty text)"; `lib/src/data/public_link.dart` comment on `publicLinkFrom`: "or null for anything else (an invite link, another site, a malformed code)")*. Voided by: nothing a rider can switch. Search: the scheme and host checks at `lib/src/data/invite_link.dart:20` and `lib/src/data/public_link.dart:49`.
-- **`P-INVITE-NEEDS-CONFIRM`** — an opened invite link, an invite code in the Play referrer path or a QR code scanned from home only fills in the join screen; the rider joins by tapping Join, so opening a link never joins an operator by itself. A QR code scanned with the join screen's own scan button is redeemed at once, because the rider started the join there; any scanned text of 4 to 41 letters and digits counts as an invite code. Symptom: `x-unauthorized-membership`. Tier: security-critical. *(documented, `lib/src/ui/join_screen.dart` comment: "Shown for the user to confirm with Join: a link alone never joins an operator.")*; the scan from the join screen is the code's behaviour *(inferred, Q6)*. Voided by: nothing.
+- **`P-INVITE-NEEDS-CONFIRM`** — an opened invite link, an invite code in the Play referrer path or a QR code scanned from home only fills in the join screen; the rider joins by tapping Join, so opening a link never joins an operator by itself. A QR code scanned with the join screen's own scan button is redeemed at once, because the rider started the join there; any scanned text of 4 to 41 letters and digits counts as an invite code. Symptom: `x-unauthorized-membership`. Tier: security-critical. *(documented, `lib/src/ui/join_screen.dart` comment: "Shown for the user to confirm with Join: a link alone never joins an operator.")*; the immediate join from the join screen's own scan button is by design *(maintainer, 2026-12)*. Voided by: nothing.
 - **`P-NO-SESSION-FROM-LINKS`** — the Supabase client is started with `detectSessionInUri: false`, so no link can sign the app into another account or replace its session; the app uses anonymous sign-in only. Symptom: `x-authentication-bypass`. Tier: security-critical. *(documented, `lib/main.dart` comment: "No auth deep links (anonymous sign-in only). Otherwise the Supabase client would also read the link that opened the app.")*. Voided by: nothing a rider can switch. Search: `grep -n 'detectSessionInUri' lib/main.dart` — the option at `lib/main.dart:44`.
-- **`P-TOKEN-ONLY-IN-HEADER`** — the anonymous account's access token goes only to the Supabase project and the Engine that the build names, and to the Engine only in the `Authorization` header, never in a URL, a QR code or a log; public Engine requests (area files, public lookups, shapes) carry no token. Symptom: `info-leak`. Tier: security-critical. *(documented, `lib/src/data/live_api.dart` comment: "Members send the Supabase access token of the anonymous device"; server model `R-CLIENT-TOKENS`)*. "Never in a log" is the code's behaviour rather than a stated rule *(inferred, Q13)*. Voided by: build configuration that names another host (trusted, `R-BUILD-CONFIG`). Search: `grep -rn 'Authorization' lib` — one place, `lib/src/data/live_api.dart:152`.
+- **`P-TOKEN-ONLY-IN-HEADER`** — the anonymous account's access token goes only to the Supabase project and the Engine that the build names, and to the Engine only in the `Authorization` header, never in a URL, a QR code or a log; public Engine requests (area files, public lookups, shapes) carry no token. Symptom: `info-leak`. Tier: security-critical. *(documented, `lib/src/data/live_api.dart` comment: "Members send the Supabase access token of the anonymous device"; server model `R-CLIENT-TOKENS`)*. "Never in a log" is the code's behaviour rather than a stated rule *(maintainer, 2026-12)*. Voided by: build configuration that names another host (trusted, `R-BUILD-CONFIG`). Search: `grep -rn 'Authorization' lib` — one place, `lib/src/data/live_api.dart:152`.
 - **`P-AREA-REQUESTS-ANONYMOUS`** — the area catalogue and area files are fetched without the access token, the position or anything the rider typed; search and trip planning run on the phone over the downloaded files; a stored file is written in full or not at all, under a name made only of letters, digits, `_` and `-`. Symptom: `x-location-disclosure`. Tier: security-critical. *(documented, `lib/src/area/area_service.dart` header: "No request carries anything about the rider: no position, no search, no token."; README "Open timetables": "neither what the rider types nor where they are reaches a server")*. Voided by: nothing a rider can switch. Search: the name check at `lib/src/area/area_service.dart:165`.
 - **`P-PUSH-OPT-IN`** — the app registers with Firebase and stores a push identifier only after the rider agreed in the app's explanation (asked after following a stop, never on the first start) and the OS allows notifications; automatic FCM registration is off in the manifest. Symptom: `info-leak`. Tier: security-critical. *(documented, `lib/src/push/fcm_push_service.dart` comment: "Only once the user allowed notifications (asked after following a stop): no token, no device identifier on the server."; `AndroidManifest.xml` comment on `firebase_messaging_auto_init_enabled`)*. Voided by: nothing a rider can switch. Search: the checks at `lib/src/state/device_registration.dart:62` and `lib/src/push/fcm_push_service.dart:75`.
 - **`P-PUSH-CLOSED-SET`** — a push message is read only when its `v` is `1` and its `type` and `kind` are known; it can only open a screen of the app (a route, a trip, a stop, the news) by ID, never a URL or another app; the title and body are shown as text. In the background Android itself shows a message's notification title and body, whatever its `v`; the closed set governs what the app does with it. Symptom: `x-link-handling`. Tier: security-critical. *(documented, `lib/src/push/push_alert.dart` comment: "Returns null for anything the app does not know"; README "Push")*. Voided by: nothing. Search: the version check at `lib/src/push/push_alert.dart:71`.
 - **`P-BRANDING-OWN-HOST`** — operator logos and cover images are loaded only when their URL has the same scheme, host and port as the build's Supabase URL, no user info, query or fragment, and a path in the operator's own folder of the `operator-branding` bucket with plain file names; otherwise no image is loaded, so riders' phones never contact a host that an operator chose. Symptom: `x-location-disclosure`. Tier: security-critical. *(documented, `lib/src/data/branding.dart` comment: "Riders' phones load images only from there, never from a host the operator picked"; README "Branding")*. Voided by: nothing a rider can switch. Search: the check at `lib/src/data/branding.dart:23`.
 - **`P-LINK-SCHEMES`** — the app opens an operator's contact link only for `https`, `mailto` and `tel`, a data publisher's link only for `http` and `https`, and always in another app, never inside the app. Symptom: `x-link-handling`. Tier: correctness-only. *(documented, `lib/src/ui/widgets.dart` comment: "The server allows only https, mailto and tel; check again here."; `lib/src/ui/find/find_widgets.dart` comment on `openWebLink`: "only http(s) links from the data are followed")*. Voided by: nothing. Search: `lib/src/ui/widgets.dart:293`, `lib/src/ui/find/find_widgets.dart:209`.
 - **`P-CAPTCHA-PAGE-ONLY`** — the captcha web view loads only the app's own Turnstile page (as `https://buspilot.org/`), `about:`, `data:` and pages and frames on the host `challenges.cloudflare.com`; any other main-frame `http` or `https` navigation opens in the browser, everything else is refused. Symptom: `x-script-injection`. Tier: security-critical. *(documented, `lib/src/ui/captcha_view.dart` comment: "Only the captcha page and Cloudflare's challenge frames load here; links in the widget (privacy, terms) open in the browser.")*. Voided by: nothing a rider can switch. Search: `lib/src/ui/captcha_view.dart:100`.
-- **`P-TEXT-PLAIN`** — text that operator staff wrote (names, posts, link labels) and push titles and bodies are shown with Flutter text widgets; nothing is rendered as HTML or Markdown, and links in a post are not made clickable. Symptom: `x-script-injection`. Tier: correctness-only. *(inferred, Q7)*. Voided by: nothing. Search: `grep -rn 'markdown\|Linkify\|flutter_html' lib` — 0 hits.
-- **`P-DELETE-MY-DATA`** — "Delete my data" asks once, then deletes the anonymous account on the server through `delete_my_device` (the device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token updates, unregisters from FCM, clears the app's store and deletes the area files; afterwards the app starts again at the language screen. If the server call fails, nothing is cleared and the rider sees the error. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `lib/src/data/supabase_api.dart` comment on `deleteMyData`: "Deletes the anonymous user; device, memberships, subscriptions and the alert log follow by cascade."; `lib/src/state/app_state.dart` comment on `eraseMyData`)*. Voided by: data the platforms keep (Firebase, Google backups: `D-DEVICE-DATA`); MapLibre's tile cache, which it does not clear *(inferred, Q5)*; the install-referrer flag, which is kept on purpose (`lib/src/state/local_store.dart` comment on `clear`). Search: the call at `lib/src/data/supabase_api.dart:570`; the phone-side steps end at `lib/src/state/app_state.dart:595`.
+- **`P-TEXT-PLAIN`** — text that operator staff wrote (names, posts, link labels) and push titles and bodies are shown with Flutter text widgets; nothing is rendered as HTML or Markdown, and links in a post are not made clickable. Symptom: `x-script-injection`. Tier: correctness-only. *(maintainer, 2026-12)*. Voided by: nothing. Search: `grep -rn 'markdown\|Linkify\|flutter_html' lib` — 0 hits.
+- **`P-DELETE-MY-DATA`** — "Delete my data" asks once, then deletes the anonymous account on the server through `delete_my_device` (the device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token updates, unregisters from FCM, clears the app's store and deletes the area files; afterwards the app starts again at the language screen. If the server call fails, nothing is cleared and the rider sees the error. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `lib/src/data/supabase_api.dart` comment on `deleteMyData`: "Deletes the anonymous user; device, memberships, subscriptions and the alert log follow by cascade."; `lib/src/state/app_state.dart` comment on `eraseMyData`)*. Voided by: data the platforms keep (Firebase, Google backups: `D-DEVICE-DATA`); MapLibre's tile cache, which it does not clear *(maintainer, 2026-12)*; the install-referrer flag, which is kept on purpose (`lib/src/state/local_store.dart` comment on `clear`). Search: the call at `lib/src/data/supabase_api.dart:570`; the phone-side steps end at `lib/src/state/app_state.dart:595`.
 - **`P-UPLOAD-KEY-CHECKED`** — the release script refuses a bundle that is not signed with the upload key whose SHA-256 the README publishes, and the upload script checks the signature again before it sends the bundle to Play. Symptom: `wrong-output`. Tier: correctness-only. *(documented, README "Build"; "Upload": "The script checks the upload-key signature again")*. Voided by: a build and upload by hand in Play Console.
 
 ### Worked routing examples
@@ -620,7 +627,7 @@ carries its status; `VALID` takes none.
 | An operator sets its logo URL to its own web server and learns which riders open the app | branding image | an owner account | `x-location-disclosure` | `VALID` | `P-BRANDING-OWN-HOST` |
 | A printed QR code with a public stop link adds that operator's public route to a rider's phone without asking | public link | a printed code | `x-link-handling` | `BY-DESIGN: property-disclaimed` **(closed)** | `D-PUBLIC-LINK-ADDS`, a stated limit (README "Public stop and route links") |
 | The Supabase publishable key is in the app | the built app | nothing | `info-leak` | `KNOWN-NON-FINDING` **(closed)** | `KNF-PUBLISHABLE-KEY` |
-| The app's map shows tiles from a third-party host, which sees the rider's IP address | map style | nothing | `x-location-disclosure` | `BY-DESIGN: property-disclaimed` **(escalated, Q11)** | `D-MAP-REQUESTS`, inferred |
+| The app's map shows tiles from a third-party host, which sees the rider's IP address | map style | nothing | `x-location-disclosure` | `BY-DESIGN: property-disclaimed` **(closed)** | `D-MAP-REQUESTS`, a stated limit, maintainer |
 
 ## 1.12 Security properties the project does *not* provide
 
@@ -631,15 +638,15 @@ statement. A disclaimer on absence never closes a security-critical report.
 | ID | The project does not provide | Conditions / boundary | Tier | False friend? | Provenance |
 | --- | --- | --- | --- | --- | --- |
 | `D-CLIENT-CHECKS-ADVISORY` | access control in the app: which screens, buttons and routes a device sees, and the code checks before a request, help the rider; the server decides | `identity`, `links`, `catalog-live`, `follows-push`; server `P-TENANT-RLS`. Basis: stated | security-critical | yes: a hidden route looks like a refused one | *(documented, README "Data": "row-level security decides what the anonymous device sees")* |
-| `D-DEVICE-DATA` | protection of the phone's data from whoever holds the unlocked phone, its app data or its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, and the settings are stored unencrypted in the app's shared preferences, and MapLibre's tile cache keeps the tiles of areas viewed; the app sets no backup rules, so Android's auto backup may copy them to the rider's backup and restore them on another phone | `identity`, `catalog-live`; the platform's app sandbox keeps other apps out. Basis: the cache is stated; backups and the session storage are an open question | security-critical | no | *(inferred, Q5)* |
+| `D-DEVICE-DATA` | protection of the phone's data from whoever holds the unlocked phone, its app data or its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, and the settings are stored unencrypted in the app's shared preferences, and MapLibre's tile cache keeps the tiles of areas viewed; the app sets no backup rules, so Android's auto backup may copy them to the rider's backup and restore them on another phone | `identity`, `catalog-live`; the platform's app sandbox keeps other apps out. Basis: stated (the cache by the code comment, backups and the session storage by the maintainer). Excluding these from backups and clearing the tile cache are tracked as improvements in buspilot-org/rider-app#161 and #162 | security-critical | no | *(maintainer, 2026-12)* |
 | `D-PUBLIC-LINK-ADDS` | a confirmation before a public link adds a route: opening a public stop or route link, scanning one, or installing from a Play link that carries one adds the public route (for a stop, the first few public routes serving it) to the device without asking; on the first start such a link also skips the language screen and creates the anonymous account and its device row; the routes are listed in settings and can be removed there | `links`; only routes the server resolves as public (server `P-PUBLIC-ONLY-BY-VISIBILITY`). Basis: stated | correctness-only | no | *(documented, README "Public stop and route links": "adds the route, or every public route serving the stop, without an invite code")* |
-| `D-PUSH-VIA-PLATFORMS` | keeping push from Google and Apple: the route and stop names, times and IDs pass through FCM (and APNs, once iOS has push); the Firebase Installation ID identifies the app instance to Google | `follows-push`; server `D-PUSH-VIA-PLATFORMS`. Basis: the message text is stated; the installation ID is an open question | correctness-only | no | *(inferred, Q9)* |
-| `D-MAP-REQUESTS` | keeping the map hosts from learning where riders look: loading a map sends the phone's address, the map area and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with the phone's address each time it is opened | `render`; the style host is the Buspilot website, which chooses the tile hosts. Basis: absence of a statement | correctness-only | no | *(inferred, Q11)* |
-| `D-IDS-IN-URLS` | secrecy of the IDs in request URLs: the topic stream's query lists the route, trip and operator IDs on screen and followed, and the catalog versions request lists operator IDs; public requests carry public codes, area IDs and imported route refs; platform logs in front of the Engine may keep them | `catalog-live`, `links`, `areas-nearby`; route and trip IDs, not stops; server `P-LOGS-NO-POSITIONS` covers request paths, not query strings, and `R-PLATFORM-LOGS`. Basis: absence of a statement | correctness-only | no | *(inferred, Q12)* |
-| `D-ENGINE-CONTENT` | limits on what the Engine sends: the live API, the topic stream and the area files are trusted for content and checked for format version only; there is no size limit on an area file or a stream message beyond timeouts, and an area file URL in the catalogue is resolved against the Engine's address, so a catalogue entry with an absolute URL would be fetched from that host | `catalog-live`, `areas-nearby`; the Engine is a trusted collaborator (server model). Basis: the trust is stated; the missing limits are an open question | correctness-only | no | *(inferred, Q8)* |
-| `D-NO-PINNING` | certificate pinning: release builds trust every certificate authority the phone trusts | every family that talks to a server. Basis: absence of a statement | security-critical | no | *(inferred, Q10)* |
-| `D-SYSTEM-LOG` | a silent release build: error messages with exception text go to the system log (logcat on Android), which apps with log access and a connected computer can read | all. Basis: absence of a statement | correctness-only | no | *(inferred, Q13)* |
-| `D-RELEASE-BY-ONE` | a gate between `main` and riders' phones beyond the maintainer: `main` has no branch protection or ruleset, the check runs on pull requests but no merge waits for it, and one person builds the release on their own machine with the upload key and uploads it; Google re-signs it with the app signing key it keeps | `release`. Basis: absence of a statement (read from GitHub's settings, 2026-12-16) | security-critical | no | *(inferred, Q14)* |
+| `D-PUSH-VIA-PLATFORMS` | keeping push from Google and Apple: the route and stop names, times and IDs pass through FCM (and APNs, once iOS has push); the Firebase Installation ID identifies the app instance to Google | `follows-push`; server `D-PUSH-VIA-PLATFORMS`. Basis: stated (the message text by the server model, the installation ID by the maintainer) | correctness-only | no | *(maintainer, 2026-12)* |
+| `D-MAP-REQUESTS` | keeping the map hosts from learning where riders look: loading a map sends the phone's address, the map area and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with the phone's address each time it is opened | `render`; the style host is the Buspilot website, which chooses the tile hosts. Basis: stated by the maintainer | correctness-only | no | *(maintainer, 2026-12)* |
+| `D-IDS-IN-URLS` | secrecy of the IDs in request URLs: the topic stream's query lists the route, trip and operator IDs on screen and followed, and the catalog versions request lists operator IDs; public requests carry public codes, area IDs and imported route refs; platform logs in front of the Engine may keep them | `catalog-live`, `links`, `areas-nearby`; route and trip IDs, not stops; server `P-LOGS-NO-POSITIONS` covers request paths, not query strings, and `R-PLATFORM-LOGS`. Basis: stated by the maintainer | correctness-only | no | *(maintainer, 2026-12)* |
+| `D-ENGINE-CONTENT` | limits on what the Engine sends: the live API, the topic stream and the area files are trusted for content and checked for format version only; there is no size limit on an area file or a stream message beyond timeouts, and an area file URL in the catalogue is resolved against the Engine's address, so a catalogue entry with an absolute URL would be fetched from that host | `catalog-live`, `areas-nearby`; the Engine is a trusted collaborator (server model). Basis: stated (the trust by the server model, the missing limits by the maintainer) | correctness-only | no | *(maintainer, 2026-12)* |
+| `D-NO-PINNING` | certificate pinning: release builds trust every certificate authority the phone trusts | every family that talks to a server. Basis: stated by the maintainer | security-critical | no | *(maintainer, 2026-12)* |
+| `D-SYSTEM-LOG` | a silent release build: error messages with exception text go to the system log (logcat on Android), which apps with log access and a connected computer can read | all. Basis: stated by the maintainer | correctness-only | no | *(maintainer, 2026-12)* |
+| `D-RELEASE-BY-ONE` | a gate between `main` and riders' phones beyond the maintainer: `main` has no branch protection or ruleset, the check runs on pull requests but no merge waits for it, and one person builds the release on their own machine with the upload key and uploads it; Google re-signs it with the app signing key it keeps | `release`. Basis: stated by the maintainer (settings read from GitHub, 2026-12-16) | security-critical | no | *(maintainer, 2026-12)* |
 | `D-IOS-NO-PUSH` | alerts on iOS: iOS builds have no Firebase configuration and receive no push | `follows-push`. Basis: stated | correctness-only | no | *(documented, `lib/main.dart` comment: "iOS has no Firebase configuration yet.")* |
 
 Well-known attack classes the project leaves to others: denial of service
@@ -727,7 +734,8 @@ Revise the model when any of these happens:
 - Rendering operator text as markup (Markdown in posts, clickable links).
 - A change to the release path: branch protection, a release workflow, a
   second person or CI with the upload key.
-- Backup rules, encrypted storage or certificate pinning added.
+- Backup rules (buspilot-org/rider-app#161), clearing the tile cache in
+  "Delete my data" (#162), encrypted storage or certificate pinning added.
 - A change in the server model that moves a check between the server and
   the app.
 - The first release tag (bind the model to it).
@@ -786,60 +794,7 @@ Report both, as `DISPOSITION (status)`. An escalated finding is not a
 
 ## 1.18 Open questions for the maintainers
 
-Three waves, meant to be answered in one batch ("Q3 yes, Q5 no, because …").
-Each question leads with one sentence to confirm; the proposed answer is
-what the draft already says.
-
-**Wave 1 — scope, configuration, side effects, policy.**
-
-- **Q1** — Is the app a client whose access decisions are all the server's, so this model covers only what the app does on the phone and what it sends where?
-  - Proposed answer: yes. The app holds no key beyond the publishable key and its own anonymous session; who may read a route, follow a stop or join an operator is decided by the server's row-level security and RPCs, and a report found through the app that the server should refuse is triaged against the server model. The roles are the rider, the member, the link or QR author, operator staff, the operator of the deployment and the platforms. Matrix rows marked N/A here (numbers, topology, callbacks, concurrency outside the named cases) and the code-only details tagged Q1 (an unknown RPC status shown as "not checked") are ratified by the same yes.
-  - Lands in: §1.2, §1.3, §1.7 matrix; licenses `OUT-OF-MODEL: unsupported-component` for server reports.
-- **Q2** — Is the Android app from Play, built from `main` with the release script, the one supported deployment?
-  - Proposed answer: yes. iOS builds are for development until an App Store release. Release builds use an `https` Supabase URL with the publishable key, an `https` Engine URL and the Turnstile site key when the project needs one; a secret key, a map style override and debug builds are unsupported for riders. A build without `ENGINE_URL` is supported (no live API, no area files).
-  - Lands in: §1.2, §1.6; licenses `OUT-OF-MODEL: non-default-build`.
-- **Q3** — Is the outbound list in §1.5 complete?
-  - Proposed answer: yes: Supabase, the Engine, the map style and tile hosts, Firebase on Android, Cloudflare Turnstile in the captcha (the app's only web view), Google's bundled ML Kit model inside the QR scanner (which Google documents as sending usage metrics), and other apps through links and the feedback mail (with the app and OS version). No analytics, crash reporting, advertising ID or background jobs. Adding any is a §1.16 trigger.
-  - Lands in: §1.5 side-effects inventory, §1.9.
-- **Q4** — Is the triage policy `strict`?
-  - Proposed answer: yes, as for the server and Office; reports go through GitHub's private vulnerability reporting (enabled), and `SECURITY.md` is added once the waves are answered. No tag waits on this; a "no" changes §1.1 and §1.17.
-  - Lands in: §1.1, §1.17.
-- **Q5** — Is whoever holds the unlocked phone, its app data or its backup out of scope, with what the phone keeps stated as a limit?
-  - Proposed answer: yes, `D-DEVICE-DATA`, security-critical. The phone keeps unencrypted: the session (access and refresh token) in shared preferences, the cached catalog with memberships and follows, the area files, and MapLibre's tile cache (tiles of areas viewed, also around a followed stop), which "Delete my data" does not clear. The app sets no backup rules, so Android's auto backup may copy all of it; the `FileAreaCache` comment ("not backed up as user data") does not match Android's default. Other apps are kept out by the platform's sandbox and can only send links. Excluding these from backups and clearing the tile cache are candidate issues, not model content.
-  - Lands in: §1.3, §1.5, §1.7, §1.10, §1.11 `P-DELETE-MY-DATA`, §1.12 `D-DEVICE-DATA`.
-
-**Wave 2 — inputs, links, push, rendering.**
-
-- **Q6** — Is it by design that a public link, QR code or Play referrer adds public routes without asking?
-  - Proposed answer: yes, correctness-only (`D-PUBLIC-LINK-ADDS`): the routes are public and removable in settings; on a first start such a link also skips the language screen and creates the anonymous account. An opened invite link never joins without the rider's tap (`P-INVITE-NEEDS-CONFIRM`, security-critical); a QR code scanned with the join screen's own scan button joins at once, which is accepted because the rider started the join there.
-  - Lands in: §1.11, §1.12.
-- **Q7** — Is "operator text is shown as plain text, never as HTML or Markdown, and links in posts are not clickable" a correctness-only property?
-  - Proposed answer: yes, because Flutter text widgets cannot run markup; rendering posts as Markdown would be a §1.16 trigger. The branding host check stays security-critical, because an image from an operator's own host would tell it riders' addresses and when they open the app.
-  - Lands in: §1.9, §1.11 `P-TEXT-PLAIN`.
-- **Q8** — Is the Engine trusted for the content of live data and area files, with no size limit beyond timeouts, as a stated limit?
-  - Proposed answer: yes, correctness-only (`D-ENGINE-CONTENT`): the Engine is a trusted collaborator in the server model; an absolute URL on another host in the area catalogue would be fetched, which only the Engine can cause.
-  - Lands in: §1.7, §1.12; licenses `OUT-OF-MODEL: trusted-input` for Engine content.
-- **Q9** — Is the Firebase Installation ID, which identifies the app instance to Google, a stated limit together with the push text that passes through Google (and Apple later)?
-  - Proposed answer: yes (`D-PUSH-VIA-PLATFORMS`, correctness-only); the app never registers before the rider agreed (`P-PUSH-OPT-IN`).
-  - Lands in: §1.7 matrix, §1.12.
-
-**Wave 3 — network, platform, release.**
-
-- **Q10** — Is trusting the phone's certificate authorities without pinning a stated limit?
-  - Proposed answer: yes (`D-NO-PINNING`, security-critical, stated): pinning would break when the hosting changes; the network attacker is in scope only up to TLS, and a CA the phone trusts that issues a false certificate is out of scope.
-  - Lands in: §1.5, §1.10, §1.12.
-- **Q11** — Is what the map hosts learn a stated limit, including the tiles around a followed stop each time its alert settings screen is opened?
-  - Proposed answer: yes (`D-MAP-REQUESTS`). The tile host gets the phone's address with the tiles around the followed stop at zoom 15.5, which hints at where a family lives; the website chooses the tile hosts (`R-STYLE-HOSTS`). Proposed tier: correctness-only, as for Office, because the host is chosen by the Buspilot team. If you see the followed-stop map as part of the core promise, say "security-critical" instead, and a candidate issue (no map there, or a coarser zoom) follows.
-  - Lands in: §1.8, §1.12.
-- **Q12** — Are the route, trip and operator IDs in the topic stream's query, and public codes and refs in public request paths, acceptable in URLs?
-  - Proposed answer: yes (`D-IDS-IN-URLS`, correctness-only): they name routes and trips, not stops, and the access token stays in the header. Server `P-LOGS-NO-POSITIONS` says the Engine logs no request paths but says nothing about query strings; platform logs follow server `R-PLATFORM-LOGS`.
-  - Lands in: §1.8, §1.12.
-- **Q13** — Is "the app never logs a token, code, link or position" the rule for its system log?
-  - Proposed answer: yes, and error messages in the system log of release builds are acceptable (`D-SYSTEM-LOG`, correctness-only; the "never in a log" half of `P-TOKEN-ONLY-IN-HEADER`).
-  - Lands in: §1.5, §1.11, §1.12.
-- **Q14** — Is the release path a stated limit?
-  - Proposed answer: yes (`D-RELEASE-BY-ONE`, security-critical): no branch protection on `main`, one person builds and uploads from their own machine, Google keeps the app signing key, packages come from pub.dev per `pubspec.lock`. The check runs on pull requests with a read-only token and no secrets; Dependabot security updates are on. Matrix rows marked N/A for `release` are N/A because the release path has no runtime input.
-  - Lands in: §1.7 matrix, §1.9, §1.12, §1.13.
+Not applicable — the maintainer answered the three waves (Q1–Q14) on 2026-12-16, accepting every proposed answer; the claims they ratified carry *(maintainer, 2026-12)*, the questions and their answers are recorded in `docs/threat-model-pilot-notes.md`, and the questions were retired as the procedure requires.
 
 ## 1.19 Machine-readable companions
 

@@ -1,14 +1,14 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-rider-app
-prose_version: threat-model.md@sha256:d309eea451e514ed06c549c64b6656951eafb8905a2974defecccfd855e89687
-model_status: unratified-draft
+prose_version: threat-model.md@sha256:ee2191ad9a5d8ee1e6df7465fb1d17a0c511ace9cd0cf96133af2819672d502d
+model_status: accepted
 triage_policy: strict
 confidence:
   documented: 130
-  maintainer: 0
-  inferred: 61
-  assumption: 8
+  maintainer: 70
+  inferred: 0
+  assumption: 0
 generation:
   model: Claude Opus 5.5 (claude-opus-5-5)
   effort: default
@@ -93,8 +93,8 @@ host_side_effects:
     /v1/public/…) through package:http; the map style and the hosts it names, through MapLibre; Firebase (installations and
     messaging) on Android; Cloudflare Turnstile inside the captcha web vi
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: launch-other-apps
   stance: conditional
   components:
@@ -148,8 +148,8 @@ host_side_effects:
     not log tokens, codes, links or positions on purpose . Search: grep -rn ''debugPrint('' lib — 39 calls, each a fixed text
     with an exception message'
   provenance:
-    kind: inferred
-    question_id: Q13
+    kind: maintainer
+    date: 2026-12
 - effect: child-processes
   stance: absent
   components:
@@ -161,8 +161,8 @@ host_side_effects:
   - render
   conditions: none; no background fetch, no background location, no work manager
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 entry_points:
 - id: app link or initial link
   component: links
@@ -291,8 +291,8 @@ entry_points:
     - collaborator-implementation
     caller_must_enforce: trusted for content; an unknown status is shown as "not checked"
     provenance:
-      kind: inferred
-      question_id: Q1
+      kind: maintainer
+      date: 2026-12
     obligation_id: obl-rpc-answers-2
 - id: app_version_policy
   component: catalog-live
@@ -388,8 +388,8 @@ entry_points:
     - serialized-state
     caller_must_enforce: none — D-DEVICE-DATA; a cache that is not valid JSON is dropped
     provenance:
-      kind: inferred
-      question_id: Q5
+      kind: maintainer
+      date: 2026-12
 - id: area file cache
   component: areas-nearby
   parameters:
@@ -443,8 +443,8 @@ contract_dimensions:
   status: not-applicable
   conditions: no numbers from users
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: identity
   dimension: failure-atomicity
   status: claimed
@@ -460,8 +460,8 @@ contract_dimensions:
   status: not-applicable
   conditions: flat values
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: identity
   dimension: callback-execution
   status: claimed
@@ -484,8 +484,8 @@ contract_dimensions:
   conditions: the session lives on the phone until "Delete my data" or 90 days without use (server P-RETENTION)
   property_id: D-DEVICE-DATA
   provenance:
-    kind: inferred
-    question_id: Q5
+    kind: maintainer
+    date: 2026-12
 - component: identity
   dimension: concurrency-reentrancy
   status: not-applicable
@@ -529,15 +529,15 @@ contract_dimensions:
   status: not-applicable
   conditions: one URL
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: links
   dimension: callback-execution
   status: not-applicable
   conditions: a link names a screen, never code
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: links
   dimension: serialization-reconstruction
   status: claimed
@@ -566,8 +566,8 @@ contract_dimensions:
   status: not-applicable
   conditions: bounded by the code lengths
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: links
   dimension: x-link-handling
   status: disclaimed
@@ -596,8 +596,8 @@ contract_dimensions:
   status: not-applicable
   conditions: flat key-value data
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: follows-push
   dimension: callback-execution
   status: claimed
@@ -628,8 +628,8 @@ contract_dimensions:
   status: not-applicable
   conditions: one token subscription
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: follows-push
   dimension: resource-complexity
   status: not-applicable
@@ -643,36 +643,36 @@ contract_dimensions:
   conditions: push text and identifiers pass through Google and Apple; the FID identifies the app instance to Firebase
   property_id: D-PUSH-VIA-PLATFORMS
   provenance:
-    kind: inferred
-    question_id: Q9
+    kind: maintainer
+    date: 2026-12
 - component: catalog-live
   dimension: numeric-domain
   status: not-applicable
   conditions: the server's values, shown as text
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: catalog-live
   dimension: failure-atomicity
   status: not-applicable
   conditions: a cached catalog that is not valid JSON is dropped and read again
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: catalog-live
   dimension: recursive-cyclic-topology
   status: not-applicable
   conditions: rows and embeds from PostgREST
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: catalog-live
   dimension: callback-execution
   status: not-applicable
   conditions: no code from the server
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: catalog-live
   dimension: serialization-reconstruction
   status: not-applicable
@@ -702,8 +702,8 @@ contract_dimensions:
   conditions: no limit on the size of server or Engine answers beyond timeouts
   property_id: D-ENGINE-CONTENT
   provenance:
-    kind: inferred
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - component: catalog-live
   dimension: x-outbound-requests
   status: claimed
@@ -717,8 +717,8 @@ contract_dimensions:
   status: not-applicable
   conditions: times and distances computed on the phone
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: areas-nearby
   dimension: failure-atomicity
   status: claimed
@@ -732,15 +732,15 @@ contract_dimensions:
   status: not-applicable
   conditions: flat tables in JSON
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: areas-nearby
   dimension: callback-execution
   status: not-applicable
   conditions: data only
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: areas-nearby
   dimension: serialization-reconstruction
   status: claimed
@@ -762,16 +762,16 @@ contract_dimensions:
   status: not-applicable
   conditions: parsed in an isolate, one sync at a time
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: areas-nearby
   dimension: resource-complexity
   status: disclaimed
   conditions: no size limit on area files; a 60-second timeout
   property_id: D-ENGINE-CONTENT
   provenance:
-    kind: inferred
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - component: areas-nearby
   dimension: x-rider-location
   status: claimed
@@ -786,8 +786,8 @@ contract_dimensions:
   status: not-applicable
   conditions: not applicable
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: render
   dimension: failure-atomicity
   status: claimed
@@ -801,16 +801,16 @@ contract_dimensions:
   status: not-applicable
   conditions: not applicable
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: render
   dimension: callback-execution
   status: claimed
   conditions: operator text is shown as text; nothing is rendered as HTML or Markdown
   property_id: P-TEXT-PLAIN
   provenance:
-    kind: inferred
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 - component: render
   dimension: serialization-reconstruction
   status: claimed
@@ -824,22 +824,22 @@ contract_dimensions:
   status: not-applicable
   conditions: not applicable
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: render
   dimension: concurrency-reentrancy
   status: not-applicable
   conditions: not applicable
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: render
   dimension: resource-complexity
   status: not-applicable
   conditions: images and tiles are bounded by the platforms
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - component: render
   dimension: x-outbound-requests
   status: disclaimed
@@ -847,15 +847,15 @@ contract_dimensions:
     stop on its alert settings screen
   property_id: D-MAP-REQUESTS
   provenance:
-    kind: inferred
-    question_id: Q11
+    kind: maintainer
+    date: 2026-12
 - component: release
   dimension: numeric-domain
   status: not-applicable
   conditions: not applicable
   provenance:
-    kind: inferred
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 - component: release
   dimension: failure-atomicity
   status: claimed
@@ -869,44 +869,44 @@ contract_dimensions:
   status: not-applicable
   conditions: not applicable
   provenance:
-    kind: inferred
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 - component: release
   dimension: callback-execution
   status: disclaimed
   conditions: whatever is on main when the maintainer builds runs on riders' phones after the upload
   property_id: D-RELEASE-BY-ONE
   provenance:
-    kind: inferred
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 - component: release
   dimension: serialization-reconstruction
   status: not-applicable
   conditions: not applicable
   provenance:
-    kind: inferred
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 - component: release
   dimension: reference-lifecycle
   status: not-applicable
   conditions: not applicable
   provenance:
-    kind: inferred
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 - component: release
   dimension: concurrency-reentrancy
   status: not-applicable
   conditions: not applicable
   provenance:
-    kind: inferred
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 - component: release
   dimension: resource-complexity
   status: not-applicable
   conditions: not applicable
   provenance:
-    kind: inferred
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 outputs:
 - component: identity
   channel: requests to Supabase
@@ -966,28 +966,28 @@ outputs:
   channel: requests to the map hosts
   taint: same-as-input
   taint_provenance:
-    kind: inferred
-    question_id: Q11
+    kind: maintainer
+    date: 2026-12
   invariants: []
   downstream_must_not_assume:
   - id: out-5-not-assumed
     statement: that the hosts do not learn them (D-MAP-REQUESTS)
     provenance:
-      kind: inferred
-      question_id: Q11
+      kind: maintainer
+      date: 2026-12
 - component: catalog-live
   channel: system log
   taint: same-as-input
   taint_provenance:
-    kind: inferred
-    question_id: Q13
+    kind: maintainer
+    date: 2026-12
   invariants: []
   downstream_must_not_assume:
   - id: out-6-not-assumed
     statement: that they never hold an ID (D-SYSTEM-LOG)
     provenance:
-      kind: inferred
-      question_id: Q13
+      kind: maintainer
+      date: 2026-12
 - component: render
   channel: other apps (browser, mail, phone)
   taint: same-as-input
@@ -1055,8 +1055,8 @@ adversaries:
   goals:
   - read tokens, follows or positions in transit
   provenance:
-    kind: inferred
-    question_id: Q10
+    kind: maintainer
+    date: 2026-12
 - name: another-app-on-the-phone
   scope: out
   capabilities:
@@ -1065,8 +1065,8 @@ adversaries:
   - read the app's files
   goals: []
   provenance:
-    kind: assumption
-    question_id: Q5
+    kind: maintainer
+    date: 2026-12
 - name: holder-of-the-unlocked-phone-or-its-backup
   scope: out
   capabilities:
@@ -1074,8 +1074,8 @@ adversaries:
   excluded_capabilities: []
   goals: []
   provenance:
-    kind: assumption
-    question_id: Q5
+    kind: maintainer
+    date: 2026-12
 - name: contributor-without-write-access-a-pull-request-from-a-fork
   scope: out
   capabilities:
@@ -1208,8 +1208,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - name: Flutter Text widgets
   relied_on_for: showing strings as text, not markup
   relied_on_properties: []
@@ -1219,8 +1219,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: inferred
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 - name: Google Play (App Signing, Install Referrer API)
   relied_on_for: re-signing with the app signing key; returning the store link's referrer
   relied_on_properties: []
@@ -1241,8 +1241,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: inferred
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 build_policy:
   security_relevant_flags_present: true
   provenance:
@@ -1307,8 +1307,8 @@ build_flags:
   - property_id: P-PUSH-OPT-IN
     effect: preserves
   provenance:
-    kind: assumption
-    question_id: Q2
+    kind: maintainer
+    date: 2026-12
 - name: release signing
   default: debug key when none is set
   security_relevant: true
@@ -1497,8 +1497,8 @@ properties_claimed:
   violation_symptoms:
   - x-script-injection
   provenance:
-    kind: inferred
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 - id: P-DELETE-MY-DATA
   kind: confidentiality
   components:
@@ -1553,8 +1553,8 @@ properties_disclaimed:
   tier: security-critical
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q5
+    kind: maintainer
+    date: 2026-12
 - id: D-PUBLIC-LINK-ADDS
   components:
   - links
@@ -1573,12 +1573,12 @@ properties_disclaimed:
   - follows-push
   conditions: 'keeping push from Google and Apple: the route and stop names, times and IDs pass through FCM (and APNs, once
     iOS has push); the Firebase Installation ID identifies the app instance to Google. follows-push; server D-PUSH-VIA-PLATFORMS.
-    Basis: the message text is stated; the installation ID is an open question'
+    Basis: stated (the message text by the server model, the installation ID by the maintainer)'
   tier: correctness-only
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q9
+    kind: maintainer
+    date: 2026-12
 - id: D-MAP-REQUESTS
   components:
   - render
@@ -1589,8 +1589,8 @@ properties_disclaimed:
   tier: correctness-only
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q11
+    kind: maintainer
+    date: 2026-12
 - id: D-IDS-IN-URLS
   components:
   - catalog-live
@@ -1603,8 +1603,8 @@ properties_disclaimed:
   tier: correctness-only
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q12
+    kind: maintainer
+    date: 2026-12
 - id: D-ENGINE-CONTENT
   components:
   - catalog-live
@@ -1616,8 +1616,8 @@ properties_disclaimed:
   tier: correctness-only
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - id: D-NO-PINNING
   components:
   - identity
@@ -1627,12 +1627,12 @@ properties_disclaimed:
   - areas-nearby
   - render
   conditions: 'certificate pinning: release builds trust every certificate authority the phone trusts. every family that talks
-    to a server. Basis: absence of a statement'
+    to a server. Basis: stated by the maintainer'
   tier: security-critical
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q10
+    kind: maintainer
+    date: 2026-12
 - id: D-SYSTEM-LOG
   components:
   - identity
@@ -1643,24 +1643,24 @@ properties_disclaimed:
   - render
   - release
   conditions: 'a silent release build: error messages with exception text go to the system log (logcat on Android), which
-    apps with log access and a connected computer can read. all. Basis: absence of a statement'
+    apps with log access and a connected computer can read. all. Basis: stated by the maintainer'
   tier: correctness-only
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q13
+    kind: maintainer
+    date: 2026-12
 - id: D-RELEASE-BY-ONE
   components:
   - release
   conditions: 'a gate between main and riders'' phones beyond the maintainer: main has no branch protection or ruleset, the
     check runs on pull requests but no merge waits for it, and one person builds the release on their own machine with the
-    upload key and uploads it; Google re-signs it with the app signing key it keeps. release. Basis: absence of a statement
-    (read from GitHub''s settings, 2026-12-16)'
+    upload key and uploads it; Google re-signs it with the app signing key it keeps. release. Basis: stated by the maintainer
+    (settings read from GitHub, 2026-12-16)'
   tier: security-critical
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 - id: D-IOS-NO-PUSH
   components:
   - follows-push
