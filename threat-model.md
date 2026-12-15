@@ -42,10 +42,11 @@
   **assumption** tag remains. Closure constraint: an **inferred** claim may
   escalate a report but never close it, and an **assumption** closes only
   what the triage policy below permits.
-- **Revisions**: 2026-12-16, buspilot-org/rider-app#162: "Delete my data"
-  also resets MapLibre's tile cache; `P-DELETE-MY-DATA` and
-  `D-DEVICE-DATA` changed to match. These claims hold from the commit that
-  merges #162 on; the rest of the model is still bound to the commit above.
+- **Revisions**: 2026-12-16, buspilot-org/rider-app#162 (pull request
+  #164): "Delete my data" also resets MapLibre's tile cache;
+  `P-DELETE-MY-DATA`, `D-DEVICE-DATA`, §1.5 "On the phone" and §1.16
+  changed to match. These claims hold from the commit that merges #164 on;
+  the rest of the model is still bound to the commit above.
 - **Triage policy**: `strict`, by maintainer ruling (2026-12-16), as for the
   server and Office models. An **assumption** escalates and never
   closes. See §1.17.
@@ -371,8 +372,9 @@ modeled tree.
   and the last known state for offline use"; `lib/src/area/area_service.dart`
   comment on `FileAreaCache`)*. MapLibre keeps its own tile cache, which the
   app does not configure: tiles of the areas viewed (also around a followed
-  stop) stay on the phone until "Delete my data" resets it
-  (`P-DELETE-MY-DATA`) *(maintainer, 2026-12)*.
+  stop) stay on the phone *(maintainer, 2026-12)* until "Delete my data"
+  resets it (`P-DELETE-MY-DATA`) *(documented,
+  `lib/src/platform/map_tile_cache.dart` comment on `MapLibreTileCache`)*.
 - **Location**: one fix while the app is open, after the rider taps "use
   my position"; the background location permission is removed from the
   manifest *(documented, `AndroidManifest.xml` comment: "Never in the
@@ -619,7 +621,7 @@ plugin's closed set use an `x-` value.
 - **`P-LINK-SCHEMES`** — the app opens an operator's contact link only for `https`, `mailto` and `tel`, a data publisher's link only for `http` and `https`, and always in another app, never inside the app. Symptom: `x-link-handling`. Tier: correctness-only. *(documented, `lib/src/ui/widgets.dart` comment: "The server allows only https, mailto and tel; check again here."; `lib/src/ui/find/find_widgets.dart` comment on `openWebLink`: "only http(s) links from the data are followed")*. Voided by: nothing. Search: `lib/src/ui/widgets.dart:293`, `lib/src/ui/find/find_widgets.dart:209`.
 - **`P-CAPTCHA-PAGE-ONLY`** — the captcha web view loads only the app's own Turnstile page (as `https://buspilot.org/`), `about:`, `data:` and pages and frames on the host `challenges.cloudflare.com`; any other main-frame `http` or `https` navigation opens in the browser, everything else is refused. Symptom: `x-script-injection`. Tier: security-critical. *(documented, `lib/src/ui/captcha_view.dart` comment: "Only the captcha page and Cloudflare's challenge frames load here; links in the widget (privacy, terms) open in the browser.")*. Voided by: nothing a rider can switch. Search: `lib/src/ui/captcha_view.dart:100`.
 - **`P-TEXT-PLAIN`** — text that operator staff wrote (names, posts, link labels) and push titles and bodies are shown with Flutter text widgets; nothing is rendered as HTML or Markdown, and links in a post are not made clickable. Symptom: `x-script-injection`. Tier: correctness-only. *(maintainer, 2026-12)*. Voided by: nothing. Search: `grep -rn 'markdown\|Linkify\|flutter_html' lib` — 0 hits.
-- **`P-DELETE-MY-DATA`** — "Delete my data" asks once, then deletes the anonymous account on the server through `delete_my_device` (the device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token updates, unregisters from FCM, clears the app's store, deletes the area files and resets MapLibre's offline database, which holds the tile cache; afterwards the app starts again at the language screen. If the server call fails, nothing is cleared and the rider sees the error. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `lib/src/data/supabase_api.dart` comment on `deleteMyData`: "Deletes the anonymous user; device, memberships, subscriptions and the alert log follow by cascade."; `lib/src/state/app_state.dart` comment on `eraseMyData`; `lib/src/platform/map_tile_cache.dart` comment on `MapLibreTileCache`)*. Each phone-side step runs on its own, so one that fails (the tile cache among them) is logged and the others still run. Voided by: data the platforms keep (Firebase, Google backups: `D-DEVICE-DATA`); the install-referrer flag, which is kept on purpose (`lib/src/state/local_store.dart` comment on `clear`). Search: the call at `lib/src/data/supabase_api.dart:570`; the phone-side steps end at `lib/src/state/app_state.dart:612`, the tile cache reset is at `lib/src/platform/map_tile_cache.dart:18`.
+- **`P-DELETE-MY-DATA`** — "Delete my data" asks once, then deletes the anonymous account on the server through `delete_my_device` (the device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token updates, unregisters from FCM, clears the app's store, deletes the area files and resets MapLibre's offline database, which holds the tile cache; afterwards the app starts again at the language screen. If the server call fails, nothing is cleared and the rider sees the error. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `lib/src/data/supabase_api.dart` comment on `deleteMyData`: "Deletes the anonymous user; device, memberships, subscriptions and the alert log follow by cascade."; `lib/src/state/app_state.dart` comment on `eraseMyData`; `lib/src/platform/map_tile_cache.dart` comment on `MapLibreTileCache`)*. Each phone-side step runs on its own, so one that fails (the tile cache among them) is logged and the others still run. Voided by: a phone-side step that fails, which is only logged (`tryTo` in `eraseMyData`); data the platforms keep (Firebase, Google backups: `D-DEVICE-DATA`); the install-referrer flag, which is kept on purpose (`lib/src/state/local_store.dart` comment on `clear`). Search: the call at `lib/src/data/supabase_api.dart:570`; the phone-side steps end at `lib/src/state/app_state.dart:612`, the tile cache reset is at `lib/src/platform/map_tile_cache.dart:18`.
 - **`P-UPLOAD-KEY-CHECKED`** — the release script refuses a bundle that is not signed with the upload key whose SHA-256 the README publishes, and the upload script checks the signature again before it sends the bundle to Play. Symptom: `wrong-output`. Tier: correctness-only. *(documented, README "Build"; "Upload": "The script checks the upload-key signature again")*. Voided by: a build and upload by hand in Play Console.
 
 ### Worked routing examples

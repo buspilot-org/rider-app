@@ -118,9 +118,9 @@ void main() {
 
   test('a failure clearing the map tiles is only logged (#162)', () async {
     final logged = <String>[];
-    final print = debugPrint;
+    final saved = debugPrint;
     debugPrint = (String? m, {int? wrapWidth}) => logged.add(m ?? '');
-    addTearDown(() => debugPrint = print);
+    addTearDown(() => debugPrint = saved);
     final api = FakeApi(joined: true);
     final push = FakePush();
     final tiles = _FakeTiles()..fail = true;
@@ -129,7 +129,9 @@ void main() {
     await state.deleteMyData();
     expect(tiles.clears, 1);
     expect(logged, contains(startsWith('Delete my data: clearing the map tiles failed')));
-    // The other steps ran, and the app is at the language screen.
+    // The failure stays inside its step: the delete ends without an error
+    // and the app is at the language screen. (The tile step runs last, so
+    // the steps before it ran anyway.)
     expect(api.calls, contains('deleteMyDevice'));
     expect(push.unregisters, 1);
     expect(state.store.readCache(), isNull);

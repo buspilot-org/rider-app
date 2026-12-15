@@ -14,8 +14,13 @@ abstract interface class MapTileCache {
 class MapLibreTileCache implements MapTileCache {
   const MapLibreTileCache();
 
+  /// On iOS the reset waits for MapLibre to reload its packs, with no time
+  /// limit of its own: a hang must not keep "Delete my data" from the
+  /// language screen, so it ends as a logged timeout.
+  static const limit = Duration(seconds: 10);
+
   @override
-  Future<void> clear() => maplibre.resetOfflineDatabase();
+  Future<void> clear() => maplibre.resetOfflineDatabase().timeout(limit);
 }
 
 /// For tests and platforms without a map store: nothing to clear.

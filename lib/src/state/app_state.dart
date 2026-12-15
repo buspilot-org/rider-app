@@ -577,7 +577,8 @@ class AppState extends ChangeNotifier {
   bool get isReady => startup == StartupState.ready && !_erased;
 
   /// Deletes this device on the server, stops push and clears the phone's
-  /// store and caches (the area files and the map tiles too). The screen stays as it is (startup is unchanged) until
+  /// store and caches (the area files and the map tiles too). The screen
+  /// stays as it is (startup is unchanged) until
   /// [showLanguageScreenAfterDelete], so home can still be shown while
   /// Settings goes back.
   Future<void> eraseMyData() async {
