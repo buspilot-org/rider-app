@@ -48,6 +48,41 @@ void main() {
     third.dispose();
   });
 
+  test('a new session at start updates the row before the 12 hours, and sends the token again', () async {
+    final api = FakeApi(joined: true);
+    var now = mondayMorning;
+    final store = await freshStore();
+    await store.setPushOptedIn();
+    AppState make() => AppState(api: api, store: store, push: FakePush(), clock: () => now, phoneLanguage: () => 'en');
+    final first = make();
+    await first.start();
+    await Future<void>.delayed(Duration.zero);
+    first.dispose();
+
+    // The session was lost: a new anonymous user, a new row without token.
+    api.userId = 'user-2';
+    api.pushToken = null;
+    now = now.add(const Duration(hours: 1));
+    final second = make();
+    await second.start();
+    await Future<void>.delayed(Duration.zero);
+    expect(count(api, 'touchDevice'), 2);
+    expect(count(api, 'pushToken'), 2);
+    expect(api.pushToken, 'fid-123');
+    second.dispose();
+  });
+
+  test('an install from before this change (no user or language stored) updates the row once', () async {
+    final api = FakeApi();
+    final store = await freshStore();
+    final t0 = DateTime.utc(2026, 12, 16, 3);
+    await store.setDeviceTouchedAt(t0);
+    final reg = DeviceRegistration(push: FakePush(), api: api, store: store);
+    await reg.touch(platform: 'android', language: 'en', now: t0.add(const Duration(hours: 1)), user: 'user-1');
+    await reg.touch(platform: 'android', language: 'en', now: t0.add(const Duration(hours: 2)), user: 'user-1');
+    expect(count(api, 'touchDevice'), 1);
+  });
+
   group('DeviceRegistration', () {
     final t0 = DateTime.utc(2026, 12, 16, 3);
 
@@ -95,6 +130,19 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(api.pushToken, 'fid-123');
       await reg.stop();
+    });
+
+    test('a token no row took is not recorded as sent', () async {
+      final api = FakeApi()..deviceRow = false;
+      final store = await freshStore();
+      await store.setPushOptedIn();
+      final reg = DeviceRegistration(push: FakePush(), api: api, store: store);
+      await reg.register();
+      expect(store.pushTokenSent, isNull);
+      api.deviceRow = true;
+      await reg.register();
+      expect(api.pushToken, 'fid-123');
+      expect(store.pushTokenSent, 'fid-123');
     });
 
     test('a token that failed to reach the server is sent again', () async {

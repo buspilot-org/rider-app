@@ -89,8 +89,9 @@ class DeviceRegistration {
   Future<void> _send(String token) async {
     if (token == store.pushTokenSent) return;
     try {
-      await api.setPushToken(token);
-      await store.setPushTokenSent(token);
+      // Recorded only when the row took it: an update of a row not there
+      // yet (no device update so far) changes nothing.
+      if (await api.setPushToken(token)) await store.setPushTokenSent(token);
     } catch (e) {
       // Registered again on the next start.
       debugPrint('Push token not stored: $e');

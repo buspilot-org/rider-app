@@ -115,8 +115,9 @@ class SupabaseApi implements BuspilotApi {
   });
 
   @override
-  Future<void> setPushToken(String? token) => _run(() async {
-    await client.from('device').update({'push_token': token}).eq('id', _uid);
+  Future<bool> setPushToken(String? token) => _run(() async {
+    final rows = await client.from('device').update({'push_token': token}).eq('id', _uid).select('id');
+    return rows.isNotEmpty;
   });
 
   @override
