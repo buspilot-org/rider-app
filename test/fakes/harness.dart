@@ -24,7 +24,7 @@ void initTimeZones() => tzdata.initializeTimeZones();
 /// does not open over the screens of tests that are not about it.
 Future<LocalStore> freshStore({bool onboarded = true, String? language = 'en', bool timetableNoteSeen = true}) async {
   SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
-  final store = await LocalStore.open();
+  final store = await LocalStore.open(cacheFile: MemoryCacheFile());
   if (onboarded) await store.setOnboarded();
   if (timetableNoteSeen) await store.setTimetableNoteSeen();
   await store.setLanguage(language);
