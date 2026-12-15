@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:buspilot_rider/src/data/models.dart';
+import 'package:buspilot_rider/src/platform/map_tile_cache.dart';
 import 'package:buspilot_rider/src/push/push_service.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:buspilot_rider/src/state/local_store.dart';
@@ -66,12 +67,13 @@ void main() {
     expect(api.calls.where((c) => c.startsWith('pushToken')), isEmpty);
   });
 
-  AppState plainState(FakeApi api, LocalStore store, {PushService? push}) => AppState(
+  AppState plainState(FakeApi api, LocalStore store, {PushService? push, MapTileCache? mapTiles}) => AppState(
     api: api,
     store: store,
     clock: () => mondayMorning,
     phoneLanguage: () => 'en',
     push: push ?? const NoPushService(),
+    mapTiles: mapTiles ?? const NoMapTileCache(),
   );
 
   test('a refresh requested during another one runs again afterwards', () async {
@@ -104,6 +106,36 @@ void main() {
     expect(state.fetchedAt, isNull);
     expect(state.store.readCache(), isNull);
     expect(push.unregisters, 1);
+  });
+
+  test('delete my data clears the map tiles (#162)', () async {
+    final tiles = _FakeTiles();
+    final state = plainState(FakeApi(joined: true), await freshStore(), mapTiles: tiles);
+    await state.refresh();
+    await state.eraseMyData();
+    expect(tiles.clears, 1);
+  });
+
+  test('a failure clearing the map tiles is only logged (#162)', () async {
+    final logged = <String>[];
+    final saved = debugPrint;
+    debugPrint = (String? m, {int? wrapWidth}) => logged.add(m ?? '');
+    addTearDown(() => debugPrint = saved);
+    final api = FakeApi(joined: true);
+    final push = FakePush();
+    final tiles = _FakeTiles()..fail = true;
+    final state = plainState(api, await freshStore(), push: push, mapTiles: tiles);
+    await state.refresh();
+    await state.deleteMyData();
+    expect(tiles.clears, 1);
+    expect(logged, contains(startsWith('Delete my data: clearing the map tiles failed')));
+    // The failure stays inside its step: the delete ends without an error
+    // and the app is at the language screen. (The tile step runs last, so
+    // the steps before it ran anyway.)
+    expect(api.calls, contains('deleteMyDevice'));
+    expect(push.unregisters, 1);
+    expect(state.store.readCache(), isNull);
+    expect(state.startup, StartupState.chooseLanguage);
   });
 
   test('no refresh between erasing my data and the language screen (#59)', () async {
@@ -178,4 +210,15 @@ void main() {
     // The UI follows the phone too: the Japanese app bar name.
     expect(find.text('バスパイロット'), findsWidgets);
   });
+}
+
+class _FakeTiles implements MapTileCache {
+  int clears = 0;
+  bool fail = false;
+
+  @override
+  Future<void> clear() async {
+    clears++;
+    if (fail) throw Exception('no database');
+  }
 }

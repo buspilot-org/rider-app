@@ -395,7 +395,7 @@
       "**Session**: `supabase_flutter` keeps the anonymous session (access and refresh token) in the app's shared preferences, its default storage; the client is told not to read sessions from links \")*.",
       "**Backups**: on Android the app turns off backup and device-to-device transfer for all its data (`P-NO-BACKUP`); on iOS the shared preferences and the support directory are part of the phone's backup, as by default.",
       "**Outbound network**: the Supabase project (Auth, Data API, RPCs) through `supabase_flutter`; the Engine (`/v1/live/…`, `/v1/live/stream`, `/v1/public/…`) through `package:http`; the map style and the hosts it names, through MapLibre; Firebase (installations and messaging) on Android; Cloudflare Turnstile inside the captcha web view when the build has a site key; on Android, Google's bundled ML Kit barcode model inside `mobile_scanner`, which Google documents as sending usage metrics; nothing else: no analytics, no crash reporting, no advertising identifier. Search: `grep -rn 'http.Client\\|_client.get\\|_client.send\\|WebSocket' lib` — the Engine and area clients only; `grep -rn 'analytics\\|crashlytics\\|sentry' lib pubspec.yaml` — 0 hits.",
-      "**On the phone**: shared preferences hold the settings, the push opt-in, the last catalog and trips (as JSON) and the session; the support directory holds the area files and their catalogue. MapLibre keeps its own tile cache, which the app neither configures nor clears, so tiles of the areas viewed (also around a followed stop) stay on the phone.",
+      "**On the phone**: shared preferences hold the settings, the push opt-in, the last catalog and trips (as JSON) and the session; the support directory holds the area files and their catalogue. MapLibre keeps its own tile cache, which the app does not configure: tiles of the areas viewed (also around a followed stop) stay on the phone until \"Delete my data\" resets it (`P-DELETE-MY-DATA`).",
       "**Logs**: the app writes error messages with `debugPrint`, which also prints in release builds to the system log; it does not log tokens, codes, links or positions on purpose. Search: `grep -rn 'debugPrint(' lib` — 39 calls, each a fixed text with an exception message.",
       "**Child processes, background jobs**: none; no background fetch, no background location, no work manager."
     ],
@@ -593,9 +593,9 @@
       "property": "P-DELETE-MY-DATA",
       "violation_symptom": "x-data-retained",
       "severity_tier": "security",
-      "conditions": "\"Delete my data\" asks once, then deletes the anonymous account on the server through delete_my_device (the device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token updates, unregisters from FCM, clears the app's store and deletes the area files; afterwards the app starts again at the language screen. If the server call fails, nothing ",
+      "conditions": "\"Delete my data\" asks once, then deletes the anonymous account on the server through delete_my_device (the device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token updates, unregisters from FCM, clears the app's store, deletes the area files and resets MapLibre's offline database, which holds the tile cache; afterwards the app starts ",
       "provenance": "documented",
-      "source": "lib/src/data/supabase_api.dart comment on deleteMyData: \"Deletes the anonymous user; device, memberships, subscriptions and the alert log follow by cascade.\"; lib/src/state/app_state.dart comment on eraseMyData"
+      "source": "lib/src/data/supabase_api.dart comment on deleteMyData: \"Deletes the anonymous user; device, memberships, subscriptions and the alert log follow by cascade.\"; lib/src/state/app_state.dart comment on eraseMyData; lib/src/platform/map_tile_cache.dart comment on MapLibreTileCache"
     },
     {
       "property": "P-UPLOAD-KEY-CHECKED",
@@ -616,7 +616,7 @@
     },
     {
       "property": "D-DEVICE-DATA",
-      "reason": "protection of the phone's data from whoever holds the unlocked phone or its app data, and on iOS its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, and the settings are stored unencrypted in the app's shared preferences, the area files lie in the app's support directory, and MapLibre's tile cache keeps the tiles of areas viewed; iOS ba",
+      "reason": "protection of the phone's data from whoever holds the unlocked phone or its app data, and on iOS its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, and the settings are stored unencrypted in the app's shared preferences, the area files lie in the app's support directory, and MapLibre's tile cache keeps the tiles of areas viewed until \"",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"

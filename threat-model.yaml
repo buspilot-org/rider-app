@@ -1,12 +1,12 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-rider-app
-prose_version: threat-model.md@sha256:c0728414894c5b9408ba8b52727a2ab1b29ee4d4cd7370beab1a1b561f7dece7
+prose_version: threat-model.md@sha256:df99ad2a1522a631ec6c364f895e1132322bd4b38316a58d9f1a7c75f92d3bff
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 133
-  maintainer: 69
+  documented: 134
+  maintainer: 68
   inferred: 0
   assumption: 0
 generation:
@@ -110,9 +110,9 @@ host_side_effects:
   - identity
   - catalog-live
   - areas-nearby
-  conditions: shared preferences hold the settings, the push opt-in, the last catalog and trips (as JSON) and the session;
-    the support directory holds the area files and their catalogue . MapLibre keeps its own tile cache, which the app neither
-    configures nor clears, so tiles of the areas viewed (also around a fo
+  conditions: 'shared preferences hold the settings, the push opt-in, the last catalog and trips (as JSON) and the session;
+    the support directory holds the area files and their catalogue . MapLibre keeps its own tile cache, which the app does
+    not configure: tiles of the areas viewed (also around a followed stop) s'
   provenance:
     kind: documented
     source: 'lib/src/state/local_store.dart header: "Small on-device store: settings and the last known state for offline
@@ -1539,14 +1539,15 @@ properties_claimed:
   tier: security-critical
   conditions: '"Delete my data" asks once, then deletes the anonymous account on the server through delete_my_device (the
     device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token
-    updates, unregisters from FCM, clears the app''s store and deletes the area files; afterwards the app starts again at
-    the language screen. If the server call fails, nothing '
+    updates, unregisters from FCM, clears the app''s store, deletes the area files and resets MapLibre''s offline database,
+    which holds the tile cache; afterwards the app starts '
   violation_symptoms:
   - x-data-retained
   provenance:
     kind: documented
     source: 'lib/src/data/supabase_api.dart comment on deleteMyData: "Deletes the anonymous user; device, memberships, subscriptions
-      and the alert log follow by cascade."; lib/src/state/app_state.dart comment on eraseMyData'
+      and the alert log follow by cascade."; lib/src/state/app_state.dart comment on eraseMyData; lib/src/platform/map_tile_cache.dart
+      comment on MapLibreTileCache'
 - id: P-UPLOAD-KEY-CHECKED
   kind: integrity
   components:
@@ -1581,7 +1582,7 @@ properties_disclaimed:
   conditions: 'protection of the phone''s data from whoever holds the unlocked phone or its app data, and on iOS its backup:
     the session (access and refresh token), the cached catalog with the device''s memberships and follows, and the settings
     are stored unencrypted in the app''s shared preferences, the area files lie in the app''s support directory, and MapLibre''s
-    tile cache keeps the tiles of areas viewed; iOS ba'
+    tile cache keeps the tiles of areas viewed until "'
   tier: security-critical
   false_friend: false
   provenance:

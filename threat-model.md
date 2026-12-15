@@ -42,12 +42,16 @@
   **assumption** tag remains. Closure constraint: an **inferred** claim may
   escalate a report but never close it, and an **assumption** closes only
   what the triage policy below permits.
-- **Revisions**: 2026-12-16, buspilot-org/rider-app#161: the app keeps
-  its data out of Android backups and device-to-device transfer;
-  `P-NO-BACKUP` added, `D-DEVICE-DATA` narrowed to the unlocked phone and
-  iOS backups. These claims hold from the commit that merges pull request
-  #163 (closes #161) on; the rest of the model is still bound to the commit
-  above.
+- **Revisions**: the rest of the model is still bound to the commit above.
+  - 2026-12-16, buspilot-org/rider-app#161: the app keeps its data out of
+    Android backups and device-to-device transfer; `P-NO-BACKUP` added,
+    `D-DEVICE-DATA` narrowed to the unlocked phone and iOS backups. These
+    claims hold from the commit that merges pull request #163 (closes
+    #161) on.
+  - 2026-12-16, buspilot-org/rider-app#162: "Delete my data" also resets
+    MapLibre's tile cache; `P-DELETE-MY-DATA`, `D-DEVICE-DATA`, §1.5 "On
+    the phone" and §1.16 changed to match. These claims hold from the
+    commit that merges pull request #164 (closes #162) on.
 - **Triage policy**: `strict`, by maintainer ruling (2026-12-16), as for the
   server and Office models. An **assumption** escalates and never
   closes. See §1.17.
@@ -67,7 +71,7 @@
   with **Push:** under "Code layout").
 - **Glossary**: a short plain-language glossary is at the end of this
   document (Appendix A).
-- **Confidence**: 133 documented / 69 maintainer / 0 inferred / 0 assumption.
+- **Confidence**: 134 documented / 68 maintainer / 0 inferred / 0 assumption.
   Counted as the plugin's validator counts, over §1.2 to §1.19: one count per
   parenthesised tag, by its first kind; the tags in this header and its
   legend are not counted.
@@ -374,8 +378,10 @@ modeled tree.
   `lib/src/state/local_store.dart` header: "Small on-device store: settings
   and the last known state for offline use"; `lib/src/area/area_service.dart`
   comment on `FileAreaCache`)*. MapLibre keeps its own tile cache, which the
-  app neither configures nor clears, so tiles of the areas viewed (also
-  around a followed stop) stay on the phone *(maintainer, 2026-12)*.
+  app does not configure: tiles of the areas viewed (also around a followed
+  stop) stay on the phone *(maintainer, 2026-12)* until "Delete my data"
+  resets it (`P-DELETE-MY-DATA`) *(documented,
+  `lib/src/platform/map_tile_cache.dart` comment on `MapLibreTileCache`)*.
 - **Location**: one fix while the app is open, after the rider taps "use
   my position"; the background location permission is removed from the
   manifest *(documented, `AndroidManifest.xml` comment: "Never in the
@@ -624,7 +630,7 @@ plugin's closed set use an `x-` value.
 - **`P-CAPTCHA-PAGE-ONLY`** — the captcha web view loads only the app's own Turnstile page (as `https://buspilot.org/`), `about:`, `data:` and pages and frames on the host `challenges.cloudflare.com`; any other main-frame `http` or `https` navigation opens in the browser, everything else is refused. Symptom: `x-script-injection`. Tier: security-critical. *(documented, `lib/src/ui/captcha_view.dart` comment: "Only the captcha page and Cloudflare's challenge frames load here; links in the widget (privacy, terms) open in the browser.")*. Voided by: nothing a rider can switch. Search: `lib/src/ui/captcha_view.dart:100`.
 - **`P-TEXT-PLAIN`** — text that operator staff wrote (names, posts, link labels) and push titles and bodies are shown with Flutter text widgets; nothing is rendered as HTML or Markdown, and links in a post are not made clickable. Symptom: `x-script-injection`. Tier: correctness-only. *(maintainer, 2026-12)*. Voided by: nothing. Search: `grep -rn 'markdown\|Linkify\|flutter_html' lib` — 0 hits.
 - **`P-NO-BACKUP`** — on Android, no data of the app goes into a cloud backup or a device-to-device transfer: the manifest sets `android:allowBackup="false"` (cloud backup on every version, transfer up to Android 11), `android:dataExtractionRules` that exclude every storage domain from both (from Android 12 on, where some phones transfer an app's data despite `allowBackup`), and `android:fullBackupContent` that excludes every domain on Android 11 and older as a second guard. Transfer to an iPhone is not configured. The session, the cached catalog with the follows and memberships, the settings, the area files and MapLibre's tile cache therefore stay on the phone, and a new phone starts at the language screen with a new anonymous account. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `android/app/src/main/AndroidManifest.xml` comment on the application element: "No backups and no device-to-device transfer of the app's data"; `android/app/src/main/res/xml/data_extraction_rules.xml` and `backup_rules.xml` headers)*. Voided by: iOS, whose backups include the app's data (`D-DEVICE-DATA`); a backup or transfer tool that ignores these settings (§1.9). Search: the attributes at `android/app/src/main/AndroidManifest.xml:24-26`; `aapt2 dump xmltree --file AndroidManifest.xml <apk>` shows them in the merged manifest of a built APK.
-- **`P-DELETE-MY-DATA`** — "Delete my data" asks once, then deletes the anonymous account on the server through `delete_my_device` (the device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token updates, unregisters from FCM, clears the app's store and deletes the area files; afterwards the app starts again at the language screen. If the server call fails, nothing is cleared and the rider sees the error. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `lib/src/data/supabase_api.dart` comment on `deleteMyData`: "Deletes the anonymous user; device, memberships, subscriptions and the alert log follow by cascade."; `lib/src/state/app_state.dart` comment on `eraseMyData`)*. Voided by: data the platforms keep (Firebase; on iOS the phone's backups: `D-DEVICE-DATA`); MapLibre's tile cache, which it does not clear *(maintainer, 2026-12)*; the install-referrer flag, which is kept on purpose (`lib/src/state/local_store.dart` comment on `clear`). Search: the call at `lib/src/data/supabase_api.dart:570`; the phone-side steps end at `lib/src/state/app_state.dart:595`.
+- **`P-DELETE-MY-DATA`** — "Delete my data" asks once, then deletes the anonymous account on the server through `delete_my_device` (the device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token updates, unregisters from FCM, clears the app's store, deletes the area files and resets MapLibre's offline database, which holds the tile cache; afterwards the app starts again at the language screen. If the server call fails, nothing is cleared and the rider sees the error. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `lib/src/data/supabase_api.dart` comment on `deleteMyData`: "Deletes the anonymous user; device, memberships, subscriptions and the alert log follow by cascade."; `lib/src/state/app_state.dart` comment on `eraseMyData`; `lib/src/platform/map_tile_cache.dart` comment on `MapLibreTileCache`)*. Each phone-side step runs on its own, so one that fails (the tile cache among them) is logged and the others still run. Voided by: a phone-side step that fails, which is only logged (`tryTo` in `eraseMyData`); data the platforms keep (Firebase; on iOS the phone's backups: `D-DEVICE-DATA`); the install-referrer flag, which is kept on purpose (`lib/src/state/local_store.dart` comment on `clear`). Search: the call at `lib/src/data/supabase_api.dart:570`; the phone-side steps end at `lib/src/state/app_state.dart:612`, the tile cache reset is at `lib/src/platform/map_tile_cache.dart:18`.
 - **`P-UPLOAD-KEY-CHECKED`** — the release script refuses a bundle that is not signed with the upload key whose SHA-256 the README publishes, and the upload script checks the signature again before it sends the bundle to Play. Symptom: `wrong-output`. Tier: correctness-only. *(documented, README "Build"; "Upload": "The script checks the upload-key signature again")*. Voided by: a build and upload by hand in Play Console.
 
 ### Worked routing examples
@@ -648,7 +654,7 @@ statement. A disclaimer on absence never closes a security-critical report.
 | ID | The project does not provide | Conditions / boundary | Tier | False friend? | Provenance |
 | --- | --- | --- | --- | --- | --- |
 | `D-CLIENT-CHECKS-ADVISORY` | access control in the app: which screens, buttons and routes a device sees, and the code checks before a request, help the rider; the server decides | `identity`, `links`, `catalog-live`, `follows-push`; server `P-TENANT-RLS`. Basis: stated | security-critical | yes: a hidden route looks like a refused one | *(documented, README "Data": "row-level security decides what the anonymous device sees")* |
-| `D-DEVICE-DATA` | protection of the phone's data from whoever holds the unlocked phone or its app data, and on iOS its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, and the settings are stored unencrypted in the app's shared preferences, the area files lie in the app's support directory, and MapLibre's tile cache keeps the tiles of areas viewed; iOS backups include them | `identity`, `catalog-live`, `areas-nearby`; the platform's app sandbox keeps other apps out; Android backups and transfers are excluded (`P-NO-BACKUP`). Basis: stated (the cache by the `lib/src/state/local_store.dart` header, iOS backups and the session storage by the maintainer). Clearing the tile cache is tracked as an improvement in buspilot-org/rider-app#162 | security-critical | no | *(maintainer, 2026-12)* |
+| `D-DEVICE-DATA` | protection of the phone's data from whoever holds the unlocked phone or its app data, and on iOS its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, and the settings are stored unencrypted in the app's shared preferences, the area files lie in the app's support directory, and MapLibre's tile cache keeps the tiles of areas viewed until "Delete my data" (`P-DELETE-MY-DATA`); iOS backups include them | `identity`, `catalog-live`, `areas-nearby`; the platform's app sandbox keeps other apps out; Android backups and transfers are excluded (`P-NO-BACKUP`). Basis: stated (the cache by the `lib/src/state/local_store.dart` header, iOS backups and the session storage by the maintainer). | security-critical | no | *(maintainer, 2026-12)* |
 | `D-PUBLIC-LINK-ADDS` | a confirmation before a public link adds a route: opening a public stop or route link, scanning one, or installing from a Play link that carries one adds the public route (for a stop, the first few public routes serving it) to the device without asking; on the first start such a link also skips the language screen and creates the anonymous account and its device row; the routes are listed in settings and can be removed there | `links`; only routes the server resolves as public (server `P-PUBLIC-ONLY-BY-VISIBILITY`). Basis: stated | correctness-only | no | *(documented, README "Public stop and route links": "adds the route, or every public route serving the stop, without an invite code")* |
 | `D-PUSH-VIA-PLATFORMS` | keeping push from Google and Apple: the route and stop names, times and IDs pass through FCM (and APNs, once iOS has push); the Firebase Installation ID identifies the app instance to Google | `follows-push`; server `D-PUSH-VIA-PLATFORMS`. Basis: stated (the message text by the server model, the installation ID by the maintainer) | correctness-only | no | *(maintainer, 2026-12)* |
 | `D-MAP-REQUESTS` | keeping the map hosts from learning where riders look: loading a map sends the phone's address, the map area and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with the phone's address each time it is opened | `render`; the style host is the Buspilot website, which chooses the tile hosts. Basis: stated by the maintainer | correctness-only | no | *(maintainer, 2026-12)* |
@@ -745,9 +751,8 @@ Revise the model when any of these happens:
 - A change to the release path: branch protection, a release workflow, a
   second person or CI with the upload key.
 - The Android backup rules changed or removed (`P-NO-BACKUP`), iOS data
-  excluded from backups, clearing the tile cache in "Delete my data"
-  (buspilot-org/rider-app#162), encrypted storage or certificate pinning
-  added.
+  excluded from backups, encrypted storage or certificate pinning added; a
+  step dropped from "Delete my data" (`P-DELETE-MY-DATA`).
 - A change in the server model that moves a check between the server and
   the app.
 - The first release tag (bind the model to it).
