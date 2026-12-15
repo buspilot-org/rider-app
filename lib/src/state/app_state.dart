@@ -296,8 +296,10 @@ class AppState extends ChangeNotifier {
       return;
     }
     try {
-      await api.ensureSignedIn();
-      await _touchDevice(force: true);
+      final user = await api.ensureSignedIn();
+      // Not forced: at most twice a day, or for a new session or language
+      // (rider-app#146).
+      await _touchDevice(user: user);
       // A catalog to catch up: the trips now, the catalog's changes when
       // the stream tells them.
       await (catalogAt == null ? refresh() : refreshLive(trips: true));
@@ -338,7 +340,8 @@ class AppState extends ChangeNotifier {
     await _connect(hasCache: store.readCache() != null);
   }
 
-  Future<void> _touchDevice({bool force = false}) => _device.touch(platform: platform, language: language, now: clock(), force: force);
+  Future<void> _touchDevice({bool force = false, String? user}) =>
+      _device.touch(platform: platform, language: language, now: clock(), user: user, force: force);
 
   /// The app came back to the foreground: the topic stream again (its first
   /// messages tell what changed in the catalog meanwhile), and the live

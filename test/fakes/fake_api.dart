@@ -466,8 +466,12 @@ class FakeApi implements BuspilotApi {
     return pushToken != null;
   }
 
+  /// Thrown by setPushToken.
+  Object? pushTokenError;
+
   @override
   Future<void> setPushToken(String? token) async {
+    if (pushTokenError != null) throw pushTokenError!;
     calls.add('pushToken:$token');
     pushToken = token;
   }
