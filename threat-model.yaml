@@ -1,0 +1,1822 @@
+# threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
+schema: threat-model-sidecar/v2
+project: buspilot-rider-app
+prose_version: threat-model.md@sha256:de05022cb29c80148d2e4eda551c755bdee08a675dfae98ac92c05260646d3fc
+model_status: accepted
+triage_policy: strict
+confidence:
+  documented: 130
+  maintainer: 69
+  inferred: 0
+  assumption: 0
+generation:
+  model: Claude Opus 5.5 (claude-opus-5-5)
+  effort: default
+  plugins:
+  - threat-model
+  - threat-model-recon
+  - threat-model-surface
+  - threat-model-interview
+  - threat-model-authoring
+  - threat-model-backtest
+  - threat-model-sidecar
+  - geolonia-skills:threat-model-geolonia
+components:
+- name: identity
+  scope: in
+  reachability_precondition: anonymous sign-in with the optional Turnstile captcha (lib/src/ui/captcha_view.dart), the session
+    kept by supabase_flutter, the device row, "Delete my data" (lib/src/ui/privacy_screen.dart)
+  provenance:
+    kind: documented
+    source: threat-model.md §1.2 component families; README "Code layout"
+- name: links
+  scope: in
+  reachability_precondition: app links and the initial link (lib/main.dart), the QR scanner (lib/src/ui/scan_screen.dart),
+    invite links (lib/src/data/invite_link.dart), public stop and route links (lib/src/data/public_link.dart), the Play install
+    referrer (MainActivity.kt)
+  provenance:
+    kind: documented
+    source: threat-model.md §1.2 component families; README "Code layout"
+- name: follows-push
+  scope: in
+  reachability_precondition: follows and alert settings, push opt-in and FCM registration (lib/src/state/device_registration.dart,
+    lib/src/push/), notification channels, push messages (PushAlert.fromData)
+  provenance:
+    kind: documented
+    source: threat-model.md §1.2 component families; README "Code layout"
+- name: catalog-live
+  scope: in
+  reachability_precondition: catalog reads (lib/src/data/supabase_api.dart), the Engine's live API and topic stream (lib/src/data/live_api.dart,
+    lib/src/state/topic_feed.dart), polling fallbacks, the local cache (lib/src/state/local_store.dart), the minimum build
+    check
+  provenance:
+    kind: documented
+    source: threat-model.md §1.2 component families; README "Code layout"
+- name: areas-nearby
+  scope: in
+  reachability_precondition: area file downloads and cache (lib/src/area/area_service.dart), search and planning on the phone,
+    "Stops near you" with the phone's position (lib/src/platform/device_position.dart)
+  provenance:
+    kind: documented
+    source: threat-model.md §1.2 component families; README "Code layout"
+- name: render
+  scope: in
+  reachability_precondition: screens that show operator text, contact links, branding images (lib/src/data/branding.dart),
+    open-data credits, maps (MapLibre with the Buspilot styles)
+  provenance:
+    kind: documented
+    source: threat-model.md §1.2 component families; README "Code layout"
+- name: release
+  scope: in
+  reachability_precondition: pubspec.yaml version, android/app/build.gradle.kts signing, tool/build_android_release.sh, tool/play_upload.sh,
+    the check workflow (.github/workflows/check.yml), Dependabot
+  provenance:
+    kind: documented
+    source: threat-model.md §1.2 component families; README "Code layout"
+- name: tests-and-tooling
+  scope: out
+  reason: not shipped, per §1.3
+  provenance:
+    kind: documented
+    source: README "Development", "Tests"
+host_side_effects:
+- effect: network-sockets
+  stance: present
+  components:
+  - identity
+  - links
+  - follows-push
+  - catalog-live
+  - areas-nearby
+  - render
+  conditions: the Supabase project (Auth, Data API, RPCs) through supabase_flutter; the Engine (/v1/live/…, /v1/live/stream,
+    /v1/public/…) through package:http; the map style and the hosts it names, through MapLibre; Firebase (installations and
+    messaging) on Android; Cloudflare Turnstile inside the captcha web vi
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- effect: launch-other-apps
+  stance: conditional
+  components:
+  - render
+  conditions: links, phone numbers and mail addresses open in the phone's app for them (url_launcher, external application
+    mode); the feedback mail is pre-filled with the app version and the OS version; the store page opens the Play Store app
+  provenance:
+    kind: documented
+    source: 'lib/src/ui/widgets.dart comment on openExternalUri: "Opens [uri] in the phone''s app for it"'
+- effect: filesystem
+  stance: present
+  components:
+  - identity
+  - catalog-live
+  - areas-nearby
+  conditions: shared preferences hold the settings, the push opt-in, the last catalog and trips (as JSON) and the session;
+    the support directory holds the area files and their catalogue . MapLibre keeps its own tile cache, which the app neither
+    configures nor clears, so tiles of the areas viewed (also around a fo
+  provenance:
+    kind: documented
+    source: 'lib/src/state/local_store.dart header: "Small on-device store: settings and the last known state for offline
+      use"; lib/src/area/area_service.dart comment on FileAreaCache'
+- effect: x-location
+  stance: conditional
+  components:
+  - areas-nearby
+  conditions: one fix while the app is open, after the rider taps "use my position"; the background location permission is
+    removed from the manifest
+  provenance:
+    kind: documented
+    source: 'AndroidManifest.xml comment: "Never in the background"'
+- effect: x-camera
+  stance: conditional
+  components:
+  - links
+  conditions: the QR scanner only
+  provenance:
+    kind: documented
+    source: 'ios/Runner/Info.plist NSCameraUsageDescription: "Buspilot uses the camera only to scan QR codes for bus services
+      and stops."'
+- effect: x-system-log
+  stance: present
+  components:
+  - identity
+  - links
+  - follows-push
+  - catalog-live
+  - areas-nearby
+  - render
+  conditions: 'the app writes error messages with debugPrint, which also prints in release builds to the system log; it does
+    not log tokens, codes, links or positions on purpose . Search: grep -rn ''debugPrint('' lib — 39 calls, each a fixed text
+    with an exception message'
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- effect: child-processes
+  stance: absent
+  components:
+  - identity
+  - links
+  - follows-push
+  - catalog-live
+  - areas-nearby
+  - render
+  conditions: none; no background fetch, no background location, no work manager
+  provenance:
+    kind: maintainer
+    date: 2026-12
+entry_points:
+- id: app link or initial link
+  component: links
+  parameters:
+  - name: the URL (https://buspilot.org/join…, /s/…, /r/…)
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: none — P-LINKS-STRICT
+    provenance:
+      kind: documented
+      source: lib/src/data/invite_link.dart header; lib/src/data/public_link.dart header
+- id: QR scanner
+  component: links
+  parameters:
+  - name: the scanned text
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: none — P-LINKS-STRICT
+    provenance:
+      kind: documented
+      source: 'lib/src/ui/scan_screen.dart comment: "What a scanned QR code holds."'
+- id: join screen
+  component: links
+  parameters:
+  - name: a typed or pasted invite code
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: none — P-LINKS-STRICT; the server checks the code (server P-INVITE-CODE-HASHED)
+    provenance:
+      kind: documented
+      source: lib/src/data/invite_link.dart comment on normalizeInviteInput
+- id: invite link
+  component: links
+  parameters:
+  - name: the code in the fragment or path; a QR code scanned from home
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: none — P-INVITE-NEEDS-CONFIRM
+    provenance:
+      kind: documented
+      source: 'lib/src/ui/join_screen.dart comment: "a link alone never joins an operator"'
+- id: public link
+  component: links
+  parameters:
+  - name: the 7-character code
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - resource-name
+    caller_must_enforce: none — the server resolves only public routes (server P-PUBLIC-ONLY-BY-VISIBILITY); D-PUBLIC-LINK-ADDS
+    provenance:
+      kind: documented
+      source: README "Public stop and route links"
+- id: Play install referrer
+  component: links
+  parameters:
+  - name: the referrer string from the store link
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: none — read once, parsed as a public link only
+    provenance:
+      kind: documented
+      source: lib/src/data/public_link.dart comment on publicLinkFromReferrer; lib/src/state/local_store.dart comment on installReferrerRead
+- id: captcha web view
+  component: identity
+  parameters:
+  - name: pages and frames that try to load
+    attacker_controllable: false
+    control_kinds:
+    - collaborator-implementation
+    caller_must_enforce: none — P-CAPTCHA-PAGE-ONLY
+    provenance:
+      kind: documented
+      source: 'lib/src/ui/captcha_view.dart comment: "Only the captcha page and Cloudflare''s challenge frames load here"'
+- id: Data API and RPC answers
+  component: render
+  parameters:
+  - name: text that operator staff wrote (route, stop and operator names, posts, contact link labels)
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: none — P-TEXT-PLAIN
+    provenance:
+      kind: documented
+      source: server model R-ESCAPE-STAFF-TEXT
+- id: Data API answers
+  component: render
+  parameters:
+  - name: operator_link.url
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: none — P-LINK-SCHEMES
+    provenance:
+      kind: documented
+      source: 'lib/src/ui/widgets.dart comment: "The server allows only https, mailto and tel; check again here."'
+  - name: branding.logo_url, branding.cover_url
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - resource-name
+    caller_must_enforce: none — P-BRANDING-OWN-HOST
+    provenance:
+      kind: documented
+      source: 'lib/src/data/branding.dart comment: "The server accepts any https URL"'
+  - name: rows of other devices and of operators the device may not see
+    attacker_controllable: false
+    control_kinds:
+    - data
+    caller_must_enforce: trusted
+    provenance:
+      kind: documented
+      source: README "Data"
+    obligation_id: obl-data-api-answers-1
+- id: RPC answers
+  component: links
+  parameters:
+  - name: redeem_invite_code, join_public_route status
+    attacker_controllable: false
+    control_kinds:
+    - collaborator-implementation
+    caller_must_enforce: trusted for content; an unknown status is shown as "not checked"
+    provenance:
+      kind: maintainer
+      date: 2026-12
+    obligation_id: obl-rpc-answers-2
+- id: app_version_policy
+  component: catalog-live
+  parameters:
+  - name: min_build, latest_build
+    attacker_controllable: false
+    control_kinds:
+    - collaborator-implementation
+    caller_must_enforce: trusted; below min_build the app stops signing in
+    provenance:
+      kind: documented
+      source: lib/src/state/app_version.dart header
+    obligation_id: obl-app-version-policy-3
+- id: Engine live API and topic stream
+  component: catalog-live
+  parameters:
+  - name: trip views, ETAs, positions, catalog versions, me hashes
+    attacker_controllable: false
+    control_kinds:
+    - collaborator-implementation
+    caller_must_enforce: trusted for content; unknown format versions are not read
+    provenance:
+      kind: documented
+      source: 'lib/src/data/live_api.dart header: "format v: 1"'
+    obligation_id: obl-engine-live-api-and-topic-stream-4
+- id: Engine public answers
+  component: links
+  parameters:
+  - name: the operator named by a public 404
+    attacker_controllable: false
+    control_kinds:
+    - collaborator-implementation
+    caller_must_enforce: trusted
+    provenance:
+      kind: documented
+      source: README "Public stop and route links"
+    obligation_id: obl-engine-public-answers-5
+- id: push message
+  component: follows-push
+  parameters:
+  - name: FCM data (v, type, kind, ids) and the notification title and body
+    attacker_controllable: false
+    control_kinds:
+    - collaborator-implementation
+    caller_must_enforce: trusted for content; parsed as a closed set (P-PUSH-CLOSED-SET)
+    provenance:
+      kind: documented
+      source: lib/src/push/push_alert.dart comment on fromData
+    obligation_id: obl-push-message-6
+- id: area catalogue and files
+  component: areas-nearby
+  parameters:
+  - name: JSON from /v1/public/areas and the files it names
+    attacker_controllable: false
+    control_kinds:
+    - collaborator-implementation
+    - size
+    caller_must_enforce: trusted for content; format version checked; file names restricted; no size limit (D-ENGINE-CONTENT)
+    provenance:
+      kind: documented
+      source: lib/src/area/area_service.dart header; README "Open timetables"
+    obligation_id: obl-area-catalogue-and-files-7
+- id: map style at run time
+  component: render
+  parameters:
+  - name: style JSON, sprites, glyphs, tiles
+    attacker_controllable: false
+    control_kinds:
+    - collaborator-implementation
+    caller_must_enforce: trusted
+    provenance:
+      kind: documented
+      source: 'README "Development": "The styles decide which tiles are loaded"'
+    obligation_id: obl-map-style-at-run-time-8
+- id: phone position
+  component: areas-nearby
+  parameters:
+  - name: one fix from the platform location service
+    attacker_controllable: false
+    control_kinds:
+    - collaborator-implementation
+    caller_must_enforce: trusted; used on the phone only (P-POSITION-STAYS-ON-PHONE)
+    provenance:
+      kind: documented
+      source: lib/src/platform/device_position.dart header
+    obligation_id: obl-phone-position-9
+- id: shared preferences
+  component: identity
+  parameters:
+  - name: settings, the cache, the session
+    attacker_controllable: false
+    control_kinds:
+    - serialized-state
+    caller_must_enforce: none — D-DEVICE-DATA; a cache that is not valid JSON is dropped
+    provenance:
+      kind: maintainer
+      date: 2026-12
+- id: area file cache
+  component: areas-nearby
+  parameters:
+  - name: files in the support directory
+    attacker_controllable: false
+    control_kinds:
+    - serialized-state
+    caller_must_enforce: trusted; names are checked before use
+    provenance:
+      kind: documented
+      source: 'lib/src/area/area_service.dart comment on FileAreaCache: "not shared with other apps"'
+    obligation_id: obl-area-file-cache-10
+- id: build configuration
+  component: release
+  parameters:
+  - name: dart-define values
+    attacker_controllable: false
+    control_kinds:
+    - data
+    caller_must_enforce: trusted (R-BUILD-CONFIG)
+    provenance:
+      kind: documented
+      source: lib/src/config.dart header
+    obligation_id: obl-build-configuration-11
+- id: release inputs
+  component: release
+  parameters:
+  - name: the commit on main, packages from pub.dev per pubspec.lock, the upload key
+    attacker_controllable: false
+    control_kinds:
+    - collaborator-implementation
+    caller_must_enforce: trusted (D-RELEASE-BY-ONE)
+    provenance:
+      kind: documented
+      source: 'README "Version": "build from main after it is merged"'
+    obligation_id: obl-release-inputs-12
+- id: pull requests from forks
+  component: release
+  parameters:
+  - name: the fork's code
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: none — the contributor without write access runs no code in a release build
+    provenance:
+      kind: documented
+      source: '.github/workflows/check.yml header: "No secrets; read-only token."'
+contract_dimensions:
+- component: identity
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: no numbers from users
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: identity
+  dimension: failure-atomicity
+  status: claimed
+  conditions: '"Delete my data" deletes the device on the server first; the phone''s store, area files and push registration
+    are cleared after, each step on its own'
+  property_id: P-DELETE-MY-DATA
+  provenance:
+    kind: documented
+    source: 'lib/src/state/app_state.dart comment on eraseMyData: "The device is gone on the server: the rest is cleanup on
+      the phone"'
+- component: identity
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: flat values
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: identity
+  dimension: callback-execution
+  status: claimed
+  conditions: the captcha web view runs only the app's page and Cloudflare's frames; links in it open in the browser
+  property_id: P-CAPTCHA-PAGE-ONLY
+  provenance:
+    kind: documented
+    source: lib/src/ui/captcha_view.dart comment
+- component: identity
+  dimension: serialization-reconstruction
+  status: claimed
+  conditions: the Supabase client does not read a session from a link
+  property_id: P-NO-SESSION-FROM-LINKS
+  provenance:
+    kind: documented
+    source: lib/main.dart comment on detectSessionInUri
+- component: identity
+  dimension: reference-lifecycle
+  status: disclaimed
+  conditions: the session lives on the phone until "Delete my data" or 90 days without use (server P-RETENTION)
+  property_id: D-DEVICE-DATA
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: identity
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: one anonymous sign-in at a time, so a start and a join do not make two accounts
+  provenance:
+    kind: documented
+    source: lib/src/data/supabase_api.dart comment on _signIn
+- component: identity
+  dimension: resource-complexity
+  status: not-applicable
+  conditions: limits are the server's
+  provenance:
+    kind: documented
+    source: server model D-ANON-ACCOUNTS-FREE
+- component: identity
+  dimension: x-rider-location
+  status: claimed
+  conditions: the app asks for no name, email or phone number; the account is anonymous
+  property_id: P-NO-PERSONAL-DATA-ASKED
+  provenance:
+    kind: documented
+    source: README introduction
+- component: links
+  dimension: numeric-domain
+  status: claimed
+  conditions: codes are checked for length and alphabet before anything is sent
+  property_id: P-LINKS-STRICT
+  provenance:
+    kind: documented
+    source: lib/src/data/public_link.dart comment on _code
+- component: links
+  dimension: failure-atomicity
+  status: claimed
+  conditions: a link that does not parse is ignored; an invite code that does not parse is not sent
+  property_id: P-LINKS-STRICT
+  provenance:
+    kind: documented
+    source: 'lib/src/data/invite_link.dart comment: "Returns null for anything else"'
+- component: links
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: one URL
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: links
+  dimension: callback-execution
+  status: not-applicable
+  conditions: a link names a screen, never code
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: links
+  dimension: serialization-reconstruction
+  status: claimed
+  conditions: URLs are parsed with Uri; malformed escapes are refused
+  property_id: P-LINKS-STRICT
+  provenance:
+    kind: documented
+    source: 'lib/src/data/invite_link.dart comment: "A malformed %-escape."'
+- component: links
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: the install referrer opens its stop once, on the first start
+  property_id: P-LINKS-STRICT
+  provenance:
+    kind: documented
+    source: 'lib/src/state/local_store.dart comment on installReferrerRead: "it must not reopen that stop every time"'
+- component: links
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: links are opened one at a time after the app is ready
+  provenance:
+    kind: documented
+    source: lib/src/app.dart comment on _maybeOpenPending
+- component: links
+  dimension: resource-complexity
+  status: not-applicable
+  conditions: bounded by the code lengths
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: links
+  dimension: x-link-handling
+  status: disclaimed
+  conditions: an invite link only fills the join screen; a public link adds public routes without asking
+  property_id: D-PUBLIC-LINK-ADDS
+  provenance:
+    kind: documented
+    source: README "Public stop and route links"
+- component: follows-push
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: follow settings are checked by the server
+  provenance:
+    kind: documented
+    source: server model P-INPUT-SIZE
+- component: follows-push
+  dimension: failure-atomicity
+  status: claimed
+  conditions: no FCM registration and no token on the server before the rider agrees and the OS allows notifications
+  property_id: P-PUSH-OPT-IN
+  provenance:
+    kind: documented
+    source: 'lib/src/push/fcm_push_service.dart comment: "no token, no device identifier on the server"'
+- component: follows-push
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: flat key-value data
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: follows-push
+  dimension: callback-execution
+  status: claimed
+  conditions: a push message opens a screen of the app; it carries no URL or code that the app follows
+  property_id: P-PUSH-CLOSED-SET
+  provenance:
+    kind: documented
+    source: README "Push"
+- component: follows-push
+  dimension: serialization-reconstruction
+  status: claimed
+  conditions: messages with a v other than 1, unknown types and unknown kinds are ignored
+  property_id: P-PUSH-CLOSED-SET
+  provenance:
+    kind: documented
+    source: 'README "Push": "ignores messages with a v other than 1, unknown types and unknown kind values"'
+- component: follows-push
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: '"Delete my data" unregisters from FCM and stops token updates'
+  property_id: P-DELETE-MY-DATA
+  provenance:
+    kind: documented
+    source: 'lib/src/push/push_service.dart comment on unregister: "Removes this app instance''s registration (delete my data).";
+      lib/src/state/device_registration.dart comment on stop: "Stops sending token updates"'
+- component: follows-push
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: one token subscription
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: follows-push
+  dimension: resource-complexity
+  status: not-applicable
+  conditions: the server limits follows
+  provenance:
+    kind: documented
+    source: server model P-INPUT-SIZE
+- component: follows-push
+  dimension: x-rider-location
+  status: disclaimed
+  conditions: push text and identifiers pass through Google and Apple; the FID identifies the app instance to Firebase
+  property_id: D-PUSH-VIA-PLATFORMS
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: catalog-live
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: the server's values, shown as text
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: catalog-live
+  dimension: failure-atomicity
+  status: not-applicable
+  conditions: a cached catalog that is not valid JSON is dropped and read again
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: catalog-live
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: rows and embeds from PostgREST
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: catalog-live
+  dimension: callback-execution
+  status: not-applicable
+  conditions: no code from the server
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: catalog-live
+  dimension: serialization-reconstruction
+  status: not-applicable
+  conditions: live answers of an unknown format version are not read
+  provenance:
+    kind: documented
+    source: lib/src/data/live_api.dart header
+- component: catalog-live
+  dimension: reference-lifecycle
+  status: disclaimed
+  conditions: the cached catalog, follows and posts stay on the phone until replaced or deleted
+  property_id: D-DEVICE-DATA
+  provenance:
+    kind: documented
+    source: 'README "Data": "All of it is cached as JSON for offline use"'
+- component: catalog-live
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: refreshes are queued; stale answers are dropped by generation
+  provenance:
+    kind: documented
+    source: 'lib/src/state/app_state.dart comment in eraseMyData: "anything still in flight afterwards is discarded through
+      the generation"'
+- component: catalog-live
+  dimension: resource-complexity
+  status: disclaimed
+  conditions: no limit on the size of server or Engine answers beyond timeouts
+  property_id: D-ENGINE-CONTENT
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: catalog-live
+  dimension: x-outbound-requests
+  status: claimed
+  conditions: the access token goes only to the Supabase project and the Engine the build names, in the header
+  property_id: P-TOKEN-ONLY-IN-HEADER
+  provenance:
+    kind: documented
+    source: 'lib/src/data/live_api.dart comment: "Members send the Supabase access token of the anonymous device"'
+- component: areas-nearby
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: times and distances computed on the phone
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: areas-nearby
+  dimension: failure-atomicity
+  status: claimed
+  conditions: area files are written in full or not at all
+  property_id: P-AREA-REQUESTS-ANONYMOUS
+  provenance:
+    kind: documented
+    source: 'lib/src/area/area_service.dart comment: "Written in full or not at all"'
+- component: areas-nearby
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: flat tables in JSON
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: areas-nearby
+  dimension: callback-execution
+  status: not-applicable
+  conditions: data only
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: areas-nearby
+  dimension: serialization-reconstruction
+  status: claimed
+  conditions: a catalogue of another format version is not read; cache file names allow only letters, digits, _ and -
+  property_id: P-AREA-REQUESTS-ANONYMOUS
+  provenance:
+    kind: documented
+    source: lib/src/area/area_service.dart AreaCatalogue.fromJson
+- component: areas-nearby
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: files of versions no longer listed are pruned; "Delete my data" removes all
+  property_id: P-DELETE-MY-DATA
+  provenance:
+    kind: documented
+    source: lib/src/area/area_service.dart comment on prune
+- component: areas-nearby
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: parsed in an isolate, one sync at a time
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: areas-nearby
+  dimension: resource-complexity
+  status: disclaimed
+  conditions: no size limit on area files; a 60-second timeout
+  property_id: D-ENGINE-CONTENT
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: areas-nearby
+  dimension: x-rider-location
+  status: claimed
+  conditions: the position is used on the phone only; area requests carry no position, search or token
+  property_id: P-POSITION-STAYS-ON-PHONE
+  provenance:
+    kind: documented
+    source: 'lib/src/area/area_service.dart header: "No request carries anything about the rider: no position, no search,
+      no token."'
+- component: render
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: not applicable
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: render
+  dimension: failure-atomicity
+  status: claimed
+  conditions: an image URL that fails the check is not loaded; a link with another scheme is not opened
+  property_id: P-BRANDING-OWN-HOST
+  provenance:
+    kind: documented
+    source: lib/src/data/branding.dart header
+- component: render
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: not applicable
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: render
+  dimension: callback-execution
+  status: claimed
+  conditions: operator text is shown as text; nothing is rendered as HTML or Markdown
+  property_id: P-TEXT-PLAIN
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: render
+  dimension: serialization-reconstruction
+  status: claimed
+  conditions: branding paths are checked on decoded segments, so .. and encoded slashes cannot leave the operator's folder
+  property_id: P-BRANDING-OWN-HOST
+  provenance:
+    kind: documented
+    source: 'lib/src/data/branding.dart comment: "Decoded segments"'
+- component: render
+  dimension: reference-lifecycle
+  status: not-applicable
+  conditions: not applicable
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: render
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: not applicable
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: render
+  dimension: resource-complexity
+  status: not-applicable
+  conditions: images and tiles are bounded by the platforms
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: render
+  dimension: x-outbound-requests
+  status: disclaimed
+  conditions: the map style and tile hosts learn the phone's address and the map area shown, including the area around a followed
+    stop on its alert settings screen
+  property_id: D-MAP-REQUESTS
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: release
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: not applicable
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: release
+  dimension: failure-atomicity
+  status: claimed
+  conditions: the release script fails rather than produce a bundle not signed with the upload key
+  property_id: P-UPLOAD-KEY-CHECKED
+  provenance:
+    kind: documented
+    source: 'README "Build": "fails (renaming the bundle) unless it is signed with the upload key"'
+- component: release
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: not applicable
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: release
+  dimension: callback-execution
+  status: disclaimed
+  conditions: whatever is on main when the maintainer builds runs on riders' phones after the upload
+  property_id: D-RELEASE-BY-ONE
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: release
+  dimension: serialization-reconstruction
+  status: not-applicable
+  conditions: not applicable
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: release
+  dimension: reference-lifecycle
+  status: not-applicable
+  conditions: not applicable
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: release
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: not applicable
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: release
+  dimension: resource-complexity
+  status: not-applicable
+  conditions: not applicable
+  provenance:
+    kind: maintainer
+    date: 2026-12
+outputs:
+- component: identity
+  channel: requests to Supabase
+  taint: same-as-input
+  taint_provenance:
+    kind: documented
+    source: 'README "Data"; README "Open timetables": "makes a follow (rpc/follow_stop, server#73) of the stop where the rider
+      gets on"'
+  invariants: []
+  downstream_must_not_assume:
+  - id: out-1-not-assumed
+    statement: that the app validated them (D-CLIENT-CHECKS-ADVISORY)
+    provenance:
+      kind: documented
+      source: 'README "Data"; README "Open timetables": "makes a follow (rpc/follow_stop, server#73) of the stop where the
+        rider gets on"'
+- component: catalog-live
+  channel: requests to the Engine (member)
+  taint: same-as-input
+  taint_provenance:
+    kind: documented
+    source: 'lib/src/data/live_api.dart comment: "Members send the Supabase access token of the anonymous device"'
+  invariants: []
+  downstream_must_not_assume:
+  - id: out-2-not-assumed
+    statement: that the IDs are secret (D-IDS-IN-URLS)
+    provenance:
+      kind: documented
+      source: 'lib/src/data/live_api.dart comment: "Members send the Supabase access token of the anonymous device"'
+- component: areas-nearby
+  channel: requests to the Engine (public)
+  taint: same-as-input
+  taint_provenance:
+    kind: documented
+    source: lib/src/area/area_service.dart header
+  invariants: []
+  downstream_must_not_assume:
+  - id: out-3-not-assumed
+    statement: that the Engine does not learn the phone's address and when it asked
+    provenance:
+      kind: documented
+      source: lib/src/area/area_service.dart header
+- component: follows-push
+  channel: registration with Firebase
+  taint: same-as-input
+  taint_provenance:
+    kind: documented
+    source: README "Push"
+  invariants: []
+  downstream_must_not_assume:
+  - id: out-4-not-assumed
+    statement: that Google cannot link it to the phone
+    provenance:
+      kind: documented
+      source: README "Push"
+- component: render
+  channel: requests to the map hosts
+  taint: same-as-input
+  taint_provenance:
+    kind: maintainer
+    date: 2026-12
+  invariants: []
+  downstream_must_not_assume:
+  - id: out-5-not-assumed
+    statement: that the hosts do not learn them (D-MAP-REQUESTS)
+    provenance:
+      kind: maintainer
+      date: 2026-12
+- component: catalog-live
+  channel: system log
+  taint: same-as-input
+  taint_provenance:
+    kind: maintainer
+    date: 2026-12
+  invariants: []
+  downstream_must_not_assume:
+  - id: out-6-not-assumed
+    statement: that they never hold an ID (D-SYSTEM-LOG)
+    provenance:
+      kind: maintainer
+      date: 2026-12
+- component: render
+  channel: other apps (browser, mail, phone)
+  taint: same-as-input
+  taint_provenance:
+    kind: documented
+    source: lib/src/ui/widgets.dart comment on openOperatorLink
+  invariants: []
+  downstream_must_not_assume:
+  - id: out-7-not-assumed
+    statement: 'that the target is safe: it is the operator''s or publisher''s choice'
+    provenance:
+      kind: documented
+      source: lib/src/ui/widgets.dart comment on openOperatorLink
+adversaries:
+- name: link-or-qr-author
+  scope: in
+  capabilities:
+  - print a QR code, send a link, put a link on a web page, make a Play link with a referrer, have another app on the phone
+    send a link
+  excluded_capabilities:
+  - the rider's session; a host the app links are verified for
+  goals:
+  - make the app join an operator, send a code elsewhere, open a page or app of their choice, sign the app into another account
+  provenance:
+    kind: documented
+    source: README "Invite links", "Public stop and route links"
+- name: operator-staff
+  scope: in
+  capabilities:
+  - write names, posts, contact links and branding URLs that riders of their operator see
+  excluded_capabilities:
+  - follows and devices (server P-STAFF-NO-FOLLOWS); push to devices of another operator
+  goals:
+  - learn riders' addresses through images or links, run markup in the app, send riders to a harmful app
+  provenance:
+    kind: documented
+    source: 'lib/src/data/branding.dart comment: "that host would see every rider''s IP address"'
+- name: another-rider-another-anonymous-device
+  scope: in
+  capabilities:
+  - any request the app can send, from their own account
+  excluded_capabilities:
+  - this device's session
+  goals:
+  - read this device's follows or memberships
+  provenance:
+    kind: documented
+    source: server model P-TENANT-RLS
+- name: holder-of-a-leaked-invite-code
+  scope: in
+  capabilities:
+  - redeem the code (server limits)
+  excluded_capabilities: []
+  goals:
+  - join an operator's audience
+  provenance:
+    kind: documented
+    source: server model P-INVITE-CODE-HASHED
+- name: network-attacker
+  scope: in
+  capabilities:
+  - observe and change traffic on the network
+  excluded_capabilities:
+  - breaking TLS with a certificate the phone trusts
+  goals:
+  - read tokens, follows or positions in transit
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- name: another-app-on-the-phone
+  scope: out
+  capabilities:
+  - send VIEW intents
+  excluded_capabilities:
+  - read the app's files
+  goals: []
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- name: holder-of-the-unlocked-phone-or-its-backup
+  scope: out
+  capabilities:
+  - open the app, read its storage, restore a backup
+  excluded_capabilities: []
+  goals: []
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- name: contributor-without-write-access-a-pull-request-from-a-fork
+  scope: out
+  capabilities:
+  - run code in the check
+  excluded_capabilities:
+  - merging; the upload key
+  goals:
+  - run code on riders' phones
+  provenance:
+    kind: documented
+    source: .github/workflows/check.yml header
+- name: operator-of-the-deployment-merge-rights-on-main-the-upload-k
+  scope: out
+  capabilities:
+  - everything
+  excluded_capabilities: []
+  goals: []
+  provenance:
+    kind: documented
+    source: README "Release (Android)"
+- name: google-play-firebase-supabase-the-engine-the-map-hosts-cloud
+  scope: out
+  capabilities: []
+  excluded_capabilities: []
+  goals: []
+  provenance:
+    kind: documented
+    source: README "Push", "Data"
+dependency_policy:
+  zero_runtime_dependencies: false
+  provenance:
+    kind: documented
+    source: pubspec.yaml
+dependencies:
+- name: supabase_flutter
+  relied_on_for: keeping the session, sending the token only to the project URL, not reading sessions from links when told
+    so
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: lib/main.dart comment on detectSessionInUri
+- name: Supabase Auth
+  relied_on_for: anonymous accounts, captcha checks, token refresh
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: README "Captcha"
+- name: firebase_messaging, FCM
+  relied_on_for: no registration before register(); delivering messages only from the project's senders
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: 'AndroidManifest.xml comment: "No FCM registration (and no Firebase Installation ID) before the user opted in"'
+- name: app_links, Android App Links, iOS Universal Links
+  relied_on_for: handing the app only links of the verified host
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: README "Invite links"
+- name: geolocator and the platform location service
+  relied_on_for: one fix while the app is open, nothing in the background
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: lib/src/platform/device_position.dart header
+- name: webview_flutter
+  relied_on_for: calling the navigation delegate for every page and frame
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: lib/src/ui/captcha_view.dart comment on _navigation
+- name: url_launcher
+  relied_on_for: opening a URI in another app, not in the app
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: lib/src/ui/widgets.dart comment on openExternalUri
+- name: maplibre_gl
+  relied_on_for: drawing the style without running code from it
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: README "Development"
+- name: mobile_scanner
+  relied_on_for: returning the text of a QR code; on Android its bundled ML Kit model
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- name: Flutter Text widgets
+  relied_on_for: showing strings as text, not markup
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- name: Google Play (App Signing, Install Referrer API)
+  relied_on_for: re-signing with the app signing key; returning the store link's referrer
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: README "Release (Android)"; "After installing from the web page"
+- name: pub.dev and the Flutter tool
+  relied_on_for: serving the packages pubspec.lock names
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: maintainer
+    date: 2026-12
+build_policy:
+  security_relevant_flags_present: true
+  provenance:
+    kind: documented
+    source: lib/src/config.dart header
+build_flags:
+- name: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY
+  default: none (required; the app shows "not configured")
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: P-TOKEN-ONLY-IN-HEADER
+    effect: voids
+  provenance:
+    kind: documented
+    source: 'lib/src/config.dart comment: "Public by design; RLS protects data"'
+- name: ENGINE_URL
+  default: empty
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: P-AREA-REQUESTS-ANONYMOUS
+    effect: preserves
+  provenance:
+    kind: documented
+    source: 'lib/src/config.dart comment: "Empty: live data from Supabase only (polling)"'
+- name: TURNSTILE_SITE_KEY
+  default: empty
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: P-CAPTCHA-PAGE-ONLY
+    effect: preserves
+  provenance:
+    kind: documented
+    source: README "Captcha"
+- name: MAP_STYLE_OVERRIDE, MAP_STYLE_OVERRIDE_DARK
+  default: empty (the Buspilot styles)
+  security_relevant: true
+  maintainer_stance: dev-only
+  affects_properties:
+  - property_id: P-BRANDING-OWN-HOST
+    effect: preserves
+  provenance:
+    kind: documented
+    source: 'lib/src/config.dart comment: "Development only"'
+- name: debug vs release build
+  default: release for Play
+  security_relevant: true
+  maintainer_stance: dev-only
+  affects_properties:
+  - property_id: P-TOKEN-ONLY-IN-HEADER
+    effect: narrows
+  provenance:
+    kind: documented
+    source: README "Development"
+- name: iOS build
+  default: no store release
+  security_relevant: true
+  maintainer_stance: dev-only
+  affects_properties:
+  - property_id: P-PUSH-OPT-IN
+    effect: preserves
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- name: release signing
+  default: debug key when none is set
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: P-UPLOAD-KEY-CHECKED
+    effect: preserves
+  provenance:
+    kind: documented
+    source: README "Signing config"
+properties_claimed:
+- id: P-POSITION-STAYS-ON-PHONE
+  kind: confidentiality
+  components:
+  - areas-nearby
+  tier: security-critical
+  conditions: the app reads the phone's position only after the rider taps "use my position" on "Stops near you" and reads
+    one sentence why, only while the app is open, one fix at a time, and uses it on the phone to sort stops; it sends the
+    position to no server, and no request for area files carries a position, a search text or a token. Alerts are computed
+    on the server without the position. The Android manife
+  violation_symptoms:
+  - x-location-disclosure
+  provenance:
+    kind: documented
+    source: 'README introduction: "the position is never sent"; lib/src/platform/device_position.dart header: "The position
+      is used on the phone and never sent; nothing runs in the background."; lib/src/area/area_service.dart header; lib/src/ui/find/nearby_screen.dart
+      comment: "The camera does not move to the rider: the tiles it loads would tell the tile host roughly where they are."'
+- id: P-NO-PERSONAL-DATA-ASKED
+  kind: confidentiality
+  components:
+  - identity
+  tier: security-critical
+  conditions: 'the app asks for no name, email address or phone number and makes no account with one: the device is an anonymous
+    Supabase account, and the device row holds only its language, platform, last use and, after opt-in, the push identifier'
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: README introduction; lib/src/data/supabase_api.dart touchDevice
+- id: P-LINKS-STRICT
+  kind: integrity
+  components:
+  - links
+  tier: security-critical
+  conditions: the app acts only on https links to buspilot.org (and www.buspilot.org; for invite links also app.buspilot.org)
+    with the known paths, on bare invite codes of the known alphabet and length, and on public codes of exactly seven Crockford
+    base32 characters; anything else (another host or scheme, a malformed escape; for public links also a port other than
+    443 or a fragment) is ignored without a reques
+  violation_symptoms:
+  - x-link-handling
+  provenance:
+    kind: documented
+    source: 'lib/src/data/invite_link.dart comment: "Returns null for anything else (other URLs, empty text)"; lib/src/data/public_link.dart
+      comment on publicLinkFrom: "or null for anything else (an invite link, another site, a malformed code)"'
+- id: P-INVITE-NEEDS-CONFIRM
+  kind: integrity
+  components:
+  - catalog-live
+  tier: security-critical
+  conditions: an opened invite link, an invite code in the Play referrer path or a QR code scanned from home only fills in
+    the join screen; the rider joins by tapping Join, so opening a link never joins an operator by itself. A QR code scanned
+    with the join screen's own scan button is redeemed at once, because the rider started the join there; any scanned text
+    of 4 to 41 letters and digits counts as an invite c
+  violation_symptoms:
+  - x-unauthorized-membership
+  provenance:
+    kind: documented
+    source: 'lib/src/ui/join_screen.dart comment: "Shown for the user to confirm with Join: a link alone never joins an operator."'
+- id: P-NO-SESSION-FROM-LINKS
+  kind: authentication
+  components:
+  - identity
+  tier: security-critical
+  conditions: 'the Supabase client is started with detectSessionInUri: false, so no link can sign the app into another account
+    or replace its session; the app uses anonymous sign-in only'
+  violation_symptoms:
+  - x-authentication-bypass
+  provenance:
+    kind: documented
+    source: 'lib/main.dart comment: "No auth deep links (anonymous sign-in only). Otherwise the Supabase client would also
+      read the link that opened the app."'
+- id: P-TOKEN-ONLY-IN-HEADER
+  kind: confidentiality
+  components:
+  - catalog-live
+  tier: security-critical
+  conditions: the anonymous account's access token goes only to the Supabase project and the Engine that the build names,
+    and to the Engine only in the Authorization header, never in a URL, a QR code or a log; public Engine requests (area files,
+    public lookups, shapes) carry no token
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: 'lib/src/data/live_api.dart comment: "Members send the Supabase access token of the anonymous device"; server
+      model R-CLIENT-TOKENS'
+- id: P-AREA-REQUESTS-ANONYMOUS
+  kind: confidentiality
+  components:
+  - areas-nearby
+  tier: security-critical
+  conditions: the area catalogue and area files are fetched without the access token, the position or anything the rider typed;
+    search and trip planning run on the phone over the downloaded files; a stored file is written in full or not at all, under
+    a name made only of letters, digits, _ and -
+  violation_symptoms:
+  - x-location-disclosure
+  provenance:
+    kind: documented
+    source: 'lib/src/area/area_service.dart header: "No request carries anything about the rider: no position, no search,
+      no token."; README "Open timetables": "neither what the rider types nor where they are reaches a server"'
+- id: P-PUSH-OPT-IN
+  kind: confidentiality
+  components:
+  - follows-push
+  tier: security-critical
+  conditions: the app registers with Firebase and stores a push identifier only after the rider agreed in the app's explanation
+    (asked after following a stop, never on the first start) and the OS allows notifications; automatic FCM registration is
+    off in the manifest
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: 'lib/src/push/fcm_push_service.dart comment: "Only once the user allowed notifications (asked after following
+      a stop): no token, no device identifier on the server."; AndroidManifest.xml comment on firebase_messaging_auto_init_enabled'
+- id: P-PUSH-CLOSED-SET
+  kind: integrity
+  components:
+  - follows-push
+  tier: security-critical
+  conditions: a push message is read only when its v is 1 and its type and kind are known; it can only open a screen of the
+    app (a route, a trip, a stop, the news) by ID, never a URL or another app; the title and body are shown as text. In the
+    background Android itself shows a message's notification title and body, whatever its v; the closed set governs what the
+    app does with it
+  violation_symptoms:
+  - x-link-handling
+  provenance:
+    kind: documented
+    source: 'lib/src/push/push_alert.dart comment: "Returns null for anything the app does not know"; README "Push"'
+- id: P-BRANDING-OWN-HOST
+  kind: confidentiality
+  components:
+  - render
+  tier: security-critical
+  conditions: operator logos and cover images are loaded only when their URL has the same scheme, host and port as the build's
+    Supabase URL, no user info, query or fragment, and a path in the operator's own folder of the operator-branding bucket
+    with plain file names; otherwise no image is loaded, so riders' phones never contact a host that an operator chose
+  violation_symptoms:
+  - x-location-disclosure
+  provenance:
+    kind: documented
+    source: 'lib/src/data/branding.dart comment: "Riders'' phones load images only from there, never from a host the operator
+      picked"; README "Branding"'
+- id: P-LINK-SCHEMES
+  kind: integrity
+  components:
+  - catalog-live
+  tier: correctness-only
+  conditions: the app opens an operator's contact link only for https, mailto and tel, a data publisher's link only for http
+    and https, and always in another app, never inside the app
+  violation_symptoms:
+  - x-link-handling
+  provenance:
+    kind: documented
+    source: 'lib/src/ui/widgets.dart comment: "The server allows only https, mailto and tel; check again here."; lib/src/ui/find/find_widgets.dart
+      comment on openWebLink: "only http(s) links from the data are followed"'
+- id: P-CAPTCHA-PAGE-ONLY
+  kind: integrity
+  components:
+  - identity
+  tier: security-critical
+  conditions: 'the captcha web view loads only the app''s own Turnstile page (as https://buspilot.org/), about:, data: and
+    pages and frames on the host challenges.cloudflare.com; any other main-frame http or https navigation opens in the browser,
+    everything else is refused'
+  violation_symptoms:
+  - x-script-injection
+  provenance:
+    kind: documented
+    source: 'lib/src/ui/captcha_view.dart comment: "Only the captcha page and Cloudflare''s challenge frames load here; links
+      in the widget (privacy, terms) open in the browser."'
+- id: P-TEXT-PLAIN
+  kind: output-sanitization
+  components:
+  - render
+  tier: correctness-only
+  conditions: text that operator staff wrote (names, posts, link labels) and push titles and bodies are shown with Flutter
+    text widgets; nothing is rendered as HTML or Markdown, and links in a post are not made clickable
+  violation_symptoms:
+  - x-script-injection
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: P-DELETE-MY-DATA
+  kind: confidentiality
+  components:
+  - areas-nearby
+  - follows-push
+  - identity
+  tier: security-critical
+  conditions: '"Delete my data" asks once, then deletes the anonymous account on the server through delete_my_device (the
+    device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token
+    updates, unregisters from FCM, clears the app''s store and deletes the area files; afterwards the app starts again at
+    the language screen. If the server call fails, nothing '
+  violation_symptoms:
+  - x-data-retained
+  provenance:
+    kind: documented
+    source: 'lib/src/data/supabase_api.dart comment on deleteMyData: "Deletes the anonymous user; device, memberships, subscriptions
+      and the alert log follow by cascade."; lib/src/state/app_state.dart comment on eraseMyData'
+- id: P-UPLOAD-KEY-CHECKED
+  kind: integrity
+  components:
+  - release
+  tier: correctness-only
+  conditions: the release script refuses a bundle that is not signed with the upload key whose SHA-256 the README publishes,
+    and the upload script checks the signature again before it sends the bundle to Play
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: 'README "Build"; "Upload": "The script checks the upload-key signature again"'
+properties_disclaimed:
+- id: D-CLIENT-CHECKS-ADVISORY
+  components:
+  - identity
+  - links
+  - catalog-live
+  - follows-push
+  conditions: 'access control in the app: which screens, buttons and routes a device sees, and the code checks before a request,
+    help the rider; the server decides. identity, links, catalog-live, follows-push; server P-TENANT-RLS. Basis: stated'
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: documented
+    source: 'README "Data": "row-level security decides what the anonymous device sees"'
+- id: D-DEVICE-DATA
+  components:
+  - identity
+  - catalog-live
+  - areas-nearby
+  conditions: 'protection of the phone''s data from whoever holds the unlocked phone, its app data or its backup: the session
+    (access and refresh token), the cached catalog with the device''s memberships and follows, and the settings are stored
+    unencrypted in the app''s shared preferences, the area files lie in the app''s support directory, and MapLibre''s tile
+    cache keeps the tiles of areas viewed; the app sets no b'
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: D-PUBLIC-LINK-ADDS
+  components:
+  - links
+  conditions: 'a confirmation before a public link adds a route: opening a public stop or route link, scanning one, or installing
+    from a Play link that carries one adds the public route (for a stop, the first few public routes serving it) to the device
+    without asking; on the first start such a link also skips the language screen and creates the anonymous account and its
+    device row; the routes are listed in setti'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: documented
+    source: 'README "Public stop and route links": "adds the route, or every public route serving the stop, without an invite
+      code"'
+- id: D-PUSH-VIA-PLATFORMS
+  components:
+  - follows-push
+  conditions: 'keeping push from Google and Apple: the route and stop names, times and IDs pass through FCM (and APNs, once
+    iOS has push); the Firebase Installation ID identifies the app instance to Google. follows-push; server D-PUSH-VIA-PLATFORMS.
+    Basis: stated (the message text by the server model, the installation ID by the maintainer)'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: D-MAP-REQUESTS
+  components:
+  - render
+  conditions: 'keeping the map hosts from learning where riders look: loading a map sends the phone''s address, the map area
+    and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed
+    stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with
+    the phone''s address each time it is opened. render;'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: D-IDS-IN-URLS
+  components:
+  - catalog-live
+  - links
+  - areas-nearby
+  conditions: 'secrecy of the IDs in request URLs: the topic stream''s query lists the route, trip and operator IDs on screen
+    and followed, and the catalog versions request lists operator IDs; public requests carry public codes, area IDs and imported
+    route refs; platform logs in front of the Engine may keep them. catalog-live, links, areas-nearby; route and trip IDs,
+    not stops; server P-LOGS-NO-POSITIONS covers r'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: D-ENGINE-CONTENT
+  components:
+  - catalog-live
+  - areas-nearby
+  conditions: 'limits on what the Engine sends: the live API, the topic stream and the area files are trusted for content
+    and checked for format version only; there is no size limit on an area file or a stream message beyond timeouts, and an
+    area file URL in the catalogue is resolved against the Engine''s address, so a catalogue entry with an absolute URL would
+    be fetched from that host. catalog-live, areas-nearb'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: D-NO-PINNING
+  components:
+  - identity
+  - links
+  - follows-push
+  - catalog-live
+  - areas-nearby
+  - render
+  conditions: 'certificate pinning: release builds trust every certificate authority the phone trusts. every family that talks
+    to a server. Basis: stated by the maintainer'
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: D-SYSTEM-LOG
+  components:
+  - identity
+  - links
+  - follows-push
+  - catalog-live
+  - areas-nearby
+  - render
+  - release
+  conditions: 'a silent release build: error messages with exception text go to the system log (logcat on Android), which
+    apps with log access and a connected computer can read. all. Basis: stated by the maintainer'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: D-RELEASE-BY-ONE
+  components:
+  - release
+  conditions: 'a gate between main and riders'' phones beyond the maintainer: main has no branch protection or ruleset, the
+    check runs on pull requests but no merge waits for it, and one person builds the release on their own machine with the
+    upload key and uploads it; Google re-signs it with the app signing key it keeps. release. Basis: stated by the maintainer
+    (settings read from GitHub, 2026-12-16)'
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: D-IOS-NO-PUSH
+  components:
+  - follows-push
+  conditions: 'alerts on iOS: iOS builds have no Firebase configuration and receive no push. follows-push. Basis: stated'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: documented
+    source: 'lib/main.dart comment: "iOS has no Firebase configuration yet."'
+downstream_responsibilities:
+- id: R-BUILD-CONFIG
+  component: release
+  statement: build releases with an https SUPABASE_URL, the project's publishable key (never a secret key), an https ENGINE_URL,
+    the Turnstile site key when the project requires a captcha, and no map style override
+  enforces:
+  - obl-build-configuration-11
+  provenance:
+    kind: documented
+    source: lib/src/config.dart; README "Captcha"
+- id: R-APP-LINK-FILES
+  component: links
+  statement: keep /.well-known/assetlinks.json (with the app signing key) and /.well-known/apple-app-site-association on buspilot.org,
+    so links open the app and not another app
+  enforces:
+  - P-LINKS-STRICT
+  provenance:
+    kind: documented
+    source: README "Certificates", which says the App Links file must list the app signing key
+- id: R-JOIN-URL-FRAGMENT
+  component: links
+  statement: make invite QR codes with the code in the fragment (https://buspilot.org/join#code=…), which Office does by default
+  enforces:
+  - P-LINKS-STRICT
+  provenance:
+    kind: documented
+    source: 'README "Invite links": "The admin console should use NUXT_PUBLIC_RIDER_JOIN_URL=https://buspilot.org/join#code={code}"'
+- id: R-RELEASE-FROM-MAIN
+  component: release
+  statement: bump the version in a pull request and build releases only from main after it is merged, with the release script;
+    run uploads only when the maintainer asks
+  enforces:
+  - obl-release-inputs-12
+  provenance:
+    kind: documented
+    source: 'README "Version"; "Upload": "Agents run it only when the maintainer asks for that upload"'
+- id: R-UPLOAD-KEY
+  component: release
+  statement: keep the upload keystore and its secret outside the repository, in the maintainer's secret store and on their
+    machine; ask Google for an upload key reset when it leaks
+  enforces:
+  - P-UPLOAD-KEY-CHECKED
+  provenance:
+    kind: documented
+    source: README "Upload key"
+- id: R-MIN-BUILD
+  component: catalog-live
+  statement: raise the minimum build only once the new build is live in the store (server R-MIN-BUILD)
+  enforces:
+  - obl-app-version-policy-3
+  provenance:
+    kind: documented
+    source: server model R-MIN-BUILD
+- id: R-STYLE-HOSTS
+  component: render
+  statement: the website chooses the tile hosts in the map styles; it decides what the map hosts learn (D-MAP-REQUESTS)
+  enforces:
+  - obl-map-style-at-run-time-8
+  provenance:
+    kind: documented
+    source: 'README "Development": "the app never names a tile provider"'
+known_misuses:
+- id: misuse-1
+  components:
+  - all-in-scope
+  pattern: A release built with a secret key in SUPABASE_PUBLISHABLE_KEY
+  safer_alternative: the key would be in every installed app and bypass row-level security (R-BUILD-CONFIG)
+  provenance:
+    kind: documented
+    source: threat-model.md §1.14, derived from README "Release (Android)", "Invite links"
+- id: misuse-2
+  components:
+  - all-in-scope
+  pattern: A release built with MAP_STYLE_OVERRIDE
+  safer_alternative: the map then loads from a host the Buspilot team did not choose (R-BUILD-CONFIG)
+  provenance:
+    kind: documented
+    source: threat-model.md §1.14, derived from README "Release (Android)", "Invite links"
+- id: misuse-3
+  components:
+  - all-in-scope
+  pattern: An invite QR code with the code in the path or query
+  safer_alternative: the code then reaches web server logs when the app is not installed (R-JOIN-URL-FRAGMENT)
+  provenance:
+    kind: documented
+    source: threat-model.md §1.14, derived from README "Release (Android)", "Invite links"
+- id: misuse-4
+  components:
+  - all-in-scope
+  pattern: Handing over a phone without "Delete my data"
+  safer_alternative: the next person sees the follows and memberships (D-DEVICE-DATA)
+  provenance:
+    kind: documented
+    source: threat-model.md §1.14, derived from README "Release (Android)", "Invite links"
+- id: misuse-5
+  components:
+  - all-in-scope
+  pattern: Sideloading a bundle signed with the debug key
+  safer_alternative: App Links then do not verify for it, and it is not the app Play delivers (P-UPLOAD-KEY-CHECKED)
+  provenance:
+    kind: documented
+    source: threat-model.md §1.14, derived from README "Release (Android)", "Invite links"
+known_non_findings:
+- id: KNF-PUBLISHABLE-KEY
+  components:
+  - identity
+  - catalog-live
+  symptom: info-leak
+  tool_pattern: the Supabase URL and key, or the Firebase options, are in the app
+  conditions: the key is the project's publishable key and the report shows no read or write beyond what the server allows
+    it; the Firebase values are public identifiers
+  discharged_by:
+  - D-CLIENT-CHECKS-ADVISORY
+  provenance:
+    kind: documented
+    source: 'lib/src/config.dart comment: "Public by design; RLS protects data"; README "Push": "public identifiers"'
+- id: KNF-CERT-FINGERPRINTS
+  components:
+  - release
+  symptom: info-leak
+  tool_pattern: the README publishes the upload key's and the app signing key's certificate SHA-256
+  conditions: the values are certificate fingerprints, not keys
+  discharged_by:
+  - P-UPLOAD-KEY-CHECKED
+  provenance:
+    kind: documented
+    source: README "Certificates"
+dispositions:
+- VALID
+- VALID-HARDENING
+- 'OUT-OF-MODEL: trusted-input'
+- 'OUT-OF-MODEL: adversary-not-in-scope'
+- 'OUT-OF-MODEL: unsupported-component'
+- 'OUT-OF-MODEL: non-default-build'
+- 'OUT-OF-MODEL: dependency-contract'
+- 'BY-DESIGN: property-disclaimed'
+- KNOWN-NON-FINDING
+- MODEL-GAP
+disposition_precedence:
+- KNOWN-NON-FINDING
+- 'OUT-OF-MODEL: unsupported-component'
+- 'OUT-OF-MODEL: non-default-build'
+- 'OUT-OF-MODEL: dependency-contract'
+- 'OUT-OF-MODEL: trusted-input'
+- 'OUT-OF-MODEL: adversary-not-in-scope'
+- 'BY-DESIGN: property-disclaimed'
+- VALID
+- VALID-HARDENING
+- MODEL-GAP
