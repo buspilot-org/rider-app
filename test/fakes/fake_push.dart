@@ -36,6 +36,9 @@ class FakePush implements PushService {
   @override
   Stream<String> get tokenRefresh => _refresh.stream;
 
+  /// FCM tells a token (new or the same).
+  void refresh(String token) => _refresh.add(token);
+
   @override
   Future<void> unregister() async => unregisters++;
 

@@ -417,7 +417,7 @@ class FakeApi implements BuspilotApi {
     _check();
     if (hasSession) {
       calls.add('signIn');
-      return 'user-1';
+      return userId;
     }
     return signInWithCaptcha(_captchaToken, (token) async {
       _check();
@@ -431,7 +431,7 @@ class FakeApi implements BuspilotApi {
       }
       calls.add(token == null ? 'signIn' : 'signIn:$token');
       hasSession = true;
-      return 'user-1';
+      return userId;
     });
   }
 
@@ -466,10 +466,22 @@ class FakeApi implements BuspilotApi {
     return pushToken != null;
   }
 
+  /// Thrown by setPushToken.
+  Object? pushTokenError;
+
+  /// The anonymous user signIn returns.
+  String userId = 'user-1';
+
+  /// This device's row exists (false: setPushToken updates nothing).
+  bool deviceRow = true;
+
   @override
-  Future<void> setPushToken(String? token) async {
+  Future<bool> setPushToken(String? token) async {
+    if (pushTokenError != null) throw pushTokenError!;
     calls.add('pushToken:$token');
+    if (!deviceRow) return false;
     pushToken = token;
+    return true;
   }
 
   /// When set, fetchCatalog waits for it (to test overlapping refreshes).

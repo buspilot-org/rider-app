@@ -234,8 +234,9 @@ abstract class BuspilotApi implements LiveSource {
   /// the row has a push token (the engine clears an invalid one).
   Future<bool> touchDevice({required String platform, required String language});
 
-  /// Stores the push token (null removes it).
-  Future<void> setPushToken(String? token);
+  /// Stores the push token (null removes it). Returns whether this
+  /// device's row was there to take it.
+  Future<bool> setPushToken(String? token);
 
   Future<RedeemResult> redeemInviteCode(String code);
 

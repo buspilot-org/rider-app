@@ -27,6 +27,9 @@ class LocalStore {
   static const _instances = 'cache.instances';
   static const _fetchedAt = 'cache.fetched_at';
   static const _deviceTouchedAt = 'device_touched_at';
+  static const _deviceTouchedUser = 'device_touched_user';
+  static const _deviceTouchedLanguage = 'device_touched_language';
+  static const _pushTokenSent = 'push_token_sent';
   static const _pushOptedIn = 'push_opted_in';
   static const _hiddenCategories = 'hidden_post_categories';
   static const _routeMapHidden = 'route_map_hidden';
@@ -45,6 +48,9 @@ class LocalStore {
     _instances,
     _fetchedAt,
     _deviceTouchedAt,
+    _deviceTouchedUser,
+    _deviceTouchedLanguage,
+    _pushTokenSent,
     _pushOptedIn,
     _hiddenCategories,
     _routeMapHidden,
@@ -154,6 +160,22 @@ class LocalStore {
   DateTime? get deviceTouchedAt => _time(_deviceTouchedAt);
   Future<void> setDeviceTouchedAt(DateTime t) =>
       _prefs.setString(_deviceTouchedAt, t.toUtc().toIso8601String());
+
+  /// The user and language of the last device update (rider-app#146): a
+  /// new session or language updates the row before the 12 hours.
+  ({String? user, String? language}) get deviceTouched =>
+      (user: _prefs.getString(_deviceTouchedUser), language: _prefs.getString(_deviceTouchedLanguage));
+  Future<void> setDeviceTouched({required DateTime at, required String? user, required String language}) async {
+    await setDeviceTouchedAt(at);
+    await (user == null ? _prefs.remove(_deviceTouchedUser) : _prefs.setString(_deviceTouchedUser, user));
+    await _prefs.setString(_deviceTouchedLanguage, language);
+  }
+
+  /// The push token last stored on the server (rider-app#146): the same
+  /// token is not sent again.
+  String? get pushTokenSent => _prefs.getString(_pushTokenSent);
+  Future<void> setPushTokenSent(String? token) =>
+      token == null ? _prefs.remove(_pushTokenSent) : _prefs.setString(_pushTokenSent, token);
 
   /// The "new version" notice on the home screen was closed (rider-app#120):
   /// when, and the newest build in the store at the time.

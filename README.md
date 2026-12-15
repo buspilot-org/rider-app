@@ -295,8 +295,10 @@ there; `rpc/my_routes` then returns the imported route, and its home card says
 "timetable" (`operator.source = 'import'`) instead of a live status. "Stops near
 you" shows the areas' stops on a map and, only after the rider taps "use my
 position" and reads one sentence why, the nearest stops with walking minutes
-(`DevicePositionSource`: one fix while the app is open, the platform location
-manager on Android, never in the background, never sent).
+(`DevicePositionSource`, while the app is open: a last known position of at
+most 2 minutes and 200 m, else one fix of medium accuracy, and one of high
+accuracy only if that does not come in time; never in the background, never
+sent).
 Screenshot scenes: `test/find_scenes_test.dart` (`--dart-define=SCENES=true`).
 
 **Branding:** operator logos and cover images (`branding.logo_url`,
