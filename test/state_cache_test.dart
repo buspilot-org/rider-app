@@ -1,7 +1,9 @@
 // The cache of the last catalog and trips (rider-app#142): its own file,
 // written only when it changed and at most every few minutes, or when the
 // app goes to the background.
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:buspilot_rider/src/state/local_store.dart';
 import 'package:buspilot_rider/src/state/state_cache.dart';
@@ -99,10 +101,56 @@ void main() {
     final prefs = await SharedPreferencesWithCache.create(cacheOptions: SharedPreferencesWithCacheOptions(allowList: LocalStore.keys));
     expect(prefs.getString('cache.catalog'), isNull);
     expect(prefs.getString('cache.instances'), isNull);
-    expect(file.writes, 0);
-    await store.flushCache();
+    // Written before the keys went.
     expect(file.writes, 1);
     expect(jsonDecode(file.body!)['catalog'], catalog(1));
+    await store.flushCache();
+    expect(file.writes, 1);
+  });
+
+  test('an old cache of another shape is dropped; the app still opens', () async {
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData({
+      'cache.catalog': jsonEncode([1, 2]),
+      'cache.instances': jsonEncode([1]),
+      'cache.fetched_at': t0.toIso8601String(),
+    });
+    final store = await open();
+    expect(store.hasCache, isFalse);
+    final prefs = await SharedPreferencesWithCache.create(cacheOptions: SharedPreferencesWithCacheOptions(allowList: LocalStore.keys));
+    expect(prefs.getString('cache.catalog'), isNull);
+  });
+
+  test('a state that arrives during a write is written after it; delete my data during a write leaves no file', () async {
+    final slow = _SlowFile();
+    final store = await LocalStore.open(cacheFile: slow);
+    final first = store.writeCache(catalog(1), trips, t0);
+    await Future<void>.delayed(Duration.zero);
+    await store.writeCache(catalog(2), trips, t0.add(const Duration(minutes: 1)));
+    await store.flushCache();
+    slow.release();
+    await first;
+    expect(slow.writes, 2);
+    expect(jsonDecode(slow.body!)['catalog'], catalog(2));
+
+    slow.hold();
+    final pending = store.writeCache(catalog(3), trips, t0.add(const Duration(minutes: 10)));
+    await Future<void>.delayed(Duration.zero);
+    final clearing = store.clear();
+    slow.release();
+    await pending;
+    await clearing;
+    expect(slow.body, isNull);
+  });
+
+  test('the file and a temporary file a crash left are both deleted', () async {
+    final dir = await Directory.systemTemp.createTemp('state_cache_test');
+    addTearDown(() => dir.delete(recursive: true));
+    final f = FileCacheFile(() async => dir);
+    await f.write('{"x":1}');
+    expect(await f.read(), '{"x":1}');
+    File('${dir.path}/state_cache.json.tmp').writeAsStringSync('left over');
+    await f.delete();
+    expect(dir.listSync(), isEmpty);
   });
 
   test('an unreadable file counts as no cache', () async {
@@ -127,4 +175,18 @@ void main() {
     expect(StateCache.contentHash(''), 'cbf29ce484222325');
     expect(StateCache.contentHash('a'), 'af63dc4c8601ec8c');
   });
+}
+
+/// A cache file whose writes wait until [release].
+class _SlowFile extends MemoryCacheFile {
+  Completer<void>? _gate = Completer<void>();
+
+  void hold() => _gate = Completer<void>();
+  void release() => _gate?.complete();
+
+  @override
+  Future<void> write(String body) async {
+    await _gate?.future;
+    await super.write(body);
+  }
 }

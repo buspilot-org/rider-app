@@ -81,8 +81,11 @@ class LocalStore {
           instances: [for (final e in jsonDecode(i) as List) (e as Map).cast<String, dynamic>()],
           fetchedAt: at,
         ));
-      } on FormatException {
-        // Unreadable: dropped.
+        // In the file before the keys go: an offline start may be killed
+        // before any other write.
+        await _cache.flush();
+      } catch (_) {
+        // Unreadable or of another shape: dropped.
       }
     }
     await _prefs.remove(_catalog);
@@ -178,8 +181,10 @@ class LocalStore {
   /// Keeps the new state; it reaches the file at most every few minutes,
   /// and only when it changed ([StateCache]). [now]: the app's clock
   /// (default [at]).
-  Future<void> writeCache(Json catalog, List<Json> instances, DateTime at, {DateTime? now}) =>
-      _cache.put(catalog, instances, at, now ?? at);
+  /// [force]: written now (the first `me` hashes, which let the next start
+  /// catch up without reading the whole catalog).
+  Future<void> writeCache(Json catalog, List<Json> instances, DateTime at, {DateTime? now, bool force = false}) =>
+      _cache.put(catalog, instances, at, now ?? at, force: force);
 
   /// Writes a state not written yet (the app goes to the background).
   Future<void> flushCache() => _cache.flush();

@@ -42,7 +42,10 @@ class FileCacheFile implements CacheFile {
   @override
   Future<void> delete() async {
     final f = await _file();
-    if (f.existsSync()) await f.delete();
+    // Also a temporary file a crash left (a copy of the same data).
+    for (final g in [f, File('${f.path}.tmp')]) {
+      if (g.existsSync()) await g.delete();
+    }
   }
 }
 
@@ -137,11 +140,11 @@ class StateCache {
   /// Takes the new state; writes it now if [writeInterval] has passed
   /// since the last write ([now], the app's clock), else with a later
   /// call or [flush].
-  Future<void> put(Json catalog, List<Json> instances, DateTime fetchedAt, DateTime now) {
+  Future<void> put(Json catalog, List<Json> instances, DateTime fetchedAt, DateTime now, {bool force = false}) {
     _state = (catalog: catalog, instances: instances, fetchedAt: fetchedAt);
     _dirty = true;
     final last = _checkedAt;
-    if (last != null && !now.isBefore(last) && now.difference(last) < writeInterval) return Future.value();
+    if (!force && last != null && !now.isBefore(last) && now.difference(last) < writeInterval) return Future.value();
     _checkedAt = now;
     return flush();
   }

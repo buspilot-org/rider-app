@@ -98,6 +98,9 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.resumed) state.resumed();
     if (s == AppLifecycleState.paused) state.paused();
+    // iOS kills from the app switcher without `paused`: the cache file
+    // first (rider-app#142).
+    if (s == AppLifecycleState.inactive || s == AppLifecycleState.hidden || s == AppLifecycleState.detached) state.saveCache();
   }
 
   void _onLink(Uri uri) {
