@@ -9,7 +9,7 @@ waves of questions for the maintainer in §1.18. This is the third Buspilot
 model (buspilot-org/internal#29; this repository's issue is
 buspilot-org/rider-app#65), after the server's and Office's, which it cites
 as siblings. No wave is answered yet: the model is an *unratified draft*
-with 49 **inferred** and 8 **assumption** tags, all resolving to Q1–Q14.
+with 61 **inferred** and 8 **assumption** tags, all resolving to Q1–Q14.
 
 ## Time spent
 
@@ -19,7 +19,7 @@ with 49 **inferred** and 8 **assumption** tags, all resolving to Q1–Q14.
 | Recon and surface pass | about 25 min | About 17,000 lines of Dart outside the generated translations. Read directly: the README, `config.dart`, `main.dart`, the link parsers, the push service and message parser, device registration, the local store, "Delete my data", the live API client, the area downloads and cache, the position source, the branding check, the captcha web view, the Android and iOS manifests, the signing config, the release script's checks and the check workflow. GitHub settings were read with `gh api` (no branch protection or ruleset on `main`; private vulnerability reporting, secret scanning, push protection and Dependabot security updates on). |
 | Draft | about 30 min | Most claims are **documented**: the README and the source files' doc comments already state the contract, often with the reason. |
 | Backtest, sidecar, JSON export, validator | about 15 min | Synthesized only (18 cases). A new sidecar generator was written for this model (the server's and Office's were not kept in a repository). One validator round failed on one rule (below). |
-| Fresh-subagent review, fixes | see the PR | A read-only subagent on the same model reviewed the draft against the code. |
+| Fresh-subagent review, fixes | about 25 min | A read-only subagent on the same model (no network writes) checked every quote, the backtest figures, the cited server IDs and the code. It found two blocking problems and about 25 smaller ones, all applied before the waves were sent (see below). |
 
 ## Question-bank sections used
 
@@ -107,6 +107,39 @@ for the next mobile client:
   `complete_json.py`, `regen.sh`) were kept outside the repository, as for
   the server and Office.
 
+## Fresh-subagent review (before the waves)
+
+Blocking, both fixed:
+
+- `P-INVITE-NEEDS-CONFIRM` was wider than the code: a QR code scanned with
+  the join screen's own scan button is redeemed at once. The property now
+  covers opened links and scans from home only, and Q6 asks about the
+  join-screen scan.
+- The alert settings screen of a followed stop shows a mini map centred on
+  that stop at zoom 15.5, so the tile host gets the tiles around the
+  followed stop with the phone's address. The draft's `D-MAP-REQUESTS` said
+  only "where riders look". It now names the followed stop, and Q11 asks
+  whether the tier should be security-critical.
+
+Should-fix, all applied: MapLibre's tile cache (kept, not cleared by
+"Delete my data"); ML Kit inside the QR scanner and the feedback mail in the
+outbound list; the session storage and the push installation ID retagged
+**inferred** (the cited sources did not say it); two backtest closes
+(the push ID, an absolute area URL) made escalated, so 5 of 12 closing
+routes close and 7 escalate; three matrix rows that routed to a property not
+holding their claim made N/A; several **documented** tags that cited a
+code identifier instead of a statement retagged; the follows added to the
+§1.8 Supabase row; a first start from a public link creates the account
+without a screen; the port check applies to public links only; Android
+shows background notifications itself. Nits: line numbers, a quote with an
+ellipsis, IDs in URLs (route refs, `operators=`), the `_ref` RPCs, and
+compound question leads rephrased to one question each.
+
+The lesson for the bank: **ask the reviewer to follow the core privacy
+promise through every screen**, not only through the requests the code
+names. The followed-stop map was in a screen file the surface pass did not
+read, because it makes no request of its own; the map library does.
+
 ## The waves (open)
 
 Q1–Q14 in §1.18, in three waves: scope, configuration, side effects and
@@ -143,6 +176,21 @@ writing it and are for the maintainer to file or drop; none is filed yet.
 6. **Branch protection for `main`**: a rule that requires a pull request
    and the check would match the review policy; today the check is not
    required. (Q14)
-7. **Privacy text and "Stops near you"**: when #146 lands (last known
+7. **The followed stop's mini map** (Q11): the alert settings screen
+   centres a map on the followed stop at zoom 15.5, which tells the tile
+   host the area around it with the phone's address. A coarser zoom, a
+   static image from the own host, or no map there would keep it.
+8. **Clear MapLibre's tile cache in "Delete my data"** and consider
+   excluding it from backups (Q5).
+9. **A cached catalog of the wrong shape**: `readCache` catches only
+   `FormatException`; JSON of the wrong shape throws a `TypeError` during
+   start. Catch it and read again.
+10. **Invite links with a port, user info or a query**: `inviteCodeFrom`
+    accepts `https://buspilot.org:8443/join#code=…`; the public link parser
+    refuses such links. Harmless today (the code goes to the server only),
+    but the two parsers could match.
+11. **The `FileAreaCache` comment** says the files are "not backed up as
+    user data"; fix the comment or the backup rules (with item 1).
+12. **Privacy text and "Stops near you"**: when #146 lands (last known
    position, lower accuracy), check that the README, the manifest comment
    and the privacy text still say what the code does.

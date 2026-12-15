@@ -1,13 +1,13 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-rider-app
-prose_version: threat-model.md@sha256:74534d54b4540363759367c323f1e5e271e1fdf43ab371f366d089e2ba2191ea
+prose_version: threat-model.md@sha256:d309eea451e514ed06c549c64b6656951eafb8905a2974defecccfd855e89687
 model_status: unratified-draft
 triage_policy: strict
 confidence:
-  documented: 137
+  documented: 130
   maintainer: 0
-  inferred: 49
+  inferred: 61
   assumption: 8
 generation:
   model: Claude Opus 5.5 (claude-opus-5-5)
@@ -100,7 +100,7 @@ host_side_effects:
   components:
   - render
   conditions: links, phone numbers and mail addresses open in the phone's app for them (url_launcher, external application
-    mode); the store page opens the Play Store app
+    mode); the feedback mail is pre-filled with the app version and the OS version; the store page opens the Play Store app
   provenance:
     kind: documented
     source: 'lib/src/ui/widgets.dart comment on openExternalUri: "Opens [uri] in the phone''s app for it"'
@@ -111,7 +111,8 @@ host_side_effects:
   - catalog-live
   - areas-nearby
   conditions: shared preferences hold the settings, the push opt-in, the last catalog and trips (as JSON) and the session;
-    the support directory holds the area files and their catalogue
+    the support directory holds the area files and their catalogue . MapLibre keeps its own tile cache, which the app neither
+    configures nor clears, so tiles of the areas viewed (also around a fo
   provenance:
     kind: documented
     source: 'lib/src/state/local_store.dart header: "Small on-device store: settings and the last known state for offline
@@ -199,7 +200,7 @@ entry_points:
 - id: invite link
   component: links
   parameters:
-  - name: the code in the fragment or path
+  - name: the code in the fragment or path; a QR code scanned from home
     attacker_controllable: true
     control_kinds:
     - data
@@ -290,8 +291,8 @@ entry_points:
     - collaborator-implementation
     caller_must_enforce: trusted for content; an unknown status is shown as "not checked"
     provenance:
-      kind: documented
-      source: lib/src/data/supabase_api.dart redeemInviteCode
+      kind: inferred
+      question_id: Q1
     obligation_id: obl-rpc-answers-2
 - id: app_version_policy
   component: catalog-live
@@ -385,10 +386,10 @@ entry_points:
     attacker_controllable: false
     control_kinds:
     - serialized-state
-    caller_must_enforce: none — D-DEVICE-DATA; a cache that fails to parse is dropped
+    caller_must_enforce: none — D-DEVICE-DATA; a cache that is not valid JSON is dropped
     provenance:
-      kind: documented
-      source: lib/src/state/local_store.dart readCache
+      kind: inferred
+      question_id: Q5
 - id: area file cache
   component: areas-nearby
   parameters:
@@ -487,9 +488,8 @@ contract_dimensions:
     question_id: Q5
 - component: identity
   dimension: concurrency-reentrancy
-  status: claimed
+  status: not-applicable
   conditions: one anonymous sign-in at a time, so a start and a join do not make two accounts
-  property_id: P-DELETE-MY-DATA
   provenance:
     kind: documented
     source: lib/src/data/supabase_api.dart comment on _signIn
@@ -621,7 +621,8 @@ contract_dimensions:
   property_id: P-DELETE-MY-DATA
   provenance:
     kind: documented
-    source: lib/src/push/push_service.dart comment on unregister
+    source: 'lib/src/push/push_service.dart comment on unregister: "Removes this app instance''s registration (delete my data).";
+      lib/src/state/device_registration.dart comment on stop: "Stops sending token updates"'
 - component: follows-push
   dimension: concurrency-reentrancy
   status: not-applicable
@@ -642,8 +643,8 @@ contract_dimensions:
   conditions: push text and identifiers pass through Google and Apple; the FID identifies the app instance to Firebase
   property_id: D-PUSH-VIA-PLATFORMS
   provenance:
-    kind: documented
-    source: server model D-PUSH-VIA-PLATFORMS
+    kind: inferred
+    question_id: Q9
 - component: catalog-live
   dimension: numeric-domain
   status: not-applicable
@@ -653,12 +654,11 @@ contract_dimensions:
     question_id: Q1
 - component: catalog-live
   dimension: failure-atomicity
-  status: claimed
-  conditions: a cache that does not parse is dropped and read again
-  property_id: P-DELETE-MY-DATA
+  status: not-applicable
+  conditions: a cached catalog that is not valid JSON is dropped and read again
   provenance:
-    kind: documented
-    source: lib/src/state/local_store.dart readCache
+    kind: inferred
+    question_id: Q1
 - component: catalog-live
   dimension: recursive-cyclic-topology
   status: not-applicable
@@ -675,9 +675,8 @@ contract_dimensions:
     question_id: Q1
 - component: catalog-live
   dimension: serialization-reconstruction
-  status: claimed
+  status: not-applicable
   conditions: live answers of an unknown format version are not read
-  property_id: P-TOKEN-ONLY-IN-HEADER
   provenance:
     kind: documented
     source: lib/src/data/live_api.dart header
@@ -695,7 +694,8 @@ contract_dimensions:
   conditions: refreshes are queued; stale answers are dropped by generation
   provenance:
     kind: documented
-    source: lib/src/state/app_state.dart comment on eraseMyData
+    source: 'lib/src/state/app_state.dart comment in eraseMyData: "anything still in flight afterwards is discarded through
+      the generation"'
 - component: catalog-live
   dimension: resource-complexity
   status: disclaimed
@@ -843,7 +843,8 @@ contract_dimensions:
 - component: render
   dimension: x-outbound-requests
   status: disclaimed
-  conditions: the map style and tile hosts learn the phone's address and the map area shown
+  conditions: the map style and tile hosts learn the phone's address and the map area shown, including the area around a followed
+    stop on its alert settings screen
   property_id: D-MAP-REQUESTS
   provenance:
     kind: inferred
@@ -912,27 +913,29 @@ outputs:
   taint: same-as-input
   taint_provenance:
     kind: documented
-    source: README "Data"; lib/src/data/supabase_api.dart touchDevice
+    source: 'README "Data"; README "Open timetables": "makes a follow (rpc/follow_stop, server#73) of the stop where the rider
+      gets on"'
   invariants: []
   downstream_must_not_assume:
   - id: out-1-not-assumed
     statement: that the app validated them (D-CLIENT-CHECKS-ADVISORY)
     provenance:
       kind: documented
-      source: README "Data"; lib/src/data/supabase_api.dart touchDevice
+      source: 'README "Data"; README "Open timetables": "makes a follow (rpc/follow_stop, server#73) of the stop where the
+        rider gets on"'
 - component: catalog-live
   channel: requests to the Engine (member)
   taint: same-as-input
   taint_provenance:
     kind: documented
-    source: lib/src/data/live_api.dart:152
+    source: 'lib/src/data/live_api.dart comment: "Members send the Supabase access token of the anonymous device"'
   invariants: []
   downstream_must_not_assume:
   - id: out-2-not-assumed
-    statement: that the topic IDs are secret (D-IDS-IN-URLS)
+    statement: that the IDs are secret (D-IDS-IN-URLS)
     provenance:
       kind: documented
-      source: lib/src/data/live_api.dart:152
+      source: 'lib/src/data/live_api.dart comment: "Members send the Supabase access token of the anonymous device"'
 - component: areas-nearby
   channel: requests to the Engine (public)
   taint: same-as-input
@@ -1197,7 +1200,7 @@ dependencies:
     kind: documented
     source: README "Development"
 - name: mobile_scanner
-  relied_on_for: returning the text of a QR code
+  relied_on_for: returning the text of a QR code; on Android its bundled ML Kit model
   relied_on_properties: []
   caller_obligations_acknowledged: []
   adversary_capabilities_forwarded: []
@@ -1205,8 +1208,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: documented
-    source: lib/src/ui/scan_screen.dart imports
+    kind: inferred
+    question_id: Q3
 - name: Flutter Text widgets
   relied_on_for: showing strings as text, not markup
   relied_on_properties: []
@@ -1238,8 +1241,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: documented
-    source: pubspec.lock
+    kind: inferred
+    question_id: Q14
 build_policy:
   security_relevant_flags_present: true
   provenance:
@@ -1331,7 +1334,8 @@ properties_claimed:
   provenance:
     kind: documented
     source: 'README introduction: "the position is never sent"; lib/src/platform/device_position.dart header: "The position
-      is used on the phone and never sent; nothing runs in the background."; lib/src/area/area_service.dart header'
+      is used on the phone and never sent; nothing runs in the background."; lib/src/area/area_service.dart header; lib/src/ui/find/nearby_screen.dart
+      comment: "The camera does not move to the rider: the tiles it loads would tell the tile host roughly where they are."'
 - id: P-NO-PERSONAL-DATA-ASKED
   kind: confidentiality
   components:
@@ -1351,8 +1355,8 @@ properties_claimed:
   tier: security-critical
   conditions: the app acts only on https links to buspilot.org (and www.buspilot.org; for invite links also app.buspilot.org)
     with the known paths, on bare invite codes of the known alphabet and length, and on public codes of exactly seven Crockford
-    base32 characters; anything else (another host or scheme, a port, a malformed escape, a public link with a fragment) is
-    ignored without a request. The install refer
+    base32 characters; anything else (another host or scheme, a malformed escape; for public links also a port other than
+    443 or a fragment) is ignored without a reques
   violation_symptoms:
   - x-link-handling
   provenance:
@@ -1364,8 +1368,10 @@ properties_claimed:
   components:
   - catalog-live
   tier: security-critical
-  conditions: an invite link or QR code only fills in the join screen; the rider joins by tapping Join, so opening a link
-    never joins an operator by itself
+  conditions: an opened invite link, an invite code in the Play referrer path or a QR code scanned from home only fills in
+    the join screen; the rider joins by tapping Join, so opening a link never joins an operator by itself. A QR code scanned
+    with the join screen's own scan button is redeemed at once, because the rider started the join there; any scanned text
+    of 4 to 41 letters and digits counts as an invite c
   violation_symptoms:
   - x-unauthorized-membership
   provenance:
@@ -1432,7 +1438,9 @@ properties_claimed:
   - follows-push
   tier: security-critical
   conditions: a push message is read only when its v is 1 and its type and kind are known; it can only open a screen of the
-    app (a route, a trip, a stop, the news) by ID, never a URL or another app; the title and body are shown as text
+    app (a route, a trip, a stop, the news) by ID, never a URL or another app; the title and body are shown as text. In the
+    background Android itself shows a message's notification title and body, whatever its v; the closed set governs what the
+    app does with it
   violation_symptoms:
   - x-link-handling
   provenance:
@@ -1471,8 +1479,8 @@ properties_claimed:
   - identity
   tier: security-critical
   conditions: 'the captcha web view loads only the app''s own Turnstile page (as https://buspilot.org/), about:, data: and
-    frames from challenges.cloudflare.com; any other main-frame http or https navigation opens in the browser, everything
-    else is refused'
+    pages and frames on the host challenges.cloudflare.com; any other main-frame http or https navigation opens in the browser,
+    everything else is refused'
   violation_symptoms:
   - x-script-injection
   provenance:
@@ -1495,7 +1503,6 @@ properties_claimed:
   kind: confidentiality
   components:
   - areas-nearby
-  - catalog-live
   - follows-push
   - identity
   tier: security-critical
@@ -1541,8 +1548,8 @@ properties_disclaimed:
   - catalog-live
   conditions: 'protection of the phone''s data from whoever holds the unlocked phone, its app data or its backup: the session
     (access and refresh token), the cached catalog with the device''s memberships and follows, and the settings are stored
-    unencrypted in the app''s shared preferences; the app sets no backup rules, so Android''s auto backup may copy them to
-    the rider''s backup and restore them on another phone. i'
+    unencrypted in the app''s shared preferences, and MapLibre''s tile cache keeps the tiles of areas viewed; the app sets
+    no backup rules, so Android''s auto backup may copy them'
   tier: security-critical
   false_friend: false
   provenance:
@@ -1553,8 +1560,8 @@ properties_disclaimed:
   - links
   conditions: 'a confirmation before a public link adds a route: opening a public stop or route link, scanning one, or installing
     from a Play link that carries one adds the public route (for a stop, the first few public routes serving it) to the device
-    without asking; the routes are listed in settings and can be removed there. links; only routes the server resolves as
-    public (server P-PUBLIC-ONLY-BY-VISIBILITY).'
+    without asking; on the first start such a link also skips the language screen and creates the anonymous account and its
+    device row; the routes are listed in setti'
   tier: correctness-only
   false_friend: false
   provenance:
@@ -1564,19 +1571,21 @@ properties_disclaimed:
 - id: D-PUSH-VIA-PLATFORMS
   components:
   - follows-push
-  conditions: 'keeping push from Google and Apple: the Firebase Installation ID, the route and stop names, times and IDs pass
-    through FCM (and APNs, once iOS has push). follows-push; server D-PUSH-VIA-PLATFORMS. Basis: stated'
+  conditions: 'keeping push from Google and Apple: the route and stop names, times and IDs pass through FCM (and APNs, once
+    iOS has push); the Firebase Installation ID identifies the app instance to Google. follows-push; server D-PUSH-VIA-PLATFORMS.
+    Basis: the message text is stated; the installation ID is an open question'
   tier: correctness-only
   false_friend: false
   provenance:
-    kind: documented
-    source: server model D-PUSH-VIA-PLATFORMS; README "Push"
+    kind: inferred
+    question_id: Q9
 - id: D-MAP-REQUESTS
   components:
   - render
   conditions: 'keeping the map hosts from learning where riders look: loading a map sends the phone''s address, the map area
-    and the language and theme to the style host and the tile hosts the style names. render; the style host is the Buspilot
-    website, which chooses the tile hosts. Basis: absence of a statement'
+    and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed
+    stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with
+    the phone''s address each time it is opened. render;'
   tier: correctness-only
   false_friend: false
   provenance:
@@ -1588,9 +1597,9 @@ properties_disclaimed:
   - links
   - areas-nearby
   conditions: 'secrecy of the IDs in request URLs: the topic stream''s query lists the route, trip and operator IDs on screen
-    and followed; public requests carry public codes and area IDs; platform logs in front of the Engine may keep them. catalog-live,
-    links, areas-nearby; route and trip IDs, not stops; server P-LOGS-NO-POSITIONS and R-PLATFORM-LOGS. Basis: absence of
-    a statement'
+    and followed, and the catalog versions request lists operator IDs; public requests carry public codes, area IDs and imported
+    route refs; platform logs in front of the Engine may keep them. catalog-live, links, areas-nearby; route and trip IDs,
+    not stops; server P-LOGS-NO-POSITIONS covers r'
   tier: correctness-only
   false_friend: false
   provenance:
@@ -1679,7 +1688,7 @@ downstream_responsibilities:
   - P-LINKS-STRICT
   provenance:
     kind: documented
-    source: 'README "Certificates": "App Links … must list the app signing key"'
+    source: README "Certificates", which says the App Links file must list the app signing key
 - id: R-JOIN-URL-FRAGMENT
   component: links
   statement: make invite QR codes with the code in the fragment (https://buspilot.org/join#code=…), which Office does by default

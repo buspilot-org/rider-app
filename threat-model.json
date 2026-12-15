@@ -6,8 +6,8 @@
   "scope_subpath": null,
   "description": "Buspilot tracks privately operated buses (schools, kindergartens, driving schools, hotel shuttles, sports clubs) and tells riders and parents when the bus arrives. The rider app is how a family follows its stop: it needs no account and no personal data, a rider joins an operator with an invite code or QR code, and alerts are computed on the server without the phone's location. What the phone may see is decided by the server's row-level security.",
   "confidence": {
-    "documented": 137,
-    "inferred": 57
+    "documented": 130,
+    "inferred": 69
   },
   "components": [
     {
@@ -193,7 +193,7 @@
     },
     {
       "entry_point": "invite link",
-      "parameter": "the code in the fragment or path",
+      "parameter": "the code in the fragment or path; a QR code scanned from home",
       "attacker_controllable": "yes",
       "component": "links",
       "caller_must_enforce": "none — P-INVITE-NEEDS-CONFIRM",
@@ -269,8 +269,8 @@
       "attacker_controllable": "no",
       "component": "links",
       "caller_must_enforce": "trusted for content; an unknown status is shown as \"not checked\"",
-      "provenance": "documented",
-      "source": "lib/src/data/supabase_api.dart redeemInviteCode"
+      "provenance": "inferred",
+      "source": "open question Q1"
     },
     {
       "entry_point": "app_version_policy",
@@ -340,9 +340,9 @@
       "parameter": "settings, the cache, the session",
       "attacker_controllable": "no",
       "component": "identity",
-      "caller_must_enforce": "none — D-DEVICE-DATA; a cache that fails to parse is dropped",
-      "provenance": "documented",
-      "source": "lib/src/state/local_store.dart readCache"
+      "caller_must_enforce": "none — D-DEVICE-DATA; a cache that is not valid JSON is dropped",
+      "provenance": "inferred",
+      "source": "open question Q5"
     },
     {
       "entry_point": "area file cache",
@@ -383,19 +383,19 @@
   ],
   "environment": {
     "assumes": [
+      "**Runtime**: Android with Google Play services for push; iOS builds run without push. Flutter, compiled ahead of time. The only web view is the captcha's; search: `grep -rln 'WebView' lib` — `lib/src/ui/captcha_view.dart` only.",
       "**Build-time configuration**: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `ENGINE_URL`, `TURNSTILE_SITE_KEY` and the map style overrides are passed with `--dart-define-from-file` and compiled into the app.",
       "**Concurrency**: one anonymous sign-in at a time; one topic stream per app in the foreground; refreshes are queued.",
-      "**Other apps**: links, phone numbers and mail addresses open in the phone's app for them (`url_launcher`, external application mode); the store page opens the Play Store app.",
-      "**On the phone**: shared preferences hold the settings, the push opt-in, the last catalog and trips (as JSON) and the session; the support directory holds the area files and their catalogue.",
+      "**Other apps**: links, phone numbers and mail addresses open in the phone's app for them (`url_launcher`, external application mode); the feedback mail is pre-filled with the app version and the OS version; the store page opens the Play Store app.",
       "**Location**: one fix while the app is open, after the rider taps \"use my position\"; the background location permission is removed from the manifest.",
       "**Camera**: the QR scanner only."
     ],
     "does_not": [
-      "**Runtime**: Android with Google Play services for push; iOS builds run without push. Flutter, compiled ahead of time; no web view except the captcha.",
       "**Transport**: HTTPS to Supabase, the Engine, the map hosts and the store. Android debug builds may use plain HTTP to `127.0.0.1`, `localhost` and `10.0.2.2` only. The iOS app allows plain HTTP to local network addresses in every build (`ios/Runner/Info.plist:31`, comment: \"Plain HTTP only to local addresses\"). Release builds trust the platform's certificate store; there is no certificate pinning.",
       "**Session**: `supabase_flutter` keeps the anonymous session (access and refresh token) in the app's shared preferences, its default storage; the client is told not to read sessions from links \")*.",
       "**Backups**: the app sets no Android backup rules, so Android's default auto backup applies to its shared preferences and support directory.",
-      "**Outbound network**: the Supabase project (Auth, Data API, RPCs) through `supabase_flutter`; the Engine (`/v1/live/…`, `/v1/live/stream`, `/v1/public/…`) through `package:http`; the map style and the hosts it names, through MapLibre; Firebase (installations and messaging) on Android; Cloudflare Turnstile inside the captcha web view when the build has a site key; nothing else: no analytics, no crash reporting, no advertising identifier. Search: `grep -rn 'http.Client\\|_client.get\\|_client.send\\|WebSocket' lib` — the Engine and area clients only; `grep -rn 'analytics\\|crashlytics\\|sentry' lib pubspec.yaml` — 0 hits.",
+      "**Outbound network**: the Supabase project (Auth, Data API, RPCs) through `supabase_flutter`; the Engine (`/v1/live/…`, `/v1/live/stream`, `/v1/public/…`) through `package:http`; the map style and the hosts it names, through MapLibre; Firebase (installations and messaging) on Android; Cloudflare Turnstile inside the captcha web view when the build has a site key; on Android, Google's bundled ML Kit barcode model inside `mobile_scanner`, which Google documents as sending usage metrics; nothing else: no analytics, no crash reporting, no advertising identifier. Search: `grep -rn 'http.Client\\|_client.get\\|_client.send\\|WebSocket' lib` — the Engine and area clients only; `grep -rn 'analytics\\|crashlytics\\|sentry' lib pubspec.yaml` — 0 hits.",
+      "**On the phone**: shared preferences hold the settings, the push opt-in, the last catalog and trips (as JSON) and the session; the support directory holds the area files and their catalogue. MapLibre keeps its own tile cache, which the app neither configures nor clears, so tiles of the areas viewed (also around a followed stop) stay on the phone.",
       "**Logs**: the app writes error messages with `debugPrint`, which also prints in release builds to the system log; it does not log tokens, codes, links or positions on purpose. Search: `grep -rn 'debugPrint(' lib` — 39 calls, each a fixed text with an exception message.",
       "**Child processes, background jobs**: none; no background fetch, no background location, no work manager."
     ],
@@ -483,7 +483,7 @@
       "severity_tier": "security",
       "conditions": "the app reads the phone's position only after the rider taps \"use my position\" on \"Stops near you\" and reads one sentence why, only while the app is open, one fix at a time, and uses it on the phone to sort stops; it sends the position to no server, and no request for area files carries a position, a search text or a token. Alerts are computed on the server without the position. The Android manife",
       "provenance": "documented",
-      "source": "README introduction: \"the position is never sent\"; lib/src/platform/device_position.dart header: \"The position is used on the phone and never sent; nothing runs in the background.\"; lib/src/area/area_service.dart header"
+      "source": "README introduction: \"the position is never sent\"; lib/src/platform/device_position.dart header: \"The position is used on the phone and never sent; nothing runs in the background.\"; lib/src/area/area_service.dart header; lib/src/ui/find/nearby_screen.dart comment: \"The camera does not move to the rider: the tiles it loads would tell the tile host roughly where they are.\""
     },
     {
       "property": "P-NO-PERSONAL-DATA-ASKED",
@@ -497,7 +497,7 @@
       "property": "P-LINKS-STRICT",
       "violation_symptom": "x-link-handling",
       "severity_tier": "security",
-      "conditions": "the app acts only on https links to buspilot.org (and www.buspilot.org; for invite links also app.buspilot.org) with the known paths, on bare invite codes of the known alphabet and length, and on public codes of exactly seven Crockford base32 characters; anything else (another host or scheme, a port, a malformed escape, a public link with a fragment) is ignored without a request. The install refer",
+      "conditions": "the app acts only on https links to buspilot.org (and www.buspilot.org; for invite links also app.buspilot.org) with the known paths, on bare invite codes of the known alphabet and length, and on public codes of exactly seven Crockford base32 characters; anything else (another host or scheme, a malformed escape; for public links also a port other than 443 or a fragment) is ignored without a reques",
       "provenance": "documented",
       "source": "lib/src/data/invite_link.dart comment: \"Returns null for anything else (other URLs, empty text)\"; lib/src/data/public_link.dart comment on publicLinkFrom: \"or null for anything else (an invite link, another site, a malformed code)\""
     },
@@ -505,7 +505,7 @@
       "property": "P-INVITE-NEEDS-CONFIRM",
       "violation_symptom": "x-unauthorized-membership",
       "severity_tier": "security",
-      "conditions": "an invite link or QR code only fills in the join screen; the rider joins by tapping Join, so opening a link never joins an operator by itself",
+      "conditions": "an opened invite link, an invite code in the Play referrer path or a QR code scanned from home only fills in the join screen; the rider joins by tapping Join, so opening a link never joins an operator by itself. A QR code scanned with the join screen's own scan button is redeemed at once, because the rider started the join there; any scanned text of 4 to 41 letters and digits counts as an invite c",
       "provenance": "documented",
       "source": "lib/src/ui/join_screen.dart comment: \"Shown for the user to confirm with Join: a link alone never joins an operator.\""
     },
@@ -545,7 +545,7 @@
       "property": "P-PUSH-CLOSED-SET",
       "violation_symptom": "x-link-handling",
       "severity_tier": "security",
-      "conditions": "a push message is read only when its v is 1 and its type and kind are known; it can only open a screen of the app (a route, a trip, a stop, the news) by ID, never a URL or another app; the title and body are shown as text",
+      "conditions": "a push message is read only when its v is 1 and its type and kind are known; it can only open a screen of the app (a route, a trip, a stop, the news) by ID, never a URL or another app; the title and body are shown as text. In the background Android itself shows a message's notification title and body, whatever its v; the closed set governs what the app does with it",
       "provenance": "documented",
       "source": "lib/src/push/push_alert.dart comment: \"Returns null for anything the app does not know\"; README \"Push\""
     },
@@ -569,7 +569,7 @@
       "property": "P-CAPTCHA-PAGE-ONLY",
       "violation_symptom": "x-script-injection",
       "severity_tier": "security",
-      "conditions": "the captcha web view loads only the app's own Turnstile page (as https://buspilot.org/), about:, data: and frames from challenges.cloudflare.com; any other main-frame http or https navigation opens in the browser, everything else is refused",
+      "conditions": "the captcha web view loads only the app's own Turnstile page (as https://buspilot.org/), about:, data: and pages and frames on the host challenges.cloudflare.com; any other main-frame http or https navigation opens in the browser, everything else is refused",
       "provenance": "documented",
       "source": "lib/src/ui/captcha_view.dart comment: \"Only the captcha page and Cloudflare's challenge frames load here; links in the widget (privacy, terms) open in the browser.\""
     },
@@ -608,35 +608,35 @@
     },
     {
       "property": "D-DEVICE-DATA",
-      "reason": "protection of the phone's data from whoever holds the unlocked phone, its app data or its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, and the settings are stored unencrypted in the app's shared preferences; the app sets no backup rules, so Android's auto backup may copy them to the rider's backup and restore them on another phone. i",
+      "reason": "protection of the phone's data from whoever holds the unlocked phone, its app data or its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, and the settings are stored unencrypted in the app's shared preferences, and MapLibre's tile cache keeps the tiles of areas viewed; the app sets no backup rules, so Android's auto backup may copy them",
       "false_friend": false,
       "provenance": "inferred",
       "source": "open question Q5"
     },
     {
       "property": "D-PUBLIC-LINK-ADDS",
-      "reason": "a confirmation before a public link adds a route: opening a public stop or route link, scanning one, or installing from a Play link that carries one adds the public route (for a stop, the first few public routes serving it) to the device without asking; the routes are listed in settings and can be removed there. links; only routes the server resolves as public (server P-PUBLIC-ONLY-BY-VISIBILITY).",
+      "reason": "a confirmation before a public link adds a route: opening a public stop or route link, scanning one, or installing from a Play link that carries one adds the public route (for a stop, the first few public routes serving it) to the device without asking; on the first start such a link also skips the language screen and creates the anonymous account and its device row; the routes are listed in setti",
       "false_friend": false,
       "provenance": "documented",
       "source": "README \"Public stop and route links\": \"adds the route, or every public route serving the stop, without an invite code\""
     },
     {
       "property": "D-PUSH-VIA-PLATFORMS",
-      "reason": "keeping push from Google and Apple: the Firebase Installation ID, the route and stop names, times and IDs pass through FCM (and APNs, once iOS has push). follows-push; server D-PUSH-VIA-PLATFORMS. Basis: stated",
+      "reason": "keeping push from Google and Apple: the route and stop names, times and IDs pass through FCM (and APNs, once iOS has push); the Firebase Installation ID identifies the app instance to Google. follows-push; server D-PUSH-VIA-PLATFORMS. Basis: the message text is stated; the installation ID is an open question",
       "false_friend": false,
-      "provenance": "documented",
-      "source": "server model D-PUSH-VIA-PLATFORMS; README \"Push\""
+      "provenance": "inferred",
+      "source": "open question Q9"
     },
     {
       "property": "D-MAP-REQUESTS",
-      "reason": "keeping the map hosts from learning where riders look: loading a map sends the phone's address, the map area and the language and theme to the style host and the tile hosts the style names. render; the style host is the Buspilot website, which chooses the tile hosts. Basis: absence of a statement",
+      "reason": "keeping the map hosts from learning where riders look: loading a map sends the phone's address, the map area and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with the phone's address each time it is opened. render;",
       "false_friend": false,
       "provenance": "inferred",
       "source": "open question Q11"
     },
     {
       "property": "D-IDS-IN-URLS",
-      "reason": "secrecy of the IDs in request URLs: the topic stream's query lists the route, trip and operator IDs on screen and followed; public requests carry public codes and area IDs; platform logs in front of the Engine may keep them. catalog-live, links, areas-nearby; route and trip IDs, not stops; server P-LOGS-NO-POSITIONS and R-PLATFORM-LOGS. Basis: absence of a statement",
+      "reason": "secrecy of the IDs in request URLs: the topic stream's query lists the route, trip and operator IDs on screen and followed, and the catalog versions request lists operator IDs; public requests carry public codes, area IDs and imported route refs; platform logs in front of the Engine may keep them. catalog-live, links, areas-nearby; route and trip IDs, not stops; server P-LOGS-NO-POSITIONS covers r",
       "false_friend": false,
       "provenance": "inferred",
       "source": "open question Q12"
@@ -749,72 +749,72 @@
     {
       "claim": "Q1: Is the app a client whose access decisions are all the server's, so this model covers only what the app does on the phone and what it sends where?",
       "field": "description",
-      "proposed": "yes. The app holds no key beyond the publishable key and its own anonymous session; who may read a route, follow a stop or join an operator is decided by the server's row-level security and RPCs, and a report found through the app that the server should refuse is triaged against the server model. The roles are the rider, the member, the link or QR author, operator staff, the operator of the deployment and the platforms. Matrix rows marked N/A here (numbers, topology, callbacks, concurrency outside the named cases) are N/A for that reason."
+      "proposed": "yes. The app holds no key beyond the publishable key and its own anonymous session; who may read a route, follow a stop or join an operator is decided by the server's row-level security and RPCs, and a report found through the app that the server should refuse is triaged against the server model. The roles are the rider, the member, the link or QR author, operator staff, the operator of the deployment and the platforms. Matrix rows marked N/A here (numbers, topology, callbacks, concurrency outside the named cases) and the code-only details tagged Q1 (an unknown RPC status shown as \"not checked\") are ratified by the same yes."
     },
     {
-      "claim": "Q2: Is the Android app built from `main` with the release script and installed from Play the one supported deployment, with iOS builds for development only until an App Store release?",
+      "claim": "Q2: Is the Android app from Play, built from `main` with the release script, the one supported deployment?",
       "field": "description",
-      "proposed": "yes. Release builds use an `https` Supabase URL with the publishable key, an `https` Engine URL and the Turnstile site key when the project needs one; a secret key, a map style override and debug builds are unsupported for riders. A build without `ENGINE_URL` is supported (no live API, no area files)."
+      "proposed": "yes. iOS builds are for development until an App Store release. Release builds use an `https` Supabase URL with the publishable key, an `https` Engine URL and the Turnstile site key when the project needs one; a secret key, a map style override and debug builds are unsupported for riders. A build without `ENGINE_URL` is supported (no live API, no area files)."
     },
     {
-      "claim": "Q3: Is the outbound list complete: Supabase, the Engine, the map style and tile hosts, Firebase on Android, Cloudflare Turnstile in the captcha, and other apps through links, with no analytics, crash reporting, advertising ID or background jobs?",
+      "claim": "Q3: Is the outbound list in §1.5 complete?",
       "field": "environment",
-      "proposed": "yes, and adding any of them is a §1.16 trigger."
+      "proposed": "yes: Supabase, the Engine, the map style and tile hosts, Firebase on Android, Cloudflare Turnstile in the captcha (the app's only web view), Google's bundled ML Kit model inside the QR scanner (which Google documents as sending usage metrics), and other apps through links and the feedback mail (with the app and OS version). No analytics, crash reporting, advertising ID or background jobs. Adding any is a §1.16 trigger."
     },
     {
-      "claim": "Q4: Is the triage policy `strict`, with reports through GitHub's private vulnerability reporting and a `SECURITY.md` added once the waves are answered?",
+      "claim": "Q4: Is the triage policy `strict`?",
       "field": "§1.1",
-      "proposed": "yes, as for the server and Office."
+      "proposed": "yes, as for the server and Office; reports go through GitHub's private vulnerability reporting (enabled), and `SECURITY.md` is added once the waves are answered. No tag waits on this; a \"no\" changes §1.1 and §1.17."
     },
     {
-      "claim": "Q5: Is whoever holds the unlocked phone, its app data or its backup out of scope, with the unencrypted session and cache, and Android's default auto backup (the app sets no backup rules), stated as a limit?",
+      "claim": "Q5: Is whoever holds the unlocked phone, its app data or its backup out of scope, with what the phone keeps stated as a limit?",
       "field": "out_of_scope",
-      "proposed": "yes, `D-DEVICE-DATA` as a stated limit, security-critical. Other apps on the phone are kept out by the platform's sandbox and can only send links. Whether to exclude the session and cache from backups is a candidate issue, not model content."
+      "proposed": "yes, `D-DEVICE-DATA`, security-critical. The phone keeps unencrypted: the session (access and refresh token) in shared preferences, the cached catalog with memberships and follows, the area files, and MapLibre's tile cache (tiles of areas viewed, also around a followed stop), which \"Delete my data\" does not clear. The app sets no backup rules, so Android's auto backup may copy all of it; the `FileAreaCache` comment (\"not backed up as user data\") does not match Android's default. Other apps are kept out by the platform's sandbox and can only send links. Excluding these from backups and clearing the tile cache are candidate issues, not model content."
     },
     {
-      "claim": "Q6: Is it by design that a public link, QR code or Play referrer adds public routes without asking, since they are public and removable in settings?",
+      "claim": "Q6: Is it by design that a public link, QR code or Play referrer adds public routes without asking?",
       "field": "properties_provided",
-      "proposed": "yes, correctness-only (`D-PUBLIC-LINK-ADDS`); an invite link never joins without the rider's tap (`P-INVITE-NEEDS-CONFIRM`, security-critical)."
+      "proposed": "yes, correctness-only (`D-PUBLIC-LINK-ADDS`): the routes are public and removable in settings; on a first start such a link also skips the language screen and creates the anonymous account. An opened invite link never joins without the rider's tap (`P-INVITE-NEEDS-CONFIRM`, security-critical); a QR code scanned with the join screen's own scan button joins at once, which is accepted because the rider started the join there."
     },
     {
-      "claim": "Q7: Is \"operator text is shown as plain text, never as HTML or Markdown, and links in posts are not clickable\" a property, correctness-only because Flutter text widgets cannot run markup?",
+      "claim": "Q7: Is \"operator text is shown as plain text, never as HTML or Markdown, and links in posts are not clickable\" a correctness-only property?",
       "field": "properties_provided",
-      "proposed": "yes, correctness-only; rendering posts as Markdown would be a §1.16 trigger. The branding host check stays security-critical, because an image from an operator's own host would tell it riders' addresses and when they open the app."
+      "proposed": "yes, because Flutter text widgets cannot run markup; rendering posts as Markdown would be a §1.16 trigger. The branding host check stays security-critical, because an image from an operator's own host would tell it riders' addresses and when they open the app."
     },
     {
-      "claim": "Q8: Is the Engine trusted for the content of live data and area files, with no size limit beyond timeouts, stated as a correctness-only limit?",
+      "claim": "Q8: Is the Engine trusted for the content of live data and area files, with no size limit beyond timeouts, as a stated limit?",
       "field": "entry_points",
-      "proposed": "yes (`D-ENGINE-CONTENT`): the Engine is a trusted collaborator in the server model; an area catalogue that names an absolute URL on another host would be fetched from it, which only the Engine can cause."
+      "proposed": "yes, correctness-only (`D-ENGINE-CONTENT`): the Engine is a trusted collaborator in the server model; an absolute URL on another host in the area catalogue would be fetched, which only the Engine can cause."
     },
     {
-      "claim": "Q9: Is the Firebase Installation ID in `device.push_token`, and the push text passing through Google (and Apple later), a stated limit as in the server model?",
-      "field": "properties_not_provided",
+      "claim": "Q9: Is the Firebase Installation ID, which identifies the app instance to Google, a stated limit together with the push text that passes through Google (and Apple later)?",
+      "field": "entry_points",
       "proposed": "yes (`D-PUSH-VIA-PLATFORMS`, correctness-only); the app never registers before the rider agreed (`P-PUSH-OPT-IN`)."
     },
     {
-      "claim": "Q10: Is trusting the phone's certificate authorities without pinning a stated limit, with the network attacker in scope only up to TLS?",
+      "claim": "Q10: Is trusting the phone's certificate authorities without pinning a stated limit?",
       "field": "environment",
-      "proposed": "yes (`D-NO-PINNING`, security-critical, stated): pinning would break when the hosting changes; a CA the phone trusts that issues a false certificate is out of scope."
+      "proposed": "yes (`D-NO-PINNING`, security-critical, stated): pinning would break when the hosting changes; the network attacker is in scope only up to TLS, and a CA the phone trusts that issues a false certificate is out of scope."
     },
     {
-      "claim": "Q11: Is what the map style and tile hosts learn (the phone's address, the map area, language and theme) a stated limit, as in the Office model?",
+      "claim": "Q11: Is what the map hosts learn a stated limit, including the tiles around a followed stop each time its alert settings screen is opened?",
       "field": "properties_not_provided",
-      "proposed": "yes (`D-MAP-REQUESTS`, correctness-only); the website chooses the tile hosts (`R-STYLE-HOSTS`)."
+      "proposed": "yes (`D-MAP-REQUESTS`). The tile host gets the phone's address with the tiles around the followed stop at zoom 15.5, which hints at where a family lives; the website chooses the tile hosts (`R-STYLE-HOSTS`). Proposed tier: correctness-only, as for Office, because the host is chosen by the Buspilot team. If you see the followed-stop map as part of the core promise, say \"security-critical\" instead, and a candidate issue (no map there, or a coarser zoom) follows."
     },
     {
-      "claim": "Q12: Are the route, trip and operator IDs in the topic stream's query, and public codes in public request paths, acceptable in URLs?",
+      "claim": "Q12: Are the route, trip and operator IDs in the topic stream's query, and public codes and refs in public request paths, acceptable in URLs?",
       "field": "properties_not_provided",
-      "proposed": "yes (`D-IDS-IN-URLS`, correctness-only): they name routes and trips, not stops, the access token stays in the header, and the Engine logs no request paths (server `P-LOGS-NO-POSITIONS`); platform logs follow server `R-PLATFORM-LOGS`."
+      "proposed": "yes (`D-IDS-IN-URLS`, correctness-only): they name routes and trips, not stops, and the access token stays in the header. Server `P-LOGS-NO-POSITIONS` says the Engine logs no request paths but says nothing about query strings; platform logs follow server `R-PLATFORM-LOGS`."
     },
     {
-      "claim": "Q13: Are error messages in the system log of release builds acceptable, with \"the app never logs a token, code, link or position\" as the rule?",
+      "claim": "Q13: Is \"the app never logs a token, code, link or position\" the rule for its system log?",
       "field": "environment",
-      "proposed": "yes (`D-SYSTEM-LOG`, correctness-only, and the \"never in a log\" half of `P-TOKEN-ONLY-IN-HEADER`)."
+      "proposed": "yes, and error messages in the system log of release builds are acceptable (`D-SYSTEM-LOG`, correctness-only; the \"never in a log\" half of `P-TOKEN-ONLY-IN-HEADER`)."
     },
     {
-      "claim": "Q14: Is the release path (no branch protection on `main`, one person builds and uploads from their own machine, Google keeps the app signing key) a stated limit?",
+      "claim": "Q14: Is the release path a stated limit?",
       "field": "entry_points",
-      "proposed": "yes (`D-RELEASE-BY-ONE`, security-critical, stated). The check runs on pull requests with a read-only token and no secrets; Dependabot security updates are on. Matrix rows marked N/A for `release` are N/A because the release path has no runtime input."
+      "proposed": "yes (`D-RELEASE-BY-ONE`, security-critical): no branch protection on `main`, one person builds and uploads from their own machine, Google keeps the app signing key, packages come from pub.dev per `pubspec.lock`. The check runs on pull requests with a read-only token and no secrets; Dependabot security updates are on. Matrix rows marked N/A for `release` are N/A because the release path has no runtime input."
     }
   ]
 }
