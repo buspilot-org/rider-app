@@ -187,6 +187,22 @@ After the answers, the backtest cases in the changed areas (4, 5, 9–13, 16)
 were routed again: same dispositions, and the seven that escalated in the
 draft now close on **maintainer** claims.
 
+## Second review (after the waves)
+
+A fresh read-only subagent checked the applied waves: every promoted tag
+against its question's proposed answer, the header figures against the
+backtest table, `SECURITY.md` against the model and the code, these notes,
+the public-repository text rules and the validator. Nothing blocking. Fixed:
+one property still called "never in a log" the code's behaviour rather than
+the rule (Q13); `SECURITY.md` said "Delete my data" clears all of the app's
+data (it does not clear the tile cache, #162) and pointed server reports to
+another repository without saying "privately"; `D-DEVICE-DATA` now names the
+area files and the `areas-nearby` family and cites the `LocalStore` header;
+the §1.18 note no longer carries a tag of its own, so the confidence count
+is the 69 promoted claims; the status names the PR. The JSON's confidence
+has only documented and inferred, because the plugin's schema folds
+**maintainer** into **documented** (§1.19).
+
 ## Candidate issues (kept out of the model)
 
 The model describes the app as it is at `0c7bec1`. These came up while
