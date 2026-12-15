@@ -11,6 +11,7 @@ import 'calendar_screen.dart';
 import 'find/find_widgets.dart';
 import 'find/stop_departures_screen.dart';
 import 'follow_text.dart';
+import 'foreground_ticker.dart';
 import 'join_screen.dart';
 import 'live_trip_screen.dart';
 import 'news_screen.dart';
@@ -25,26 +26,49 @@ import 'widgets.dart';
 /// Refreshes the live state every [interval] while the screen is shown and
 /// the app is in the foreground ([AppState.poll]): from the engine, except
 /// for routes and trips whose stream delivers; the catalog only when it is
-/// old (rider-app#140).
+/// old (rider-app#140). The timer stops while the screen is covered or the
+/// app is in the background (rider-app#143); back on top, the screen
+/// refreshes at once if a refresh was missed.
 mixin Polling<T extends StatefulWidget> on State<T> {
-  Timer? _timer;
+  late final ForegroundTicker _ticker;
   Duration get interval => const Duration(seconds: 30);
+
+  /// The screen is on top (not covered by another one).
+  bool _onTop = true;
+
+  /// The screen was covered by another one (true) or is on top again.
+  void coveredChanged(bool covered) {}
 
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(interval, (_) {
-      final lifecycle = WidgetsBinding.instance.lifecycleState;
-      final isTop = ModalRoute.of(context)?.isCurrent ?? true;
-      if (mounted && isTop && (lifecycle == null || lifecycle == AppLifecycleState.resumed)) {
-        AppScope.read(context).poll();
-      }
-    });
+    _ticker = ForegroundTicker(
+      interval: interval,
+      clock: AppScope.read(context).clock,
+      // The app refreshes by itself when it returns (AppState.resumed).
+      catchUpOnResume: false,
+      onTick: () {
+        final lifecycle = WidgetsBinding.instance.lifecycleState;
+        if (mounted && (lifecycle == null || lifecycle == AppLifecycleState.resumed)) {
+          AppScope.read(context).poll();
+        }
+      },
+    )..start();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final onTop = ModalRoute.of(context)?.isCurrent ?? true;
+    if (onTop == _onTop) return;
+    _onTop = onTop;
+    _ticker.current = onTop;
+    coveredChanged(!onTop);
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _ticker.dispose();
     super.dispose();
   }
 }

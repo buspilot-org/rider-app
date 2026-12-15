@@ -126,6 +126,9 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   }
 
   @override
+  void coveredChanged(bool covered) => _watch.covered(covered);
+
+  @override
   void dispose() {
     _watch.cancel();
     super.dispose();
