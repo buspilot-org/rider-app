@@ -1,11 +1,11 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-rider-app
-prose_version: threat-model.md@sha256:de05022cb29c80148d2e4eda551c755bdee08a675dfae98ac92c05260646d3fc
+prose_version: threat-model.md@sha256:c0728414894c5b9408ba8b52727a2ab1b29ee4d4cd7370beab1a1b561f7dece7
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 130
+  documented: 133
   maintainer: 69
   inferred: 0
   assumption: 0
@@ -1070,8 +1070,9 @@ adversaries:
 - name: holder-of-the-unlocked-phone-or-its-backup
   scope: out
   capabilities:
-  - open the app, read its storage, restore a backup
-  excluded_capabilities: []
+  - open the app, read its storage, restore an iOS backup
+  excluded_capabilities:
+  - an Android backup or transfer of the app's data (P-NO-BACKUP)
   goals: []
   provenance:
     kind: maintainer
@@ -1232,6 +1233,18 @@ dependencies:
   provenance:
     kind: documented
     source: README "Release (Android)"; "After installing from the web page"
+- name: Android backup and device-to-device transfer (Google's and the manufacturers')
+  relied_on_for: honouring android:allowBackup and android:dataExtractionRules
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: 'android/app/src/main/res/xml/data_extraction_rules.xml header: "This relies on Android and the phone maker''s
+      transfer tool honouring these settings."'
 - name: pub.dev and the Flutter tool
   relied_on_for: serving the packages pubspec.lock names
   relied_on_properties: []
@@ -1499,6 +1512,24 @@ properties_claimed:
   provenance:
     kind: maintainer
     date: 2026-12
+- id: P-NO-BACKUP
+  kind: confidentiality
+  components:
+  - areas-nearby
+  - catalog-live
+  - identity
+  - render
+  tier: security-critical
+  conditions: 'on Android, no data of the app goes into a cloud backup or a device-to-device transfer: the manifest sets android:allowBackup="false"
+    (cloud backup on every version, transfer up to Android 11), android:dataExtractionRules that exclude every storage domain
+    from both (from Android 12 on, where some phones transfer an app''s data despite allowBackup), and android:fullBackupContent
+    that excludes every '
+  violation_symptoms:
+  - x-data-retained
+  provenance:
+    kind: documented
+    source: 'android/app/src/main/AndroidManifest.xml comment on the application element: "No backups and no device-to-device
+      transfer of the app''s data"; android/app/src/main/res/xml/data_extraction_rules.xml and backup_rules.xml headers'
 - id: P-DELETE-MY-DATA
   kind: confidentiality
   components:
@@ -1547,10 +1578,10 @@ properties_disclaimed:
   - identity
   - catalog-live
   - areas-nearby
-  conditions: 'protection of the phone''s data from whoever holds the unlocked phone, its app data or its backup: the session
-    (access and refresh token), the cached catalog with the device''s memberships and follows, and the settings are stored
-    unencrypted in the app''s shared preferences, the area files lie in the app''s support directory, and MapLibre''s tile
-    cache keeps the tiles of areas viewed; the app sets no b'
+  conditions: 'protection of the phone''s data from whoever holds the unlocked phone or its app data, and on iOS its backup:
+    the session (access and refresh token), the cached catalog with the device''s memberships and follows, and the settings
+    are stored unencrypted in the app''s shared preferences, the area files lie in the app''s support directory, and MapLibre''s
+    tile cache keeps the tiles of areas viewed; iOS ba'
   tier: security-critical
   false_friend: false
   provenance:

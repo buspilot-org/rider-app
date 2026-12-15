@@ -67,7 +67,7 @@
   with **Push:** under "Code layout").
 - **Glossary**: a short plain-language glossary is at the end of this
   document (Appendix A).
-- **Confidence**: 130 documented / 69 maintainer / 0 inferred / 0 assumption.
+- **Confidence**: 133 documented / 69 maintainer / 0 inferred / 0 assumption.
   Counted as the plugin's validator counts, over §1.2 to §1.19: one count per
   parenthesised tag, by its first kind; the tags in this header and its
   legend are not counted.
