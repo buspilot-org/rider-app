@@ -35,6 +35,9 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
   }
 
   @override
+  void coveredChanged(bool covered) => _watch.covered(covered);
+
+  @override
   void dispose() {
     _watch.cancel();
     super.dispose();

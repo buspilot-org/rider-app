@@ -13,6 +13,7 @@ import '../data/line_geometry.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'bus_marker.dart';
+import 'foreground_ticker.dart';
 import 'stop_timeline.dart' show isLoopRoute;
 import 'theme.dart';
 import 'widgets.dart';
@@ -57,8 +58,13 @@ class RouteMap extends StatefulWidget {
   final int? delayMinutes;
 
   /// The bus comes from the engine's live state ([vehicle]); else the map
-  /// polls Supabase for it (fallback when the engine is not reachable).
+  /// polls Supabase for it every [vehiclePoll] (fallback when the engine is
+  /// not reachable).
   final bool engineLive;
+
+  /// How often the map asks Supabase for the bus without the engine's live
+  /// state (and redraws an engine position that may have gone stale).
+  static const vehiclePoll = Duration(seconds: 30);
 
   /// The bus from the engine: null when not shown (no signal, off route,
   /// not active, not map level).
@@ -286,7 +292,9 @@ class _RouteMapState extends State<RouteMap> {
   /// The trip [_vehicle] belongs to.
   String? _vehicleTrip;
   bool _styleLoaded = false;
-  Timer? _timer;
+  /// Asks for the bus every [vehiclePoll] while the map is on screen and
+  /// the app in the foreground (rider-app#143).
+  late final ForegroundTicker _ticker;
   bool _failed = false;
 
   /// Painted bus markers already added to the current style.
@@ -306,12 +314,13 @@ class _RouteMapState extends State<RouteMap> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _loadVehicle());
+    _ticker = ForegroundTicker(interval: RouteMap.vehiclePoll, clock: AppScope.read(context).clock, onTick: _loadVehicle)..start();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _ticker.current = ModalRoute.of(context)?.isCurrent ?? true;
     final state = AppScope.of(context);
     final brightness = Theme.of(context).brightness;
     final dark = state.maps.isDark(brightness);
@@ -370,7 +379,7 @@ class _RouteMapState extends State<RouteMap> {
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _ticker.dispose();
     super.dispose();
   }
 

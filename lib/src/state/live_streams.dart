@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
@@ -57,7 +58,7 @@ class LiveStreams {
   TopicFeed? get feed => _feed;
 
   /// Open watches (screens), one entry each, the newest last.
-  final List<LiveTarget> _screens = [];
+  final List<_Screen> _screens = [];
 
   /// The device's routes and trips besides the screens, by priority.
   List<LiveTarget> _followed = const [];
@@ -124,19 +125,46 @@ class LiveStreams {
 
   /// Streams [target] while the returned watch is open (a route or trip
   /// screen): it goes first on the stream. Nothing without an engine.
+  ///
+  /// A screen another screen covers says so ([LiveWatch.covered]); after
+  /// [coverGrace] its target leaves the stream (rider-app#143), unless the
+  /// device's routes and trips carry it anyway. Back on top it is streamed
+  /// again at once.
   LiveWatch watch(LiveTarget target) {
     if (engine == null) return LiveWatch._(() {});
-    _screens.add(target);
+    final entry = _Screen(target);
+    _screens.add(entry);
     _replan();
-    var open = true;
-    return LiveWatch._(() {
-      if (!open) return;
-      open = false;
-      final i = _screens.lastIndexOf(target);
-      if (i >= 0) _screens.removeAt(i);
-      _replan();
-    });
+    return LiveWatch._(
+      () {
+        if (!_screens.remove(entry)) return;
+        entry.timer?.cancel();
+        _replan();
+      },
+      onCovered: (covered) {
+        if (!_screens.contains(entry)) return;
+        if (!covered) {
+          entry.timer?.cancel();
+          entry.timer = null;
+          if (entry.hidden) {
+            entry.hidden = false;
+            _replan();
+          }
+          return;
+        }
+        if (entry.hidden || entry.timer != null) return;
+        entry.timer = Timer(coverGrace, () {
+          entry.timer = null;
+          entry.hidden = true;
+          _replan();
+        });
+      },
+    );
   }
+
+  /// How long a covered screen keeps its topic: going one screen deeper and
+  /// back again does not open a new stream twice.
+  static const coverGrace = Duration(minutes: 1);
 
   /// The device's routes, trips and operators changed (after a refresh).
   void update(Catalog catalog, List<TripInstance> instances) {
@@ -185,7 +213,11 @@ class LiveStreams {
 
   void _replan() {
     final plan = planTopics(
-      targets: [..._screens.reversed, ..._followed],
+      targets: [
+        for (final s in _screens.reversed)
+          if (!s.hidden) s.target,
+        ..._followed,
+      ],
       operators: _operators,
       skip: _gone,
     );
@@ -230,6 +262,9 @@ class LiveStreams {
     _open = false;
     _feed?.pause();
     _feed?.setTopics(const []);
+    for (final s in _screens) {
+      s.timer?.cancel();
+    }
     _screens.clear();
     _followed = const [];
     _operators = const [];
@@ -468,12 +503,29 @@ class EngineRound {
 
 /// An open Live API stream (`AppState.watch`); [cancel] closes it.
 class LiveWatch {
-  LiveWatch._(this._cancel);
+  LiveWatch._(this._cancel, {this._onCovered});
 
   /// Watches nothing (an imported route has no live data).
-  LiveWatch.none() : _cancel = _noop;
+  LiveWatch.none() : _cancel = _noop, _onCovered = null;
   static void _noop() {}
 
   final void Function() _cancel;
+  final void Function(bool covered)? _onCovered;
   void cancel() => _cancel();
+
+  /// The screen is covered by another one (true) or on top again (false).
+  void covered(bool covered) => _onCovered?.call(covered);
+}
+
+/// A screen's watch: its target, and whether it is left out while covered.
+class _Screen {
+  _Screen(this.target);
+
+  final LiveTarget target;
+
+  /// Covered for longer than [LiveStreams.coverGrace].
+  bool hidden = false;
+
+  /// Runs while the screen is covered, until it is hidden.
+  Timer? timer;
 }
