@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nothing of this app goes into a cloud backup or a device-to-device
+     transfer (rider-app#161). The app's data is the anonymous session
+     (access and refresh token), the cached catalog with this device's
+     memberships and follows, the area timetable files and MapLibre's tile
+     cache; a session restored on another phone would act as this device.
+     A new phone starts at the language screen with a new anonymous ID.
+
+     android:allowBackup="false" turns off cloud backup on every version and
+     device-to-device transfer up to Android 11. From Android 12 on, the
+     transfer follows these rules instead, so every domain is excluded here,
+     for the cloud backup as well. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="."/>
+        <exclude domain="file" path="."/>
+        <exclude domain="database" path="."/>
+        <exclude domain="sharedpref" path="."/>
+        <exclude domain="external" path="."/>
+        <exclude domain="device_root" path="."/>
+        <exclude domain="device_file" path="."/>
+        <exclude domain="device_database" path="."/>
+        <exclude domain="device_sharedpref" path="."/>
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="."/>
+        <exclude domain="file" path="."/>
+        <exclude domain="database" path="."/>
+        <exclude domain="sharedpref" path="."/>
+        <exclude domain="external" path="."/>
+        <exclude domain="device_root" path="."/>
+        <exclude domain="device_file" path="."/>
+        <exclude domain="device_database" path="."/>
+        <exclude domain="device_sharedpref" path="."/>
+    </device-transfer>
+</data-extraction-rules>

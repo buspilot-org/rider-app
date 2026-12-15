@@ -8,10 +8,18 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove"/>
+    <!-- No backups and no device-to-device transfer of the app's data
+         (rider-app#161): the session, the cached catalog with the follows,
+         the area files and the tile cache stay on this phone. allowBackup
+         covers cloud backup, and the transfer up to Android 11; the rules
+         cover the transfer from Android 12 on. See
+         res/xml/data_extraction_rules.xml. -->
     <application
         android:label="Buspilot"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"
