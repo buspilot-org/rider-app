@@ -28,12 +28,13 @@ release it must do (§1.13).
   operator without the rider's tap; no link can sign the app into another
   account; the access token is sent only in a request header; push is used
   only after the rider agreed; operator images load only from the
-  deployment's own host; "Delete my data" deletes the device on the server,
-  signs the phone out and clears the app's store, the area files and the
-  map tile cache.
+  deployment's own host; on Android the app's data is left out of backups
+  and of transfers to a new phone; "Delete my data" deletes the device on
+  the server, signs the phone out and clears the app's store, the area
+  files and the map tile cache.
 - A report about a limit listed in §1.12 (for example, what the map hosts
-  learn, or the app's data on an unlocked phone or in its backup) is a known
-  limit, and we close it citing the model.
+  learn, or the app's data on an unlocked phone or in an iOS backup) is a
+  known limit, and we close it citing the model.
 - Who may read or change which data is decided by the server. Report
   problems with the server, the Engine or push sending privately in
   buspilot-org/server (its **Security** tab), and problems with Office, the
