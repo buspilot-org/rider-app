@@ -3,18 +3,26 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/models.dart';
+import 'state_cache.dart';
+
+export 'state_cache.dart' show CachedState, CacheFile, MemoryCacheFile;
 
 /// Small on-device store: settings and the last known state for offline use.
 /// Nothing here leaves the phone.
 class LocalStore {
-  LocalStore(this._prefs);
+  LocalStore(this._prefs, [CacheFile? cacheFile]) : _cache = StateCache(cacheFile ?? MemoryCacheFile());
 
   final SharedPreferencesWithCache _prefs;
+
+  /// The last catalog and trips, in their own file (rider-app#142).
+  final StateCache _cache;
 
   static const _language = 'language';
   static const _theme = 'theme';
   static const _onboarded = 'onboarded';
   static const _newsReadAt = 'news_read_at';
+  // Where builds before rider-app#142 kept the cache: read once, moved to
+  // the cache file and removed.
   static const _catalog = 'cache.catalog';
   static const _instances = 'cache.instances';
   static const _fetchedAt = 'cache.fetched_at';
@@ -47,11 +55,40 @@ class LocalStore {
     _updateNoticeClosedBuild,
   };
 
-  static Future<LocalStore> open() async => LocalStore(
-    await SharedPreferencesWithCache.create(
-      cacheOptions: const SharedPreferencesWithCacheOptions(allowList: keys),
-    ),
-  );
+  /// Opens the settings and reads the cache file ([cacheFile]: the app's
+  /// support folder).
+  static Future<LocalStore> open({CacheFile? cacheFile}) async {
+    final store = LocalStore(
+      await SharedPreferencesWithCache.create(cacheOptions: const SharedPreferencesWithCacheOptions(allowList: keys)),
+      cacheFile ?? FileCacheFile(),
+    );
+    await store._cache.load();
+    await store._moveOldCache();
+    return store;
+  }
+
+  /// A cache from an older build in SharedPreferences: taken if the file
+  /// has none (written with the next write), and removed in any case.
+  Future<void> _moveOldCache() async {
+    final c = _prefs.getString(_catalog);
+    final i = _prefs.getString(_instances);
+    final at = _time(_fetchedAt);
+    if (c == null && i == null && at == null) return;
+    if (_cache.state == null && c != null && i != null && at != null) {
+      try {
+        _cache.adopt((
+          catalog: (jsonDecode(c) as Map).cast<String, dynamic>(),
+          instances: [for (final e in jsonDecode(i) as List) (e as Map).cast<String, dynamic>()],
+          fetchedAt: at,
+        ));
+      } on FormatException {
+        // Unreadable: dropped.
+      }
+    }
+    await _prefs.remove(_catalog);
+    await _prefs.remove(_instances);
+    await _prefs.remove(_fetchedAt);
+  }
 
   /// "ja", "en", or null to follow the phone.
   String? get language => _prefs.getString(_language);
@@ -134,34 +171,24 @@ class LocalStore {
   }
 
   /// The last catalog and trip instances, with when they were fetched.
-  ({Json catalog, List<Json> instances, DateTime fetchedAt})? readCache() {
-    final c = _prefs.getString(_catalog);
-    final i = _prefs.getString(_instances);
-    final at = _time(_fetchedAt);
-    if (c == null || i == null || at == null) return null;
-    try {
-      return (
-        catalog: (jsonDecode(c) as Map).cast<String, dynamic>(),
-        instances: [
-          for (final e in jsonDecode(i) as List) (e as Map).cast<String, dynamic>(),
-        ],
-        fetchedAt: at,
-      );
-    } on FormatException {
-      return null;
-    }
-  }
+  CachedState? readCache() => _cache.state;
 
-  Future<void> writeCache(Json catalog, List<Json> instances, DateTime at) async {
-    await _prefs.setString(_catalog, jsonEncode(catalog));
-    await _prefs.setString(_instances, jsonEncode(instances));
-    await _prefs.setString(_fetchedAt, at.toUtc().toIso8601String());
-  }
+  bool get hasCache => _cache.state != null;
+
+  /// Keeps the new state; it reaches the file at most every few minutes,
+  /// and only when it changed ([StateCache]). [now]: the app's clock
+  /// (default [at]).
+  Future<void> writeCache(Json catalog, List<Json> instances, DateTime at, {DateTime? now}) =>
+      _cache.put(catalog, instances, at, now ?? at);
+
+  /// Writes a state not written yet (the app goes to the background).
+  Future<void> flushCache() => _cache.flush();
 
   /// Forgets everything (delete my data), except that the install referrer
   /// was read: the app must not open the stop it was installed for again.
   Future<void> clear() async {
     final referrerRead = installReferrerRead;
+    await _cache.clear();
     await _prefs.clear();
     if (referrerRead) await setInstallReferrerRead();
   }

@@ -150,7 +150,7 @@ class AppState extends ChangeNotifier {
     onMe: (hashes) {
       if (!isReady || !_updates.me(hashes, catalog)) return;
       // The first hashes, kept with the catalog for the next start.
-      if (fetchedAt case final at?) unawaited(store.writeCache(catalog.json, [for (final i in instances) i.json], at));
+      if (fetchedAt case final at?) unawaited(store.writeCache(catalog.json, [for (final i in instances) i.json], at, now: clock()));
     },
   );
 
@@ -335,7 +335,7 @@ class AppState extends ChangeNotifier {
   Future<void> retry() async {
     startup = StartupState.loading;
     notifyListeners();
-    await _connect(hasCache: store.readCache() != null);
+    await _connect(hasCache: store.hasCache);
   }
 
   Future<void> _touchDevice({bool force = false}) => _device.touch(platform: platform, language: language, now: clock(), force: force);
@@ -355,8 +355,12 @@ class AppState extends ChangeNotifier {
     await poll();
   }
 
-  /// The app went to the background: no stream (FCM stays for alerts).
-  void paused() => _streams.pause();
+  /// The app went to the background: no stream (FCM stays for alerts);
+  /// the newest state to the cache file, if it is not there yet.
+  void paused() {
+    _streams.pause();
+    unawaited(store.flushCache());
+  }
 
   /// Lays trip views from a stream over the known trips. An unknown trip
   /// (just created) loads with one refresh.
