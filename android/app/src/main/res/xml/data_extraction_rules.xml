@@ -7,9 +7,11 @@
      A new phone starts at the language screen with a new anonymous ID.
 
      android:allowBackup="false" turns off cloud backup on every version and
-     device-to-device transfer up to Android 11. From Android 12 on, the
-     transfer follows these rules instead, so every domain is excluded here,
-     for the cloud backup as well. -->
+     device-to-device transfer up to Android 11. From Android 12 on, some
+     phones transfer the data of an app that targets API 31+ despite
+     allowBackup, following these rules instead, so every domain is excluded
+     here, for the cloud backup as well. This relies on Android and the
+     phone maker's transfer tool honouring these settings. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="."/>

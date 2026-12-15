@@ -45,8 +45,9 @@
 - **Revisions**: 2026-12-16, buspilot-org/rider-app#161: the app keeps
   its data out of Android backups and device-to-device transfer;
   `P-NO-BACKUP` added, `D-DEVICE-DATA` narrowed to the unlocked phone and
-  iOS backups. These claims hold from the commit that merges #161 on; the
-  rest of the model is still bound to the commit above.
+  iOS backups. These claims hold from the commit that merges pull request
+  #163 (closes #161) on; the rest of the model is still bound to the commit
+  above.
 - **Triage policy**: `strict`, by maintainer ruling (2026-12-16), as for the
   server and Office models. An **assumption** escalates and never
   closes. See §1.17.
@@ -330,11 +331,10 @@ Reachability preconditions:
   *(documented, `lib/main.dart` comment: "No auth deep links (anonymous
   sign-in only)")*.
 - **Backups**: on Android the app turns off backup and device-to-device
-  transfer for all its data (`P-NO-BACKUP`); on iOS the shared preferences
-  and the support directory are part of the phone's backup, as by default
-  *(documented, `android/app/src/main/AndroidManifest.xml` comment on the
-  application element; `lib/src/area/area_service.dart` comment on
-  `FileAreaCache`)*.
+  transfer for all its data (`P-NO-BACKUP`) *(documented,
+  `android/app/src/main/AndroidManifest.xml` comment on the application
+  element)*; on iOS the shared preferences and the support directory are
+  part of the phone's backup, as by default *(maintainer, 2026-12)*.
 - **Build-time configuration**: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,
   `ENGINE_URL`, `TURNSTILE_SITE_KEY` and the map style overrides are passed
   with `--dart-define-from-file` and compiled into the app *(documented,
@@ -573,7 +573,7 @@ ranges in `pubspec.yaml` and fixed in `pubspec.lock`.
 | `mobile_scanner` | returning the text of a QR code; on Android its bundled ML Kit model | `OUT-OF-MODEL: dependency-contract` | *(maintainer, 2026-12)* |
 | Flutter `Text` widgets | showing strings as text, not markup | `OUT-OF-MODEL: dependency-contract` | *(maintainer, 2026-12)* |
 | Google Play (App Signing, Install Referrer API) | re-signing with the app signing key; returning the store link's referrer | `OUT-OF-MODEL: dependency-contract` | *(documented, README "Release (Android)"; "After installing from the web page")* |
-| Android backup and device-to-device transfer (Google's and the manufacturers') | honouring `android:allowBackup` and `android:dataExtractionRules` | `OUT-OF-MODEL: dependency-contract` | *(documented, `android/app/src/main/res/xml/data_extraction_rules.xml` header)* |
+| Android backup and device-to-device transfer (Google's and the manufacturers') | honouring `android:allowBackup` and `android:dataExtractionRules` | `OUT-OF-MODEL: dependency-contract` | *(documented, `android/app/src/main/res/xml/data_extraction_rules.xml` header: "This relies on Android and the phone maker's transfer tool honouring these settings.")* |
 | pub.dev and the Flutter tool | serving the packages `pubspec.lock` names | `OUT-OF-MODEL: dependency-contract` | *(maintainer, 2026-12)* |
 
 Routing rule: a dependency that fails its own documented contract, while
@@ -623,7 +623,7 @@ plugin's closed set use an `x-` value.
 - **`P-LINK-SCHEMES`** — the app opens an operator's contact link only for `https`, `mailto` and `tel`, a data publisher's link only for `http` and `https`, and always in another app, never inside the app. Symptom: `x-link-handling`. Tier: correctness-only. *(documented, `lib/src/ui/widgets.dart` comment: "The server allows only https, mailto and tel; check again here."; `lib/src/ui/find/find_widgets.dart` comment on `openWebLink`: "only http(s) links from the data are followed")*. Voided by: nothing. Search: `lib/src/ui/widgets.dart:293`, `lib/src/ui/find/find_widgets.dart:209`.
 - **`P-CAPTCHA-PAGE-ONLY`** — the captcha web view loads only the app's own Turnstile page (as `https://buspilot.org/`), `about:`, `data:` and pages and frames on the host `challenges.cloudflare.com`; any other main-frame `http` or `https` navigation opens in the browser, everything else is refused. Symptom: `x-script-injection`. Tier: security-critical. *(documented, `lib/src/ui/captcha_view.dart` comment: "Only the captcha page and Cloudflare's challenge frames load here; links in the widget (privacy, terms) open in the browser.")*. Voided by: nothing a rider can switch. Search: `lib/src/ui/captcha_view.dart:100`.
 - **`P-TEXT-PLAIN`** — text that operator staff wrote (names, posts, link labels) and push titles and bodies are shown with Flutter text widgets; nothing is rendered as HTML or Markdown, and links in a post are not made clickable. Symptom: `x-script-injection`. Tier: correctness-only. *(maintainer, 2026-12)*. Voided by: nothing. Search: `grep -rn 'markdown\|Linkify\|flutter_html' lib` — 0 hits.
-- **`P-NO-BACKUP`** — on Android, no data of the app goes into a cloud backup or a device-to-device transfer: the manifest sets `android:allowBackup="false"` (cloud backup on every version, transfer up to Android 11) and `android:dataExtractionRules` that exclude every storage domain from both (the transfer from Android 12 on). The session, the cached catalog with the follows and memberships, the settings, the area files and MapLibre's tile cache therefore stay on the phone, and a new phone starts at the language screen with a new anonymous account. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `android/app/src/main/AndroidManifest.xml` comment on the application element: "No backups and no device-to-device transfer of the app's data"; `android/app/src/main/res/xml/data_extraction_rules.xml` header)*. Voided by: iOS, whose backups include the app's data (`D-DEVICE-DATA`); a backup or transfer tool that ignores these settings (§1.9). Search: the attributes at `android/app/src/main/AndroidManifest.xml:21`; `aapt dump xmltree` of a built APK shows them in the merged manifest.
+- **`P-NO-BACKUP`** — on Android, no data of the app goes into a cloud backup or a device-to-device transfer: the manifest sets `android:allowBackup="false"` (cloud backup on every version, transfer up to Android 11), `android:dataExtractionRules` that exclude every storage domain from both (from Android 12 on, where some phones transfer an app's data despite `allowBackup`), and `android:fullBackupContent` that excludes every domain on Android 11 and older as a second guard. Transfer to an iPhone is not configured. The session, the cached catalog with the follows and memberships, the settings, the area files and MapLibre's tile cache therefore stay on the phone, and a new phone starts at the language screen with a new anonymous account. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `android/app/src/main/AndroidManifest.xml` comment on the application element: "No backups and no device-to-device transfer of the app's data"; `android/app/src/main/res/xml/data_extraction_rules.xml` and `backup_rules.xml` headers)*. Voided by: iOS, whose backups include the app's data (`D-DEVICE-DATA`); a backup or transfer tool that ignores these settings (§1.9). Search: the attributes at `android/app/src/main/AndroidManifest.xml:24-26`; `aapt2 dump xmltree --file AndroidManifest.xml <apk>` shows them in the merged manifest of a built APK.
 - **`P-DELETE-MY-DATA`** — "Delete my data" asks once, then deletes the anonymous account on the server through `delete_my_device` (the device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token updates, unregisters from FCM, clears the app's store and deletes the area files; afterwards the app starts again at the language screen. If the server call fails, nothing is cleared and the rider sees the error. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `lib/src/data/supabase_api.dart` comment on `deleteMyData`: "Deletes the anonymous user; device, memberships, subscriptions and the alert log follow by cascade."; `lib/src/state/app_state.dart` comment on `eraseMyData`)*. Voided by: data the platforms keep (Firebase; on iOS the phone's backups: `D-DEVICE-DATA`); MapLibre's tile cache, which it does not clear *(maintainer, 2026-12)*; the install-referrer flag, which is kept on purpose (`lib/src/state/local_store.dart` comment on `clear`). Search: the call at `lib/src/data/supabase_api.dart:570`; the phone-side steps end at `lib/src/state/app_state.dart:595`.
 - **`P-UPLOAD-KEY-CHECKED`** — the release script refuses a bundle that is not signed with the upload key whose SHA-256 the README publishes, and the upload script checks the signature again before it sends the bundle to Play. Symptom: `wrong-output`. Tier: correctness-only. *(documented, README "Build"; "Upload": "The script checks the upload-key signature again")*. Voided by: a build and upload by hand in Play Console.
 
