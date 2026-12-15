@@ -9,6 +9,7 @@ import '../data/api.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
 import '../platform/install_referrer.dart';
+import '../platform/map_tile_cache.dart';
 import '../push/push_service.dart';
 import 'app_version.dart';
 import 'captcha_gate.dart';
@@ -58,6 +59,7 @@ class AppState extends ChangeNotifier {
     this.installReferrer = const NoInstallReferrer(),
     Areas? areas,
     this.position = const NoPositionSource(),
+    this.mapTiles = const NoMapTileCache(),
     this.captchaSiteKey = '',
     this.buildNumber,
   }) : live = live ?? api,
@@ -88,6 +90,9 @@ class AppState extends ChangeNotifier {
   /// The phone's position for "stops near you", asked only on a tap; it
   /// never leaves the phone.
   final PositionSource position;
+
+  /// MapLibre's tile cache on the phone, cleared by [eraseMyData].
+  final MapTileCache mapTiles;
 
   /// Trip instances, stop events and bus positions from Supabase: which
   /// trips exist, and the live state when the engine is not reachable.
@@ -572,7 +577,7 @@ class AppState extends ChangeNotifier {
   bool get isReady => startup == StartupState.ready && !_erased;
 
   /// Deletes this device on the server, stops push and clears the phone's
-  /// store and caches. The screen stays as it is (startup is unchanged) until
+  /// store and caches (the area files and the map tiles too). The screen stays as it is (startup is unchanged) until
   /// [showLanguageScreenAfterDelete], so home can still be shown while
   /// Settings goes back.
   Future<void> eraseMyData() async {
@@ -604,6 +609,7 @@ class AppState extends ChangeNotifier {
     await tryTo('push unregister', push.unregister);
     await tryTo('clearing the store', store.clear);
     await tryTo('clearing the area files', areas.clear);
+    await tryTo('clearing the map tiles', mapTiles.clear);
   }
 
   /// After [eraseMyData], once no page is on top of home: forgets what is
