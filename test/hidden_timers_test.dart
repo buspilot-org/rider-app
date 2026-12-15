@@ -10,9 +10,35 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fakes/fake_api.dart';
 import 'fakes/fake_engine.dart';
+import 'fakes/harness.dart';
 
 void main() {
+  setUpAll(initTimeZones);
+
+  testWidgets('back on a screen after a while: the missed refresh after the frame, not during the build', (tester) async {
+    var now = mondayMorning;
+    final api = FakeApi(joined: true);
+    await pumpApp(tester, api: api, clockSource: () => now);
+    await tester.tap(find.text('Morning route A'));
+    await tester.pumpAndSettle();
+    // The route screen polls on top; home, covered, does not.
+    api.calls.clear();
+    for (var i = 0; i < 4; i++) {
+      now = now.add(const Duration(seconds: 30));
+      await tester.pump(const Duration(seconds: 30));
+    }
+    final onRoute = api.calls.length;
+    expect(onRoute, greaterThan(0));
+
+    // Home missed its refresh while covered: it catches up after the frame
+    // that uncovered it, not during its build (no markNeedsBuild error).
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   group('ForegroundTicker', () {
     late DateTime now;
     late int ticks;
@@ -55,6 +81,8 @@ void main() {
       await wait(tester, const Duration(minutes: 5));
       expect(ticks, 0);
       ticker.current = true;
+      expect(ticks, 0, reason: 'not during the build that uncovered it');
+      await tester.pump();
       expect(ticks, 1, reason: 'missed while covered');
       expect(ticker.running, isTrue);
       await wait(tester, const Duration(seconds: 30));
@@ -64,6 +92,9 @@ void main() {
       ticker.current = false;
       ticker.current = true;
       expect(ticks, 2);
+      // The period goes on: the next tick 30 s after the last one.
+      await wait(tester, const Duration(seconds: 25));
+      expect(ticks, 3);
     });
 
     testWidgets('in the background: no timer; back: at once if missed', (tester) async {
@@ -76,6 +107,7 @@ void main() {
       expect(ticks, 0);
       await lifecycle(tester, [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
       expect(ticker.running, isTrue);
+      await tester.pump();
       expect(ticks, 1);
     });
 

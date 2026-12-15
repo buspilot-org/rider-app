@@ -7,8 +7,9 @@ import 'package:flutter/widgets.dart';
 /// screen is on top ([current]). Hidden, it does not wake the phone at all
 /// (rider-app#143).
 ///
-/// Back on screen, it ticks at once if a tick was missed (one [interval]
-/// has passed since the last one), then every [interval] again. With
+/// Back on screen, it ticks right after the current frame if a tick was
+/// missed (one [interval] has passed since the last one), else when the
+/// interval since the last tick is over; then every [interval]. With
 /// [catchUpOnResume] false that is only when the screen comes back on top,
 /// not when the app does (the app refreshes by itself then).
 class ForegroundTicker {
@@ -63,7 +64,26 @@ class ForegroundTicker {
     }
     if (_timer != null) return;
     final last = _last;
-    if (catchUp && (last == null || clock().difference(last) >= interval)) _tick();
+    final elapsed = last == null ? interval : clock().difference(last);
+    if (elapsed >= Duration.zero && elapsed < interval) {
+      // Keeps the period: a short cover does not put the next tick off.
+      _timer = Timer(interval - elapsed, _tickAndRepeat);
+    } else if (catchUp) {
+      // Not at once: this runs during a build (didChangeDependencies), and
+      // a tick may notify listeners. The timer stands for it meanwhile.
+      _timer = Timer.periodic(interval, (_) => _tick());
+      _last = clock();
+      scheduleMicrotask(() {
+        if (_timer != null) onTick();
+      });
+    } else {
+      _last = clock();
+      _timer = Timer.periodic(interval, (_) => _tick());
+    }
+  }
+
+  void _tickAndRepeat() {
+    _tick();
     _timer = Timer.periodic(interval, (_) => _tick());
   }
 
