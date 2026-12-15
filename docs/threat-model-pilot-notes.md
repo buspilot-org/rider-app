@@ -1,0 +1,148 @@
+# Threat model: lessons from the rider app run
+
+Date: 2026-12-16. The first draft of [`threat-model.md`](../threat-model.md)
+(with `threat-model.yaml` and `threat-model.json`) was produced with the
+Alpha-Omega `threat-model` plugin, version 1.2.1 at commit `192fd60`
+(https://github.com/alpha-omega-security/threat-model, MIT), in draft-first
+mode: the agent wrote version 1 from the repository and collected three
+waves of questions for the maintainer in §1.18. This is the third Buspilot
+model (buspilot-org/internal#29; this repository's issue is
+buspilot-org/rider-app#65), after the server's and Office's, which it cites
+as siblings. No wave is answered yet: the model is an *unratified draft*
+with 49 **inferred** and 8 **assumption** tags, all resolving to Q1–Q14.
+
+## Time spent
+
+| Phase | Agent wall time | Notes |
+|---|---|---|
+| Read the issue, the Geolonia skill and question bank, the plugin's references, the server's and Office's accepted models and Office's notes | about 20 min | The skills were not installed with `/plugin`; the pinned checkout was read directly and its harness run from a virtual environment. |
+| Recon and surface pass | about 25 min | About 17,000 lines of Dart outside the generated translations. Read directly: the README, `config.dart`, `main.dart`, the link parsers, the push service and message parser, device registration, the local store, "Delete my data", the live API client, the area downloads and cache, the position source, the branding check, the captcha web view, the Android and iOS manifests, the signing config, the release script's checks and the check workflow. GitHub settings were read with `gh api` (no branch protection or ruleset on `main`; private vulnerability reporting, secret scanning, push protection and Dependabot security updates on). |
+| Draft | about 30 min | Most claims are **documented**: the README and the source files' doc comments already state the contract, often with the reason. |
+| Backtest, sidecar, JSON export, validator | about 15 min | Synthesized only (18 cases). A new sidecar generator was written for this model (the server's and Office's were not kept in a repository). One validator round failed on one rule (below). |
+| Fresh-subagent review, fixes | see the PR | A read-only subagent on the same model reviewed the draft against the code. |
+
+## Question-bank sections used
+
+- The plugin's required wave-1 questions: scope and intended use (Q1, Q2),
+  configuration support (Q2), the side-effects inventory (Q3). The
+  coexistence question does not apply: there was no `SECURITY.md` and no
+  earlier threat-model text.
+- Geolonia **A** (hosted service), read from the client's side: Q40 roles
+  (→ Q1), Q52 settings outside the repository (→ Q14), Q53 platform logs
+  (→ Q12).
+- Geolonia **C** (multi-tenant service), as a client of one: Q60 the tenant
+  boundary's enforcement point is the server (→ Q1); Q69 the app
+  developer's duties become the app's own claims (escaping, tokens only in
+  headers).
+- Geolonia **D** (published artefacts), turned around: the app *reads* the
+  server's area files, so Q71 and Q80 (what a published file can do to its
+  reader, and size limits) became Q8.
+- Geolonia **E** (GitHub Actions): Q94 the fork pull request in the check
+  job (§1.10, no question needed: the workflow header states it); Q96 one
+  person can release (→ Q14).
+- Geolonia **G** (meta): Q110 binding, Q111 policy and Q112 the reporting
+  channel (→ Q4).
+
+## What the question bank was missing
+
+Written as generic questions with a proposed answer, in the bank's style,
+for the next mobile client:
+
+- *Links and QR codes as an input surface.* "We believe the app acts only on
+  links to its verified host with known paths, that a link which would
+  change membership needs the user's tap, and that the auth client is told
+  not to read sessions from links. Confirm each, and name any link that
+  acts without a tap." This was the largest new area (`P-LINKS-STRICT`,
+  `P-INVITE-NEEDS-CONFIRM`, `P-NO-SESSION-FROM-LINKS`, `D-PUBLIC-LINK-ADDS`,
+  → Q6).
+- *The install referrer.* "We believe a store link's referrer is attacker
+  text like any link, read once on the first start and parsed with the same
+  rules. Confirm." (§1.7; documented, no question needed.)
+- *Data at rest on a phone and the platform's backups.* "We believe the
+  session and cache are kept unencrypted in app storage and that the
+  platform's default backup applies unless the app opts out; whoever holds
+  the unlocked phone or its backup is out of scope. Confirm, and say
+  whether backups are a stated limit." (→ Q5)
+- *Push identifiers and opt-in.* "We believe the app registers with the
+  push service only after the user agreed, and that the push identifier and
+  message text pass through the platform. Confirm the opt-in and the
+  limit." (→ Q9)
+- *What third-party hosts learn from a client.* "We believe each host the
+  app contacts learns the phone's address and what it asks for (map area,
+  IDs in URLs); list each host and confirm the limit." (→ Q11, Q12; the
+  `x-outbound-requests` dimension from the toolkit pilot fitted as-is.)
+- *Release signing held by one person.* "We believe releases are built and
+  uploaded from the maintainer's machine with an upload key outside the
+  repository, and the store re-signs them. Confirm, and name any second
+  person or CI that can release." (→ Q14)
+
+## What did not fit
+
+- As for Office, the plugin's library dimensions (recursive topology,
+  serialization, reference lifecycle, concurrency) are mostly N/A for a
+  client whose every decision is the server's; three project-specific
+  dimensions (`x-rider-location`, `x-link-handling`,
+  `x-outbound-requests`) carry the real contract.
+- The plugin's roles have no word for the *link author*, who holds no
+  credential and reaches the app only by being opened; it became its own
+  §1.10 row and §1.2 role.
+- Most N/A matrix rows are tagged **inferred** and point at Q1 or Q14 (one
+  answer ratifies them all), because nothing in the repository says
+  "not applicable" in words. This inflates the inferred count without
+  adding questions.
+
+## Validator and exporter notes (at commit `192fd60`)
+
+- `SC.non-finding-discharge-scope` failed once: a known non-finding listed
+  `identity` but its discharging disclaimer did not name `identity` in its
+  boundary. The sidecar generator takes a disclaimer's components from the
+  backticked family names in its "Conditions / boundary" cell, so naming
+  the family there fixed it.
+- `export_json.py` again left the `trust_boundaries` without text and
+  marked them inferred, and took the first paragraph of §1.2 as
+  `description`; `complete_json.py` fills both after each export.
+- The length warning (about 13,000 words against 800–7,000) remains, as in
+  the other Buspilot models; the input table and the matrix are most of it.
+- The scripts that regenerate the companions (`gen_sidecar.py`,
+  `complete_json.py`, `regen.sh`) were kept outside the repository, as for
+  the server and Office.
+
+## The waves (open)
+
+Q1–Q14 in §1.18, in three waves: scope, configuration, side effects and
+policy (Q1–Q5); inputs, links, push and rendering (Q6–Q9); network,
+platform and release (Q10–Q14). Every question carries a proposed answer,
+so "all as proposed" is a complete answer. Once answered, the tags are
+promoted to *(maintainer, 2026-12)*, §1.18 is retired and the questions with
+their answers move here, and `SECURITY.md` is added.
+
+## Candidate issues (kept out of the model)
+
+The model describes the app as it is at `0c7bec1`. These came up while
+writing it and are for the maintainer to file or drop; none is filed yet.
+
+1. **Exclude the session and cache from Android backups**: the app sets no
+   `android:allowBackup`, `dataExtractionRules` or `fullBackupContent`, so
+   Android's auto backup may copy the shared preferences (session, follows)
+   and the support directory to the rider's backup and restore them on
+   another phone. The comment on `FileAreaCache` says the area files are
+   "not backed up as user data", which Android's default does not
+   guarantee for the support directory. (Q5)
+2. **Refuse a secret key at build time or start**: nothing refuses a
+   service-role or secret key in `SUPABASE_PUBLISHABLE_KEY`; Office's setup
+   QR does such a check. (§1.14, backtest case 14)
+3. **Resolve area file URLs only on the Engine's host**: `HttpAreaSource`
+   resolves a catalogue entry's `url` against the Engine address, so an
+   absolute URL would be fetched from another host; checking the host would
+   make `P-AREA-REQUESTS-ANONYMOUS` independent of the catalogue. (Q8)
+4. **Size limits for area files and stream lines**: a cap on the bytes
+   read per area file and per stream line would bound memory on old phones.
+   (Q8)
+5. **Release logs**: route `debugPrint` through a function that prints
+   nothing in release builds, or only fixed texts. (Q13)
+6. **Branch protection for `main`**: a rule that requires a pull request
+   and the check would match the review policy; today the check is not
+   required. (Q14)
+7. **Privacy text and "Stops near you"**: when #146 lands (last known
+   position, lower accuracy), check that the README, the manifest comment
+   and the privacy text still say what the code does.
