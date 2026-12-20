@@ -129,6 +129,8 @@ LeftHow leftHow(Visit visit) => visit.timetableOnly
     : switch (visit.event?.state) {
   StopState.departed => LeftHow.departed,
   StopState.passed => visit.event!.arrivedAt != null ? LeftHow.departed : LeftHow.passedBy,
+  // A finished trip last seen standing here (rider-app#166): it stood there.
+  StopState.arrived when visit.kind == VisitKind.passed && visit.event!.arrivedAt != null => LeftHow.departed,
   _ => LeftHow.unknown,
 };
 

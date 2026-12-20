@@ -5,6 +5,7 @@
 
 import 'package:buspilot_rider/src/data/arrivals.dart';
 import 'package:buspilot_rider/src/data/models.dart';
+import 'package:buspilot_rider/src/data/route_progress.dart' show LeftHow, leftHow;
 import 'package:buspilot_rider/src/l10n/app_localizations.dart';
 import 'package:buspilot_rider/src/ui/stop_timeline.dart';
 import 'package:buspilot_rider/src/ui/theme.dart';
@@ -270,6 +271,8 @@ void main() {
     final v = liveVisitAt(trip, 2, kobe(12, 0))!;
     expect(v.kind, VisitKind.passed);
     expect(v.time, kobe(10, 9));
+    // It stood there: 出発済み, not 通過 (went past without stopping).
+    expect(leftHow(v), LeftHow.departed);
   });
 
   testWidgets('a live last stop still says arrived, in the list', (tester) async {
