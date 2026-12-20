@@ -337,6 +337,13 @@ Visit _visit(
       event!.departedAt ?? event.passedAt ?? event.arrivedAt ?? scheduled,
     );
   }
+  // A finished trip is at no stop any more. Its stop states can be older
+  // than its status: outside the engine's window around now, route views
+  // carry no stops (server#298), so a stop caught as arrived while the trip
+  // ran stays arrived.
+  if (state == StopState.arrived && instance?.status == TripStatus.completed) {
+    return v(VisitKind.passed, event!.arrivedAt ?? scheduled);
+  }
   if (state == StopState.arrived) {
     return v(VisitKind.atStop, event!.arrivedAt);
   }

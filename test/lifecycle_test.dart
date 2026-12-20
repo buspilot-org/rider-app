@@ -255,6 +255,23 @@ void main() {
     });
   });
 
+  test('a finished trip is at no stop, even when a middle stop was caught as arrived (rider-app#166)', () {
+    // Outside the engine's window the route view has no stops, so the stop
+    // states come from a row read while the trip ran.
+    final trip = TripInstance(
+      liveTrip(
+        status: 'completed',
+        events: [
+          event(1, 'departed', arrived: kobe(9, 58), departed: kobe(10, 0)),
+          event(2, 'arrived', arrived: kobe(10, 9)),
+        ],
+      ),
+    );
+    final v = liveVisitAt(trip, 2, kobe(12, 0))!;
+    expect(v.kind, VisitKind.passed);
+    expect(v.time, kobe(10, 9));
+  });
+
   testWidgets('a live last stop still says arrived, in the list', (tester) async {
     final api = FakeApi(
       joined: true,
