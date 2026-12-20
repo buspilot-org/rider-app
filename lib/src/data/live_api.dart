@@ -22,6 +22,8 @@ export 'live_events.dart';
 abstract class EngineLive {
   /// `GET /v1/live/routes/:id`: today's and active trips of the route as
   /// raw trip views, or null when the route is not (or no longer) visible.
+  /// Only trips around now carry `stops` (server#298); for the others
+  /// [overlayLiveTrip] keeps the stop events read from Supabase.
   Future<LiveRoute?> route(String routeId);
 
   /// `GET /v1/live/trips/:id`: one trip view, or null when not visible.

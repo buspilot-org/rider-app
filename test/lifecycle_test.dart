@@ -5,6 +5,7 @@
 
 import 'package:buspilot_rider/src/data/arrivals.dart';
 import 'package:buspilot_rider/src/data/models.dart';
+import 'package:buspilot_rider/src/data/route_progress.dart' show LeftHow, leftHow;
 import 'package:buspilot_rider/src/l10n/app_localizations.dart';
 import 'package:buspilot_rider/src/ui/stop_timeline.dart';
 import 'package:buspilot_rider/src/ui/theme.dart';
@@ -253,6 +254,25 @@ void main() {
       await _card(tester, const [], kobe(7, 41), seq: 4, lang: 'ja');
       expect(find.text('時刻表では あと4分'), findsOneWidget);
     });
+  });
+
+  test('a finished trip is at no stop, even when a middle stop was caught as arrived (rider-app#166)', () {
+    // Outside the engine's window the route view has no stops, so the stop
+    // states come from a row read while the trip ran.
+    final trip = TripInstance(
+      liveTrip(
+        status: 'completed',
+        events: [
+          event(1, 'departed', arrived: kobe(9, 58), departed: kobe(10, 0)),
+          event(2, 'arrived', arrived: kobe(10, 9)),
+        ],
+      ),
+    );
+    final v = liveVisitAt(trip, 2, kobe(12, 0))!;
+    expect(v.kind, VisitKind.passed);
+    expect(v.time, kobe(10, 9));
+    // It stood there: 出発済み, not 通過 (went past without stopping).
+    expect(leftHow(v), LeftHow.departed);
   });
 
   testWidgets('a live last stop still says arrived, in the list', (tester) async {
