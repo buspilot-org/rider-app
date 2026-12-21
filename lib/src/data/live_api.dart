@@ -43,6 +43,13 @@ abstract class EngineLive {
   /// out. Throws [EngineUnavailable].
   Future<Map<String, Map<String, int>>> catalogVersions(List<String> operatorIds);
 
+  /// `GET /v1/live/centrifugo/token?routes=…` (server#312): tokens for the
+  /// route channels of [routeIds] (1 to [maxChannelRoutes]) on Centrifugo,
+  /// or null when the engine has no Centrifugo (`404`). Routes the device
+  /// may not see are left out. With [force] the session is refreshed
+  /// first. Throws [EngineUnavailable].
+  Future<ChannelTokens?> channelTokens(List<String> routeIds, {bool force = false});
+
   /// Forgets cached responses (after "delete my data").
   void clearCache();
 
@@ -89,6 +96,41 @@ class LiveTarget {
 
   @override
   int get hashCode => Object.hash(id, isRoute);
+}
+
+/// At most this many routes per token request (the engine's limit).
+const maxChannelRoutes = 50;
+
+/// The engine's answer for route channels (server#312): Centrifugo's
+/// WebSocket address, a connection token, and per route as asked its
+/// channel and subscription token. All tokens expire at [expiresAt].
+class ChannelTokens {
+  const ChannelTokens({required this.url, required this.connection, required this.routes, this.expiresAt});
+
+  final String url;
+  final String connection;
+  final DateTime? expiresAt;
+  final Map<String, ({String channel, String token})> routes;
+
+  /// Null when [json] is not such an answer.
+  static ChannelTokens? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final url = json['url'];
+    final connection = json['connection'];
+    final routes = json['routes'];
+    if (url is! String || connection is! String || routes is! Map) return null;
+    if (!url.startsWith('wss://') && !url.startsWith('ws://')) return null;
+    return ChannelTokens(
+      url: url,
+      connection: connection,
+      expiresAt: DateTime.tryParse(json['expiresAt'] as String? ?? ''),
+      routes: {
+        for (final e in routes.entries)
+          if (e.value case {'channel': final String channel, 'token': final String token})
+            '${e.key}': (channel: channel, token: token),
+      },
+    );
+  }
 }
 
 /// A route as the engine shows it to this device.
@@ -271,6 +313,30 @@ class HttpEngineLive implements EngineLive {
   Future<LiveRoute?> route(String routeId) async {
     final json = await _get(LiveTarget.route(routeId).path);
     return json == null ? null : LiveRoute.fromJson(json);
+  }
+
+  @override
+  Future<ChannelTokens?> channelTokens(List<String> routeIds, {bool force = false}) async {
+    if (routeIds.isEmpty || routeIds.length > maxChannelRoutes) throw ArgumentError.value(routeIds.length, 'routeIds');
+    final uri = _uri('/v1/live/centrifugo/token', query: 'routes=${routeIds.map(Uri.encodeComponent).join(',')}');
+    final http.Response res;
+    try {
+      res = await _client.get(uri, headers: await _headers(force: force)).timeout(_timeout);
+    } on TimeoutException {
+      throw const EngineUnavailable('timeout');
+    } on SocketException catch (e) {
+      throw EngineUnavailable('network: ${e.message}');
+    } on http.ClientException catch (e) {
+      throw EngineUnavailable('network: ${e.message}');
+    }
+    if (res.statusCode == 404) return null;
+    if (res.statusCode != 200) throw _failure(res.statusCode, res.headers);
+    try {
+      return ChannelTokens.fromJson(jsonDecode(utf8.decode(res.bodyBytes))) ??
+          (throw const EngineUnavailable('unexpected response'));
+    } on FormatException {
+      throw const EngineUnavailable('unexpected response');
+    }
   }
 
   @override

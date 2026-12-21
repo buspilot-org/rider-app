@@ -3,9 +3,11 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
+import '../data/channel_client.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
 import 'catalog_updates.dart';
+import 'route_channels.dart';
 import 'topic_feed.dart';
 import 'topics.dart';
 
@@ -18,6 +20,10 @@ import 'topics.dart';
 /// operators' catalog versions and its own access (`me`). A route or trip
 /// whose topic delivers is not asked again by the periodic refresh
 /// (rider-app#140); what does not fit is.
+///
+/// With [channels] (rider-app#169), the routes go on Centrifugo channels
+/// instead ([RouteChannels]), and back on the stream while those do not
+/// work.
 class LiveStreams {
   LiveStreams({
     required this.engine,
@@ -26,11 +32,26 @@ class LiveStreams {
     required this.onGone,
     this.onOperator,
     this.onMe,
+    ChannelConnect? channels,
     Random? random,
   }) {
     final engine = this.engine;
     if (engine != null) {
       _feed = TopicFeed(engine: engine, onEvent: _onEvent, clock: clock, onConnection: _delivered.clear, random: random);
+      if (channels != null) {
+        _channels = RouteChannels(
+          engine: engine,
+          connect: channels,
+          onEvent: _onEvent,
+          onActive: () {
+            // What the stream delivered for routes before counts only on it.
+            _delivered.removeWhere((t) => t.startsWith('route:'));
+            _replan(force: true);
+          },
+          clock: clock,
+          random: random,
+        );
+      }
     }
   }
 
@@ -52,10 +73,18 @@ class LiveStreams {
   final void Function(Map<String, String> hashes)? onMe;
 
   TopicFeed? _feed;
+  RouteChannels? _channels;
 
   /// The stream (for tests).
   @visibleForTesting
   TopicFeed? get feed => _feed;
+
+  /// The route channels (for tests).
+  @visibleForTesting
+  RouteChannels? get channels => _channels;
+
+  /// Whether the route channels carry the routes now.
+  bool get _onChannels => _channels?.active ?? false;
 
   /// Open watches (screens), one entry each, the newest last.
   final List<_Screen> _screens = [];
@@ -72,8 +101,16 @@ class LiveStreams {
   /// Started (signed in, data shown): the stream may open.
   bool _open = false;
 
-  /// The topics of the stream now.
-  List<String> get topics => _plan.topics;
+  /// The topics of the stream now: the plan's, without the routes while the
+  /// channels carry them.
+  List<String> get topics => _streamTopics(_plan);
+
+  List<String> _streamTopics(TopicPlan plan) => _onChannels
+      ? [
+          for (final t in plan.topics)
+            if (!t.startsWith('route:')) t,
+        ]
+      : plan.topics;
 
   /// Whether the stream delivers now.
   bool get connected => _feed?.connected ?? false;
@@ -84,8 +121,12 @@ class LiveStreams {
   /// Whether [target]'s topic delivered on the connected stream: its live
   /// state comes from the stream, a refresh does not ask the engine for it.
   /// Not before its first message (a new list is still connecting).
-  bool streaming(LiveTarget target) =>
-      connected && _plan.targets.contains(target) && !_gone.contains(target.topic) && _delivered.contains(target.topic);
+  /// A route on the channels counts once its channel delivered.
+  bool streaming(LiveTarget target) {
+    if (!_plan.targets.contains(target) || _gone.contains(target.topic)) return false;
+    if (target.isRoute && _onChannels) return _channels!.delivered(target.id);
+    return connected && _delivered.contains(target.topic);
+  }
 
   /// Catalog changes reach the app through the stream: every operator
   /// topic of the connection told its versions (the engine sends none while
@@ -211,7 +252,7 @@ class LiveStreams {
     ];
   }
 
-  void _replan() {
+  void _replan({bool force = false}) {
     final plan = planTopics(
       targets: [
         for (final s in _screens.reversed)
@@ -223,25 +264,34 @@ class LiveStreams {
     );
     final changed = !plan.sameAs(_plan);
     _plan = plan;
-    if (!changed) return;
-    final routes = {for (final t in plan.targets) if (t.isRoute) t.id};
+    if (!changed && !force) return;
+    final routes = [
+      for (final t in plan.targets)
+        if (t.isRoute) t.id,
+    ];
     _streamListed.removeWhere((id, _) => !routes.contains(id));
+    _channels?.setRoutes(routes);
     final feed = _feed;
     if (feed == null) return;
+    final topics = _streamTopics(plan);
     // Only topics the engine already dropped left the list: the stream
     // goes on as it is.
     final live = [
       for (final t in feed.topics)
         if (!_gone.contains(t)) t,
     ];
-    if (live.length == plan.topics.length && live.toSet().containsAll(plan.topics)) return;
-    feed.setTopics(plan.topics);
+    if (live.length == topics.length && live.toSet().containsAll(topics)) return;
+    feed.setTopics(topics);
   }
 
   /// Signed in and showing data: the stream opens (in the foreground).
   void open() {
     _open = true;
-    if (!_inBackground) _feed?.start();
+    if (_inBackground) return;
+    _channels?.start();
+    // The routes left the stream's list if the channels are on now.
+    _replan(force: true);
+    _feed?.start();
   }
 
   /// Back in the foreground: the stream again, with the topics the engine
@@ -249,17 +299,23 @@ class LiveStreams {
   void resume() {
     if (!_open) return;
     _gone.clear();
-    _replan();
+    _channels?.start();
+    _replan(force: true);
     _feed?.start();
   }
 
   /// In the background: no stream (FCM stays for alerts).
-  void pause() => _feed?.pause();
+  void pause() {
+    _channels?.pause();
+    _feed?.pause();
+  }
 
   /// Closes the stream and forgets the stream views and unknown trips
   /// ("delete my data", dispose).
   void clear() {
     _open = false;
+    _channels?.pause();
+    _channels?.setRoutes(const []);
     _feed?.pause();
     _feed?.setTopics(const []);
     for (final s in _screens) {
