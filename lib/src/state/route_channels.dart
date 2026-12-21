@@ -58,35 +58,49 @@ class RouteChannels {
   List<String> _routes = const [];
   bool _running = false;
 
-  /// Not configured, or tokens refused, until then.
+  /// Bumped on [pause]: answers to earlier requests are dropped.
+  int _gen = 0;
+
+  /// The engine has no Centrifugo, or Centrifugo refused the connection:
+  /// until [_offUntil], when [_offTimer] (or the next [start]) asks again.
+  bool _off = false;
   DateTime? _offUntil;
+  Timer? _offTimer;
 
   /// Tokens or the connection failed: the topic stream carries the routes.
   bool _failed = false;
   bool _connected = false;
   ChannelConnection? _conn;
   final Map<String, _Sub> _subs = {};
+
+  /// Routes the engine gave no token for, reported once, until [start].
+  final Set<String> _gone = {};
   final Map<String, DateTime> _revokedAt = {};
+
+  /// A channel said the engine restarted: new tokens are needed.
+  bool _stale = false;
+
+  /// The next request refreshes the session first (the engine refused it).
+  bool _forceNext = false;
   Future<_Answer>? _inflight;
   Timer? _graceTimer;
   Timer? _retryTimer;
   Duration _backoff = minBackoff;
 
-  /// Number of token requests (for tests).
-  @visibleForTesting
-  int tokenRequests = 0;
-
   /// Whether the channels carry the routes now (or are about to): the
   /// topic stream leaves them out.
   bool get active => _running && !_off && !_failed;
 
-  bool get _off {
-    final until = _offUntil;
-    return until != null && clock().isBefore(until);
-  }
-
   /// Whether [routeId]'s channel delivered on the connected client.
   bool delivered(String routeId) => _connected && (_subs[routeId]?.delivered ?? false);
+
+  List<String> get _wanted => [
+    for (final id in _routes)
+      if (!_gone.contains(id)) id,
+  ];
+
+  /// Some route has no current subscription.
+  bool get _missing => _stale || _wanted.any((id) => !_subs.containsKey(id));
 
   /// The routes to carry (route ids, at most [maxChannelRoutes]).
   void setRoutes(List<String> routeIds) {
@@ -97,28 +111,42 @@ class RouteChannels {
       if (!_routes.contains(id)) _subs.remove(id)!.sub.cancel();
     }
     if (!_running || _off) return;
-    if (_routes.isEmpty) {
+    if (_wanted.isEmpty) {
       _closeConnection();
       return;
     }
-    if (_routes.any((id) => !_subs.containsKey(id))) unawaited(_refresh());
+    if (_missing) unawaited(_refresh());
   }
 
   /// In the foreground: connects (with fresh tokens).
   void start() {
     if (_running) return;
+    final before = active;
     _running = true;
     _backoff = minBackoff;
-    if (_routes.isNotEmpty && !_off) unawaited(_refresh());
+    _gone.clear();
+    _revokedAt.clear();
+    final until = _offUntil;
+    if (_off && until != null && !clock().isBefore(until)) _off = false;
+    if (_off && until != null) _armOff(until.difference(clock()));
+    if (active != before) onActive();
+    if (!_off && _wanted.isNotEmpty) unawaited(_refresh());
   }
 
   /// In the background (or "delete my data"): closes the connection.
   void pause() {
+    final before = active;
     _running = false;
+    _gen++;
+    _inflight = null;
     _retryTimer?.cancel();
     _retryTimer = null;
+    _offTimer?.cancel();
+    _offTimer = null;
     _closeConnection();
-    _setFailed(false);
+    _failed = false;
+    _stale = false;
+    if (active != before) onActive();
   }
 
   void _closeConnection() {
@@ -141,84 +169,109 @@ class RouteChannels {
 
   void _setOff() {
     final before = active;
+    _off = true;
     _offUntil = clock().add(offFor);
     _closeConnection();
     _failed = false;
     _retryTimer?.cancel();
-    // Asked again after [offFor] (and at the next start).
-    _retryTimer = Timer(offFor, () {
-      _retryTimer = null;
-      if (!_running) return;
-      onActive();
-      unawaited(_refresh());
-    });
+    _retryTimer = null;
+    _armOff(offFor);
     if (active != before) onActive();
   }
 
-  /// Tokens for every route now, one request at a time.
-  Future<_Answer> _tokens({bool force = false}) {
+  void _armOff(Duration after) {
+    _offTimer?.cancel();
+    _offTimer = Timer(after, () {
+      _offTimer = null;
+      if (!_running) return;
+      final before = active;
+      _off = false;
+      if (active != before) onActive();
+      if (_wanted.isNotEmpty) unawaited(_refresh());
+    });
+  }
+
+  /// Tokens for every route wanted now, one request at a time. The session
+  /// is refreshed only after the engine refused it.
+  Future<_Answer> _tokens() {
     final inflight = _inflight;
     if (inflight != null) return inflight;
-    tokenRequests++;
-    final asked = _routes;
-    final f = engine.channelTokens(asked, force: force).then((t) => (asked: asked.toSet(), tokens: t));
+    final asked = _wanted;
+    if (asked.isEmpty) return Future.value((asked: <String>{}, tokens: null, gen: _gen));
+    final force = _forceNext;
+    _forceNext = false;
+    final gen = _gen;
+    final f = engine.channelTokens(asked, force: force).then((t) => (asked: asked.toSet(), tokens: t, gen: gen));
     _inflight = f;
     void done() {
       if (identical(_inflight, f)) _inflight = null;
     }
 
-    f.then((_) => done(), onError: (Object _) => done());
+    f.then(
+      (_) => done(),
+      onError: (Object e) {
+        if (e is EngineUnavailable && e.unauthorized) _forceNext = true;
+        done();
+      },
+    );
     return f;
   }
 
-  /// Asks for tokens and subscribes, or falls back while that fails.
-  Future<void> _refresh({bool force = false}) async {
-    if (!_running || _routes.isEmpty) return;
+  /// Asks for tokens and subscribes; while that fails, asks again with
+  /// backoff, and the topic stream carries the routes if no connection is up.
+  Future<void> _refresh() async {
+    if (!_running || _wanted.isEmpty) return;
+    final gen = _gen;
     final _Answer answer;
     try {
-      answer = await _tokens(force: force);
+      answer = await _tokens();
     } on EngineUnavailable catch (e) {
       debugPrint('Route channels: $e');
-      if (!_running) return;
-      if (_conn == null) {
-        _setFailed(true);
-        _scheduleRetry(force: e.unauthorized);
-      }
+      if (!_running || gen != _gen) return;
+      if (_conn == null) _setFailed(true);
+      if (_missing) _scheduleRetry();
       return;
     }
-    if (!_running) return;
+    if (!_running || gen != _gen || answer.gen != _gen) return;
+    if (answer.asked.isEmpty) return;
     if (answer.tokens == null) {
       _setOff();
       return;
     }
     _backoff = minBackoff;
+    _retryTimer?.cancel();
+    _retryTimer = null;
     _apply(answer);
   }
 
-  void _scheduleRetry({bool force = false}) {
-    _retryTimer?.cancel();
+  void _scheduleRetry() {
+    if (_retryTimer != null) return;
     final d = _backoff;
     _backoff = d * 2 > maxBackoff ? maxBackoff : d * 2;
     _retryTimer = Timer(d * (0.8 + 0.4 * _random.nextDouble()), () {
       _retryTimer = null;
-      unawaited(_refresh(force: force));
+      unawaited(_refresh());
     });
   }
 
   /// Subscribes to the channels of [answer], and reports the routes it
-  /// asked for and has no token for as gone.
+  /// asked for and has no token for as gone (once).
   void _apply(_Answer answer) {
     final tokens = answer.tokens;
-    if (tokens == null || !_running) return;
+    if (tokens == null || !_running || answer.gen != _gen || _wanted.isEmpty) return;
     var conn = _conn;
     if (conn == null) {
       conn = _conn = connect(
         url: tokens.url,
         token: tokens.connection,
-        getToken: () async => (await _tokens(force: true)).tokens?.connection,
+        getToken: () async {
+          final next = await _tokens();
+          if (next.asked.isEmpty) throw const EngineUnavailable('no routes');
+          return next.tokens?.connection;
+        },
         onState: _onState,
         onClosed: () {
-          debugPrint('Route channels: connection token refused');
+          debugPrint('Route channels: Centrifugo closed the connection');
           _setOff();
         },
       );
@@ -227,9 +280,10 @@ class RouteChannels {
       _startGrace();
       _setFailed(false);
     }
+    _stale = false;
     final gone = <String>[];
     var unasked = false;
-    for (final id in _routes) {
+    for (final id in _wanted) {
       final t = tokens.routes[id];
       final current = _subs[id];
       if (t == null) {
@@ -251,7 +305,9 @@ class RouteChannels {
         t.channel,
         token: t.token,
         getToken: () async {
-          final next = await _tokens(force: true);
+          final next = await _tokens();
+          // A request from before this route came: the client asks again.
+          if (!next.asked.contains(id)) throw const EngineUnavailable('route not asked yet');
           if (next.tokens == null) {
             _setOff();
             return null;
@@ -269,6 +325,7 @@ class RouteChannels {
         onUnsubscribed: () => _onRevoked(id, entry),
       );
     }
+    _gone.addAll(gone);
     for (final id in gone) {
       onEvent(LiveStreamGone(_topic(id), 'not_found'));
     }
@@ -278,8 +335,13 @@ class RouteChannels {
   void _onData(String id, _Sub entry, Json data) {
     if (!identical(_subs[id], entry) || data['v'] != 1) return;
     if (data['resubscribe'] == true) {
-      // The engine restarted: its channels have new names.
-      unawaited(_refresh(force: true));
+      // The engine restarted: its channels have new names, and these ones
+      // stay quiet. Until new tokens come, the poll asks for the routes.
+      _stale = true;
+      for (final s in _subs.values) {
+        s.delivered = false;
+      }
+      unawaited(_refresh());
       return;
     }
     entry.delivered = true;
@@ -299,13 +361,14 @@ class RouteChannels {
     final last = _revokedAt[id];
     _revokedAt[id] = now;
     if (last != null && now.difference(last) < revokeHold) {
-      _retryTimer ??= Timer(revokeHold, () {
+      _retryTimer?.cancel();
+      _retryTimer = Timer(revokeHold, () {
         _retryTimer = null;
-        unawaited(_refresh(force: true));
+        unawaited(_refresh());
       });
       return;
     }
-    unawaited(_refresh(force: true));
+    unawaited(_refresh());
   }
 
   void _onState(bool connected) {
@@ -335,7 +398,7 @@ class RouteChannels {
 }
 
 /// A token answer and the routes it was asked for.
-typedef _Answer = ({Set<String> asked, ChannelTokens? tokens});
+typedef _Answer = ({Set<String> asked, ChannelTokens? tokens, int gen});
 
 class _Sub {
   late ChannelSubscription sub;

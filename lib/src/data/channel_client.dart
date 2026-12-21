@@ -43,7 +43,8 @@ abstract class ChannelSubscription {
 
 /// Opens a [ChannelConnection] to [url] with [token]. [onState]: connected
 /// (true) or not (false, also while reconnecting). [onClosed]: the
-/// connection ended for good because no new token was given.
+/// connection ended for good (no new token was given, or the server
+/// refused it).
 typedef ChannelConnect = ChannelConnection Function({
   required String url,
   required String token,
@@ -52,9 +53,8 @@ typedef ChannelConnect = ChannelConnection Function({
   required void Function() onClosed,
 });
 
-// The client's codes (its `codes.dart`, not exported): disconnected
-// because no token was given; unsubscribed by `unsubscribe()`.
-const _disconnectedUnauthorized = 1;
+// The client's code (its `codes.dart`, not exported) for an unsubscribe
+// by `unsubscribe()`.
 const _unsubscribeCalled = 0;
 
 /// [ChannelConnection] over the `centrifuge` package (WebSocket, Protobuf).
@@ -76,9 +76,11 @@ class CentrifugeConnection implements ChannelConnection {
     _listeners.addAll([
       _client.connected.listen((_) => onState(true)),
       _client.connecting.listen((_) => onState(false)),
+      // Temporary losses go to `connecting`; `disconnected` is final (no
+      // token, or the server refused the connection for good).
       _client.disconnected.listen((e) {
         onState(false);
-        if (!_closed && e.code == _disconnectedUnauthorized) onClosed();
+        if (!_closed) onClosed();
       }),
       _client.error.listen((e) => debugPrint('Centrifugo: ${e.error}')),
     ]);

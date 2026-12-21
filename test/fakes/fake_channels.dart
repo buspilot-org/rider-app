@@ -29,7 +29,7 @@ class FakeChannelConnection implements ChannelConnection {
   final ChannelTokenSource getToken;
   final void Function(bool connected) onState;
 
-  /// The server refused the connection token for good.
+  /// The connection ended for good (no token, or refused).
   final void Function() onClosed;
 
   bool connected = false;

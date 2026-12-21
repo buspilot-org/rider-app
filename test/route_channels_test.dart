@@ -191,7 +191,7 @@ void main() {
       engine.channelRoutes.remove(routeId);
       sub.onUnsubscribed();
       async.flushMicrotasks();
-      expect(engine.tokenCalls.last.force, isTrue);
+      expect(engine.tokenCalls.last.force, isFalse, reason: 'no session refresh');
       expect(gone, ['not_found']);
       expect(streams.streaming(route), isFalse);
       expect(streams.topics, ['me'], reason: 'gone until the foreground again');
@@ -252,7 +252,7 @@ void main() {
       unawaited(sub.getToken().then((t) => token = t));
       async.flushMicrotasks();
       expect(token, 'tok:route:r1_a');
-      expect(engine.tokenCalls.last.force, isTrue);
+      expect(engine.tokenCalls.last.force, isFalse, reason: 'no session refresh');
 
       String? connection;
       unawaited(channels.last.getToken().then((t) => connection = t));
@@ -280,7 +280,7 @@ void main() {
       channels.last.open['route:r1_a']!.onData({'v': 1, 'resubscribe': true});
       async.flushMicrotasks();
       expect(engine.tokenCalls, hasLength(calls + 1));
-      expect(engine.tokenCalls.last.force, isTrue);
+      expect(engine.tokenCalls.last.force, isFalse, reason: 'no session refresh');
       expect(channels.last.open.keys, ['route:r1_new']);
       expect(views, isEmpty);
       streams.clear();
@@ -339,6 +339,149 @@ void main() {
       expect(channels.conns, hasLength(2));
       expect(engine.tokenCalls, hasLength(calls + 1));
       expect(channels.last.open.keys, ['route:r1_a']);
+      streams.clear();
+    });
+  });
+
+  test('routes known before the app opens go on channels, not the stream', () {
+    fakeAsync((async) {
+      final start = DateTime.utc(2026, 12, 21, 3);
+      final streams = LiveStreams(
+        engine: engine,
+        channels: channels.open,
+        clock: () => start.add(async.elapsed),
+        onData: views.addAll,
+        onGone: gone.add,
+      );
+      // As AppState starts: the device's routes first, then open.
+      streams.update(Catalog(demoCatalog()), const []);
+      streams.open();
+      async.flushMicrotasks();
+      expect(engine.topicLists.last.where((t) => t.startsWith('route:')), isEmpty);
+      expect(channels.last.open.keys, contains('route:r1_a'));
+      streams.clear();
+    });
+  });
+
+  test('resubscribe and no tokens yet: not streamed meanwhile, asked again until they come', () {
+    fakeAsync((async) {
+      final streams = make(async);
+      streams.watch(route);
+      async.flushMicrotasks();
+      channels.last.up();
+      final sub = channels.last.open['route:r1_a']!;
+      sub.onData(live(['t1']));
+      expect(streams.streaming(route), isTrue);
+
+      engine.channelError = const EngineUnavailable('HTTP 503', status: 503);
+      sub.onData({'v': 1, 'resubscribe': true});
+      async.flushMicrotasks();
+      expect(streams.streaming(route), isFalse, reason: 'the old channel stays quiet: the poll asks');
+      expect(streams.topics, ['me'], reason: 'the connection works');
+
+      engine
+        ..channelError = null
+        ..channelRoutes[routeId] = 'route:r1_new';
+      async.elapse(const Duration(seconds: 7));
+      expect(channels.last.open.keys, ['route:r1_new']);
+      streams.clear();
+    });
+  });
+
+  test('revoked and no tokens: asked again with backoff', () {
+    fakeAsync((async) {
+      final streams = make(async);
+      streams.watch(route);
+      async.flushMicrotasks();
+      engine.channelError = const EngineUnavailable('timeout');
+      channels.last.open['route:r1_a']!.onUnsubscribed();
+      async.flushMicrotasks();
+      expect(channels.last.open, isEmpty);
+      engine.channelError = null;
+      async.elapse(const Duration(seconds: 7));
+      expect(channels.last.open.keys, ['route:r1_a']);
+      streams.clear();
+    });
+  });
+
+  test('no Centrifugo, then background and back within the hour: still off, asked when the hour is over', () {
+    fakeAsync((async) {
+      engine.channelAnswer = null;
+      final streams = make(async);
+      streams.watch(route);
+      async.flushMicrotasks();
+      async.elapse(const Duration(minutes: 30));
+      streams
+        ..pause()
+        ..resume();
+      async.flushMicrotasks();
+      expect(engine.tokenCalls, hasLength(1));
+      expect(streams.topics, ['me', route.topic]);
+
+      engine.channelAnswer = const ChannelTokens(url: 'wss://engine.example.org/connection/websocket', connection: 'c', routes: {});
+      async.elapse(const Duration(minutes: 30));
+      expect(engine.tokenCalls, hasLength(2));
+      expect(channels.last.open.keys, ['route:r1_a']);
+      expect(streams.topics, ['me']);
+      streams.clear();
+    });
+  });
+
+  test('a gone route is reported once and not asked for again', () {
+    fakeAsync((async) {
+      engine.channelRoutes.remove(routeId);
+      final streams = make(async);
+      streams.watch(route);
+      streams.watch(const LiveTarget.route(_other));
+      async.flushMicrotasks();
+      expect(gone, ['not_found']);
+      final calls = engine.tokenCalls.length;
+
+      // Another route is revoked: its request leaves the gone one out.
+      channels.last.open['route:r2_a']!.onUnsubscribed();
+      async.flushMicrotasks();
+      expect(gone, ['not_found']);
+      expect(engine.tokenCalls, hasLength(calls + 1));
+      expect(engine.tokenCalls.last.routes, [_other]);
+      streams.clear();
+    });
+  });
+
+  test('all routes left while tokens were asked: no connection is opened', () {
+    fakeAsync((async) {
+      final gate = engine.tokenGate = Completer<void>();
+      final streams = make(async);
+      final watch = streams.watch(route);
+      async.flushMicrotasks();
+      watch.cancel();
+      engine.tokenGate = null;
+      gate.complete();
+      async.flushMicrotasks();
+      expect(channels.conns, isEmpty);
+      streams.clear();
+    });
+  });
+
+  test('a token refresh that joins a request under way gets its token', () {
+    fakeAsync((async) {
+      final streams = make(async);
+      streams.watch(route);
+      async.flushMicrotasks();
+      final sub = channels.last.open['route:r1_a']!;
+      // A request for another route alone is under way.
+      final gate = engine.tokenGate = Completer<void>();
+      streams.watch(const LiveTarget.route(_other));
+      async.flushMicrotasks();
+      Object? error;
+      String? token = 'unset';
+      unawaited(sub.getToken().then((t) => token = t, onError: (Object e) => error = e));
+      engine.tokenGate = null;
+      gate.complete();
+      async.flushMicrotasks();
+      // Asked with both routes, as the first request did: a token.
+      expect(error, isNull);
+      expect(token, 'tok:route:r1_a');
+      expect(sub.cancelled, isFalse);
       streams.clear();
     });
   });

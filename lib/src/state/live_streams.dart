@@ -43,7 +43,11 @@ class LiveStreams {
           engine: engine,
           connect: channels,
           onEvent: _onEvent,
-          onActive: () => _replan(force: true),
+          onActive: () {
+            // What the stream delivered for routes before counts only on it.
+            _delivered.removeWhere((t) => t.startsWith('route:'));
+            _replan(force: true);
+          },
           clock: clock,
           random: random,
         );
@@ -285,6 +289,8 @@ class LiveStreams {
     _open = true;
     if (_inBackground) return;
     _channels?.start();
+    // The routes left the stream's list if the channels are on now.
+    _replan(force: true);
     _feed?.start();
   }
 
