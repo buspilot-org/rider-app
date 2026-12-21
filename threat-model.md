@@ -71,7 +71,7 @@
   with **Push:** under "Code layout").
 - **Glossary**: a short plain-language glossary is at the end of this
   document (Appendix A).
-- **Confidence**: 134 documented / 68 maintainer / 0 inferred / 0 assumption.
+- **Confidence**: 136 documented / 68 maintainer / 0 inferred / 0 assumption.
   Counted as the plugin's validator counts, over §1.2 to §1.19: one count per
   parenthesised tag, by its first kind; the tags in this header and its
   legend are not counted.
@@ -148,7 +148,8 @@ data of other riders and no key beyond the publishable key and the session
 of its own anonymous account. Every read and write goes to the Supabase
 project the build names, and the server's row-level security decides what
 the device may see and change *(documented, README "Data")*. The app also
-talks to the Engine's live API and topic stream, downloads the public area
+talks to the Engine's live API and topic stream, follows routes on the
+Engine's Centrifugo channels, downloads the public area
 files, loads the map style and its tiles, and registers for push with
 Firebase *(documented, README "Keeping it current", "Push", "Open
 timetables")*.
@@ -190,8 +191,8 @@ Roles, as this model uses them *(maintainer, 2026-12)*:
   `main`, the upload key, the Play Console, the Firebase project, the
   Supabase project and the Engine. Trusted; has already won.
 - **Platforms**: Google Play, Firebase Cloud Messaging, Android and iOS,
-  Supabase, the Engine, the map style and tile hosts, Cloudflare Turnstile.
-  Trusted collaborators (§1.9).
+  Supabase, the Engine (with the Centrifugo server next to it), the map
+  style and tile hosts, Cloudflare Turnstile. Trusted collaborators (§1.9).
 
 ### Component families
 
@@ -200,7 +201,7 @@ Roles, as this model uses them *(maintainer, 2026-12)*:
 | `identity` | anonymous sign-in with the optional Turnstile captcha (`lib/src/ui/captcha_view.dart`), the session kept by `supabase_flutter`, the device row, "Delete my data" (`lib/src/ui/privacy_screen.dart`) | Supabase Auth and the Data API; Cloudflare Turnstile in a web view | yes |
 | `links` | app links and the initial link (`lib/main.dart`), the QR scanner (`lib/src/ui/scan_screen.dart`), invite links (`lib/src/data/invite_link.dart`), public stop and route links (`lib/src/data/public_link.dart`), the Play install referrer (`MainActivity.kt`) | the server's `redeem_invite_code`, `resolve_public_code`, `join_public_route`, `join_public_route_ref` | yes |
 | `follows-push` | follows and alert settings, push opt-in and FCM registration (`lib/src/state/device_registration.dart`, `lib/src/push/`), notification channels, push messages (`PushAlert.fromData`) | Firebase Cloud Messaging, `device.push_token` | yes |
-| `catalog-live` | catalog reads (`lib/src/data/supabase_api.dart`), the Engine's live API and topic stream (`lib/src/data/live_api.dart`, `lib/src/state/topic_feed.dart`), polling fallbacks, the local cache (`lib/src/state/local_store.dart`), the minimum build check | the Supabase project, the Engine | yes |
+| `catalog-live` | catalog reads (`lib/src/data/supabase_api.dart`), the Engine's live API and topic stream (`lib/src/data/live_api.dart`, `lib/src/state/topic_feed.dart`), route channels on Centrifugo (`lib/src/state/route_channels.dart`, `lib/src/data/channel_client.dart`), polling fallbacks, the local cache (`lib/src/state/local_store.dart`), the minimum build check | the Supabase project, the Engine and its Centrifugo | yes |
 | `areas-nearby` | area file downloads and cache (`lib/src/area/area_service.dart`), search and planning on the phone, "Stops near you" with the phone's position (`lib/src/platform/device_position.dart`) | the Engine's public area endpoints; the platform location service | yes |
 | `render` | screens that show operator text, contact links, branding images (`lib/src/data/branding.dart`), open-data credits, maps (MapLibre with the Buspilot styles) | the map style host and the tile hosts it names; other apps through `url_launcher` | yes |
 | `release` | `pubspec.yaml` version, `android/app/build.gradle.kts` signing, `tool/build_android_release.sh`, `tool/play_upload.sh`, the check workflow (`.github/workflows/check.yml`), Dependabot | Google Play, GitHub Actions, pub.dev | yes |
@@ -280,7 +281,10 @@ it current", "Push", "Open timetables", "Release (Android)")*:
    decides (server `P-TENANT-RLS`, `P-STAFF-NO-FOLLOWS`).
 3. **App → Engine.** Member requests and the topic stream carry the access
    token in the `Authorization` header; area files and public lookups carry
-   none (§1.11 `P-TOKEN-ONLY-IN-HEADER`, `P-AREA-REQUESTS-ANONYMOUS`).
+   none (§1.11 `P-TOKEN-ONLY-IN-HEADER`, `P-AREA-REQUESTS-ANONYMOUS`). The
+   route channels connect to the Centrifugo address the Engine's token
+   answer names, with only the connection and channel tokens the Engine
+   signed for them, never the access token (rider-app#169).
 4. **App ↔ Firebase.** After the rider agrees, the app registers and stores
    its Firebase Installation ID in `device.push_token`; messages from FCM are
    parsed as a closed set (§1.11 `P-PUSH-OPT-IN`, `P-PUSH-CLOSED-SET`).
@@ -320,7 +324,9 @@ Reachability preconditions:
   without push. Flutter, compiled ahead of time *(documented, README "Push")*. The
   only web view is the captcha's *(maintainer, 2026-12)*; search:
   `grep -rln 'WebView' lib` — `lib/src/ui/captcha_view.dart` only.
-- **Transport**: HTTPS to Supabase, the Engine, the map hosts and the store.
+- **Transport**: HTTPS to Supabase, the Engine, the map hosts and the store;
+  a WebSocket to the Centrifugo address the Engine names (`wss` in
+  production; the app takes only `ws` and `wss` addresses).
   Android debug builds may use plain HTTP to `127.0.0.1`, `localhost` and
   `10.0.2.2` only *(documented, debug `network_security_config_debug.xml`;
   README "Development": "debug builds allow plain HTTP to 127.0.0.1 and
@@ -344,8 +350,9 @@ Reachability preconditions:
   with `--dart-define-from-file` and compiled into the app *(documented,
   `lib/src/config.dart` header: "Build-time configuration, passed with
   `--dart-define-from-file`")*.
-- **Concurrency**: one anonymous sign-in at a time; one topic stream per app
-  in the foreground; refreshes are queued *(documented,
+- **Concurrency**: one anonymous sign-in at a time; one topic stream and at
+  most one Centrifugo connection per app in the foreground; refreshes are
+  queued *(documented,
   `lib/src/data/supabase_api.dart` comment on `_signIn`;
   `lib/src/state/topic_feed.dart` header: "The app's one topic stream")*.
 
@@ -356,15 +363,17 @@ modeled tree.
 
 - **Outbound network**: the Supabase project (Auth, Data API, RPCs) through
   `supabase_flutter`; the Engine (`/v1/live/…`, `/v1/live/stream`,
-  `/v1/public/…`) through `package:http`; the map style and the hosts it
+  `/v1/public/…`) through `package:http`; the Centrifugo WebSocket the
+  Engine's token answer names, through `package:centrifuge`; the map style and the hosts it
   names, through MapLibre; Firebase (installations and messaging) on
   Android; Cloudflare Turnstile inside the captcha web view when the build
   has a site key; on Android, Google's bundled ML Kit barcode model inside
   `mobile_scanner`, which Google documents as sending usage metrics; nothing
   else: no analytics, no crash reporting, no
   advertising identifier *(maintainer, 2026-12)*. Search:
-  `grep -rn 'http.Client\|_client.get\|_client.send\|WebSocket' lib` — the
-  Engine and area clients only; `grep -rn 'analytics\|crashlytics\|sentry' lib pubspec.yaml`
+  `grep -rn 'http.Client\|_client.get\|_client.send\|WebSocket\|createClient' lib` — the
+  Engine and area clients, and the Centrifugo client in
+  `lib/src/data/channel_client.dart`; `grep -rn 'analytics\|crashlytics\|sentry' lib pubspec.yaml`
   — 0 hits.
 - **Other apps**: links, phone numbers and mail addresses open in the
   phone's app for them (`url_launcher`, external application mode); the
@@ -437,7 +446,7 @@ and the release inputs.
 | Data API answers | rows of other devices and of operators the device may not see | no: the server refuses them (server `P-TENANT-RLS`, `P-STAFF-NO-FOLLOWS`) | — | trusted | *(documented, README "Data")* |
 | RPC answers | `redeem_invite_code`, `join_public_route` status | no: the server | collaborator-implementation | trusted for content; an unknown status is shown as "not checked" | *(maintainer, 2026-12)* |
 | `app_version_policy` | `min_build`, `latest_build` | no: the operator of the deployment (server `R-MIN-BUILD`) | collaborator-implementation | trusted; below `min_build` the app stops signing in | *(documented, `lib/src/state/app_version.dart` header)* |
-| Engine live API and topic stream | trip views, ETAs, positions, catalog versions, `me` hashes | no: the Engine, a trusted collaborator (server `P-LIVE-MIRRORS-RLS`) | collaborator-implementation | trusted for content; unknown format versions are not read | *(documented, `lib/src/data/live_api.dart` header: "format `v: 1`")* |
+| Engine live API, topic stream and route channels | trip views, ETAs, positions, catalog versions, `me` hashes; the live part of route views that the Engine publishes on Centrifugo channels, and its channel tokens | no: the Engine, a trusted collaborator (server `P-LIVE-MIRRORS-RLS`) | collaborator-implementation | trusted for content; unknown format versions are not read | *(documented, `lib/src/data/live_api.dart` header: "format `v: 1`")* |
 | Engine public answers | the operator named by a public `404` | no: the Engine | collaborator-implementation | trusted | *(documented, README "Public stop and route links")* |
 | push message | FCM `data` (`v`, `type`, `kind`, ids) and the notification title and body | no: only the Firebase project's senders (the Engine) | collaborator-implementation | trusted for content; parsed as a closed set (`P-PUSH-CLOSED-SET`) | *(documented, `lib/src/push/push_alert.dart` comment on `fromData`)* |
 | area catalogue and files | JSON from `/v1/public/areas` and the files it names | no: the Engine (server area files), trusted for content | collaborator-implementation, size | trusted for content; format version checked; file names restricted; no size limit (`D-ENGINE-CONTENT`) | *(documented, `lib/src/area/area_service.dart` header; README "Open timetables")* |
@@ -466,7 +475,11 @@ and the release inputs.
   `lib/src/state/public_links.dart` comment: "the server allows 30 additions
   an hour and 50 in all")*.
 - Reconnects of the topic stream back off between 5 seconds and 3 minutes,
-  with jitter *(documented, `lib/src/state/topic_feed.dart` header)*.
+  with jitter *(documented, `lib/src/state/topic_feed.dart` header)*. Token
+  requests for the route channels back off the same way, and the
+  Centrifugo client reconnects by itself; an Engine without Centrifugo is
+  asked again after an hour *(documented, `lib/src/state/route_channels.dart`
+  `offFor`)*.
 - Rate limits on sign-in, invite codes and the Engine are the server's
   (server `D-ANON-ACCOUNTS-FREE`, `D-RATE-LIMITS`).
 
@@ -550,7 +563,7 @@ row to a §1.11 ID.
 | Output channel | Component | Taint | Downstream must not assume | Provenance |
 | --- | --- | --- | --- | --- |
 | requests to Supabase | identity, catalog-live, follows-push, links | the anonymous account's access token, the publishable key, the device's language and platform, the push identifier, the codes the rider entered, and the follows: followed stops (also stop IDs from area files), routes and trips with their alert settings, which hint at where a family lives; staff cannot read them (server `P-STAFF-NO-FOLLOWS`) | that the app validated them (`D-CLIENT-CHECKS-ADVISORY`) | *(documented, README "Data"; README "Open timetables": "makes a follow (`rpc/follow_stop`, server#73) of the stop where the rider gets on")* |
-| requests to the Engine (member) | catalog-live | the access token in the `Authorization` header; route and trip IDs in the path or the `topics` query, operator IDs in the `topics` and `operators` queries | that the IDs are secret (`D-IDS-IN-URLS`) | *(documented, `lib/src/data/live_api.dart` comment: "Members send the Supabase access token of the anonymous device")* |
+| requests to the Engine (member) | catalog-live | the access token in the `Authorization` header; route and trip IDs in the path or the `topics` query, operator IDs in the `topics` and `operators` queries, route IDs in the `routes` query of the channel token request | that the IDs are secret (`D-IDS-IN-URLS`) | *(documented, `lib/src/data/live_api.dart` comment: "Members send the Supabase access token of the anonymous device")* |
 | requests to the Engine (public) | areas-nearby, links | area IDs and versions, public codes, route refs (`/v1/public/shapes/routes/…`); no token, position or search text | that the Engine does not learn the phone's address and when it asked | *(documented, `lib/src/area/area_service.dart` header)* |
 | registration with Firebase | follows-push | the Firebase Installation ID, after the rider agreed | that Google cannot link it to the phone | *(documented, README "Push")* |
 | requests to the map hosts | render | the phone's address, the map area and zoom (for a followed stop's mini map: the tiles around that stop at zoom 15.5), the screen language and theme in the style URL | that the hosts do not learn them (`D-MAP-REQUESTS`) | *(maintainer, 2026-12)* |
@@ -561,7 +574,8 @@ row to a §1.11 ID.
 
 Runtime dependencies (`pubspec.yaml` `dependencies`): `supabase_flutter`,
 `firebase_core` and `firebase_messaging`, `app_links`, `mobile_scanner`,
-`url_launcher`, `maplibre_gl`, `http`, `geolocator`, `webview_flutter`,
+`url_launcher`, `maplibre_gl`, `http`, `centrifuge` and `fixnum`,
+`geolocator`, `webview_flutter`,
 `shared_preferences`, `path_provider`, `package_info_plus`, `intl`,
 `timezone` and the Flutter SDK *(documented, `pubspec.yaml`)*. Versions are
 ranges in `pubspec.yaml` and fixed in `pubspec.lock`.
@@ -575,6 +589,7 @@ ranges in `pubspec.yaml` and fixed in `pubspec.lock`.
 | `geolocator` and the platform location service | one fix while the app is open, nothing in the background | `OUT-OF-MODEL: dependency-contract` | *(documented, `lib/src/platform/device_position.dart` header)* |
 | `webview_flutter` | calling the navigation delegate for every page and frame | `OUT-OF-MODEL: dependency-contract` | *(documented, `lib/src/ui/captcha_view.dart` comment on `_navigation`)* |
 | `url_launcher` | opening a URI in another app, not in the app | `OUT-OF-MODEL: dependency-contract` | *(documented, `lib/src/ui/widgets.dart` comment on `openExternalUri`)* |
+| `centrifuge` (Centrifugo's Dart client) | connecting only to the address it is given, with the tokens it is given; applying fossil deltas to the publication they were made from | `OUT-OF-MODEL: dependency-contract` | *(documented, `lib/src/data/channel_client.dart` comment on `CentrifugeConnection`: "over the `centrifuge` package")* |
 | `maplibre_gl` | drawing the style without running code from it | `OUT-OF-MODEL: dependency-contract` | *(documented, README "Development")* |
 | `mobile_scanner` | returning the text of a QR code; on Android its bundled ML Kit model | `OUT-OF-MODEL: dependency-contract` | *(maintainer, 2026-12)* |
 | Flutter `Text` widgets | showing strings as text, not markup | `OUT-OF-MODEL: dependency-contract` | *(maintainer, 2026-12)* |
@@ -621,7 +636,7 @@ plugin's closed set use an `x-` value.
 - **`P-LINKS-STRICT`** — the app acts only on `https` links to `buspilot.org` (and `www.buspilot.org`; for invite links also `app.buspilot.org`) with the known paths, on bare invite codes of the known alphabet and length, and on public codes of exactly seven Crockford base32 characters; anything else (another host or scheme, a malformed escape; for public links also a port other than 443 or a fragment) is ignored without a request; invite links are not checked for a port, user info or a query, which the code ignores. The install referrer is read once, on the first start, and only a public link in it is used. Symptom: `x-link-handling`. Tier: security-critical. *(documented, `lib/src/data/invite_link.dart` comment: "Returns null for anything else (other URLs, empty text)"; `lib/src/data/public_link.dart` comment on `publicLinkFrom`: "or null for anything else (an invite link, another site, a malformed code)")*. Voided by: nothing a rider can switch. Search: the scheme and host checks at `lib/src/data/invite_link.dart:20` and `lib/src/data/public_link.dart:49`.
 - **`P-INVITE-NEEDS-CONFIRM`** — an opened invite link, an invite code in the Play referrer path or a QR code scanned from home only fills in the join screen; the rider joins by tapping Join, so opening a link never joins an operator by itself. A QR code scanned with the join screen's own scan button is redeemed at once, because the rider started the join there; any scanned text of 4 to 41 letters and digits counts as an invite code. Symptom: `x-unauthorized-membership`. Tier: security-critical. *(documented, `lib/src/ui/join_screen.dart` comment: "Shown for the user to confirm with Join: a link alone never joins an operator.")*; the immediate join from the join screen's own scan button is by design *(maintainer, 2026-12)*. Voided by: nothing.
 - **`P-NO-SESSION-FROM-LINKS`** — the Supabase client is started with `detectSessionInUri: false`, so no link can sign the app into another account or replace its session; the app uses anonymous sign-in only. Symptom: `x-authentication-bypass`. Tier: security-critical. *(documented, `lib/main.dart` comment: "No auth deep links (anonymous sign-in only). Otherwise the Supabase client would also read the link that opened the app.")*. Voided by: nothing a rider can switch. Search: `grep -n 'detectSessionInUri' lib/main.dart` — the option at `lib/main.dart:44`.
-- **`P-TOKEN-ONLY-IN-HEADER`** — the anonymous account's access token goes only to the Supabase project and the Engine that the build names, and to the Engine only in the `Authorization` header, never in a URL, a QR code or a log; public Engine requests (area files, public lookups, shapes) carry no token. Symptom: `info-leak`. Tier: security-critical. *(documented, `lib/src/data/live_api.dart` comment: "Members send the Supabase access token of the anonymous device"; server model `R-CLIENT-TOKENS`)*. "Never in a log" is the rule, confirmed by the maintainer *(maintainer, 2026-12)*. Voided by: build configuration that names another host (trusted, `R-BUILD-CONFIG`). Search: `grep -rn 'Authorization' lib` — one place, `lib/src/data/live_api.dart:152`.
+- **`P-TOKEN-ONLY-IN-HEADER`** — the anonymous account's access token goes only to the Supabase project and the Engine that the build names, and to the Engine only in the `Authorization` header, never in a URL, a QR code or a log; public Engine requests (area files, public lookups, shapes) carry no token. Symptom: `info-leak`. Tier: security-critical. *(documented, `lib/src/data/live_api.dart` comment: "Members send the Supabase access token of the anonymous device"; server model `R-CLIENT-TOKENS`)*. "Never in a log" is the rule, confirmed by the maintainer *(maintainer, 2026-12)*. Centrifugo gets only the connection and channel tokens the Engine signed, never the access token. Voided by: build configuration that names another host (trusted, `R-BUILD-CONFIG`). Search: `grep -rn 'Authorization' lib` — one place, `lib/src/data/live_api.dart:196`.
 - **`P-AREA-REQUESTS-ANONYMOUS`** — the area catalogue and area files are fetched without the access token, the position or anything the rider typed; search and trip planning run on the phone over the downloaded files; a stored file is written in full or not at all, under a name made only of letters, digits, `_` and `-`. Symptom: `x-location-disclosure`. Tier: security-critical. *(documented, `lib/src/area/area_service.dart` header: "No request carries anything about the rider: no position, no search, no token."; README "Open timetables": "neither what the rider types nor where they are reaches a server")*. Voided by: nothing a rider can switch. Search: the name check at `lib/src/area/area_service.dart:165`.
 - **`P-PUSH-OPT-IN`** — the app registers with Firebase and stores a push identifier only after the rider agreed in the app's explanation (asked after following a stop, never on the first start) and the OS allows notifications; automatic FCM registration is off in the manifest. Symptom: `info-leak`. Tier: security-critical. *(documented, `lib/src/push/fcm_push_service.dart` comment: "Only once the user allowed notifications (asked after following a stop): no token, no device identifier on the server."; `AndroidManifest.xml` comment on `firebase_messaging_auto_init_enabled`)*. Voided by: nothing a rider can switch. Search: the checks at `lib/src/state/device_registration.dart:62` and `lib/src/push/fcm_push_service.dart:75`.
 - **`P-PUSH-CLOSED-SET`** — a push message is read only when its `v` is `1` and its `type` and `kind` are known; it can only open a screen of the app (a route, a trip, a stop, the news) by ID, never a URL or another app; the title and body are shown as text. In the background Android itself shows a message's notification title and body, whatever its `v`; the closed set governs what the app does with it. Symptom: `x-link-handling`. Tier: security-critical. *(documented, `lib/src/push/push_alert.dart` comment: "Returns null for anything the app does not know"; README "Push")*. Voided by: nothing. Search: the version check at `lib/src/push/push_alert.dart:71`.
@@ -658,7 +673,7 @@ statement. A disclaimer on absence never closes a security-critical report.
 | `D-PUBLIC-LINK-ADDS` | a confirmation before a public link adds a route: opening a public stop or route link, scanning one, or installing from a Play link that carries one adds the public route (for a stop, the first few public routes serving it) to the device without asking; on the first start such a link also skips the language screen and creates the anonymous account and its device row; the routes are listed in settings and can be removed there | `links`; only routes the server resolves as public (server `P-PUBLIC-ONLY-BY-VISIBILITY`). Basis: stated | correctness-only | no | *(documented, README "Public stop and route links": "adds the route, or every public route serving the stop, without an invite code")* |
 | `D-PUSH-VIA-PLATFORMS` | keeping push from Google and Apple: the route and stop names, times and IDs pass through FCM (and APNs, once iOS has push); the Firebase Installation ID identifies the app instance to Google | `follows-push`; server `D-PUSH-VIA-PLATFORMS`. Basis: stated (the message text by the server model, the installation ID by the maintainer) | correctness-only | no | *(maintainer, 2026-12)* |
 | `D-MAP-REQUESTS` | keeping the map hosts from learning where riders look: loading a map sends the phone's address, the map area and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with the phone's address each time it is opened | `render`; the style host is the Buspilot website, which chooses the tile hosts. Basis: stated by the maintainer | correctness-only | no | *(maintainer, 2026-12)* |
-| `D-IDS-IN-URLS` | secrecy of the IDs in request URLs: the topic stream's query lists the route, trip and operator IDs on screen and followed, and the catalog versions request lists operator IDs; public requests carry public codes, area IDs and imported route refs; platform logs in front of the Engine may keep them | `catalog-live`, `links`, `areas-nearby`; route and trip IDs, not stops; server `P-LOGS-NO-POSITIONS` covers request paths, not query strings, and `R-PLATFORM-LOGS`. Basis: stated by the maintainer | correctness-only | no | *(maintainer, 2026-12)* |
+| `D-IDS-IN-URLS` | secrecy of the IDs in request URLs: the topic stream's query lists the route, trip and operator IDs on screen and followed, the channel token request lists the same route IDs, and the catalog versions request lists operator IDs; public requests carry public codes, area IDs and imported route refs; platform logs in front of the Engine may keep them | `catalog-live`, `links`, `areas-nearby`; route and trip IDs, not stops; server `P-LOGS-NO-POSITIONS` covers request paths, not query strings, and `R-PLATFORM-LOGS`. Basis: stated by the maintainer | correctness-only | no | *(maintainer, 2026-12)* |
 | `D-ENGINE-CONTENT` | limits on what the Engine sends: the live API, the topic stream and the area files are trusted for content and checked for format version only; there is no size limit on an area file or a stream message beyond timeouts, and an area file URL in the catalogue is resolved against the Engine's address, so a catalogue entry with an absolute URL would be fetched from that host | `catalog-live`, `areas-nearby`; the Engine is a trusted collaborator (server model). Basis: stated (the trust by the server model, the missing limits by the maintainer) | correctness-only | no | *(maintainer, 2026-12)* |
 | `D-NO-PINNING` | certificate pinning: release builds trust every certificate authority the phone trusts | every family that talks to a server. Basis: stated by the maintainer | security-critical | no | *(maintainer, 2026-12)* |
 | `D-SYSTEM-LOG` | a silent release build: error messages with exception text go to the system log (logcat on Android), which apps with log access and a connected computer can read | all. Basis: stated by the maintainer | correctness-only | no | *(maintainer, 2026-12)* |

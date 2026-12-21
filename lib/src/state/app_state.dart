@@ -6,6 +6,7 @@ import '../area/area_nearby.dart';
 import '../area/area_service.dart';
 import '../config.dart';
 import '../data/api.dart';
+import '../data/channel_client.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
 import '../platform/install_referrer.dart';
@@ -51,6 +52,7 @@ class AppState extends ChangeNotifier {
     this.push = const NoPushService(),
     LiveSource? live,
     this.engine,
+    this.channels,
     DateTime Function()? clock,
     String Function()? phoneLanguage,
     this.platform = 'android',
@@ -103,6 +105,10 @@ class AppState extends ChangeNotifier {
   /// streamed with the catalog's changes while the app is in the
   /// foreground (one topic stream, rider-app#148).
   final EngineLive? engine;
+
+  /// Opens Centrifugo connections for route channels (rider-app#169); null:
+  /// routes only on the topic stream.
+  final ChannelConnect? channels;
   final LocalStore store;
   final PushService push;
   final DateTime Function() clock;
@@ -144,6 +150,7 @@ class AppState extends ChangeNotifier {
 
   late final _streams = LiveStreams(
     engine: engine,
+    channels: channels,
     clock: clock,
     onData: applyLive,
     // Access lost (not_found): the catalog changed. A trip is over: the

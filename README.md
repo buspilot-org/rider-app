@@ -226,6 +226,23 @@ when its time comes and an expired one when it expires, within about a
 minute; the app does not ask for them again (rider-app#152). It still hides
 an expired post itself, for a phone that is offline or within that minute.
 
+**Route channels (rider-app#169):** when the engine has Centrifugo
+(server `engine/README.md`, "Route channels on Centrifugo"), the routes of
+that list go on Centrifugo channels instead of the stream: one WebSocket
+per app (the `centrifuge` package), one subscription per route, with the
+tokens from `GET /v1/live/centrifugo/token`. A channel carries the route's
+live part (the trips around now); its first publication comes from
+Centrifugo's cache, later ones as fossil deltas. Tokens are asked again
+before they expire, when the server unsubscribes a route (access or
+audiences changed: no token means the route is gone, as `not_found` on the
+stream; a new channel is subscribed at once), and when a channel says the
+engine restarted (`resubscribe`). The routes go back on the stream while
+the channels do not work: the engine answers `404` (no Centrifugo: asked
+again after an hour), tokens cannot be had (asked again with backoff), or
+the client has not connected for 10 seconds; they move again once it
+connects. `me`, operators and trips stay on the stream. Hidden screens
+leave their channel as they leave the stream (rider-app#157).
+
 The whole catalog is read at a cold start without a recent copy, after the
 rider's own changes (join, follow, leave), after a news or follow notice
 push, on pull-to-refresh, and otherwise when it is older than 6 hours (a
@@ -238,7 +255,8 @@ the last update, nothing is read (rider-app#141).
 **Live data:** which trips exist is read from `trip_instance` without stop
 events, with the catalog, on a new service day, when the engine names a trip
 the app does not know, and when `me` says the group's tours changed. Trip
-progress, stop states and ETAs come from the stream; the Live API is polled
+progress, stop states and ETAs come from the stream or the route channels,
+joined with those trips by id; the Live API is polled
 every 30 seconds while a screen is open (`ETag`, so mostly `304`) only for
 routes and trips that are not on the stream or have not said anything on this
 connection yet (or while it is not connected).

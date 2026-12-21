@@ -12,6 +12,7 @@ import 'src/app.dart';
 import 'src/area/area_nearby.dart';
 import 'src/area/area_service.dart';
 import 'src/config.dart';
+import 'src/data/channel_client.dart';
 import 'src/data/live_api.dart';
 import 'src/data/supabase_api.dart';
 import 'src/platform/app_info.dart';
@@ -50,6 +51,7 @@ Future<void> main() async {
   final state = AppState(
     api: api,
     engine: AppConfig.engineUrl.isEmpty ? null : HttpEngineLive(baseUrl: AppConfig.engineUrl, token: api.accessToken),
+    channels: CentrifugeConnection.open,
     store: await LocalStore.open(),
     push: push,
     platform: Platform.isIOS ? 'ios' : 'android',

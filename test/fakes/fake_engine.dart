@@ -53,6 +53,39 @@ class FakeEngine implements EngineLive {
     return shapes[routeRef] ?? const [];
   }
 
+  /// The answer of `channelTokens` (null: no Centrifugo, `404`); routes
+  /// not in [channelRoutes] are left out.
+  ChannelTokens? channelAnswer;
+
+  /// route id → channel name.
+  final Map<String, String> channelRoutes = {};
+
+  /// Thrown by `channelTokens` only.
+  Object? channelError;
+
+  /// Routes and force of each token request.
+  final tokenCalls = <({List<String> routes, bool force})>[];
+
+  /// While set, token requests wait for it.
+  Completer<void>? tokenGate;
+
+  @override
+  Future<ChannelTokens?> channelTokens(List<String> routeIds, {bool force = false}) async {
+    tokenCalls.add((routes: List.of(routeIds), force: force));
+    await tokenGate?.future;
+    if (channelError ?? error case final e?) throw e;
+    final a = channelAnswer;
+    if (a == null) return null;
+    return ChannelTokens(
+      url: a.url,
+      connection: a.connection,
+      routes: {
+        for (final id in routeIds)
+          if (channelRoutes[id] case final ch?) id: (channel: ch, token: 'tok:$ch'),
+      },
+    );
+  }
+
   bool cacheCleared = false;
 
   /// freshToken of each stream connection.
