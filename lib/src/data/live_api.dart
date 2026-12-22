@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import 'ewkb.dart' show LngLat;
+import 'file_cache.dart';
 import 'live_events.dart';
 import 'models.dart';
 
@@ -167,9 +168,13 @@ class EngineUnavailable implements Exception {
 
 /// [EngineLive] over HTTP.
 class HttpEngineLive implements EngineLive {
-  HttpEngineLive({required String baseUrl, required this.token, http.Client? client})
+  HttpEngineLive({required String baseUrl, required this.token, http.Client? client, FileCache? files})
     : _base = Uri.parse(baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl),
-      _client = client ?? http.Client();
+      _client = client ?? http.Client(),
+      _files = files ?? MemoryFileCache();
+
+  /// Imported routes' lines kept on the phone (rider-app#145).
+  final FileCache _files;
 
   final Uri _base;
   final http.Client _client;
@@ -254,23 +259,61 @@ class HttpEngineLive implements EngineLive {
   }
 
   @override
-  Future<List<RouteShape>> routeShapes(String routeRef) async {
-    // Public, without the device's token; the engine caches it for 60 s.
+  Future<List<RouteShape>> routeShapes(String routeRef) => _routeShapes(routeRef, useKept: true);
+
+  Future<List<RouteShape>> _routeShapes(String routeRef, {required bool useKept}) async {
+    // Public, without the device's token. The engine tags the answer
+    // (ETag), so a kept copy is checked with a 304 rather than loaded
+    // again, and shown when the network fails (rider-app#145).
     final uri = _uri('/v1/public/shapes/routes/${Uri.encodeComponent(routeRef)}');
+    final key = 'route-shapes:$routeRef';
+    final kept = useKept ? await _files.read(key) : null;
     final http.Response res;
     try {
-      res = await _client.get(uri, headers: {'Accept': 'application/json'}).timeout(_timeout);
+      res = await _client
+          .get(uri, headers: {'Accept': 'application/json', 'If-None-Match': ?kept?.tag})
+          .timeout(_timeout);
     } on TimeoutException {
+      if (kept != null) return _shapes(kept.bytes);
       throw const EngineUnavailable('timeout');
     } on SocketException catch (e) {
+      if (kept != null) return _shapes(kept.bytes);
       throw EngineUnavailable('network: ${e.message}');
     } on http.ClientException catch (e) {
+      if (kept != null) return _shapes(kept.bytes);
       throw EngineUnavailable('network: ${e.message}');
     }
-    if (res.statusCode == 404) return const [];
-    if (res.statusCode != 200) throw _failure(res.statusCode, res.headers);
+    if (res.statusCode == 304 && kept != null) {
+      try {
+        return _shapes(kept.bytes);
+      } on EngineUnavailable {
+        // The kept copy is unreadable: dropped, and loaded again whole.
+        await _files.remove(key);
+        return _routeShapes(routeRef, useKept: false);
+      }
+    }
+    if (res.statusCode == 404) {
+      if (kept != null) await _files.remove(key);
+      return const [];
+    }
+    if (res.statusCode != 200) {
+      if (kept != null && res.statusCode >= 500) return _shapes(kept.bytes);
+      throw _failure(res.statusCode, res.headers);
+    }
+    final shapes = _shapes(res.bodyBytes);
+    final etag = res.headers['etag'];
+    if (etag != null) {
+      unawaited(_files.write(key, CachedFile(res.bodyBytes, tag: etag)));
+    } else if (kept != null) {
+      unawaited(_files.remove(key));
+    }
+    return shapes;
+  }
+
+  /// The shapes in an answer of `/v1/public/shapes/routes/…`.
+  static List<RouteShape> _shapes(List<int> body) {
     try {
-      final json = jsonDecode(utf8.decode(res.bodyBytes));
+      final json = jsonDecode(utf8.decode(body));
       final shapes = json is Map ? json['shapes'] : null;
       if (shapes is! List) throw const FormatException('format');
       return [

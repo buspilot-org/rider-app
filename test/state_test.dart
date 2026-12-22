@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:buspilot_rider/src/data/file_cache.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/platform/map_tile_cache.dart';
 import 'package:buspilot_rider/src/push/push_service.dart';
@@ -67,13 +69,15 @@ void main() {
     expect(api.calls.where((c) => c.startsWith('pushToken')), isEmpty);
   });
 
-  AppState plainState(FakeApi api, LocalStore store, {PushService? push, MapTileCache? mapTiles}) => AppState(
+  AppState plainState(FakeApi api, LocalStore store, {PushService? push, MapTileCache? mapTiles, FileCache? files}) =>
+      AppState(
     api: api,
     store: store,
     clock: () => mondayMorning,
     phoneLanguage: () => 'en',
     push: push ?? const NoPushService(),
     mapTiles: mapTiles ?? const NoMapTileCache(),
+    files: files,
   );
 
   test('a refresh requested during another one runs again afterwards', () async {
@@ -114,6 +118,15 @@ void main() {
     await state.refresh();
     await state.eraseMyData();
     expect(tiles.clears, 1);
+  });
+
+  test('delete my data clears the kept images and route lines (#145)', () async {
+    final files = MemoryFileCache();
+    await files.write('image:x', CachedFile(Uint8List.fromList([1])));
+    final state = plainState(FakeApi(joined: true), await freshStore(), files: files);
+    await state.refresh();
+    await state.eraseMyData();
+    expect(files.files, isEmpty);
   });
 
   test('a failure clearing the map tiles is only logged (#162)', () async {
