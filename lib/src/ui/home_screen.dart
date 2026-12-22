@@ -94,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
     // longer visible to this device): the server keeps the subscription
     // (and its mini map place), so offer to unfollow. Not while the data is
     // stale: the trip may just be missing from an old cache.
-    final stale = state.offline || state.serverError;
+    final stale = !state.liveFresh;
     final ended = <Subscription>[];
     for (final sub in catalog.subscriptions) {
       if (sub.isTeam) {

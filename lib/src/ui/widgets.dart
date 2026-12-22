@@ -229,7 +229,9 @@ class UpdatedLine extends StatelessWidget {
     final fetchedAt = state.updatedAt;
     if (fetchedAt == null) return const SizedBox.shrink();
     final t = formatLocalTime(fetchedAt);
-    final stale = state.offline || state.serverError;
+    // Also while the start shows the cache and still reads (rider-app#183):
+    // the times have no live mark then, and this line says why.
+    final stale = !state.liveFresh;
     if (onlyWhenOld && !stale) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final l = context.l10n;
@@ -240,7 +242,15 @@ class UpdatedLine extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       child: Row(
         children: [
-          Icon(stale ? Icons.cloud_off : Icons.update, size: 16, color: stale ? context.brand.unknown : color),
+          Icon(
+            state.offline || state.serverError
+                ? Icons.cloud_off
+                : stale
+                ? Icons.sync
+                : Icons.update,
+            size: 16,
+            color: stale ? context.brand.unknown : color,
+          ),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
