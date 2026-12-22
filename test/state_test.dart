@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:buspilot_rider/src/data/ewkb.dart';
 import 'package:buspilot_rider/src/data/file_cache.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/platform/map_tile_cache.dart';
+import 'package:buspilot_rider/src/platform/stop_map_store.dart';
 import 'package:buspilot_rider/src/push/push_service.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:buspilot_rider/src/state/local_store.dart';
@@ -12,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fakes/fake_api.dart';
 import 'fakes/fake_push.dart';
+import 'fakes/fake_stop_maps.dart';
 import 'fakes/harness.dart';
 
 /// A phone-sized screen, so the whole alert settings form fits.
@@ -69,8 +72,14 @@ void main() {
     expect(api.calls.where((c) => c.startsWith('pushToken')), isEmpty);
   });
 
-  AppState plainState(FakeApi api, LocalStore store, {PushService? push, MapTileCache? mapTiles, FileCache? files}) =>
-      AppState(
+  AppState plainState(
+    FakeApi api,
+    LocalStore store, {
+    PushService? push,
+    MapTileCache? mapTiles,
+    FileCache? files,
+    StopMapStore? stopMaps,
+  }) => AppState(
     api: api,
     store: store,
     clock: () => mondayMorning,
@@ -78,7 +87,60 @@ void main() {
     push: push ?? const NoPushService(),
     mapTiles: mapTiles ?? const NoMapTileCache(),
     files: files,
+    stopMapStore: stopMaps ?? const NoStopMapStore(),
   );
+
+  test('a full load keeps the map around each followed stop (#145)', () async {
+    final api = FakeApi(joined: true)..stopLocations['s4'] = const LngLat(135.1, 34.6);
+    api.subscriptions.add({
+      'id': 'sub-4', 'operator_id': opId, 'pattern_id': patternId, 'stop_sequence': 4,
+      'trigger': 'minutes', 'trigger_value': 5, 'notify_passed': false, 'muted_until': null,
+    });
+    final maps = FakeStopMapStore();
+    final state = plainState(api, await freshStore(), stopMaps: maps);
+    await state.refresh();
+    await pumpEventQueue();
+    expect(maps.downloads, [
+      's4@${state.maps.styleFor(Brightness.light, 'en')}',
+      's4@${state.maps.styleFor(Brightness.dark, 'en')}',
+    ]);
+    // A live update reads no places and downloads nothing.
+    maps.downloads.clear();
+    api.calls.clear();
+    await state.refreshLive();
+    await pumpEventQueue();
+    expect(maps.downloads, isEmpty);
+    expect(api.calls.where((c) => c.startsWith('mapData')), isEmpty);
+  });
+
+  test('delete my data during a stop map download keeps nothing (#145)', () async {
+    final api = FakeApi(joined: true)..stopLocations['s4'] = const LngLat(135.1, 34.6);
+    api.subscriptions.add({
+      'id': 'sub-4', 'operator_id': opId, 'pattern_id': patternId, 'stop_sequence': 4,
+      'trigger': 'minutes', 'trigger_value': 5, 'notify_passed': false, 'muted_until': null,
+    });
+    final maps = FakeStopMapStore()..gate = Completer<void>();
+    final state = plainState(api, await freshStore(), stopMaps: maps);
+    await state.refresh();
+    await pumpEventQueue();
+    expect(maps.downloads, hasLength(1));
+    await state.eraseMyData();
+    maps.gate!.complete();
+    await pumpEventQueue();
+    // The running download ended and was removed; the dark one never began.
+    expect(maps.downloads, hasLength(1));
+    expect(maps.kept, isEmpty);
+  });
+
+  test('unfollowing a stop removes its kept map at the next full load (#145)', () async {
+    final api = FakeApi(joined: true);
+    final maps = FakeStopMapStore();
+    final kept = maps.add('s4', 'https://example.org/old.json', DateTime.utc(2026, 12, 1));
+    final state = plainState(api, await freshStore(), stopMaps: maps);
+    await state.refresh();
+    await pumpEventQueue();
+    expect(maps.deleted, [kept.id]);
+  });
 
   test('a refresh requested during another one runs again afterwards', () async {
     final api = FakeApi(joined: true);

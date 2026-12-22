@@ -20,6 +20,7 @@ import 'src/platform/app_info.dart';
 import 'src/platform/device_position.dart';
 import 'src/platform/install_referrer.dart';
 import 'src/platform/map_tile_cache.dart';
+import 'src/platform/stop_map_store.dart';
 import 'src/push/fcm_push_service.dart';
 import 'src/push/push_alert.dart';
 import 'src/push/push_service.dart';
@@ -65,6 +66,7 @@ Future<void> main() async {
     // Only with open timetables: the position sorts their stops.
     position: AppConfig.engineUrl.isEmpty ? const NoPositionSource() : DevicePositionSource(),
     mapTiles: const MapLibreTileCache(),
+    stopMapStore: const MapLibreStopMapStore(),
     files: files,
     captchaSiteKey: AppConfig.turnstileSiteKey,
     buildNumber: AppInfo.buildNumber,
