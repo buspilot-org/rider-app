@@ -63,6 +63,77 @@ void main() {
       expect(romajiKey('tyou'), romajiKey('cho'));
     });
 
+    test('romaji keys: macrons, long vowels and doubled vowels written any way', () {
+      expect(romajiKey('Ōhashi'), 'ohasi');
+      expect(romajiKey('Ohashi'), romajiKey('Ōhashi'));
+      expect(romajiKey('Oohashi'), romajiKey('Ōhashi'));
+      expect(romajiKey('Ôhashi'), romajiKey('Ōhashi'));
+      expect(romajiKey('Kyōto Eki-mae'), romajiKey('kyoto ekimae'));
+      expect(romajiKey('Tsukiji'), 'tukizi');
+      expect(romajiKey('Matcha'), 'matta');
+      expect(romajiKey('Shimbashi'), 'sinbasi');
+      expect(romajiKey('Ohno'), 'ono', reason: '"oh" before a consonant is a long o');
+      expect(romajiKey('Ohara'), 'ohara', reason: '"oh" before a vowel stays');
+      expect(romajiKey('12-3'), '');
+    });
+
+    test('name keys are made with the area file, once per name', () {
+      final a = _area();
+      expect(a.stopKeys, hasLength(a.stops.length));
+      // Both poles of 富山駅前 have the same name: one set of keys.
+      expect(identical(a.stopKeys[0], a.stopKeys[1]), isTrue);
+      final k = a.stopKeys[6];
+      expect(k.ja, '総合病院前');
+      expect(k.kana, 'そうごうびょういんまえ');
+      expect(k.romaji, {romajiKey('sougoubyouinmae'), romajiKey('Sogo Byoin-mae')}.toList());
+    });
+
+    test('a short query that matches many stops: names starting with it first, shortest first, up to the limit', () {
+      final json = areaFile();
+      final stops = json['stops'] as List;
+      // 60 stops whose reading starts with "あ", far apart (other places).
+      for (var i = 0; i < 60; i++) {
+        final name = 'あ${'い' * (i % 7)}$i';
+        stops.add({
+          'id': 'many-$i',
+          'op': 0,
+          'name': {'ja': name, 'ja-Hrkt': name},
+          'lon': 137.0 + i * 0.1,
+          'lat': 36.0,
+          'group': 100 + i,
+        });
+      }
+      final index = StopIndex([AreaData.fromJson(json, version: 'v1')]);
+      final hits = [for (final g in index.search('あ', limit: 20)) g.name.ja];
+      expect(hits, hasLength(20));
+      final lengths = [for (final h in hits) h.length];
+      expect(lengths, [...lengths]..sort());
+      expect(
+        hits.take(6),
+        ['あ0', 'あ7', 'あ14', 'あ21', 'あ28', 'あ35']..sort((a, b) {
+          final l = a.length.compareTo(b.length);
+          return l != 0 ? l : a.compareTo(b);
+        }),
+      );
+      // "い" is inside many names but starts none of them: those come
+      // after the one name that starts with it, if any.
+      final inside = [for (final g in index.search('い', limit: 100)) g.name.ja];
+      expect(inside.first, 'あい1', reason: 'no name starts with い: shortest containing it');
+      expect(inside, contains('総合病院前'), reason: 'found by its reading');
+      expect(inside.indexOf('総合病院前'), greaterThan(inside.indexOf('あい1')), reason: 'longer name');
+      // Prefix matches come before matches inside the name.
+      final mixed = [for (final g in index.search('そう')) g.name.ja];
+      expect(mixed, ['総曲輪', '総合病院前']);
+    });
+
+    test('the same query on the same index gives the same list', () {
+      final index = StopIndex([_area()]);
+      expect([for (final g in index.search('toyama')) g.key], [for (final g in index.search('toyama')) g.key]);
+      expect(index.search('   '), isEmpty);
+      expect(index.search('-'), isEmpty, reason: 'nothing left of the query to compare');
+      expect(index.search('ー'), isEmpty);
+    });
+
     test('finds stops by kanji, hiragana, katakana, romaji and English', () {
       final index = StopIndex([_area()]);
       List<String> names(String q) => [for (final g in index.search(q)) g.name.ja];

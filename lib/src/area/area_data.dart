@@ -10,6 +10,7 @@
 import 'package:timezone/timezone.dart' as tz;
 
 import '../data/models.dart' show I18nText, Json, dateOnly, parseDate;
+import 'area_text.dart' show NameKeys;
 
 /// The format version this app reads. A file with another `v` is ignored.
 const areaFormatVersion = 1;
@@ -393,6 +394,11 @@ class AreaData {
     for (var t = 0; t < trips.length; t++) {
       (tripsOf[trips[t].pattern] ??= []).add(t);
     }
+    // Poles of one name usually share it: work each name out once.
+    final keys = <String, NameKeys>{};
+    stopKeys = [
+      for (final s in stops) keys['${s.name.ja}\u0000${s.name.reading}\u0000${s.name.en}'] ??= NameKeys(s.name),
+    ];
   }
 
   /// Parses an area file. Throws [FormatException] when it is not one this
@@ -440,6 +446,11 @@ class AreaData {
 
   /// Pattern → its trips (indexes).
   final Map<int, List<int>> tripsOf = {};
+
+  /// Search keys of each stop's name, by stop index. Made with the file,
+  /// so in the background when it is parsed in an isolate
+  /// (`parseInIsolate`), not on the first key press.
+  late final List<NameKeys> stopKeys;
 
   AreaOperator operatorOfStop(int stop) => operators[stops[stop].op];
   AreaRoute routeOf(AreaPattern p) => routes[p.route];

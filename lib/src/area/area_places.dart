@@ -4,7 +4,7 @@
 import 'area_data.dart';
 import 'area_search.dart';
 
-final _cache = Expando<List<StopGroup>>('stop places');
+final _cache = Expando<List<StopGroup>>('place index');
 
 /// The place of every stop of [area], by stop index. Built once per parsed
 /// area file (a new version is a new [AreaData]).
@@ -17,7 +17,9 @@ List<StopGroup> _build(AreaData area) {
       out[s] = g;
     }
   }
-  return [for (final (i, g) in out.indexed) g ?? StopGroup(area: area, stopIndexes: [i])];
+  return [
+    for (final (i, g) in out.indexed) g ?? StopGroup(area: area, stopIndexes: [i]),
+  ];
 }
 
 /// The stop (place) of the pole with row id [stopId] in [areas], or null
