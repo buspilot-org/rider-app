@@ -11,11 +11,17 @@ import 'file_cache.dart';
 /// (rider-app#145): operator logos and covers. A kept copy shows at once,
 /// also without signal; once per app start it is checked in the
 /// background with its ETag, and a changed image shows from the next start.
+///
+/// Decoded no larger than needed to cover a box of [width] × [height]
+/// physical pixels (as `BoxFit.cover` draws it), never larger than it was
+/// uploaded.
 class CachedNetworkImage extends ImageProvider<CachedNetworkImage> {
-  const CachedNetworkImage(this.url, {required this.files, this.client});
+  const CachedNetworkImage(this.url, {required this.files, this.width, this.height, this.client});
 
   final String url;
   final FileCache files;
+  final int? width;
+  final int? height;
 
   /// For tests; a shared client otherwise.
   final http.Client? client;
@@ -33,11 +39,34 @@ class CachedNetworkImage extends ImageProvider<CachedNetworkImage> {
 
   @override
   ImageStreamCompleter loadImage(CachedNetworkImage key, ImageDecoderCallback decode) =>
-      MultiFrameImageStreamCompleter(codec: _codec(decode), scale: 1.0, debugLabel: url);
+      MultiFrameImageStreamCompleter(codec: _codec(key, decode), scale: 1.0, debugLabel: url);
 
-  Future<ui.Codec> _codec(ImageDecoderCallback decode) async {
-    final bytes = await imageBytes(url, files: files, client: client ?? _shared);
-    return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+  Future<ui.Codec> _codec(CachedNetworkImage key, ImageDecoderCallback decode) async {
+    try {
+      final bytes = await imageBytes(url, files: files, client: client ?? _shared);
+      return await decode(
+        await ui.ImmutableBuffer.fromUint8List(bytes),
+        getTargetSize: (w, h) => coverSize(w, h, width: width, height: height),
+      );
+    } catch (_) {
+      // Not kept in the image cache, so it is tried again once the signal
+      // is back (as NetworkImage does).
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
+      rethrow;
+    }
+  }
+
+  /// The decode size of a [w] × [h] image that covers a [width] × [height]
+  /// box: scaled down, keeping its proportions, until its shorter side
+  /// just covers the box; never scaled up.
+  @visibleForTesting
+  static ui.TargetImageSize coverSize(int w, int h, {int? width, int? height}) {
+    if (w <= 0 || h <= 0) return const ui.TargetImageSize();
+    final sx = width == null ? 0.0 : width / w;
+    final sy = height == null ? 0.0 : height / h;
+    final scale = sx > sy ? sx : sy;
+    if (scale <= 0 || scale >= 1) return const ui.TargetImageSize();
+    return ui.TargetImageSize(width: (w * scale).ceil(), height: (h * scale).ceil());
   }
 
   /// The bytes of [url]: the kept copy (checked once per start in the
@@ -55,7 +84,7 @@ class CachedNetworkImage extends ImageProvider<CachedNetworkImage> {
       throw NetworkImageLoadException(statusCode: res.statusCode, uri: Uri.parse(url));
     }
     _checked.add(url);
-    await files.write(key, CachedFile(res.bodyBytes, tag: res.headers['etag']));
+    unawaited(files.write(key, CachedFile(res.bodyBytes, tag: res.headers['etag'])));
     return res.bodyBytes;
   }
 
@@ -78,10 +107,11 @@ class CachedNetworkImage extends ImageProvider<CachedNetworkImage> {
   }
 
   @override
-  bool operator ==(Object other) => other is CachedNetworkImage && other.url == url;
+  bool operator ==(Object other) =>
+      other is CachedNetworkImage && other.url == url && other.width == width && other.height == height;
 
   @override
-  int get hashCode => url.hashCode;
+  int get hashCode => Object.hash(url, width, height);
 
   @override
   String toString() => 'CachedNetworkImage("$url")';

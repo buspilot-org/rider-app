@@ -58,7 +58,7 @@ class OperatorAvatar extends StatelessWidget {
       radius: radius,
       backgroundColor: colors.background,
       foregroundColor: colors.foreground,
-      foregroundImage: logo == null ? null : brandingImage(context, logo, width: radius * 2),
+      foregroundImage: logo == null ? null : brandingImage(context, logo, width: radius * 2, height: radius * 2),
       child: Text(name.isEmpty ? '?' : name.characters.first),
     );
   }
@@ -87,7 +87,7 @@ class OperatorCover extends StatelessWidget {
         child: AspectRatio(
           aspectRatio: 3,
           child: Image(
-            image: brandingImage(context, url, width: MediaQuery.sizeOf(context).width),
+            image: brandingImage(context, url, width: MediaQuery.sizeOf(context).width, height: MediaQuery.sizeOf(context).width / 3),
             fit: BoxFit.cover,
             semanticLabel: operator.name.resolve(context.lang),
             // Offline or not found: no cover rather than a broken image.
@@ -99,14 +99,15 @@ class OperatorCover extends StatelessWidget {
   }
 }
 
-/// An operator's logo or cover at [url]: kept on the phone across starts
-/// (rider-app#145) and decoded at the size it is drawn ([width] in logical
-/// pixels), not at the size it was uploaded.
-ImageProvider brandingImage(BuildContext context, String url, {required double width}) {
+/// An operator's logo or cover at [url], drawn to cover a box of [width] ×
+/// [height] logical pixels: kept on the phone across starts
+/// (rider-app#145) and decoded at about that size, not at the size it was
+/// uploaded. Without the app (widget tests), loaded as before.
+ImageProvider brandingImage(BuildContext context, String url, {required double width, required double height}) {
   final files = context.getInheritedWidgetOfExactType<AppScope>()?.notifier?.files;
-  final ImageProvider image = files == null ? NetworkImage(url) : CachedNetworkImage(url, files: files);
-  final px = (width * MediaQuery.devicePixelRatioOf(context)).round();
-  return ResizeImage.resizeIfNeeded(px > 0 ? px : null, null, image);
+  if (files == null) return NetworkImage(url);
+  final dpr = MediaQuery.devicePixelRatioOf(context);
+  return CachedNetworkImage(url, files: files, width: (width * dpr).ceil(), height: (height * dpr).ceil());
 }
 
 /// The same words, apart from spaces and full-width letters or digits

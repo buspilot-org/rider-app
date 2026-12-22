@@ -462,19 +462,10 @@ class SupabaseApi implements BuspilotApi {
   }) async {
     try {
       return await _run(() async {
+        // Side by side; a failure of either is handled through the await.
+        final stops = _stopPositions(stopIds)..ignore();
         final line = shapeId == null ? const <LngLat>[] : await _shapeLine(shapeId);
-        final stopRows = stopIds.isEmpty
-            ? const <Map<String, dynamic>>[]
-            : await client
-                  .from('stop_location')
-                  .select('id,location')
-                  .inFilter('id', stopIds);
-        final stops = {
-          for (final r in stopRows)
-            if (decodeEwkb(r['location']) case [final p]) r['id'] as String: p,
-        };
-        if (stops.isNotEmpty) unawaited(_maps.saveStops(stopIds, stops));
-        return MapData(line: line, stops: stops);
+        return MapData(line: line, stops: await stops);
       });
     } on OfflineException {
       // Weak signal: the map as it was last shown, if it was.
@@ -484,23 +475,40 @@ class SupabaseApi implements BuspilotApi {
     }
   }
 
-  /// The line of [shapeId]: the kept one while the shape's `updated_at` is
-  /// unchanged, else loaded and kept. Asking for the timestamp each time
-  /// also checks that the rider still sees the shape.
+  Future<Map<String, LngLat>> _stopPositions(List<String> stopIds) async {
+    if (stopIds.isEmpty) return const {};
+    final rows = await client.from('stop_location').select('id,location').inFilter('id', stopIds);
+    final stops = {
+      for (final r in rows)
+        if (decodeEwkb(r['location']) case [final p]) r['id'] as String: p,
+    };
+    unawaited(stops.isEmpty ? _maps.forgetStops(stopIds) : _maps.saveStops(stopIds, stops));
+    return stops;
+  }
+
+  /// The line of [shapeId]. A kept line is reused while the shape's
+  /// `updated_at` is unchanged (Office edits shapes in place); asking for
+  /// the timestamp also checks that the rider still sees the shape. Without
+  /// a kept line it is loaded with its timestamp in one query.
   Future<List<LngLat>> _shapeLine(String shapeId) async {
-    final rows = await client.from('shape').select('updated_at').eq('id', shapeId);
-    final version = rows.isEmpty ? null : rows.first['updated_at'];
-    if (version is! String) {
-      unawaited(_maps.forgetLine(shapeId));
+    final kept = await _maps.kept(shapeId);
+    if (kept != null) {
+      final rows = await client.from('shape').select('updated_at').eq('id', shapeId);
+      final version = rows.isEmpty ? null : rows.first['updated_at'];
+      if (version == kept.version) return kept.line;
+      if (version is! String) {
+        unawaited(_maps.forgetLine(shapeId));
+        return const [];
+      }
+    }
+    final rows = await client.from('shape').select('geom,updated_at').eq('id', shapeId);
+    if (rows.isEmpty) {
+      if (kept != null) unawaited(_maps.forgetLine(shapeId));
       return const [];
     }
-    final kept = await _maps.line(shapeId, version);
-    if (kept != null) return kept;
-    final full = await client.from('shape').select('geom,updated_at').eq('id', shapeId);
-    if (full.isEmpty) return const [];
-    final hex = full.first['geom'];
+    final hex = rows.first['geom'];
     final line = decodeEwkb(hex) ?? const <LngLat>[];
-    final at = full.first['updated_at'];
+    final at = rows.first['updated_at'];
     if (line.isNotEmpty && hex is String && at is String) unawaited(_maps.saveLine(shapeId, at, hex));
     return line;
   }

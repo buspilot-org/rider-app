@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -26,15 +27,21 @@ abstract interface class FileCache {
 
 /// In the app's cache directory (`answers/`), which the system may empty
 /// when space runs low: everything here can be loaded again. At most
-/// [maxEntries] answers; the least recently written go first.
+/// [maxEntries] answers and [maxBytes]; the least recently used go first.
 class DiskFileCache implements FileCache {
-  DiskFileCache({Future<Directory> Function()? root, this.maxEntries = 400})
+  DiskFileCache({Future<Directory> Function()? root, this.maxEntries = 400, this.maxBytes = 40 << 20})
     : _root = root ?? getApplicationCacheDirectory;
 
   final Future<Directory> Function() _root;
   final int maxEntries;
+  final int maxBytes;
   Directory? _dirCache;
   int _writes = 0;
+  int _temps = 0;
+
+  /// Raised by [clear]: a write that started before it is dropped, so
+  /// "Delete my data" is not undone by an answer still on its way.
+  int _generation = 0;
 
   Future<Directory> _dir() async {
     final cached = _dirCache;
@@ -67,8 +74,13 @@ class DiskFileCache implements FileCache {
       if (!meta.existsSync() || !body.existsSync()) return null;
       final m = jsonDecode(await meta.readAsString());
       if (m is! Map || m['key'] != key) return null;
+      final bytes = await body.readAsBytes();
+      // Body and meta of different writes (two writers of one key): a miss.
+      if (m['length'] != bytes.length) return null;
+      // Marked as used, so pruning drops what is not shown any more first.
+      unawaited(meta.setLastModified(DateTime.now()).catchError((_) {}));
       final tag = m['tag'];
-      return CachedFile(await body.readAsBytes(), tag: tag is String ? tag : null);
+      return CachedFile(bytes, tag: tag is String ? tag : null);
     } catch (e) {
       debugPrint('File cache: read failed: $e');
       return null;
@@ -77,13 +89,17 @@ class DiskFileCache implements FileCache {
 
   @override
   Future<void> write(String key, CachedFile file) async {
+    final generation = _generation;
     try {
       final d = await _dir();
       final n = name(key);
       // Body first, then the meta file that makes it readable: a half
       // written answer is never read.
+      if (generation != _generation) return;
       await _atomicWrite(File('${d.path}/$n.bin'), file.bytes);
-      await _atomicWrite(File('${d.path}/$n.meta'), utf8.encode(jsonEncode({'key': key, 'tag': file.tag})));
+      if (generation != _generation) return;
+      final meta = {'key': key, 'tag': file.tag, 'length': file.bytes.length};
+      await _atomicWrite(File('${d.path}/$n.meta'), utf8.encode(jsonEncode(meta)));
       if (++_writes % 20 == 1) await _prune(d);
     } catch (e) {
       debugPrint('File cache: write failed: $e');
@@ -106,27 +122,60 @@ class DiskFileCache implements FileCache {
 
   @override
   Future<void> clear() async {
-    final d = Directory('${(await _root()).path}/answers');
+    _generation++;
     _dirCache = null;
-    if (d.existsSync()) await d.delete(recursive: true);
+    final root = (await _root()).path;
+    final d = Directory('$root/answers');
+    if (!d.existsSync()) return;
+    // Moved away first, so a write landing meanwhile cannot keep the
+    // folder from being deleted.
+    final gone = await d.rename('$root/answers.deleting.${DateTime.now().microsecondsSinceEpoch}');
+    await gone.delete(recursive: true);
   }
 
   Future<void> _prune(Directory d) async {
-    final metas = <File, DateTime>{};
+    final metas = <String, ({DateTime at, int bytes})>{};
+    final bins = <String, File>{};
+    final strays = <File>[];
     await for (final e in d.list()) {
-      if (e is File && e.path.endsWith('.meta')) metas[e] = (await e.stat()).modified;
+      if (e is! File) continue;
+      final path = e.path;
+      if (path.endsWith('.meta')) {
+        metas[path.substring(0, path.length - 5)] = (at: (await e.stat()).modified, bytes: 0);
+      } else if (path.endsWith('.bin')) {
+        bins[path.substring(0, path.length - 4)] = e;
+      } else if (path.endsWith('.tmp') && DateTime.now().difference((await e.stat()).modified).inMinutes > 10) {
+        strays.add(e); // left by a write that never finished
+      }
     }
-    if (metas.length <= maxEntries) return;
-    final oldest = metas.keys.toList()..sort((a, b) => metas[a]!.compareTo(metas[b]!));
-    for (final meta in oldest.take(metas.length - maxEntries)) {
-      final body = File('${meta.path.substring(0, meta.path.length - 5)}.bin');
-      if (meta.existsSync()) await meta.delete();
-      if (body.existsSync()) await body.delete();
+    // A body without meta (cut off between the two writes) is never read.
+    for (final entry in bins.entries) {
+      if (!metas.containsKey(entry.key) &&
+          DateTime.now().difference((await entry.value.stat()).modified).inMinutes > 10) {
+        strays.add(entry.value);
+      }
+    }
+    for (final f in strays) {
+      if (f.existsSync()) await f.delete();
+    }
+    final sizes = {for (final base in metas.keys) base: (await bins[base]?.length()) ?? 0};
+    var count = metas.length;
+    var total = sizes.values.fold(0, (a, b) => a + b);
+    if (count <= maxEntries && total <= maxBytes) return;
+    final oldest = metas.keys.toList()..sort((a, b) => metas[a]!.at.compareTo(metas[b]!.at));
+    for (final base in oldest) {
+      if (count <= maxEntries && total <= maxBytes) break;
+      for (final f in [File('$base.meta'), File('$base.bin')]) {
+        if (f.existsSync()) await f.delete();
+      }
+      count--;
+      total -= sizes[base]!;
     }
   }
 
-  static Future<void> _atomicWrite(File f, List<int> bytes) async {
-    final tmp = File('${f.path}.tmp');
+  Future<void> _atomicWrite(File f, List<int> bytes) async {
+    // Own temp file per write: two writers of one key never share one.
+    final tmp = File('${f.path}.${_temps++}.tmp');
     await tmp.writeAsBytes(bytes, flush: true);
     await tmp.rename(f.path);
   }

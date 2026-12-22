@@ -2,14 +2,19 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:buspilot_rider/src/data/api.dart';
 import 'package:buspilot_rider/src/data/cached_image.dart';
 import 'package:buspilot_rider/src/data/ewkb.dart';
 import 'package:buspilot_rider/src/data/file_cache.dart';
 import 'package:buspilot_rider/src/data/live_api.dart';
 import 'package:buspilot_rider/src/data/map_data_cache.dart';
+import 'package:buspilot_rider/src/data/supabase_api.dart';
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter/painting.dart' show NetworkImageLoadException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthClientOptions, SupabaseClient;
 
 // Logos, covers and route lines kept on the phone (rider-app#145).
 
@@ -74,30 +79,156 @@ void main() {
     });
   });
 
-  group('MapDataCache', () {
+  group('Office route lines (SupabaseApi.fetchMapData)', () {
     // LINESTRING(135 35, 135.1 35.1) as EWKB with SRID 4326.
     const hex = '0102000020E6100000020000000000000000E0604000000000008041403333333333E36040CDCCCCCCCC8C4140';
-    final line = decodeEwkb(hex);
+    // POINT(135 35).
+    const point = '0101000020E61000000000000000E060400000000000804140';
 
-    test('a line is reused only at the same version', () async {
-      expect(line, isNotNull);
-      final cache = MapDataCache(MemoryFileCache());
-      await cache.saveLine('s1', '2026-12-01T00:00:00+00:00', hex);
-      expect(await cache.line('s1', '2026-12-01T00:00:00+00:00'), hasLength(line!.length));
-      expect(await cache.line('s1', '2026-12-02T00:00:00+00:00'), isNull);
-      await cache.forgetLine('s1');
-      expect(await cache.line('s1', '2026-12-01T00:00:00+00:00'), isNull);
+    late List<String> asked;
+    late String version;
+    late String mode; // 'ok', 'down', 'refused', 'hidden'
+    late MemoryFileCache files;
+    late SupabaseClient client;
+    late SupabaseApi api;
+
+    setUp(() {
+      asked = [];
+      version = '2026-12-01T00:00:00+00:00';
+      mode = 'ok';
+      files = MemoryFileCache();
+      client = SupabaseClient(
+        'https://backend.test',
+        'key',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+        httpClient: MockClient((req) async {
+          final q = '${req.url.pathSegments.last}?${req.url.queryParameters['select']}';
+          asked.add(q);
+          if (mode == 'down') throw const SocketException('no signal');
+          if (mode == 'refused') return http.Response('{"message":"bad"}', 400, request: req);
+          final rows = switch (q) {
+            _ when mode == 'hidden' => <Object>[],
+            'shape?updated_at' => [
+              {'updated_at': version},
+            ],
+            'shape?geom,updated_at' => [
+              {'geom': hex, 'updated_at': version},
+            ],
+            'stop_location?id,location' => [
+              {'id': 'a', 'location': point},
+            ],
+            _ => throw StateError(q),
+          };
+          return http.Response(jsonEncode(rows), 200, headers: {'content-type': 'application/json'}, request: req);
+        }),
+      );
+      api = SupabaseApi(client, files: files);
+    });
+    tearDown(() => client.dispose());
+
+    Future<MapData> map() => api.fetchMapData(shapeId: 's1', stopIds: const ['a']);
+
+    /// [map] with the network down, on a fake clock: the client's own
+    /// retries take seconds of real time otherwise.
+    (MapData?, Object?) offlineMap() {
+      mode = 'down';
+      return fakeAsync((time) {
+        MapData? data;
+        Object? error;
+        map().then<void>((d) => data = d, onError: (Object e) => error = e);
+        time.elapse(const Duration(seconds: 60));
+        return (data, error);
+      });
+    }
+
+    test('first view loads the line with its timestamp in one query', () async {
+      final data = await map();
+      expect(data.line, hasLength(2));
+      expect(data.stops.keys, ['a']);
+      expect(asked.where((q) => q.startsWith('shape')), ['shape?geom,updated_at']);
     });
 
-    test('offline: the last line and stops of the map', () async {
+    test('unchanged shape: only the timestamp is asked for', () async {
+      await map();
+      await pumpEventQueue();
+      asked.clear();
+      expect((await map()).line, hasLength(2));
+      expect(asked.where((q) => q.startsWith('shape')), ['shape?updated_at']);
+    });
+
+    test('edited in Office: loaded again', () async {
+      await map();
+      await pumpEventQueue();
+      version = '2026-12-02T00:00:00+00:00';
+      asked.clear();
+      await map();
+      expect(asked.where((q) => q.startsWith('shape')), ['shape?updated_at', 'shape?geom,updated_at']);
+      await pumpEventQueue();
+      expect(files.files['shape:s1']!.tag, version);
+    });
+
+    test('no longer visible (left an invite-only route): nothing kept', () async {
+      await map();
+      await pumpEventQueue();
+      expect(files.files.keys, containsAll(['shape:s1', 'map-stops:a']));
+      mode = 'hidden';
+      final data = await map();
+      expect(data.isEmpty, isTrue);
+      await pumpEventQueue();
+      expect(files.files, isEmpty);
+      // And so nothing to show offline either.
+      expect(offlineMap().$2, isA<OfflineException>());
+    });
+
+    test('no signal: the map as last shown', () async {
+      await map();
+      await pumpEventQueue();
+      final (data, error) = offlineMap();
+      expect(error, isNull);
+      expect(data!.line, hasLength(2));
+      expect(data.stops['a']!.lng, 135);
+    });
+
+    test('no signal and nothing kept: offline as before', () {
+      expect(offlineMap().$2, isA<OfflineException>());
+    });
+
+    test('a refusal is not hidden behind the kept map', () async {
+      await map();
+      await pumpEventQueue();
+      mode = 'refused';
+      await expectLater(map(), throwsA(isNot(isA<OfflineException>())));
+    });
+  });
+
+  test('a write that lands after clear() is dropped', () async {
+    final root = Directory.systemTemp.createTempSync('file_cache_clear');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final cache = DiskFileCache(root: () async => root);
+    await cache.write('a', CachedFile(bytes('one')));
+    final late = cache.write('b', CachedFile(bytes('two')));
+    await cache.clear();
+    await late;
+    expect(await cache.read('b'), isNull);
+    expect(await cache.read('a'), isNull);
+  });
+
+  test('images are decoded to just cover the box, never scaled up', () {
+    // 1000×500 logo in a 108×108 circle: the height must reach 108.
+    final s = CachedNetworkImage.coverSize(1000, 500, width: 108, height: 108);
+    expect((s.width, s.height), (216, 108));
+    // Already small: as it is.
+    final small = CachedNetworkImage.coverSize(80, 80, width: 108, height: 108);
+    expect((small.width, small.height), (null, null));
+  });
+
+  group('MapDataCache', () {
+    test('offline: same stops in another order are the same map', () async {
       final cache = MapDataCache(MemoryFileCache());
-      expect(await cache.offline(shapeId: 's1', stopIds: const ['b', 'a']), isNull);
-      await cache.saveLine('s1', 'v1', hex);
+      expect(await cache.offline(shapeId: null, stopIds: const ['b', 'a']), isNull);
       await cache.saveStops(const ['b', 'a'], const {'a': LngLat(135, 35), 'b': LngLat(135.1, 35.1)});
-      // Same stops in another order: the same map.
-      final kept = await cache.offline(shapeId: 's1', stopIds: const ['a', 'b']);
-      expect(kept!.line, hasLength(line!.length));
-      expect(kept.stops['b']!.lat, 35.1);
+      final kept = await cache.offline(shapeId: null, stopIds: const ['a', 'b']);
+      expect(kept!.stops['b']!.lat, 35.1);
     });
   });
 
@@ -114,6 +245,9 @@ void main() {
           'ok' => http.Response(body, 200, headers: {'etag': '"v1"'}),
           'same' => http.Response('', 304),
           'down' => throw const SocketException('no signal'),
+          'busy' => http.Response('', 503),
+          'untagged' => http.Response(body, 200),
+          'broken' => http.Response('', 304),
           _ => http.Response('', 404),
         };
       });
@@ -134,6 +268,35 @@ void main() {
       answer = 'down';
       expect((await engine.routeShapes('feed:r1')).single.directions, [0]);
 
+      answer = 'busy';
+      expect(await engine.routeShapes('feed:r1'), hasLength(1));
+
+      // The kept copy unreadable: dropped and loaded again whole.
+      files.files['route-shapes:feed:r1'] = CachedFile(bytes('{'), tag: '"v1"');
+      answer = 'ok';
+      sent.clear();
+      expect(await engine.routeShapes('feed:r1'), hasLength(1));
+      // A changed answer replaces it without reading it.
+      expect(sent, ['"v1"']);
+      answer = 'broken';
+      sent.clear();
+      files.files['route-shapes:feed:r1'] = CachedFile(bytes('{'), tag: '"v1"');
+      await expectLater(engine.routeShapes('feed:r1'), throwsA(isA<EngineUnavailable>()));
+      // The 304 for an unreadable copy: dropped, asked again without a tag.
+      expect(sent, ['"v1"', null]);
+      expect(files.files, isEmpty);
+
+      // Answered without an ETag: nothing kept to check later.
+      answer = 'ok';
+      await engine.routeShapes('feed:r1');
+      answer = 'untagged';
+      await engine.routeShapes('feed:r1');
+      await pumpEventQueue();
+      expect(files.files, isEmpty);
+
+      answer = 'ok';
+      await engine.routeShapes('feed:r1');
+      await pumpEventQueue();
       answer = 'gone';
       expect(await engine.routeShapes('feed:r1'), isEmpty);
       expect(files.files, isEmpty);
@@ -190,7 +353,10 @@ void main() {
     test('not found: an error, nothing kept', () async {
       final files = MemoryFileCache();
       final client = MockClient((_) async => http.Response('', 400));
-      await expectLater(CachedNetworkImage.imageBytes(url, files: files, client: client), throwsA(anything));
+      await expectLater(
+        CachedNetworkImage.imageBytes(url, files: files, client: client),
+        throwsA(isA<NetworkImageLoadException>()),
+      );
       expect(files.files, isEmpty);
     });
   });

@@ -259,13 +259,15 @@ class HttpEngineLive implements EngineLive {
   }
 
   @override
-  Future<List<RouteShape>> routeShapes(String routeRef) async {
+  Future<List<RouteShape>> routeShapes(String routeRef) => _routeShapes(routeRef, useKept: true);
+
+  Future<List<RouteShape>> _routeShapes(String routeRef, {required bool useKept}) async {
     // Public, without the device's token. The engine tags the answer
     // (ETag), so a kept copy is checked with a 304 rather than loaded
     // again, and shown when the network fails (rider-app#145).
     final uri = _uri('/v1/public/shapes/routes/${Uri.encodeComponent(routeRef)}');
     final key = 'route-shapes:$routeRef';
-    final kept = await _files.read(key);
+    final kept = useKept ? await _files.read(key) : null;
     final http.Response res;
     try {
       res = await _client
@@ -281,7 +283,15 @@ class HttpEngineLive implements EngineLive {
       if (kept != null) return _shapes(kept.bytes);
       throw EngineUnavailable('network: ${e.message}');
     }
-    if (res.statusCode == 304 && kept != null) return _shapes(kept.bytes);
+    if (res.statusCode == 304 && kept != null) {
+      try {
+        return _shapes(kept.bytes);
+      } on EngineUnavailable {
+        // The kept copy is unreadable: dropped, and loaded again whole.
+        await _files.remove(key);
+        return _routeShapes(routeRef, useKept: false);
+      }
+    }
     if (res.statusCode == 404) {
       if (kept != null) await _files.remove(key);
       return const [];

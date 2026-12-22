@@ -21,11 +21,14 @@ class MapDataCache {
   static String _lineKey(String shapeId) => 'shape:$shapeId';
   static String _stopsKey(List<String> stopIds) => 'map-stops:${([...stopIds]..sort()).join(',')}';
 
-  /// The kept line of [shapeId] if it is of [version], else null.
-  Future<List<LngLat>?> line(String shapeId, String version) async {
+  /// The kept line of [shapeId] and its version, whatever it is; null when
+  /// none is kept.
+  Future<({String version, List<LngLat> line})?> kept(String shapeId) async {
     final f = await files.read(_lineKey(shapeId));
-    if (f == null || f.tag != version) return null;
-    return decodeEwkb(utf8.decode(f.bytes, allowMalformed: true));
+    final version = f?.tag;
+    if (f == null || version == null) return null;
+    final line = decodeEwkb(utf8.decode(f.bytes, allowMalformed: true));
+    return line == null || line.isEmpty ? null : (version: version, line: line);
   }
 
   /// Keeps the line [hex] (EWKB, as PostgREST sends it) of [shapeId] at
@@ -35,6 +38,9 @@ class MapDataCache {
 
   /// The shape is gone or no longer visible: its line is dropped too.
   Future<void> forgetLine(String shapeId) => files.remove(_lineKey(shapeId));
+
+  /// None of the stops is visible any more: nothing is kept for them.
+  Future<void> forgetStops(List<String> stopIds) => files.remove(_stopsKey(stopIds));
 
   Future<void> saveStops(List<String> stopIds, Map<String, LngLat> stops) {
     final json = {
