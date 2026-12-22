@@ -395,10 +395,8 @@ class AreaData {
       (tripsOf[trips[t].pattern] ??= []).add(t);
     }
     // Poles of one name usually share it: work each name out once.
-    final keys = <String, NameKeys>{};
-    stopKeys = [
-      for (final s in stops) keys['${s.name.ja}\u0000${s.name.reading}\u0000${s.name.en}'] ??= NameKeys(s.name),
-    ];
+    final keys = <(String, String?, String?), NameKeys>{};
+    stopKeys = [for (final s in stops) keys[(s.name.ja, s.name.reading, s.name.en)] ??= NameKeys(s.name)];
   }
 
   /// Parses an area file. Throws [FormatException] when it is not one this

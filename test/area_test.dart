@@ -126,7 +126,7 @@ void main() {
       expect(mixed, ['総曲輪', '総合病院前']);
     });
 
-    test('the same query on the same index gives the same list', () {
+    test('search twice gives the same list; nothing to compare gives none', () {
       final index = StopIndex([_area()]);
       expect([for (final g in index.search('toyama')) g.key], [for (final g in index.search('toyama')) g.key]);
       expect(index.search('   '), isEmpty);
