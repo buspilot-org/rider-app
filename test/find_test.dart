@@ -169,7 +169,7 @@ void main() {
     expect(find.text('時刻表データについて'), findsOneWidget);
     expect(find.text('公開元: 富山市'), findsOneWidget);
     expect(find.text('2026年10月4日時点の時刻表'), findsOneWidget);
-    expect(find.text('Buspilot が 2026年10月5日 に取得'), findsOneWidget);
+    expect(find.text('Buspilotが2026年10月5日に取得'), findsOneWidget);
     expect(find.text('GTFSデータリポジトリから入手'), findsOneWidget);
     expect(find.text('Buspilot が加工して作成'), findsOneWidget);
     await _scrollSheetTo(tester, find.byKey(const ValueKey('open-data-contact')));

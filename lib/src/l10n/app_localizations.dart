@@ -98,7 +98,7 @@ abstract class AppLocalizations {
     Locale('ja'),
   ];
 
-  /// App name: Buspilot, in Japanese バスパイロット (brand App board).
+  /// App name: Buspilot, in Japanese バスパイロット (brand App board). Only here: Japanese sentences write the Latin Buspilot with no spaces around it (rider-app#189).
   ///
   /// In en, this message translates to:
   /// **'Buspilot'**

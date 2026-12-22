@@ -423,7 +423,7 @@ class AppLocalizationsJa extends AppLocalizations {
       'この端末の匿名ID、バスサービス、フォロー中の停留所、通知設定をサーバーとこの端末から削除します。再度参加するには招待コードが必要です。';
 
   @override
-  String get settingsAbout => 'バスパイロットについて';
+  String get settingsAbout => 'Buspilotについて';
 
   @override
   String get sourceCode => 'ソースコード（AGPL-3.0）';
@@ -447,7 +447,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get privacyPolicyLink => 'プライバシーポリシー全文（ウェブサイト）';
 
   @override
-  String get websiteLink => 'バスパイロットのウェブサイト';
+  String get websiteLink => 'Buspilotのウェブサイト';
 
   @override
   String get feedback => 'ご意見・ご感想を送る';
@@ -456,7 +456,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get feedbackHint => 'メールを作成します。入るのはアプリのバージョンと、端末のOSとバージョンだけです。';
 
   @override
-  String get feedbackSubject => 'バスパイロットへのご意見';
+  String get feedbackSubject => 'Buspilotへのご意見';
 
   @override
   String feedbackBodyInfo(String version, String system) {
@@ -1044,7 +1044,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get findPrivacy =>
-      'エリアの時刻表を丸ごとこの端末に入れて、端末の中で探します。入力した文字や現在地は、バスパイロットに送りません。';
+      'エリアの時刻表を丸ごとこの端末に入れて、端末の中で探します。入力した文字や現在地は、Buspilotに送りません。';
 
   @override
   String get findDestinationTitle => '行き先';
@@ -1094,7 +1094,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get timetableNote =>
-      'Buspilot では時刻表だけを表示しています。時刻は予定の時刻です。バスの位置は時刻表から計算した目安で、遅れは分かりません。';
+      'Buspilotでは時刻表だけを表示しています。時刻は予定の時刻です。バスの位置は時刻表から計算した目安で、遅れは分かりません。';
 
   @override
   String rideDepart(String time) {
@@ -1170,7 +1170,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get dataIntro =>
-      'バス事業者や自治体が公開している時刻表です（GTFSデータリポジトリ経由）。Buspilot では時刻表として表示します。バスの現在地は含まれません。';
+      'バス事業者や自治体が公開している時刻表です（GTFSデータリポジトリ経由）。Buspilotでは時刻表として表示します。バスの現在地は含まれません。';
 
   @override
   String dataValid(String from, String to) {
@@ -1218,7 +1218,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String openDataObtained(String date) {
-    return 'Buspilot が $date に取得';
+    return 'Buspilotが$dateに取得';
   }
 
   @override
@@ -1310,7 +1310,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get nearbyNoPosition =>
-      '現在地が分かりません。地図で停留所を選ぶか、名前で探してください。現在地を使うには、端末の設定で Buspilot に位置情報を許可してください。';
+      '現在地が分かりません。地図で停留所を選ぶか、名前で探してください。現在地を使うには、端末の設定でBuspilotに位置情報を許可してください。';
 
   @override
   String get nearbyPickOnMap => '地図の停留所をタップすると、次のバスが出ます。';

@@ -1,7 +1,7 @@
 {
   "@@locale": "en",
   "appTitle": "Buspilot",
-  "@appTitle": {"description": "App name: Buspilot, in Japanese バスパイロット (brand App board)."},
+  "@appTitle": {"description": "App name: Buspilot, in Japanese バスパイロット (brand App board). Only here: Japanese sentences write the Latin Buspilot with no spaces around it (rider-app#189)."},
 
   "languageTitle": "Choose your language",
   "languageFollowPhone": "Phone setting",
