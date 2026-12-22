@@ -278,7 +278,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     // (rider-app#87, #88).
     // A live bus that has not sent a position for a while, or data that may
     // be old: no ライブ mark, the notes and "as of" say why.
-    final liveFresh = !state.offline && !state.serverError;
+    final liveFresh = state.liveFresh;
     TripEntry entryOf(Visit v) {
       // At the trip's first stop the trip starts with its departure (#78),
       // as in the status line.

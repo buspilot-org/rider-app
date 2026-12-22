@@ -238,6 +238,15 @@ class AppState extends ChangeNotifier {
   /// The last refresh failed on the server side; data is from the cache.
   bool serverError = false;
 
+  /// The start shows the cache and is still signing in and reading the
+  /// server behind it (rider-app#183).
+  bool connecting = false;
+
+  /// The times can be shown as live: the last refresh worked and the start
+  /// is not still showing the cache. Otherwise no ライブ mark; the "as of"
+  /// line says how old the data is.
+  bool get liveFresh => !offline && !serverError && !connecting;
+
   /// Supabase Auth wants a captcha token this build cannot send (it has no
   /// site key), or the build is older than the server's minimum: the app
   /// says to update it instead of showing a server error (rider-app#97).
@@ -314,6 +323,15 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    // The answers from the last time are on the phone: show them now, and
+    // sign in and read the server behind them (rider-app#183). On a weak
+    // link that hangs, the calls below can take a minute; the "as of" line
+    // says how old the data is meanwhile.
+    if (hasCache && startup == StartupState.loading) {
+      startup = StartupState.ready;
+      connecting = true;
+      notifyListeners();
+    }
     try {
       final user = await api.ensureSignedIn();
       // Not forced: at most twice a day, or for a new session or language
@@ -349,6 +367,7 @@ class AppState extends ChangeNotifier {
     }
     // The minimum build arrived while signing in.
     if (version.tooOld) startup = StartupState.updateRequired;
+    connecting = false;
     notifyListeners();
   }
 

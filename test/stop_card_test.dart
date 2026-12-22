@@ -1,4 +1,6 @@
 import 'package:buspilot_rider/src/data/models.dart';
+import 'package:buspilot_rider/src/state/app_state.dart' show AppScope;
+import 'package:buspilot_rider/src/ui/stop_card.dart' show LiveDot;
 import 'package:buspilot_rider/src/ui/theme.dart';
 import 'package:buspilot_rider/src/ui/trip_progress_bar.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,6 +74,27 @@ Color? _etaColor(WidgetTester tester, String text, String n) {
 
 void main() {
   setUpAll(initTimeZones);
+
+  testWidgets('the live mark only while the times are fresh (rider-app#183)', (tester) async {
+    await _pump(tester, [
+      _active([event(5, 'upcoming', eta: kobe(7, 52))]),
+    ]);
+    final chip = find.byKey(const ValueKey('stop-status'));
+    expect(find.descendant(of: chip, matching: find.byType(LiveDot)), findsOneWidget);
+    final state = AppScope.read(tester.element(chip));
+    // From the cache, still reading: the chip stays, without the mark.
+    state.connecting = true;
+    state.notifyListeners();
+    await tester.pump();
+    expect(chip, findsOneWidget);
+    expect(find.descendant(of: chip, matching: find.byType(LiveDot)), findsNothing);
+    state
+      ..connecting = false
+      ..offline = true
+      ..notifyListeners();
+    await tester.pump();
+    expect(find.descendant(of: chip, matching: find.byType(LiveDot)), findsNothing);
+  });
 
   testWidgets('on time: green chip, ETA in primary, bus on the progress bar', (tester) async {
     // ETA 07:52 for 07:51: one minute is not late.

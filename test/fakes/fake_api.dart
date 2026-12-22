@@ -412,8 +412,12 @@ class FakeApi implements BuspilotApi {
   set captchaToken(CaptchaTokenSource? source) => _captchaToken = source;
   CaptchaTokenSource? _captchaToken;
 
+  /// When set, [ensureSignedIn] waits for it (a link that hangs).
+  Completer<void>? signInGate;
+
   @override
   Future<String> ensureSignedIn() async {
+    await signInGate?.future;
     _check();
     if (hasSession) {
       calls.add('signIn');

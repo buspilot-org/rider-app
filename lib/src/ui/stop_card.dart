@@ -162,7 +162,9 @@ class StopCard extends StatelessWidget {
                           text: stopStatusText(context, status),
                           tint: colors!.tint,
                           color: colors.text,
-                          live: liveStatuses.contains(status),
+                          // Not for times from the cache or an old refresh
+                          // (rider-app#183, as on the route screen).
+                          live: liveStatuses.contains(status) && state.liveFresh,
                         ),
                       ),
                     ],
