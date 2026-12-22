@@ -84,7 +84,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('card-timetable')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('timetable-note')), findsOneWidget);
-      expect(find.text('Buspilot では時刻表だけを表示しています。時刻は予定の時刻です。バスの位置は時刻表から計算した目安で、遅れは分かりません。'), findsOneWidget);
+      expect(find.text('Buspilotでは時刻表だけを表示しています。時刻は予定の時刻です。バスの位置は時刻表から計算した目安で、遅れは分かりません。'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('timetable-note-ok')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('timetable-note')), findsNothing);

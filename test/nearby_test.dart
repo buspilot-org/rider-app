@@ -183,7 +183,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nearby-use-position')));
     await tester.pumpAndSettle();
-    expect(find.text('現在地が分かりません。地図で停留所を選ぶか、名前で探してください。現在地を使うには、端末の設定で Buspilot に位置情報を許可してください。'), findsOneWidget);
+    expect(find.text('現在地が分かりません。地図で停留所を選ぶか、名前で探してください。現在地を使うには、端末の設定でBuspilotに位置情報を許可してください。'), findsOneWidget);
     expect(find.byKey(const ValueKey('nearby-search')), findsOneWidget);
   });
 

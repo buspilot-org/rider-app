@@ -132,7 +132,7 @@ void main() {
     expect(find.text('時刻表データについて'), findsOneWidget);
     await _scrollTo(tester, find.byKey(const ValueKey('open-data-odpt')));
     expect(find.text('公共交通オープンデータセンターから入手'), findsOneWidget);
-    expect(find.text('Buspilot が 2026年10月5日 に取得'), findsOneWidget);
+    expect(find.text('Buspilotが2026年10月5日に取得'), findsOneWidget);
     expect(find.textContaining('正確で完全とは限りません'), findsOneWidget);
     await _scrollTo(tester, find.byKey(const ValueKey('open-data-contact')));
     expect(find.text('このデータについてのお問い合わせ: hello@buspilot.org'), findsOneWidget);
