@@ -7,11 +7,13 @@ import '../area/area_service.dart';
 import '../config.dart';
 import '../data/api.dart';
 import '../data/channel_client.dart';
+import '../data/ewkb.dart' show LngLat;
 import '../data/file_cache.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
 import '../platform/install_referrer.dart';
 import '../platform/map_tile_cache.dart';
+import '../platform/stop_map_store.dart';
 import '../push/push_service.dart';
 import 'app_version.dart';
 import 'captcha_gate.dart';
@@ -26,6 +28,7 @@ import 'news.dart';
 import 'preferences.dart';
 import 'public_links.dart';
 import 'refresh_queue.dart';
+import 'stop_maps.dart';
 
 export 'live_streams.dart' show LiveWatch;
 export 'preferences.dart' show supportedLanguages;
@@ -63,6 +66,7 @@ class AppState extends ChangeNotifier {
     Areas? areas,
     this.position = const NoPositionSource(),
     this.mapTiles = const NoMapTileCache(),
+    StopMapStore stopMapStore = const NoStopMapStore(),
     FileCache? files,
     this.captchaSiteKey = '',
     this.buildNumber,
@@ -71,6 +75,7 @@ class AppState extends ChangeNotifier {
        files = files ?? MemoryFileCache(),
        clock = clock ?? DateTime.now,
        maps = MapStyle(url: mapStyleUrl, urlDark: mapStyleUrlDark),
+       stopMaps = StopMaps(stopMapStore, clock: clock ?? DateTime.now),
        _phoneLanguage = phoneLanguage ?? _systemLanguage {
     this.areas.addListener(notifyListeners);
     this.areas.addListener(_onAreas);
@@ -98,6 +103,10 @@ class AppState extends ChangeNotifier {
 
   /// MapLibre's tile cache on the phone, cleared by [eraseMyData].
   final MapTileCache mapTiles;
+
+  /// The map around each followed stop, kept on the phone after each full
+  /// catalog load (rider-app#145).
+  final StopMaps stopMaps;
 
   /// Logos, covers and route lines kept on the phone (rider-app#145),
   /// cleared by [eraseMyData]. The same store as the API's.
@@ -546,6 +555,7 @@ class AppState extends ChangeNotifier {
       // Read now: live, even if the start still waits for something else.
       connecting = false;
       await store.writeCache(catalogJson, rows, fetchedAt!);
+      if (what == RefreshLevel.catalog) unawaited(_keepStopMaps());
     } on OfflineException {
       offline = true;
       serverError = false;
@@ -557,6 +567,32 @@ class AppState extends ChangeNotifier {
       refreshing = false;
       notifyListeners();
     }
+  }
+
+  /// Keeps the map around each followed stop on the phone, in the light
+  /// and dark style of the app's language ([StopMaps]). Without the places
+  /// (offline) nothing changes.
+  Future<void> _keepStopMaps() async {
+    // No maps in this build, or none kept (tests): nothing to read.
+    if (maps.url.isEmpty || stopMaps.store is NoStopMapStore) return;
+    final generation = _generation;
+    final ids = {for (final s in catalog.subscriptions) ?s.stopId};
+    final stops = <String, LngLat>{};
+    try {
+      // Imported and own stops come from different places.
+      for (final part in [ids.where(isImportedId).toList(), ids.where((id) => !isImportedId(id)).toList()]) {
+        if (part.isNotEmpty) stops.addAll((await mapData(stopIds: part)).stops);
+      }
+    } catch (e) {
+      debugPrint('Stop places not read for the kept maps: $e');
+      return;
+    }
+    if (generation != _generation) return;
+    final styles = {
+      maps.styleFor(Brightness.light, language),
+      maps.styleFor(Brightness.dark, language),
+    }.toList();
+    await stopMaps.sync(stops, styles);
   }
 
   /// Runs [call], which may sign in again (the session was gone); a build
@@ -658,6 +694,7 @@ class AppState extends ChangeNotifier {
     await tryTo('clearing the store', store.clear);
     await tryTo('clearing the area files', areas.clear);
     await tryTo('clearing the kept images and lines', files.clear);
+    stopMaps.stop();
     await tryTo('clearing the map tiles', mapTiles.clear);
   }
 
