@@ -7,6 +7,7 @@ import '../area/area_service.dart';
 import '../config.dart';
 import '../data/api.dart';
 import '../data/channel_client.dart';
+import '../data/file_cache.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
 import '../platform/install_referrer.dart';
@@ -62,10 +63,12 @@ class AppState extends ChangeNotifier {
     Areas? areas,
     this.position = const NoPositionSource(),
     this.mapTiles = const NoMapTileCache(),
+    FileCache? files,
     this.captchaSiteKey = '',
     this.buildNumber,
   }) : live = live ?? api,
        areas = areas ?? Areas.disabled(),
+       files = files ?? MemoryFileCache(),
        clock = clock ?? DateTime.now,
        maps = MapStyle(url: mapStyleUrl, urlDark: mapStyleUrlDark),
        _phoneLanguage = phoneLanguage ?? _systemLanguage {
@@ -95,6 +98,10 @@ class AppState extends ChangeNotifier {
 
   /// MapLibre's tile cache on the phone, cleared by [eraseMyData].
   final MapTileCache mapTiles;
+
+  /// Logos, covers and route lines kept on the phone (rider-app#145),
+  /// cleared by [eraseMyData]. The same store as the API's.
+  final FileCache files;
 
   /// Trip instances, stop events and bus positions from Supabase: which
   /// trips exist, and the live state when the engine is not reachable.
@@ -584,7 +591,8 @@ class AppState extends ChangeNotifier {
   bool get isReady => startup == StartupState.ready && !_erased;
 
   /// Deletes this device on the server, stops push and clears the phone's
-  /// store and caches (the area files and the map tiles too). The screen
+  /// store and caches (the area files, the map tiles and the kept images
+  /// and route lines too). The screen
   /// stays as it is (startup is unchanged) until
   /// [showLanguageScreenAfterDelete], so home can still be shown while
   /// Settings goes back.
@@ -617,6 +625,7 @@ class AppState extends ChangeNotifier {
     await tryTo('push unregister', push.unregister);
     await tryTo('clearing the store', store.clear);
     await tryTo('clearing the area files', areas.clear);
+    await tryTo('clearing the kept images and lines', files.clear);
     await tryTo('clearing the map tiles', mapTiles.clear);
   }
 

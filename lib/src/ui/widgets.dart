@@ -7,6 +7,7 @@ import '../config.dart';
 import '../data/api.dart';
 import '../data/arrivals.dart';
 import '../data/branding.dart';
+import '../data/cached_image.dart';
 import '../data/models.dart';
 import '../data/route_progress.dart';
 import '../l10n/app_localizations.dart';
@@ -57,7 +58,7 @@ class OperatorAvatar extends StatelessWidget {
       radius: radius,
       backgroundColor: colors.background,
       foregroundColor: colors.foreground,
-      foregroundImage: logo == null ? null : NetworkImage(logo),
+      foregroundImage: logo == null ? null : brandingImage(context, logo, width: radius * 2),
       child: Text(name.isEmpty ? '?' : name.characters.first),
     );
   }
@@ -85,8 +86,8 @@ class OperatorCover extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         child: AspectRatio(
           aspectRatio: 3,
-          child: Image.network(
-            url,
+          child: Image(
+            image: brandingImage(context, url, width: MediaQuery.sizeOf(context).width),
             fit: BoxFit.cover,
             semanticLabel: operator.name.resolve(context.lang),
             // Offline or not found: no cover rather than a broken image.
@@ -96,6 +97,16 @@ class OperatorCover extends StatelessWidget {
       ),
     );
   }
+}
+
+/// An operator's logo or cover at [url]: kept on the phone across starts
+/// (rider-app#145) and decoded at the size it is drawn ([width] in logical
+/// pixels), not at the size it was uploaded.
+ImageProvider brandingImage(BuildContext context, String url, {required double width}) {
+  final files = context.getInheritedWidgetOfExactType<AppScope>()?.notifier?.files;
+  final ImageProvider image = files == null ? NetworkImage(url) : CachedNetworkImage(url, files: files);
+  final px = (width * MediaQuery.devicePixelRatioOf(context)).round();
+  return ResizeImage.resizeIfNeeded(px > 0 ? px : null, null, image);
 }
 
 /// The same words, apart from spaces and full-width letters or digits

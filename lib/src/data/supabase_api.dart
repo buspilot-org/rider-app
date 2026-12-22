@@ -7,14 +7,19 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'api.dart';
 import 'ewkb.dart';
+import 'file_cache.dart';
+import 'map_data_cache.dart';
 import 'models.dart';
 import 'public_code.dart';
 
 /// [BuspilotApi] on Supabase (PostgREST + Auth).
 class SupabaseApi implements BuspilotApi {
-  SupabaseApi(this.client);
+  SupabaseApi(this.client, {FileCache? files}) : _maps = MapDataCache(files ?? MemoryFileCache());
 
   final SupabaseClient client;
+
+  /// Route lines and stop positions kept on the phone (rider-app#145).
+  final MapDataCache _maps;
 
   static const _timeout = Duration(seconds: 15);
 
@@ -454,24 +459,51 @@ class SupabaseApi implements BuspilotApi {
   Future<MapData> fetchMapData({
     required String? shapeId,
     required List<String> stopIds,
-  }) => _run(() async {
-    final shapeRows = shapeId == null
-        ? const <Map<String, dynamic>>[]
-        : await client.from('shape').select('geom').eq('id', shapeId);
-    final stopRows = stopIds.isEmpty
-        ? const <Map<String, dynamic>>[]
-        : await client
-              .from('stop_location')
-              .select('id,location')
-              .inFilter('id', stopIds);
-    return MapData(
-      line: shapeRows.isEmpty ? const [] : (decodeEwkb(shapeRows.first['geom']) ?? const []),
-      stops: {
-        for (final r in stopRows)
-          if (decodeEwkb(r['location']) case [final p]) r['id'] as String: p,
-      },
-    );
-  });
+  }) async {
+    try {
+      return await _run(() async {
+        final line = shapeId == null ? const <LngLat>[] : await _shapeLine(shapeId);
+        final stopRows = stopIds.isEmpty
+            ? const <Map<String, dynamic>>[]
+            : await client
+                  .from('stop_location')
+                  .select('id,location')
+                  .inFilter('id', stopIds);
+        final stops = {
+          for (final r in stopRows)
+            if (decodeEwkb(r['location']) case [final p]) r['id'] as String: p,
+        };
+        if (stops.isNotEmpty) unawaited(_maps.saveStops(stopIds, stops));
+        return MapData(line: line, stops: stops);
+      });
+    } on OfflineException {
+      // Weak signal: the map as it was last shown, if it was.
+      final kept = await _maps.offline(shapeId: shapeId, stopIds: stopIds);
+      if (kept != null) return kept;
+      rethrow;
+    }
+  }
+
+  /// The line of [shapeId]: the kept one while the shape's `updated_at` is
+  /// unchanged, else loaded and kept. Asking for the timestamp each time
+  /// also checks that the rider still sees the shape.
+  Future<List<LngLat>> _shapeLine(String shapeId) async {
+    final rows = await client.from('shape').select('updated_at').eq('id', shapeId);
+    final version = rows.isEmpty ? null : rows.first['updated_at'];
+    if (version is! String) {
+      unawaited(_maps.forgetLine(shapeId));
+      return const [];
+    }
+    final kept = await _maps.line(shapeId, version);
+    if (kept != null) return kept;
+    final full = await client.from('shape').select('geom,updated_at').eq('id', shapeId);
+    if (full.isEmpty) return const [];
+    final hex = full.first['geom'];
+    final line = decodeEwkb(hex) ?? const <LngLat>[];
+    final at = full.first['updated_at'];
+    if (line.isNotEmpty && hex is String && at is String) unawaited(_maps.saveLine(shapeId, at, hex));
+    return line;
+  }
 
   @override
   Future<VehiclePosition?> fetchVehicle(String tripInstanceId) => _run(() async {

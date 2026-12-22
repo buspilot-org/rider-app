@@ -13,6 +13,7 @@ import 'src/area/area_nearby.dart';
 import 'src/area/area_service.dart';
 import 'src/config.dart';
 import 'src/data/channel_client.dart';
+import 'src/data/file_cache.dart';
 import 'src/data/live_api.dart';
 import 'src/data/supabase_api.dart';
 import 'src/platform/app_info.dart';
@@ -45,12 +46,14 @@ Future<void> main() async {
     // client would also read the link that opened the app.
     authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
   );
-  final api = SupabaseApi(Supabase.instance.client);
+  // Logos, covers and route lines kept across starts (rider-app#145).
+  final files = DiskFileCache();
+  final api = SupabaseApi(Supabase.instance.client, files: files);
   // iOS has no Firebase configuration yet.
   final PushService push = Platform.isAndroid ? await FcmPushService.create() : const NoPushService();
   final state = AppState(
     api: api,
-    engine: AppConfig.engineUrl.isEmpty ? null : HttpEngineLive(baseUrl: AppConfig.engineUrl, token: api.accessToken),
+    engine: AppConfig.engineUrl.isEmpty ? null : HttpEngineLive(baseUrl: AppConfig.engineUrl, token: api.accessToken, files: files),
     channels: CentrifugeConnection.open,
     store: await LocalStore.open(),
     push: push,
@@ -62,6 +65,7 @@ Future<void> main() async {
     // Only with open timetables: the position sorts their stops.
     position: AppConfig.engineUrl.isEmpty ? const NoPositionSource() : const DevicePositionSource(),
     mapTiles: const MapLibreTileCache(),
+    files: files,
     captchaSiteKey: AppConfig.turnstileSiteKey,
     buildNumber: AppInfo.buildNumber,
   );
