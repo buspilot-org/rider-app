@@ -54,6 +54,12 @@ class FakeStopMapStore implements StopMapStore {
     kept.removeWhere((k) => k.id == id);
   }
 
+  /// Wi-Fi goes after this many downloads (null: stays).
+  int? wifiFor;
+
   @override
-  Future<bool> onWifi() async => wifi;
+  Future<bool> onWifi() async => wifi && (wifiFor == null || downloads.length < wifiFor!);
+
+  @override
+  bool get keeps => true;
 }

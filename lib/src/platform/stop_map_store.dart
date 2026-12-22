@@ -37,6 +37,9 @@ abstract interface class StopMapStore {
 
   /// Whether the phone is on Wi-Fi (or Ethernet): only then is downloaded.
   Future<bool> onWifi();
+
+  /// Whether this store keeps anything (false: nothing to sync).
+  bool get keeps;
 }
 
 /// For tests and builds without maps: nothing is kept.
@@ -59,6 +62,19 @@ class NoStopMapStore implements StopMapStore {
 
   @override
   Future<bool> onWifi() async => false;
+
+  @override
+  bool get keeps => false;
+}
+
+/// The area kept around a stop: [radiusKm] to each side.
+maplibre.LatLngBounds boundsAround(LngLat at, {double radiusKm = MapLibreStopMapStore.radiusKm}) {
+  final dLat = radiusKm / 111.32;
+  final dLng = radiusKm / (111.32 * math.cos(at.lat * math.pi / 180));
+  return maplibre.LatLngBounds(
+    southwest: maplibre.LatLng(at.lat - dLat, at.lng - dLng),
+    northeast: maplibre.LatLng(at.lat + dLat, at.lng + dLng),
+  );
 }
 
 /// MapLibre's offline regions, one per stop and style.
@@ -72,8 +88,9 @@ class MapLibreStopMapStore implements StopMapStore {
   /// zoom 14; closer views are drawn from those.
   static const minZoom = 11.0, maxZoom = 15.0;
 
-  /// A download that hangs (lost signal halfway) ends here; the next sync
-  /// tries again.
+  /// MapLibre retries a lost connection on its own, on any network; a
+  /// download not done after this long is removed, so it stops (no mobile
+  /// data), and the next sync on Wi-Fi starts it again.
   static const limit = Duration(minutes: 5);
 
   static const _kind = 'stop-map';
@@ -100,18 +117,13 @@ class MapLibreStopMapStore implements StopMapStore {
     required LngLat at,
     required DateTime now,
   }) async {
-    final dLat = radiusKm / 111.32;
-    final dLng = radiusKm / (111.32 * math.cos(at.lat * math.pi / 180));
     final done = Completer<void>();
     final meta = {'kind': _kind, 'stop': stopId, 'style': style};
     // The call answers once the area is made; the tiles follow as events.
     // The same area again replaces the earlier one (one region per area).
     final region = await maplibre.downloadOfflineRegion(
       maplibre.OfflineRegionDefinition(
-        bounds: maplibre.LatLngBounds(
-          southwest: maplibre.LatLng(at.lat - dLat, at.lng - dLng),
-          northeast: maplibre.LatLng(at.lat + dLat, at.lng + dLng),
-        ),
+        bounds: boundsAround(at),
         mapStyleUrl: style,
         minZoom: minZoom,
         maxZoom: maxZoom,
@@ -123,7 +135,16 @@ class MapLibreStopMapStore implements StopMapStore {
         if (e is maplibre.Error) done.completeError(e.cause);
       },
     );
-    await done.future.timeout(limit);
+    try {
+      await done.future.timeout(limit);
+    } catch (_) {
+      try {
+        await maplibre.deleteOfflineRegion(region.id);
+      } catch (_) {
+        // Already gone (replaced, or the database was reset).
+      }
+      rethrow;
+    }
     // Only a complete area has a date; one cut off is downloaded again.
     await maplibre.updateOfflineRegionMetadata(region.id, {...meta, 'at': now.toUtc().toIso8601String()});
     return region.id;
@@ -137,4 +158,7 @@ class MapLibreStopMapStore implements StopMapStore {
     final kinds = await Connectivity().checkConnectivity();
     return kinds.contains(ConnectivityResult.wifi) || kinds.contains(ConnectivityResult.ethernet);
   }
+
+  @override
+  bool get keeps => true;
 }

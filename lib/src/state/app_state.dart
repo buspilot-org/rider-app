@@ -570,29 +570,23 @@ class AppState extends ChangeNotifier {
   }
 
   /// Keeps the map around each followed stop on the phone, in the light
-  /// and dark style of the app's language ([StopMaps]). Without the places
-  /// (offline) nothing changes.
+  /// and dark style of the app's language ([StopMaps]).
   Future<void> _keepStopMaps() async {
-    // No maps in this build, or none kept (tests): nothing to read.
-    if (maps.url.isEmpty || stopMaps.store is NoStopMapStore) return;
+    // No maps in this build, or none kept (tests).
+    if (maps.url.isEmpty || !stopMaps.store.keeps) return;
     final generation = _generation;
-    final ids = {for (final s in catalog.subscriptions) ?s.stopId};
-    final stops = <String, LngLat>{};
-    try {
-      // Imported and own stops come from different places.
-      for (final part in [ids.where(isImportedId).toList(), ids.where((id) => !isImportedId(id)).toList()]) {
-        if (part.isNotEmpty) stops.addAll((await mapData(stopIds: part)).stops);
-      }
-    } catch (e) {
-      debugPrint('Stop places not read for the kept maps: $e');
-      return;
-    }
-    if (generation != _generation) return;
-    final styles = {
-      maps.styleFor(Brightness.light, language),
-      maps.styleFor(Brightness.dark, language),
-    }.toList();
-    await stopMaps.sync(stops, styles);
+    await stopMaps.sync(
+      {for (final s in catalog.subscriptions) ?s.stopId},
+      {maps.styleFor(Brightness.light, language), maps.styleFor(Brightness.dark, language)}.toList(),
+      (ids) async {
+        // Imported and own stops come from different places.
+        final at = <String, LngLat>{};
+        for (final part in [ids.where(isImportedId).toList(), ids.where((id) => !isImportedId(id)).toList()]) {
+          if (part.isNotEmpty) at.addAll((await mapData(stopIds: part)).stops);
+        }
+        return generation == _generation ? at : const {};
+      },
+    );
   }
 
   /// Runs [call], which may sign in again (the session was gone); a build
@@ -670,6 +664,7 @@ class AppState extends ChangeNotifier {
     await api.deleteMyData();
     _erased = true;
     _generation++;
+    stopMaps.stop();
     connecting = false;
     _streams.clear();
     _updates.clear();
@@ -694,7 +689,6 @@ class AppState extends ChangeNotifier {
     await tryTo('clearing the store', store.clear);
     await tryTo('clearing the area files', areas.clear);
     await tryTo('clearing the kept images and lines', files.clear);
-    stopMaps.stop();
     await tryTo('clearing the map tiles', mapTiles.clear);
   }
 

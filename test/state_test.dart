@@ -113,6 +113,25 @@ void main() {
     expect(api.calls.where((c) => c.startsWith('mapData')), isEmpty);
   });
 
+  test('delete my data during a stop map download keeps nothing (#145)', () async {
+    final api = FakeApi(joined: true)..stopLocations['s4'] = const LngLat(135.1, 34.6);
+    api.subscriptions.add({
+      'id': 'sub-4', 'operator_id': opId, 'pattern_id': patternId, 'stop_sequence': 4,
+      'trigger': 'minutes', 'trigger_value': 5, 'notify_passed': false, 'muted_until': null,
+    });
+    final maps = FakeStopMapStore()..gate = Completer<void>();
+    final state = plainState(api, await freshStore(), stopMaps: maps);
+    await state.refresh();
+    await pumpEventQueue();
+    expect(maps.downloads, hasLength(1));
+    await state.eraseMyData();
+    maps.gate!.complete();
+    await pumpEventQueue();
+    // The running download ended and was removed; the dark one never began.
+    expect(maps.downloads, hasLength(1));
+    expect(maps.kept, isEmpty);
+  });
+
   test('unfollowing a stop removes its kept map at the next full load (#145)', () async {
     final api = FakeApi(joined: true);
     final maps = FakeStopMapStore();

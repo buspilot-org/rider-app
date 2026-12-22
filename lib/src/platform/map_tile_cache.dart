@@ -8,9 +8,9 @@ abstract interface class MapTileCache {
 }
 
 /// Resets MapLibre's offline database: the database file is deleted and
-/// made again, empty. The app downloads no offline regions, so the database
-/// holds only the ambient cache; replacing the file, rather than deleting
-/// its rows, leaves nothing of it behind.
+/// made again, empty, with the ambient cache and the areas kept around
+/// followed stops (`StopMapStore`); replacing the file, rather than
+/// deleting its rows, leaves nothing of it behind.
 class MapLibreTileCache implements MapTileCache {
   const MapLibreTileCache();
 
