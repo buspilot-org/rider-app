@@ -77,6 +77,101 @@ void main() {
       expect(romajiKey('12-3'), '');
     });
 
+    test('one kana key for the ways Japanese names are written (rider-app#177)', () {
+      void same(String a, String b) => expect(kanaKey(a), kanaKey(b), reason: '$a = $b');
+      void differ(String a, String b) => expect(kanaKey(a), isNot(kanaKey(b)), reason: '$a ≠ $b');
+      // ヶ ヵ ケ が.
+      same('自由ヶ丘', '自由が丘');
+      same('自由ケ丘', '自由が丘');
+      same('天ヵ須賀', '天が須賀');
+      same('ひばりヶ丘', 'ひばりが丘');
+      same('ひばりケ丘', 'ひばりが丘');
+      same('自由ヶ', '自由が');
+      same('夜明けの里', '夜明がの里');
+      // ケ inside a katakana word stays.
+      differ('スケート場', 'スがート場');
+      expect(kanaKey('スケ'), 'すけ', reason: 'typing スケート');
+      // の ノ 之 between kanji.
+      same('竹ノ内', '竹の内');
+      same('久之浜', '久の浜');
+      same('一ノ瀬', '一之瀬');
+      expect(kanaKey('みどりの丘'), 'みどりの丘');
+      // Half-width katakana and separate voiced marks.
+      same('ｾﾝﾀｰ', 'センター');
+      same('ｱﾙｶﾃﾞｨｱ', 'アルカディア');
+      same('ｱﾊﾟｰﾄ', 'アパート');
+      same('か\u3099っこう', 'がっこう');
+      same('ウ\u3099ィラ', 'ヴィラ');
+      same('は゜ん', 'ぱん');
+      // Dashes as the long vowel mark, dots, brackets, spaces.
+      same('福祉センタ―前', '福祉センター前');
+      same('福祉センタ－前', '福祉センター前');
+      same('南行徳駅･市民ｾﾝﾀｰ', '南行徳駅市民センター');
+      same('宮ノ下(いわき市鹿島町)', '宮の下いわき市鹿島町');
+      same('横　堀', '横堀');
+      // Old kanji forms and kanji numerals.
+      same('相澤病院', '相沢病院');
+      same('渡邉医院前', '渡辺医院前');
+      same('宮﨑', '宮崎');
+      same('髙稲場', '高稲場');
+      same('天龍峡', '天竜峡');
+      same('錦が丘１丁目', '錦が丘一丁目');
+      same('錦ケ丘3丁目', '錦が丘三丁目');
+      // Readings keep their Latin letters for romaji.
+      expect(romajiOf('JAあんずてんまえ'), 'jaanzutenmae');
+      expect(romajiOf('ｶﾞｯｺｳ'), 'gakkou');
+    });
+
+    test('every prefix the rider types keeps finding the stop', () {
+      for (final name in [
+        '夜明けの里',
+        '夕焼け通り',
+        '自由ヶ丘',
+        '自由が丘',
+        '桔梗ケ原',
+        'ひばりヶ丘',
+        '久之浜',
+        '竹ノ内',
+        '錦が丘１丁目',
+        '一ノ瀬',
+        '福祉センタ―前',
+        '宮ノ下(いわき市)',
+        '相澤病院',
+      ]) {
+        final full = kanaKey(name);
+        final runes = name.runes.toList();
+        for (var i = 1; i <= runes.length; i++) {
+          final typed = kanaKey(String.fromCharCodes(runes.take(i)));
+          expect(full.startsWith(typed), isTrue, reason: '$name: typed ${String.fromCharCodes(runes.take(i))}');
+        }
+      }
+      // Kana before a kanji: ひばりケ is ひばりけ until 丘 comes; search
+      // tries both.
+      final json = areaFile();
+      (json['stops'] as List).add({
+        'id': 'hibari',
+        'op': 0,
+        'name': {'ja': 'ひばりケ丘'},
+        'lon': 137.0,
+        'lat': 36.0,
+        'group': 50,
+      });
+      final index = StopIndex([AreaData.fromJson(json, version: 'v1')]);
+      for (final q in ['ひばり', 'ひばりケ', 'ひばりけ', 'ひばりが', 'ひばりヶ丘', 'ひばりが丘']) {
+        expect([for (final g in index.search(q)) g.name.ja], ['ひばりケ丘'], reason: q);
+      }
+    });
+
+    test('a query still being converted by a Japanese keyboard', () {
+      final index = StopIndex([_area()]);
+      List<String> names(String q) => [for (final g in index.search(q)) g.name.ja];
+      expect(names('とやm'), ['富山駅前']);
+      expect(names('ｿｳｺﾞ'), ['総合病院前']);
+      expect(names('そうごうびょういんまe'), ['総合病院前']);
+      // Typed in romaji without a Japanese keyboard: romaji search as before.
+      expect(names('toyam'), ['富山駅前']);
+    });
+
     test('name keys are made with the area file, once per name', () {
       final a = _area();
       expect(a.stopKeys, hasLength(a.stops.length));
