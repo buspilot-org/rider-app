@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math show max, min;
 import 'dart:math' show Point;
 
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -17,9 +18,11 @@ import 'open_data_info.dart';
 import 'stop_departures_screen.dart';
 
 /// "Stops near you" (rider-app#68): the stops of the downloaded areas on a
-/// map, and, only when the rider chooses to use their position, the nearest
-/// ones in a list. The position is asked on a tap, after one sentence, and
-/// stays on the phone. Without it the map works by picking a stop.
+/// map and, with the rider's position, the nearest ones in a list, with the
+/// map showing the rider (rider-app#180). The position is read on a tap of
+/// "use my position" (the system asks the first time), or when the screen
+/// opens once location is allowed. It stays on the phone. Without it the
+/// map works by picking a stop.
 class NearbyScreen extends StatefulWidget {
   const NearbyScreen({super.key});
 
@@ -30,31 +33,43 @@ class NearbyScreen extends StatefulWidget {
 class _NearbyScreenState extends State<NearbyScreen> {
   LngLat? _at;
 
-  /// The rider asked and no position came (refused or unknown).
-  bool _unknown = false;
+  /// How far off [_at] may be (metres), when known.
+  double? _accuracy;
+
+  /// No position came: location not allowed, or allowed but not found.
+  _Missing? _missing;
   bool _asking = false;
 
-  Future<void> _usePosition() async {
-    final l = context.l10n;
+  /// An approximate position (Android "approximate", iOS precise off) is
+  /// not shown at street level, and the distances get a note.
+  static const _approximate = 300.0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Allowed before: no need to tap again. Nothing to sort without areas.
     final state = AppScope.read(context);
-    // One sentence why, before the system asks.
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        icon: const Icon(Icons.my_location),
-        title: Text(l.nearbyAskTitle),
-        content: Text(l.nearbyAskBody),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.notNow)),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(l.continueButton)),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _asking = true);
+    final position = state.position;
+    if (position.available && state.areas.areas.isNotEmpty) {
+      unawaited(
+        position.allowed().then((yes) {
+          if (yes && mounted && _at == null && !_asking) unawaited(_usePosition());
+        }),
+      );
+    }
+  }
+
+  Future<void> _usePosition() async {
+    final position = AppScope.read(context).position;
+    setState(() {
+      _asking = true;
+      _missing = null;
+    });
     LngLat? at;
+    var allowed = false;
     try {
-      at = await state.position.current();
+      at = await position.current();
+      if (at == null) allowed = await position.allowed();
     } catch (_) {
       at = null;
     }
@@ -62,7 +77,8 @@ class _NearbyScreenState extends State<NearbyScreen> {
     setState(() {
       _asking = false;
       _at = at;
-      _unknown = at == null;
+      _accuracy = at == null ? null : position.lastAccuracy;
+      _missing = at != null ? null : (allowed ? _Missing.notFound : _Missing.notAllowed);
     });
   }
 
@@ -90,6 +106,9 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 key: ValueKey('nearby-map-${at != null}'),
                 areas: areas,
                 at: at,
+                // An approximate position: the area it may be in.
+                minMetres: math.max(400, math.min(2 * (_accuracy ?? 0), 6000)),
+                near: near,
                 onStop: _open,
               ),
             ),
@@ -107,10 +126,20 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 label: Text(l.nearbyUsePosition),
               ),
             ),
-          if (_unknown)
+          if (_asking)
+            Padding(
+              key: const ValueKey('nearby-finding'),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Text(l.nearbyFinding),
+            )
+          else if (_missing == _Missing.notAllowed)
             Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text(l.nearbyNoPosition))
+          else if (_missing == _Missing.notFound)
+            Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text(l.nearbyNoFix))
           else if (at == null && hasMap)
             Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text(l.nearbyPickOnMap)),
+          if (at != null && near.isNotEmpty && (_accuracy ?? 0) > _approximate)
+            Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text(l.nearbyApproximate)),
           if (at != null && near.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(l.nearbyNone)),
           for (final n in near)
             ListTile(
@@ -148,12 +177,24 @@ class _NearbyScreenState extends State<NearbyScreen> {
 
 /// The stops of the areas as dots; a tap opens the stop's next buses. The
 /// rider's position, when they chose to use it, is a dot drawn by the app
-/// (MapLibre's own location layer stays off).
+/// (MapLibre's own location layer stays off), and the map then shows them
+/// and their nearest stops (rider-app#180).
 class _NearbyMap extends StatefulWidget {
-  const _NearbyMap({super.key, required this.areas, required this.at, required this.onStop});
+  const _NearbyMap({
+    super.key,
+    required this.areas,
+    required this.at,
+    required this.minMetres,
+    required this.near,
+    required this.onStop,
+  });
 
   final List<AreaData> areas;
   final LngLat? at;
+
+  /// The least the map shows across around [at], in metres.
+  final double minMetres;
+  final List<NearbyStop> near;
   final void Function(StopGroup) onStop;
 
   @override
@@ -167,6 +208,10 @@ class _NearbyMapState extends State<_NearbyMap> {
   static const _meLayer = 'bp-nearby-me';
 
   MapLibreMapController? _controller;
+
+  /// The view was fitted to the rider once; a style that loads again
+  /// (theme, language) leaves the camera where the rider moved it.
+  bool _fitted = false;
 
   /// Feature id → stop, for taps.
   final _stops = <String, StopGroup>{};
@@ -260,17 +305,41 @@ class _NearbyMapState extends State<_NearbyMap> {
     } catch (e) {
       debugPrint('Nearby map not drawn: $e');
     }
+    await _showRider();
+  }
+
+  /// The rider and their nearest stops in view.
+  Future<void> _showRider() async {
+    final c = _controller;
+    final at = widget.at;
+    if (c == null || at == null || !mounted || _fitted) return;
+    _fitted = true;
+    final view = nearbyView(at, widget.near, minMetres: widget.minMetres);
+    try {
+      await c.moveCamera(
+        CameraUpdate.newLatLngBounds(
+          LatLngBounds(southwest: LatLng(view.sw.lat, view.sw.lng), northeast: LatLng(view.ne.lat, view.ne.lng)),
+          left: 40,
+          top: 40,
+          right: 40,
+          bottom: 40,
+        ),
+      );
+    } catch (e) {
+      debugPrint('Nearby map not moved: $e');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    // The camera does not move to the rider: the tiles it loads would tell
-    // the tile host roughly where they are. Their dot is drawn on the map.
-    final centre = centreOf(widget.areas.first);
+    // Without the rider's position: the first area. With it: them, so the
+    // map does not first load the whole area (rider-app#180).
+    final at = widget.at;
+    final centre = at ?? centreOf(widget.areas.first);
     return MapLibreMap(
       styleString: state.maps.styleFor(Theme.of(context).brightness, context.lang),
-      initialCameraPosition: CameraPosition(target: LatLng(centre.lat, centre.lng), zoom: 11),
+      initialCameraPosition: CameraPosition(target: LatLng(centre.lat, centre.lng), zoom: at == null ? 11 : 14),
       myLocationEnabled: false,
       rotateGesturesEnabled: false,
       tiltGesturesEnabled: false,
@@ -283,3 +352,6 @@ class _NearbyMapState extends State<_NearbyMap> {
     );
   }
 }
+
+/// Why "Stops near you" has no position.
+enum _Missing { notAllowed, notFound }

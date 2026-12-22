@@ -63,7 +63,7 @@ Future<void> main() async {
         ? null
         : Areas(source: HttpAreaSource(baseUrl: AppConfig.engineUrl), cache: FileAreaCache()),
     // Only with open timetables: the position sorts their stops.
-    position: AppConfig.engineUrl.isEmpty ? const NoPositionSource() : const DevicePositionSource(),
+    position: AppConfig.engineUrl.isEmpty ? const NoPositionSource() : DevicePositionSource(),
     mapTiles: const MapLibreTileCache(),
     files: files,
     captchaSiteKey: AppConfig.turnstileSiteKey,

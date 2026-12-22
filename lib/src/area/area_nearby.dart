@@ -1,5 +1,7 @@
 // Stops near a point, on the phone (rider-app#68). The point is the rider's
-// position only when they chose to use it; it never leaves the phone.
+// position only when they chose to use it; it never leaves the phone. The
+// nearby map then shows the area around it (rider-app#180), so the map's
+// tile host sees which area is shown, as with any map.
 
 import 'dart:math' as math;
 
@@ -8,12 +10,20 @@ import 'area_data.dart';
 import 'area_places.dart';
 import 'area_search.dart';
 
-/// Where the phone is, asked only when the rider taps "use my position"
-/// (foreground, while the app is open). The position is used on the phone
-/// to sort stops and is never sent anywhere.
+/// Where the phone is, while the app is open: read when the rider taps
+/// "use my position", or when they open "Stops near you" once they allowed
+/// location (rider-app#180). The position is used on the phone to sort
+/// stops and is never sent to Buspilot.
 abstract class PositionSource {
   /// Whether this build can ask for the position at all.
   bool get available;
+
+  /// Whether location is already allowed, so [current] asks nothing.
+  Future<bool> allowed();
+
+  /// How far off (metres) the last position from [current] may be; null
+  /// when not known.
+  double? get lastAccuracy;
 
   /// Asks the system (the first time it asks the rider) and returns the
   /// position, or null when the rider said no or it is not known.
@@ -26,6 +36,12 @@ class NoPositionSource implements PositionSource {
 
   @override
   bool get available => false;
+
+  @override
+  Future<bool> allowed() async => false;
+
+  @override
+  double? get lastAccuracy => null;
 
   @override
   Future<LngLat?> current() async => null;
@@ -69,6 +85,42 @@ List<NearbyStop> nearestStops(
     }
   }
   return (best.values.toList()..sort((x, y) => x.metres.compareTo(y.metres))).take(limit).toList();
+}
+
+/// What the nearby map shows once the rider chose to use their position
+/// (rider-app#180): them and the nearest poles of up to [count] of [near]
+/// within [maxMetres] (the nearest stop always), as the south-west and
+/// north-east corners. At least [minMetres] across, so a stop next to the
+/// rider does not zoom in to a single street; an approximate position
+/// passes its error as [minMetres].
+({LngLat sw, LngLat ne}) nearbyView(
+  LngLat at,
+  List<NearbyStop> near, {
+  int count = 3,
+  double maxMetres = 1000,
+  double minMetres = 400,
+}) {
+  var west = at.lng, east = at.lng, south = at.lat, north = at.lat;
+  for (final (i, n) in near.take(count).indexed) {
+    if (i > 0 && n.metres > maxMetres) continue;
+    final pole = n.stop.stopIndexes
+        .map((i) => LngLat(n.stop.area.stops[i].lon, n.stop.area.stops[i].lat))
+        .reduce((a, b) => distanceMetres(at, a) <= distanceMetres(at, b) ? a : b);
+    west = math.min(west, pole.lng);
+    east = math.max(east, pole.lng);
+    south = math.min(south, pole.lat);
+    north = math.max(north, pole.lat);
+  }
+  // Half the minimum span in degrees: 111 km per degree of latitude, less
+  // per degree of longitude away from the equator.
+  final halfLat = minMetres / 2 / 111320;
+  final halfLng = halfLat / math.max(0.1, math.cos(at.lat * math.pi / 180));
+  final midLat = (south + north) / 2, midLng = (west + east) / 2;
+  south = math.min(south, midLat - halfLat);
+  north = math.max(north, midLat + halfLat);
+  west = math.min(west, midLng - halfLng);
+  east = math.max(east, midLng + halfLng);
+  return (sw: LngLat(west, south), ne: LngLat(east, north));
 }
 
 /// The middle of [stops] (indexes into [area].stops), for a map with no

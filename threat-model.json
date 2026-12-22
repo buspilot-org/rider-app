@@ -481,9 +481,9 @@
       "property": "P-POSITION-STAYS-ON-PHONE",
       "violation_symptom": "x-location-disclosure",
       "severity_tier": "security",
-      "conditions": "the app reads the phone's position only after the rider taps \"use my position\" on \"Stops near you\" and reads one sentence why, only while the app is open, one fix at a time, and uses it on the phone to sort stops; it sends the position to no server, and no request for area files carries a position, a search text or a token. Alerts are computed on the server without the position. The Android manife",
+      "conditions": "the app reads the phone's position only when the rider taps \"use my position\" on \"Stops near you\" (the system asks the first time) or, once location is allowed, when they open \"Stops near you\" (rider-app#180), only while the app is open, one fix at a time, and uses it on the phone to sort stops; it sends the position to no server, and no request for area files carries a position, a search text or a token. Alerts are computed on the server without the position. The Android manife",
       "provenance": "documented",
-      "source": "README introduction: \"the position is never sent\"; lib/src/platform/device_position.dart header: \"The position is used on the phone and never sent; nothing runs in the background.\"; lib/src/area/area_service.dart header; lib/src/ui/find/nearby_screen.dart comment: \"The camera does not move to the rider: the tiles it loads would tell the tile host roughly where they are.\""
+      "source": "README introduction: \"the position is never sent\"; lib/src/platform/device_position.dart header: \"The position is used on the phone and never sent; nothing runs in the background.\"; lib/src/area/area_service.dart header; lib/src/area/area_nearby.dart header: \"The nearby map then shows the area around it (rider-app#180), so the map's tile host sees which area is shown, as with any map.\""
     },
     {
       "property": "P-NO-PERSONAL-DATA-ASKED",
@@ -637,7 +637,7 @@
     },
     {
       "property": "D-MAP-REQUESTS",
-      "reason": "keeping the map hosts from learning where riders look: loading a map sends the phone's address, the map area and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with the phone's address each time it is opened. render;",
+      "reason": "keeping the map hosts from learning where riders look: loading a map sends the phone's address, the map area and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with the phone's address each time it is opened; once location is allowed, \"Stops near you\" shows the area around them and their nearest stops (rider-app#180), so the tile host gets those tiles too. render;",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"

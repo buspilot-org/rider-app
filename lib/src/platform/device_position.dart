@@ -9,10 +9,14 @@ import '../data/ewkb.dart' show LngLat;
 
 /// The phone's position, while the app is open, for "stops near you".
 /// The system asks the rider the first time [current] runs, which happens
-/// only after they tapped "use my position" and read why. The position
-/// is used on the phone and never sent; nothing runs in the background.
+/// only after they tapped "use my position"; once allowed, "Stops near you"
+/// reads it when it opens. The position is used on the phone and never
+/// sent; nothing runs in the background.
 class DevicePositionSource implements PositionSource {
-  const DevicePositionSource();
+  DevicePositionSource();
+
+  @override
+  double? lastAccuracy;
 
   @override
   bool get available => true;
@@ -35,7 +39,20 @@ class DevicePositionSource implements PositionSource {
   }
 
   @override
+  Future<bool> allowed() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return false;
+      final permission = await Geolocator.checkPermission();
+      return permission == LocationPermission.whileInUse || permission == LocationPermission.always;
+    } catch (e) {
+      debugPrint('Location permission not known ($e)');
+      return false;
+    }
+  }
+
+  @override
   Future<LngLat?> current() async {
+    lastAccuracy = null;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return null;
       var permission = await Geolocator.checkPermission();
@@ -49,7 +66,10 @@ class DevicePositionSource implements PositionSource {
       } catch (e) {
         debugPrint('Last position not known ($e)');
       }
-      if (known != null && usable(known.timestamp, known.accuracy, DateTime.now())) return LngLat(known.longitude, known.latitude);
+      if (known != null && usable(known.timestamp, known.accuracy, DateTime.now())) {
+        lastAccuracy = known.accuracy;
+        return LngLat(known.longitude, known.latitude);
+      }
       // Else one fix of medium accuracy (about 100 m, which is enough to
       // sort stops), mostly from Wi-Fi and cell instead of GPS: Android's
       // fused provider where Google Play services are there (the geolocator
@@ -62,6 +82,7 @@ class DevicePositionSource implements PositionSource {
       } on TimeoutException {
         p = await Geolocator.getCurrentPosition(locationSettings: _settings(LocationAccuracy.high, const Duration(seconds: 20)));
       }
+      lastAccuracy = p.accuracy > 0 ? p.accuracy : null;
       return LngLat(p.longitude, p.latitude);
     } catch (e) {
       // Not logged with the position: there is none.

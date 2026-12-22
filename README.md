@@ -4,7 +4,7 @@ App for parents, students and passengers of [Buspilot](https://buspilot.org), a 
 
 - Know when the bus comes: arrival times for your stops, alerts a few minutes before the bus arrives.
 - One place for everything about the bus: today's status, cancellations, delays, announcements, service calendar.
-- No account and no personal data: join an operator with an invite code or QR code. Alerts are computed on the server without the phone's location. The only location permission is optional and foreground only: asked when the rider taps "use my position" on "stops near you", after one sentence, to sort stops on the phone; the position is never sent.
+- No account and no personal data: join an operator with an invite code or QR code. Alerts are computed on the server without the phone's location. The only location permission is optional and foreground only: asked when the rider taps "use my position" on "stops near you" (once allowed, used when that screen opens), to sort stops and show the rider on the map; the position is never sent to Buspilot.
 
 iOS and Android. The backend is [buspilot-org/server](https://github.com/buspilot-org/server) (Supabase).
 
@@ -311,8 +311,9 @@ follow (`rpc/follow_stop`, server#73) of the stop where the rider gets on, with
 the row ids from the area file: that trip only, or every bus of its route
 there; `rpc/my_routes` then returns the imported route, and its home card says
 "timetable" (`operator.source = 'import'`) instead of a live status. "Stops near
-you" shows the areas' stops on a map and, only after the rider taps "use my
-position" and reads one sentence why, the nearest stops with walking minutes
+you" shows the areas' stops on a map and, once the rider taps "use my
+position" (or on opening, when location is already allowed), the nearest
+stops with walking minutes, with the map moved to the rider (rider-app#180)
 (`DevicePositionSource`, while the app is open: a last known position of at
 most 2 minutes and 200 m, else one fix of medium accuracy, and one of high
 accuracy only if that does not come in time; never in the background, never
