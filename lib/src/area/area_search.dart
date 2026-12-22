@@ -181,10 +181,15 @@ class StopIndex {
     // converted: "とやm" is "とや" so far (rider-app#177).
     final k = latin ? romajiKey(q) : kanaKey(q).replaceFirst(_converting, '');
     if (k.isEmpty) return const [];
+    // A trailing け may become が once a kanji follows (ひばりケ丘 is
+    // ひばりが丘): while typing ひばりケ, look for both.
+    final alt = !latin && k.endsWith('け') ? '${k.substring(0, k.length - 1)}が' : null;
     final starts = <_Entry>[];
     final contains = <_Entry>[];
     for (final e in _entries) {
-      switch (e.score(k, latin: latin)) {
+      var score = e.score(k, latin: latin);
+      if (alt != null && score < 2) score = math.max(score, e.score(alt, latin: false));
+      switch (score) {
         case 2:
           starts.add(e);
         case 1:

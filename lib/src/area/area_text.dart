@@ -24,9 +24,9 @@ String _halfWidth(String s) {
 ///   marks (゛゜) become full kana;
 /// - the long vowel mark and dashes used as it, spaces, ・ 、 。 and
 ///   brackets go;
-/// - ヶ and ヵ are が (ひばりヶ丘, ひばりが丘); ケ and が count as one after a
-///   kanji when a kanji or the end follows (桔梗ケ原), or between kana and
-///   a kanji; の ノ 之 count as one between kanji (竹ノ内, 竹の内, 久之浜);
+/// - ヶ and ヵ are が (ひばりヶ丘, ひばりが丘); ケ (け) and が count as one
+///   after a kanji (桔梗ケ原) or between kana and a kanji (ひばりケ丘);
+///   之 after a kanji is の (久之浜, 久の浜; ノ is の already);
 /// - common old kanji forms become the everyday ones (澤 → 沢), and kanji
 ///   numerals 〇–九 become digits (一丁目, １丁目).
 /// Small kana stay: [romajiOf] reads them.
@@ -50,13 +50,15 @@ String kanaKey(String s) {
     var r = k[i];
     final afterKanji = i > 0 && _isKanji(k[i - 1]);
     final beforeKanji = i + 1 < k.length && _isKanji(k[i + 1]);
-    final between = afterKanji && (beforeKanji || i + 1 == k.length);
     if (r == 0x3096 || r == 0x3095) {
       r = 0x304C; // ゖ ゕ (ヶ ヵ) → が, wherever: ひばりヶ丘
-    } else if ((r == 0x3051 || r == 0x304C) && (between || (i > 0 && _isKana(k[i - 1]) && beforeKanji))) {
-      r = 0x304C; // け が → が: 桔梗ケ原, ひばりケ丘
-    } else if (between && (r == 0x4E4B || r == 0x306E)) {
-      r = 0x306E; // 之 の → の
+    } else if ((r == 0x3051 || r == 0x304C) && (afterKanji || (i > 0 && _isKana(k[i - 1]) && beforeKanji))) {
+      // け が → が: 桔梗ケ原, 夜明けの里 (whatever follows a kanji, so that
+      // typing 夜明け still finds it), ひばりケ丘 (see [StopIndex.search]
+      // for typing ひばりケ).
+      r = 0x304C;
+    } else if (afterKanji && r == 0x4E4B) {
+      r = 0x306E; // 之 → の: 久之浜
     } else {
       r = _kanjiFolds[r] ?? r;
     }

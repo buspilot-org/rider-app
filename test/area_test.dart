@@ -87,6 +87,7 @@ void main() {
       same('ひばりヶ丘', 'ひばりが丘');
       same('ひばりケ丘', 'ひばりが丘');
       same('自由ヶ', '自由が');
+      same('夜明けの里', '夜明がの里');
       // ケ inside a katakana word stays.
       differ('スケート場', 'スがート場');
       expect(kanaKey('スケ'), 'すけ', reason: 'typing スケート');
@@ -119,6 +120,46 @@ void main() {
       // Readings keep their Latin letters for romaji.
       expect(romajiOf('JAあんずてんまえ'), 'jaanzutenmae');
       expect(romajiOf('ｶﾞｯｺｳ'), 'gakkou');
+    });
+
+    test('every prefix the rider types keeps finding the stop', () {
+      for (final name in [
+        '夜明けの里',
+        '夕焼け通り',
+        '自由ヶ丘',
+        '自由が丘',
+        '桔梗ケ原',
+        'ひばりヶ丘',
+        '久之浜',
+        '竹ノ内',
+        '錦が丘１丁目',
+        '一ノ瀬',
+        '福祉センタ―前',
+        '宮ノ下(いわき市)',
+        '相澤病院',
+      ]) {
+        final full = kanaKey(name);
+        final runes = name.runes.toList();
+        for (var i = 1; i <= runes.length; i++) {
+          final typed = kanaKey(String.fromCharCodes(runes.take(i)));
+          expect(full.startsWith(typed), isTrue, reason: '$name: typed ${String.fromCharCodes(runes.take(i))}');
+        }
+      }
+      // Kana before a kanji: ひばりケ is ひばりけ until 丘 comes; search
+      // tries both.
+      final json = areaFile();
+      (json['stops'] as List).add({
+        'id': 'hibari',
+        'op': 0,
+        'name': {'ja': 'ひばりケ丘'},
+        'lon': 137.0,
+        'lat': 36.0,
+        'group': 50,
+      });
+      final index = StopIndex([AreaData.fromJson(json, version: 'v1')]);
+      for (final q in ['ひばり', 'ひばりケ', 'ひばりけ', 'ひばりが', 'ひばりヶ丘', 'ひばりが丘']) {
+        expect([for (final g in index.search(q)) g.name.ja], ['ひばりケ丘'], reason: q);
+      }
     });
 
     test('a query still being converted by a Japanese keyboard', () {
