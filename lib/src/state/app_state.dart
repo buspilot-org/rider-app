@@ -325,21 +325,28 @@ class AppState extends ChangeNotifier {
     }
     // The answers from the last time are on the phone: show them now, and
     // sign in and read the server behind them (rider-app#183). On a weak
-    // link that hangs, the calls below can take a minute; the "as of" line
-    // says how old the data is meanwhile.
+    // link that hangs, the calls below can take a minute; meanwhile the
+    // times are not marked live and the "as of" line says how old they are.
     if (hasCache && startup == StartupState.loading) {
       startup = StartupState.ready;
       connecting = true;
       notifyListeners();
     }
+    // "Delete my data" while home shows and this start still waits: the
+    // rest of it is for a device that is gone (no sign-in, no device row,
+    // no screen change).
+    final generation = _generation;
     try {
       final user = await api.ensureSignedIn();
+      if (generation != _generation) return;
       // Not forced: at most twice a day, or for a new session or language
       // (rider-app#146).
       await _touchDevice(user: user);
+      if (generation != _generation) return;
       // A catalog to catch up: the trips now, the catalog's changes when
       // the stream tells them.
       await (catalogAt == null ? refresh() : refreshLive(trips: true));
+      if (generation != _generation) return;
       // Nothing loaded and nothing cached: say so rather than showing an
       // empty home.
       startup = fetchedAt == null ? StartupState.offlineNoData : StartupState.ready;
@@ -352,6 +359,7 @@ class AppState extends ChangeNotifier {
       // Not the cache either: without a session nothing refreshes.
       _requireUpdate(e);
     } catch (e) {
+      if (generation != _generation) return;
       // Offline, or the server refused (5xx, auth): show the cache if there
       // is one, else a retry screen.
       if (e is! OfflineException) debugPrint('Start failed: $e');
@@ -535,6 +543,8 @@ class AppState extends ChangeNotifier {
       fetchedAt = clock();
       offline = false;
       serverError = false;
+      // Read now: live, even if the start still waits for something else.
+      connecting = false;
       await store.writeCache(catalogJson, rows, fetchedAt!);
     } on OfflineException {
       offline = true;
@@ -604,8 +614,10 @@ class AppState extends ChangeNotifier {
   /// device is gone and signed out, no refresh may run.
   bool _erased = false;
 
-  /// Started, signed in and the data not deleted: server calls, alerts and
-  /// links may run. False in the moment after "delete my data" while
+  /// Started and the data not deleted: server calls, alerts and links may
+  /// run. With a cache, home shows (and this is true) while the start still
+  /// signs in behind it (rider-app#183); the calls wait for the same
+  /// sign-in. False in the moment after "delete my data" while
   /// Settings goes back, when startup is still ready but the device is gone.
   bool get isReady => startup == StartupState.ready && !_erased;
 
@@ -622,6 +634,7 @@ class AppState extends ChangeNotifier {
     await api.deleteMyData();
     _erased = true;
     _generation++;
+    connecting = false;
     _streams.clear();
     _updates.clear();
     // A refresh asked for while the device was being deleted may still

@@ -19,7 +19,7 @@ void main() {
     WidgetTester tester,
     AppState state,
     Completer<void> gate, {
-    required void Function() whileHeld,
+    required FutureOr<void> Function() whileHeld,
     void Function()? beforeRelease,
   }) async {
     var done = false;
@@ -27,7 +27,7 @@ void main() {
       final started = state.start();
       unawaited(started.whenComplete(() => done = true));
       await Future<void>.delayed(const Duration(milliseconds: 50));
-      whileHeld();
+      await whileHeld();
       beforeRelease?.call();
       gate.complete();
     });
@@ -106,6 +106,25 @@ void main() {
       beforeRelease: () => api.captchaRequired = true,
     );
     expect(state.startup, StartupState.updateRequired);
+  });
+
+  testWidgets('"delete my data" while the start still waits: the start does nothing more', (tester) async {
+    final (state, api, gate) = await cachedPhone(tester);
+    await startHeld(
+      tester,
+      state,
+      gate,
+      whileHeld: () async {
+        expect(state.startup, StartupState.ready);
+        await state.eraseMyData();
+        state.showLanguageScreenAfterDelete();
+      },
+    );
+    expect(state.startup, StartupState.chooseLanguage);
+    expect(state.connecting, isFalse);
+    // The sign-in already under way may finish; nothing after it runs.
+    expect(api.calls, isNot(contains('touchDevice')));
+    expect(state.store.readCache(), isNull);
   });
 
   testWidgets('no cache: the start waits for the first load', (tester) async {
