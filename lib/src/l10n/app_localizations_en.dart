@@ -1360,7 +1360,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get nearbyAskBody =>
-      'Only to find the stops near you, on this phone. Your position is never sent anywhere.';
+      'To find the stops near you and show them on the map. Your position stays on this phone. The map then loads its pictures of the area around you from the map server, as any map app does.';
 
   @override
   String get nearbyNoPosition =>

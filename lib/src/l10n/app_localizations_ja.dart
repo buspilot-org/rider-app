@@ -1303,7 +1303,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get nearbyAskTitle => '現在地を使いますか？';
 
   @override
-  String get nearbyAskBody => '近くの停留所を見つけるためだけに、この端末の中で使います。現在地はどこにも送りません。';
+  String get nearbyAskBody =>
+      '近くの停留所を探して、地図に出すために使います。現在地はこの端末から送りません。地図の画像は、ほかの地図アプリと同じく、周りの地域の分を地図のサーバーから読み込みます。';
 
   @override
   String get nearbyNoPosition =>

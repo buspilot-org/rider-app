@@ -1,5 +1,7 @@
 // Stops near a point, on the phone (rider-app#68). The point is the rider's
-// position only when they chose to use it; it never leaves the phone.
+// position only when they chose to use it; it never leaves the phone. The
+// nearby map then shows the area around it (rider-app#180), so the map's
+// tile host sees which area is shown, as with any map.
 
 import 'dart:math' as math;
 
@@ -69,6 +71,40 @@ List<NearbyStop> nearestStops(
     }
   }
   return (best.values.toList()..sort((x, y) => x.metres.compareTo(y.metres))).take(limit).toList();
+}
+
+/// What the nearby map shows once the rider chose to use their position
+/// (rider-app#180): them and the nearest poles of up to [count] of [near]
+/// within [maxMetres], as the south-west and north-east corners. At least
+/// [minMetres] across, so a stop next to the rider does not zoom in to a
+/// single street.
+({LngLat sw, LngLat ne}) nearbyView(
+  LngLat at,
+  List<NearbyStop> near, {
+  int count = 3,
+  double maxMetres = 1000,
+  double minMetres = 400,
+}) {
+  var west = at.lng, east = at.lng, south = at.lat, north = at.lat;
+  for (final n in near.where((n) => n.metres <= maxMetres).take(count)) {
+    final pole = n.stop.stopIndexes
+        .map((i) => LngLat(n.stop.area.stops[i].lon, n.stop.area.stops[i].lat))
+        .reduce((a, b) => distanceMetres(at, a) <= distanceMetres(at, b) ? a : b);
+    west = math.min(west, pole.lng);
+    east = math.max(east, pole.lng);
+    south = math.min(south, pole.lat);
+    north = math.max(north, pole.lat);
+  }
+  // Half the minimum span in degrees: 111 km per degree of latitude, less
+  // per degree of longitude away from the equator.
+  final halfLat = minMetres / 2 / 111320;
+  final halfLng = halfLat / math.max(0.1, math.cos(at.lat * math.pi / 180));
+  final midLat = (south + north) / 2, midLng = (west + east) / 2;
+  south = math.min(south, midLat - halfLat);
+  north = math.max(north, midLat + halfLat);
+  west = math.min(west, midLng - halfLng);
+  east = math.max(east, midLng + halfLng);
+  return (sw: LngLat(west, south), ne: LngLat(east, north));
 }
 
 /// The middle of [stops] (indexes into [area].stops), for a map with no

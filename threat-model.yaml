@@ -1347,8 +1347,9 @@ properties_claimed:
   provenance:
     kind: documented
     source: 'README introduction: "the position is never sent"; lib/src/platform/device_position.dart header: "The position
-      is used on the phone and never sent; nothing runs in the background."; lib/src/area/area_service.dart header; lib/src/ui/find/nearby_screen.dart
-      comment: "The camera does not move to the rider: the tiles it loads would tell the tile host roughly where they are."'
+      is used on the phone and never sent; nothing runs in the background."; lib/src/area/area_service.dart header; lib/src/area/area_nearby.dart
+      header: "The nearby map then shows the area around it (rider-app#180), so the map''s tile host sees which area is shown,
+      as with any map."'
 - id: P-NO-PERSONAL-DATA-ASKED
   kind: confidentiality
   components:
@@ -1618,7 +1619,8 @@ properties_disclaimed:
   conditions: 'keeping the map hosts from learning where riders look: loading a map sends the phone''s address, the map area
     and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed
     stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with
-    the phone''s address each time it is opened. render;'
+    the phone''s address each time it is opened; after the rider agreed to use their position, "Stops near you" shows the
+    area around them and their nearest stops (rider-app#180), so the tile host gets those tiles too. render;'
   tier: correctness-only
   false_friend: false
   provenance:

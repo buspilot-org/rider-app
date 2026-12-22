@@ -90,6 +90,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 key: ValueKey('nearby-map-${at != null}'),
                 areas: areas,
                 at: at,
+                near: near,
                 onStop: _open,
               ),
             ),
@@ -148,12 +149,14 @@ class _NearbyScreenState extends State<NearbyScreen> {
 
 /// The stops of the areas as dots; a tap opens the stop's next buses. The
 /// rider's position, when they chose to use it, is a dot drawn by the app
-/// (MapLibre's own location layer stays off).
+/// (MapLibre's own location layer stays off), and the map then shows them
+/// and their nearest stops (rider-app#180).
 class _NearbyMap extends StatefulWidget {
-  const _NearbyMap({super.key, required this.areas, required this.at, required this.onStop});
+  const _NearbyMap({super.key, required this.areas, required this.at, required this.near, required this.onStop});
 
   final List<AreaData> areas;
   final LngLat? at;
+  final List<NearbyStop> near;
   final void Function(StopGroup) onStop;
 
   @override
@@ -260,17 +263,42 @@ class _NearbyMapState extends State<_NearbyMap> {
     } catch (e) {
       debugPrint('Nearby map not drawn: $e');
     }
+    await _showRider();
+  }
+
+  /// The rider and their nearest stops in view. The rider agreed to this
+  /// with the position question, which says that the map loads the area
+  /// around them.
+  Future<void> _showRider() async {
+    final c = _controller;
+    final at = widget.at;
+    if (c == null || at == null || !mounted) return;
+    final view = nearbyView(at, widget.near);
+    try {
+      await c.moveCamera(
+        CameraUpdate.newLatLngBounds(
+          LatLngBounds(southwest: LatLng(view.sw.lat, view.sw.lng), northeast: LatLng(view.ne.lat, view.ne.lng)),
+          left: 40,
+          top: 40,
+          right: 40,
+          bottom: 40,
+        ),
+      );
+    } catch (e) {
+      debugPrint('Nearby map not moved: $e');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    // The camera does not move to the rider: the tiles it loads would tell
-    // the tile host roughly where they are. Their dot is drawn on the map.
-    final centre = centreOf(widget.areas.first);
+    // Without the rider's position: the first area. With it: them, so the
+    // map does not first load the whole area (rider-app#180).
+    final at = widget.at;
+    final centre = at ?? centreOf(widget.areas.first);
     return MapLibreMap(
       styleString: state.maps.styleFor(Theme.of(context).brightness, context.lang),
-      initialCameraPosition: CameraPosition(target: LatLng(centre.lat, centre.lng), zoom: 11),
+      initialCameraPosition: CameraPosition(target: LatLng(centre.lat, centre.lng), zoom: at == null ? 11 : 15),
       myLocationEnabled: false,
       rotateGesturesEnabled: false,
       tiltGesturesEnabled: false,

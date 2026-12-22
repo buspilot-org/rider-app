@@ -2201,7 +2201,7 @@ abstract class AppLocalizations {
   /// No description provided for @nearbyAskBody.
   ///
   /// In en, this message translates to:
-  /// **'Only to find the stops near you, on this phone. Your position is never sent anywhere.'**
+  /// **'To find the stops near you and show them on the map. Your position stays on this phone. The map then loads its pictures of the area around you from the map server, as any map app does.'**
   String get nearbyAskBody;
 
   /// No description provided for @nearbyNoPosition.

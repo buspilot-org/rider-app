@@ -1,5 +1,6 @@
 // "Stops near you" (rider-app#68): the position is asked only on a tap,
-// after one sentence, and only sorts stops on the phone.
+// after one sentence, and stays on the phone; the map then shows the area
+// around it (rider-app#180).
 import 'package:buspilot_rider/src/area/area_data.dart';
 import 'package:buspilot_rider/src/area/area_nearby.dart';
 import 'package:buspilot_rider/src/data/ewkb.dart';
@@ -58,6 +59,31 @@ void main() {
       expect(nearestStops([area], _nearStation, limit: 2), hasLength(2));
     });
 
+    test('the map shows the rider and their nearest stops (#180)', () {
+      final near = nearestStops([area], _nearStation);
+      final view = nearbyView(_nearStation, near);
+      bool inside(LngLat p) =>
+          p.lng >= view.sw.lng && p.lng <= view.ne.lng && p.lat >= view.sw.lat && p.lat <= view.ne.lat;
+      expect(inside(_nearStation), isTrue);
+      for (final n in near.where((n) => n.metres <= 1000).take(3)) {
+        final poles = [for (final i in n.stop.stopIndexes) LngLat(area.stops[i].lon, area.stops[i].lat)];
+        expect(poles.any(inside), isTrue, reason: n.stop.name.ja);
+      }
+      // Street level: neither a single street nor the whole town.
+      final across = distanceMetres(view.sw, LngLat(view.ne.lng, view.sw.lat));
+      expect(across, greaterThanOrEqualTo(399));
+      expect(across, lessThan(2100));
+    });
+
+    test('no stop close by: just the rider, at least 400 m across (#180)', () {
+      const far = LngLat(136.65, 36.56);
+      final view = nearbyView(far, nearestStops([area], far));
+      expect((view.sw.lat + view.ne.lat) / 2, closeTo(far.lat, 1e-9));
+      expect((view.sw.lng + view.ne.lng) / 2, closeTo(far.lng, 1e-9));
+      expect(distanceMetres(view.sw, LngLat(view.sw.lng, view.ne.lat)), closeTo(400, 1));
+      expect(distanceMetres(view.sw, LngLat(view.ne.lng, view.sw.lat)), closeTo(400, 2));
+    });
+
     test('same-name stops far apart are separate entries', () {
       final json = areaFile();
       final stops = (json['stops'] as List).cast<Map<String, dynamic>>();
@@ -92,7 +118,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nearby-use-position')));
     await tester.pumpAndSettle();
     expect(
-      find.text('Only to find the stops near you, on this phone. Your position is never sent anywhere.'),
+      find.text(
+        'To find the stops near you and show them on the map. Your position stays on this phone. '
+        'The map then loads its pictures of the area around you from the map server, as any map app does.',
+      ),
       findsOneWidget,
     );
     // "Not now" asks nothing.
@@ -131,7 +160,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nearby-use-position')));
     await tester.pumpAndSettle();
-    expect(find.text('近くの停留所を見つけるためだけに、この端末の中で使います。現在地はどこにも送りません。'), findsOneWidget);
+    expect(
+      find.text('近くの停留所を探して、地図に出すために使います。現在地はこの端末から送りません。地図の画像は、ほかの地図アプリと同じく、周りの地域の分を地図のサーバーから読み込みます。'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('次へ'));
     await tester.pumpAndSettle();
     expect(find.text('現在地が分かりません。地図で停留所を選ぶか、名前で探してください。現在地を使うには、端末の設定で Buspilot に位置情報を許可してください。'), findsOneWidget);
