@@ -1,6 +1,6 @@
-// "Stops near you" (rider-app#68): the position is asked only on a tap,
-// after one sentence, and stays on the phone; the map then shows the area
-// around it (rider-app#180).
+// "Stops near you" (rider-app#68): the position is read on a tap, or on
+// opening once location is allowed, and stays on the phone; the map then
+// shows the rider (rider-app#180).
 import 'package:buspilot_rider/src/area/area_data.dart';
 import 'package:buspilot_rider/src/area/area_nearby.dart';
 import 'package:buspilot_rider/src/data/ewkb.dart';
@@ -18,13 +18,19 @@ DateTime toyama(int h, int m) => DateTime.utc(2026, 11, 23, h - 9, m);
 const _nearStation = LngLat(137.2120, 36.6998);
 
 class FakePosition implements PositionSource {
-  FakePosition(this.answer);
+  FakePosition(this.answer, {this.isAllowed = false});
 
   final LngLat? answer;
+
+  /// Location allowed before this screen.
+  final bool isAllowed;
   int asked = 0;
 
   @override
   bool get available => true;
+
+  @override
+  Future<bool> allowed() async => isAllowed;
 
   @override
   Future<LngLat?> current() async {
@@ -98,9 +104,7 @@ void main() {
     });
   });
 
-  testWidgets('home → stops near you: one sentence first, then the nearest stops; a stop opens its buses', (
-    tester,
-  ) async {
+  testWidgets('home → stops near you: a tap uses the position; a stop opens its buses', (tester) async {
     final position = FakePosition(_nearStation);
     await pumpApp(
       tester,
@@ -112,26 +116,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('find-nearby')));
     await tester.pumpAndSettle();
     expect(find.text('Stops near you'), findsOneWidget);
-    // Nothing is asked by opening the screen.
+    // Not allowed yet: nothing is asked by opening the screen.
     expect(position.asked, 0);
 
+    // The tap goes straight to the system's question (#180).
     await tester.tap(find.byKey(const ValueKey('nearby-use-position')));
-    await tester.pumpAndSettle();
-    expect(
-      find.text(
-        'To find the stops near you and show them on the map. Your position stays on this phone. '
-        'The map then loads its pictures of the area around you from the map server, as any map app does.',
-      ),
-      findsOneWidget,
-    );
-    // "Not now" asks nothing.
-    await tester.tap(find.text('Not now'));
-    await tester.pumpAndSettle();
-    expect(position.asked, 0);
-
-    await tester.tap(find.byKey(const ValueKey('nearby-use-position')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(position.asked, 1);
     expect(find.widgetWithText(ListTile, 'Toyama Station'), findsOneWidget);
@@ -160,14 +149,24 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nearby-use-position')));
     await tester.pumpAndSettle();
-    expect(
-      find.text('近くの停留所を探して、地図に出すために使います。現在地はこの端末から送りません。地図の画像は、ほかの地図アプリと同じく、周りの地域の分を地図のサーバーから読み込みます。'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('次へ'));
-    await tester.pumpAndSettle();
     expect(find.text('現在地が分かりません。地図で停留所を選ぶか、名前で探してください。現在地を使うには、端末の設定で Buspilot に位置情報を許可してください。'), findsOneWidget);
     expect(find.byKey(const ValueKey('nearby-search')), findsOneWidget);
+  });
+
+  testWidgets('location allowed before: the nearest stops show on opening, no tap (#180)', (tester) async {
+    final position = FakePosition(_nearStation, isAllowed: true);
+    await pumpApp(
+      tester,
+      api: FakeApi(),
+      now: toyama(8, 30),
+      areas: fakeAreas(FakeAreaSource()),
+      position: position,
+    );
+    await tester.tap(find.byKey(const ValueKey('find-nearby')));
+    await tester.pumpAndSettle();
+    expect(position.asked, 1);
+    expect(find.widgetWithText(ListTile, 'Toyama Station'), findsOneWidget);
+    expect(find.byKey(const ValueKey('nearby-use-position')), findsNothing);
   });
 
   testWidgets('a build with neither map nor position has no nearby entry', (tester) async {

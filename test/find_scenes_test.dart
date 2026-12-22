@@ -209,9 +209,7 @@ void main() {
       await _app(tester, lang: lang, now: toyama(8, 30), position: _Here());
       await tester.tap(find.byKey(const ValueKey('find-nearby')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('nearby-use-position')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(ja ? '次へ' : 'Continue'));
+      // Location allowed: the stops show on opening (#180).
       await _shoot(tester, '${88 + n}-find-nearby-$lang');
     });
   }
@@ -221,6 +219,9 @@ void main() {
 class _Here implements PositionSource {
   @override
   bool get available => true;
+
+  @override
+  Future<bool> allowed() async => true;
 
   @override
   Future<LngLat?> current() async => const LngLat(137.2120, 36.6998);

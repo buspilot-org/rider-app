@@ -9,8 +9,9 @@ import '../data/ewkb.dart' show LngLat;
 
 /// The phone's position, while the app is open, for "stops near you".
 /// The system asks the rider the first time [current] runs, which happens
-/// only after they tapped "use my position" and read why. The position
-/// is used on the phone and never sent; nothing runs in the background.
+/// only after they tapped "use my position"; once allowed, "Stops near you"
+/// reads it when it opens. The position is used on the phone and never
+/// sent; nothing runs in the background.
 class DevicePositionSource implements PositionSource {
   const DevicePositionSource();
 
@@ -32,6 +33,18 @@ class DevicePositionSource implements PositionSource {
   static bool usable(DateTime at, double accuracy, DateTime now) {
     final age = now.difference(at);
     return !age.isNegative && age <= maxAge && accuracy > 0 && accuracy <= maxError;
+  }
+
+  @override
+  Future<bool> allowed() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return false;
+      final permission = await Geolocator.checkPermission();
+      return permission == LocationPermission.whileInUse || permission == LocationPermission.always;
+    } catch (e) {
+      debugPrint('Location permission not known ($e)');
+      return false;
+    }
   }
 
   @override

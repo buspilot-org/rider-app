@@ -10,12 +10,16 @@ import 'area_data.dart';
 import 'area_places.dart';
 import 'area_search.dart';
 
-/// Where the phone is, asked only when the rider taps "use my position"
-/// (foreground, while the app is open). The position is used on the phone
-/// to sort stops and is never sent anywhere.
+/// Where the phone is, while the app is open: read when the rider taps
+/// "use my position", or when they open "Stops near you" once they allowed
+/// location (rider-app#180). The position is used on the phone to sort
+/// stops and is never sent to Buspilot.
 abstract class PositionSource {
   /// Whether this build can ask for the position at all.
   bool get available;
+
+  /// Whether location is already allowed, so [current] asks nothing.
+  Future<bool> allowed();
 
   /// Asks the system (the first time it asks the rider) and returns the
   /// position, or null when the rider said no or it is not known.
@@ -28,6 +32,9 @@ class NoPositionSource implements PositionSource {
 
   @override
   bool get available => false;
+
+  @override
+  Future<bool> allowed() async => false;
 
   @override
   Future<LngLat?> current() async => null;

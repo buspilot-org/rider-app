@@ -311,8 +311,9 @@ follow (`rpc/follow_stop`, server#73) of the stop where the rider gets on, with
 the row ids from the area file: that trip only, or every bus of its route
 there; `rpc/my_routes` then returns the imported route, and its home card says
 "timetable" (`operator.source = 'import'`) instead of a live status. "Stops near
-you" shows the areas' stops on a map and, only after the rider taps "use my
-position" and reads one sentence why, the nearest stops with walking minutes
+you" shows the areas' stops on a map and, once the rider taps "use my
+position" (or on opening, when location is already allowed), the nearest
+stops with walking minutes, with the map moved to the rider (rider-app#180)
 (`DevicePositionSource`, while the app is open: a last known position of at
 most 2 minutes and 200 m, else one fix of medium accuracy, and one of high
 accuracy only if that does not come in time; never in the background, never

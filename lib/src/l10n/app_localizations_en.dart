@@ -1356,13 +1356,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nearbyUsePosition => 'Use my position';
 
   @override
-  String get nearbyAskTitle => 'Use your position?';
-
-  @override
-  String get nearbyAskBody =>
-      'To find the stops near you and show them on the map. Your position stays on this phone. The map then loads its pictures of the area around you from the map server, as any map app does.';
-
-  @override
   String get nearbyNoPosition =>
       'Your position is not known. Pick a stop on the map, or search by name. To use your position, allow location for Buspilot in the phone settings.';
 

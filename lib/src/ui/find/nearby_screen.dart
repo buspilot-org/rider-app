@@ -17,9 +17,11 @@ import 'open_data_info.dart';
 import 'stop_departures_screen.dart';
 
 /// "Stops near you" (rider-app#68): the stops of the downloaded areas on a
-/// map, and, only when the rider chooses to use their position, the nearest
-/// ones in a list. The position is asked on a tap, after one sentence, and
-/// stays on the phone. Without it the map works by picking a stop.
+/// map and, with the rider's position, the nearest ones in a list, with the
+/// map showing the rider (rider-app#180). The position is read on a tap of
+/// "use my position" (the system asks the first time), or when the screen
+/// opens once location is allowed. It stays on the phone. Without it the
+/// map works by picking a stop.
 class NearbyScreen extends StatefulWidget {
   const NearbyScreen({super.key});
 
@@ -34,23 +36,22 @@ class _NearbyScreenState extends State<NearbyScreen> {
   bool _unknown = false;
   bool _asking = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // Allowed before: no need to tap again.
+    final position = AppScope.read(context).position;
+    if (position.available) {
+      unawaited(
+        position.allowed().then((yes) {
+          if (yes && mounted && _at == null && !_asking) unawaited(_usePosition());
+        }),
+      );
+    }
+  }
+
   Future<void> _usePosition() async {
-    final l = context.l10n;
     final state = AppScope.read(context);
-    // One sentence why, before the system asks.
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        icon: const Icon(Icons.my_location),
-        title: Text(l.nearbyAskTitle),
-        content: Text(l.nearbyAskBody),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.notNow)),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(l.continueButton)),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
     setState(() => _asking = true);
     LngLat? at;
     try {
@@ -266,9 +267,7 @@ class _NearbyMapState extends State<_NearbyMap> {
     await _showRider();
   }
 
-  /// The rider and their nearest stops in view. The rider agreed to this
-  /// with the position question, which says that the map loads the area
-  /// around them.
+  /// The rider and their nearest stops in view.
   Future<void> _showRider() async {
     final c = _controller;
     final at = widget.at;

@@ -2192,18 +2192,6 @@ abstract class AppLocalizations {
   /// **'Use my position'**
   String get nearbyUsePosition;
 
-  /// No description provided for @nearbyAskTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Use your position?'**
-  String get nearbyAskTitle;
-
-  /// No description provided for @nearbyAskBody.
-  ///
-  /// In en, this message translates to:
-  /// **'To find the stops near you and show them on the map. Your position stays on this phone. The map then loads its pictures of the area around you from the map server, as any map app does.'**
-  String get nearbyAskBody;
-
   /// No description provided for @nearbyNoPosition.
   ///
   /// In en, this message translates to:

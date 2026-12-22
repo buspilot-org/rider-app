@@ -1300,13 +1300,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get nearbyUsePosition => '現在地を使う';
 
   @override
-  String get nearbyAskTitle => '現在地を使いますか？';
-
-  @override
-  String get nearbyAskBody =>
-      '近くの停留所を探して、地図に出すために使います。現在地はこの端末から送りません。地図の画像は、ほかの地図アプリと同じく、周りの地域の分を地図のサーバーから読み込みます。';
-
-  @override
   String get nearbyNoPosition =>
       '現在地が分かりません。地図で停留所を選ぶか、名前で探してください。現在地を使うには、端末の設定で Buspilot に位置情報を許可してください。';
 

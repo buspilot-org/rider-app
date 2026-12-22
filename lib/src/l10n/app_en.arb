@@ -494,8 +494,6 @@
 
   "nearbyTitle": "Stops near you",
   "nearbyUsePosition": "Use my position",
-  "nearbyAskTitle": "Use your position?",
-  "nearbyAskBody": "To find the stops near you and show them on the map. Your position stays on this phone. The map then loads its pictures of the area around you from the map server, as any map app does.",
   "nearbyNoPosition": "Your position is not known. Pick a stop on the map, or search by name. To use your position, allow location for Buspilot in the phone settings.",
   "nearbyPickOnMap": "Tap a stop on the map to see its next buses.",
   "nearbyDistance": "{metres} m · about {minutes} min on foot",
