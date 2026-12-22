@@ -27,6 +27,21 @@ class _FindSearchScreenState extends State<FindSearchScreen> {
 
   StopGroup? get _fixed => widget.from ?? widget.to;
 
+  // The last search: the screen also redraws when areas sync in the
+  // background, and the same query on the same index gives the same list.
+  StopIndex? _searchedIndex;
+  String? _searchedQuery;
+  List<StopGroup> _found = const [];
+
+  List<StopGroup> _search(StopIndex index, String query) {
+    if (!identical(index, _searchedIndex) || query != _searchedQuery) {
+      _searchedIndex = index;
+      _searchedQuery = query;
+      _found = index.search(query);
+    }
+    return _found;
+  }
+
   @override
   void dispose() {
     _controller.dispose();
@@ -60,7 +75,7 @@ class _FindSearchScreenState extends State<FindSearchScreen> {
     final query = _controller.text;
     final fixed = _fixed;
     final results = [
-      for (final g in areas.index.search(query))
+      for (final g in _search(areas.index, query))
         // Planning stays within one area file; never the fixed stop itself.
         if (fixed == null || (g.area.id == fixed.area.id && g.area.version == fixed.area.version && g.key != fixed.key))
           g,

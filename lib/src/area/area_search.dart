@@ -4,6 +4,9 @@
 import 'dart:math' as math;
 
 import 'area_data.dart';
+import 'area_text.dart';
+
+export 'area_text.dart' show kanaKey, romajiKey, romajiOf;
 
 /// A stop as riders see it: one Japanese name at one place, with all its
 /// poles, of every operator that stops there (pole groups in the file are
@@ -73,7 +76,13 @@ double _metres(AreaStop a, AreaStop b) {
 /// The stops of [area] as riders see them: same Japanese name and within
 /// [samePlaceMetres] of another pole of the place (transitively), across
 /// operators.
-List<StopGroup> stopPlaces(AreaData area) {
+/// Worked out once per parsed area file (a new version is a new
+/// [AreaData]).
+List<StopGroup> stopPlaces(AreaData area) => _places[area] ??= _stopPlaces(area);
+
+final _places = Expando<List<StopGroup>>('stop places');
+
+List<StopGroup> _stopPlaces(AreaData area) {
   final byName = <String, List<int>>{};
   for (var i = 0; i < area.stops.length; i++) {
     (byName[area.stops[i].name.ja] ??= []).add(i);
@@ -99,171 +108,63 @@ List<StopGroup> stopPlaces(AreaData area) {
   return places;
 }
 
-/// Full-width ASCII and the ideographic space become half-width; letters
-/// become lower case.
-String _halfWidth(String s) {
-  final b = StringBuffer();
-  for (final r in s.runes) {
-    if (r >= 0xFF01 && r <= 0xFF5E) {
-      b.writeCharCode(r - 0xFEE0);
-    } else if (r == 0x3000) {
-      b.write(' ');
-    } else {
-      b.writeCharCode(r);
-    }
-  }
-  return b.toString().toLowerCase();
-}
+/// One stop (place) in the index, with the keys of all its poles' names:
+/// operators may give one place different readings or English names, and
+/// each must find it.
+class _Entry {
+  _Entry(this.group, List<NameKeys> keys)
+    : name = group.name.ja,
+      ja = keys.first.ja,
+      kana = {for (final k in keys) ?k.kana}.toList(),
+      romaji = {for (final k in keys) ...k.romaji}.toList();
 
-/// Katakana become hiragana; the long vowel mark, spaces and punctuation go.
-String kanaKey(String s) {
-  final b = StringBuffer();
-  for (final r in _halfWidth(s).runes) {
-    if (r >= 0x30A1 && r <= 0x30F6) {
-      b.writeCharCode(r - 0x60);
-    } else if (r == 0x30FC || r == 0x30FB || r == 0x3001 || r == 0x3002 || r == 0x20 || r == 0x2D) {
-      // ー ・ 、 。 space -
-    } else {
-      b.writeCharCode(r);
-    }
-  }
-  return b.toString();
-}
+  final StopGroup group;
 
-const _kana = {
-  'きゃ': 'kya', 'きゅ': 'kyu', 'きょ': 'kyo', 'しゃ': 'sha', 'しゅ': 'shu', 'しょ': 'sho', //
-  'ちゃ': 'cha', 'ちゅ': 'chu', 'ちょ': 'cho', 'にゃ': 'nya', 'にゅ': 'nyu', 'にょ': 'nyo',
-  'ひゃ': 'hya', 'ひゅ': 'hyu', 'ひょ': 'hyo', 'みゃ': 'mya', 'みゅ': 'myu', 'みょ': 'myo',
-  'りゃ': 'rya', 'りゅ': 'ryu', 'りょ': 'ryo', 'ぎゃ': 'gya', 'ぎゅ': 'gyu', 'ぎょ': 'gyo',
-  'じゃ': 'ja', 'じゅ': 'ju', 'じょ': 'jo', 'ぢゃ': 'ja', 'ぢゅ': 'ju', 'ぢょ': 'jo',
-  'びゃ': 'bya', 'びゅ': 'byu', 'びょ': 'byo', 'ぴゃ': 'pya', 'ぴゅ': 'pyu', 'ぴょ': 'pyo',
-  'あ': 'a', 'い': 'i', 'う': 'u', 'え': 'e', 'お': 'o',
-  'か': 'ka', 'き': 'ki', 'く': 'ku', 'け': 'ke', 'こ': 'ko',
-  'さ': 'sa', 'し': 'shi', 'す': 'su', 'せ': 'se', 'そ': 'so',
-  'た': 'ta', 'ち': 'chi', 'つ': 'tsu', 'て': 'te', 'と': 'to',
-  'な': 'na', 'に': 'ni', 'ぬ': 'nu', 'ね': 'ne', 'の': 'no',
-  'は': 'ha', 'ひ': 'hi', 'ふ': 'fu', 'へ': 'he', 'ほ': 'ho',
-  'ま': 'ma', 'み': 'mi', 'む': 'mu', 'め': 'me', 'も': 'mo',
-  'や': 'ya', 'ゆ': 'yu', 'よ': 'yo',
-  'ら': 'ra', 'り': 'ri', 'る': 'ru', 'れ': 're', 'ろ': 'ro',
-  'わ': 'wa', 'ゐ': 'i', 'ゑ': 'e', 'を': 'o', 'ん': 'n',
-  'が': 'ga', 'ぎ': 'gi', 'ぐ': 'gu', 'げ': 'ge', 'ご': 'go',
-  'ざ': 'za', 'じ': 'ji', 'ず': 'zu', 'ぜ': 'ze', 'ぞ': 'zo',
-  'だ': 'da', 'ぢ': 'ji', 'づ': 'zu', 'で': 'de', 'ど': 'do',
-  'ば': 'ba', 'び': 'bi', 'ぶ': 'bu', 'べ': 'be', 'ぼ': 'bo',
-  'ぱ': 'pa', 'ぴ': 'pi', 'ぷ': 'pu', 'ぺ': 'pe', 'ぽ': 'po',
-  'ぁ': 'a', 'ぃ': 'i', 'ぅ': 'u', 'ぇ': 'e', 'ぉ': 'o', 'ゃ': 'ya', 'ゅ': 'yu', 'ょ': 'yo', 'ゔ': 'vu',
-};
-
-/// Hepburn romaji of a kana reading ("そうごうびょういん" → "sougoubyouin").
-/// Characters that are not kana are dropped.
-String romajiOf(String reading) {
-  final s = kanaKey(reading);
-  final b = StringBuffer();
-  var doubleNext = false;
-  for (var i = 0; i < s.length; i++) {
-    final two = i + 1 < s.length ? s.substring(i, i + 2) : null;
-    String? r;
-    if (two != null && _kana.containsKey(two)) {
-      r = _kana[two];
-      i++;
-    } else if (s[i] == 'っ') {
-      doubleNext = true;
-      continue;
-    } else {
-      r = _kana[s[i]];
-    }
-    if (r == null) continue;
-    if (doubleNext) {
-      b.write(r.startsWith('ch') ? 't' : r[0]);
-      doubleNext = false;
-    }
-    b.write(r);
-  }
-  return b.toString();
-}
-
-/// A lossy romaji key, the same for the ways people write one name:
-/// Hepburn or Kunrei, long vowels written or not, macrons, hyphens.
-/// "Sōgō Byōin", "sogobyoin" and "sougou-byouin" all give "sogobyoin".
-String romajiKey(String s) {
-  var t = _halfWidth(s)
-      .replaceAll(RegExp('[āâ]'), 'a')
-      .replaceAll(RegExp('[īî]'), 'i')
-      .replaceAll(RegExp('[ūû]'), 'u')
-      .replaceAll(RegExp('[ēê]'), 'e')
-      .replaceAll(RegExp('[ōô]'), 'o')
-      .replaceAll(RegExp('[^a-z]'), '');
-  t = t
-      .replaceAll('tch', 'tt')
-      .replaceAll(RegExp('sh'), 's')
-      .replaceAll(RegExp('ch'), 't')
-      .replaceAll(RegExp('ts'), 't')
-      .replaceAll(RegExp('ty'), 't')
-      .replaceAll(RegExp('sy'), 's')
-      .replaceAll(RegExp('zy'), 'z')
-      .replaceAll('j', 'z')
-      .replaceAll('f', 'h')
-      .replaceAllMapped(RegExp('m([bp])'), (m) => 'n${m[1]}')
-      .replaceAll('nn', 'n')
-      .replaceAllMapped(RegExp('oh(?![aeiou])'), (m) => 'o')
-      .replaceAll('ou', 'o')
-      .replaceAll('ei', 'e')
-      .replaceAllMapped(RegExp('([aeiou])\\1+'), (m) => m[1]!);
-  return t;
-}
-
-bool _isLatin(String q) => RegExp(r'^[\x00-\x7FĀ-ſ！-～\s]+$').hasMatch(q);
-
-class _Keys {
-  /// Keys from every pole's name: operators may give one place different
-  /// readings or English names, and each must find it.
-  _Keys(Iterable<AreaName> names)
-    : ja = kanaKey(names.first.ja),
-      kana = {
-        for (final n in names)
-          if (n.reading != null) kanaKey(n.reading!),
-      },
-      romaji = {
-        for (final n in names) ...[
-          if (n.reading != null) romajiKey(romajiOf(n.reading!)),
-          if (n.en != null) romajiKey(n.en!),
-        ],
-      }..remove('');
-
+  /// The Japanese name as shown (for the order of results).
+  final String name;
   final String ja;
-  final Set<String> kana;
-  final Set<String> romaji;
+  final List<String> kana;
+  final List<String> romaji;
 
   /// 0: no match; higher is better (starts with the query, then contains).
-  int score(String q, {required bool latin}) {
+  /// [k] is the query's key, worked out once per search.
+  int score(String k, {required bool latin}) {
     if (latin) {
-      final k = romajiKey(q);
-      if (k.isEmpty) return 0;
-      if (romaji.any((r) => r.startsWith(k))) return 2;
-      if (romaji.any((r) => r.contains(k))) return 1;
+      for (final r in romaji) {
+        if (r.startsWith(k)) return 2;
+      }
+      for (final r in romaji) {
+        if (r.contains(k)) return 1;
+      }
       return 0;
     }
-    final k = kanaKey(q);
-    if (k.isEmpty) return 0;
-    if (ja.startsWith(k) || kana.any((r) => r.startsWith(k))) return 2;
-    if (ja.contains(k) || kana.any((r) => r.contains(k))) return 1;
+    if (ja.startsWith(k)) return 2;
+    for (final r in kana) {
+      if (r.startsWith(k)) return 2;
+    }
+    if (ja.contains(k)) return 1;
+    for (final r in kana) {
+      if (r.contains(k)) return 1;
+    }
     return 0;
   }
 }
 
 /// Search over the stops of the downloaded areas. Build once per set of
-/// area files; [search] is cheap enough to run on every key press.
+/// area files (cheap: the name keys come with each file, see
+/// [AreaData.stopKeys]); [search] is cheap enough to run on every key
+/// press (rider-app#175).
 class StopIndex {
   StopIndex(List<AreaData> areas) {
     for (final a in areas) {
+      final keys = a.stopKeys;
       for (final g in stopPlaces(a)) {
-        _entries.add((group: g, keys: _Keys([for (final s in g.stopIndexes) a.stops[s].name])));
+        _entries.add(_Entry(g, [for (final s in g.stopIndexes) keys[s]]));
       }
     }
   }
 
-  final _entries = <({StopGroup group, _Keys keys})>[];
+  final _entries = <_Entry>[];
 
   bool get isEmpty => _entries.isEmpty;
 
@@ -271,18 +172,56 @@ class StopIndex {
   List<StopGroup> search(String query, {int limit = 50}) {
     final q = query.trim();
     if (q.isEmpty) return const [];
-    final latin = _isLatin(q);
-    final hits = <({StopGroup group, int score})>[];
+    final latin = isLatinQuery(q);
+    // The query's key once, not once per stop.
+    final k = latin ? romajiKey(q) : kanaKey(q);
+    if (k.isEmpty) return const [];
+    final starts = <_Entry>[];
+    final contains = <_Entry>[];
     for (final e in _entries) {
-      final s = e.keys.score(q, latin: latin);
-      if (s > 0) hits.add((group: e.group, score: s));
+      switch (e.score(k, latin: latin)) {
+        case 2:
+          starts.add(e);
+        case 1:
+          contains.add(e);
+      }
     }
-    hits.sort((a, b) {
-      final c = b.score.compareTo(a.score);
-      if (c != 0) return c;
-      final l = a.group.name.ja.length.compareTo(b.group.name.ja.length);
-      return l != 0 ? l : a.group.name.ja.compareTo(b.group.name.ja);
-    });
-    return [for (final h in hits.take(limit)) h.group];
+    // Names that start with the query first, then the others; shorter
+    // names first within each. A short query matches thousands of stops:
+    // sort only what can make the list.
+    int byName(_Entry a, _Entry b) {
+      final l = a.name.length.compareTo(b.name.length);
+      return l != 0 ? l : a.name.compareTo(b.name);
+    }
+
+    final out = <StopGroup>[for (final e in _best(starts, limit, byName)) e.group];
+    if (out.length < limit) {
+      out.addAll([for (final e in _best(contains, limit - out.length, byName)) e.group]);
+    }
+    return out;
+  }
+
+  /// The [n] smallest of [list] by [compare], in order, without sorting
+  /// all of it.
+  static List<_Entry> _best(List<_Entry> list, int n, int Function(_Entry, _Entry) compare) {
+    final out = <_Entry>[];
+    if (n <= 0) return out;
+    for (final e in list) {
+      if (out.length == n && compare(e, out.last) >= 0) continue;
+      // Insert after equal ones: ties keep the index order, as a stable
+      // sort would.
+      var lo = 0, hi = out.length;
+      while (lo < hi) {
+        final mid = (lo + hi) >> 1;
+        if (compare(out[mid], e) <= 0) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      out.insert(lo, e);
+      if (out.length > n) out.removeLast();
+    }
+    return out;
   }
 }
