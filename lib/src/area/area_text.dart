@@ -19,20 +19,85 @@ String _halfWidth(String s) {
   return b.toString().toLowerCase();
 }
 
-/// Katakana become hiragana; the long vowel mark, spaces and punctuation go.
+/// The one key for the ways a Japanese name is written (rider-app#177):
+/// - katakana become hiragana, half-width katakana and separate voiced
+///   marks (゛゜) become full kana;
+/// - the long vowel mark and dashes used as it, spaces, ・ 、 。 and
+///   brackets go;
+/// - ヶ and ヵ are が (ひばりヶ丘, ひばりが丘); ケ and が count as one after a
+///   kanji when a kanji or the end follows (桔梗ケ原), or between kana and
+///   a kanji; の ノ 之 count as one between kanji (竹ノ内, 竹の内, 久之浜);
+/// - common old kanji forms become the everyday ones (澤 → 沢), and kanji
+///   numerals 〇–九 become digits (一丁目, １丁目).
+/// Small kana stay: [romajiOf] reads them.
 String kanaKey(String s) {
-  final b = StringBuffer();
-  for (final r in _halfWidth(s).runes) {
-    if (r >= 0x30A1 && r <= 0x30F6) {
-      b.writeCharCode(r - 0x60);
-    } else if (r == 0x30FC || r == 0x30FB || r == 0x3001 || r == 0x3002 || r == 0x20 || r == 0x2D) {
-      // ー ・ 、 。 space -
-    } else {
-      b.writeCharCode(r);
+  // Full kana, katakana as hiragana, without what does not count.
+  final k = <int>[];
+  for (var r in _halfWidth(s).runes) {
+    if (r >= 0xFF61 && r <= 0xFF9F) r = _halfKana.codeUnitAt(r - 0xFF61);
+    if (r == 0x309B || r == 0x309C || r == 0x3099 || r == 0x309A) {
+      // A voiced mark of its own: onto the kana before it.
+      final voiced = k.isEmpty ? null : _voice(k.last, semi: r == 0x309C || r == 0x309A);
+      if (voiced != null) k.last = voiced;
+      continue;
     }
+    if (r >= 0x30A1 && r <= 0x30F6) r -= 0x60;
+    if (_dropped.contains(r)) continue;
+    k.add(r);
+  }
+  final b = StringBuffer();
+  for (var i = 0; i < k.length; i++) {
+    var r = k[i];
+    final afterKanji = i > 0 && _isKanji(k[i - 1]);
+    final beforeKanji = i + 1 < k.length && _isKanji(k[i + 1]);
+    final between = afterKanji && (beforeKanji || i + 1 == k.length);
+    if (r == 0x3096 || r == 0x3095) {
+      r = 0x304C; // ゖ ゕ (ヶ ヵ) → が, wherever: ひばりヶ丘
+    } else if ((r == 0x3051 || r == 0x304C) && (between || (i > 0 && _isKana(k[i - 1]) && beforeKanji))) {
+      r = 0x304C; // け が → が: 桔梗ケ原, ひばりケ丘
+    } else if (between && (r == 0x4E4B || r == 0x306E)) {
+      r = 0x306E; // 之 の → の
+    } else {
+      r = _kanjiFolds[r] ?? r;
+    }
+    b.writeCharCode(r);
   }
   return b.toString();
 }
+
+/// Half-width katakana U+FF61–U+FF9F as full-width (゛ ゜ for the marks).
+const _halfKana = '。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゛゜';
+
+// Hiragana only: [kanaKey] has turned katakana into hiragana already.
+const _voiceable = 'かきくけこさしすせそたちつてとはひふへほ';
+const _semiVoiceable = 'はひふへほ';
+
+/// [c] with a voiced (or, with [semi], semi-voiced) mark, or null when it
+/// takes none.
+int? _voice(int c, {required bool semi}) {
+  final ch = String.fromCharCode(c);
+  if (semi) return _semiVoiceable.contains(ch) ? c + 2 : null;
+  if (_voiceable.contains(ch)) return c + 1;
+  if (c == 0x3046) return 0x3094; // う → ゔ
+  return null;
+}
+
+final _dropped = {...'ー・、。 -―‐‑‒–—−·'.runes, ...'()（）「」『』［］[]【】〈〉〔〕｢｣'.runes};
+
+bool _isKana(int c) => c >= 0x3041 && c <= 0x3096;
+
+bool _isKanji(int c) =>
+    (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF) || (c >= 0xF900 && c <= 0xFAFF) || c == 0x3005;
+
+/// Old or variant kanji forms seen in stop names, and kanji numerals:
+/// pairs of (written, everyday).
+final _kanjiFolds = () {
+  const pairs =
+      '髙高﨑崎嵜崎邊辺邉辺澤沢濱浜廣広國国齋斎槇槙曾曽縣県龍竜瀨瀬德徳櫻桜澁渋藏蔵驛駅黑黒關関寶宝靜静嶋島冨富舘館\uFA10塚'
+      '〇0一1二2三3四4五5六6七7八8九9';
+  final r = pairs.runes.toList();
+  return {for (var i = 0; i < r.length; i += 2) r[i]: r[i + 1]};
+}();
 
 const _kana = {
   'きゃ': 'kya',
@@ -73,7 +138,7 @@ const _kana = {
 };
 
 /// Hepburn romaji of a kana reading ("そうごうびょういん" → "sougoubyouin").
-/// Characters that are not kana are dropped.
+/// Latin letters stay; other characters that are not kana are dropped.
 String romajiOf(String reading) {
   final s = kanaKey(reading);
   final b = StringBuffer();
@@ -90,7 +155,15 @@ String romajiOf(String reading) {
     } else {
       r = _kana[s[i]];
     }
-    if (r == null) continue;
+    if (r == null) {
+      // Latin letters in a reading ("JAまえ") stay.
+      final c = s.codeUnitAt(i);
+      if (c >= 0x61 && c <= 0x7A) {
+        b.writeCharCode(c);
+        doubleNext = false;
+      }
+      continue;
+    }
     if (doubleNext) {
       b.write(r.startsWith('ch') ? 't' : r[0]);
       doubleNext = false;

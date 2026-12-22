@@ -166,6 +166,9 @@ class StopIndex {
 
   final _entries = <_Entry>[];
 
+  /// Romaji at the end of a kana query, not yet turned into kana.
+  static final _converting = RegExp(r'(?<=[^\x00-\x7f])[a-z]+$');
+
   bool get isEmpty => _entries.isEmpty;
 
   /// Stop groups matching [query], best first, at most [limit].
@@ -174,7 +177,9 @@ class StopIndex {
     if (q.isEmpty) return const [];
     final latin = isLatinQuery(q);
     // The query's key once, not once per stop.
-    final k = latin ? romajiKey(q) : kanaKey(q);
+    // Typed with a Japanese keyboard, the field holds what is still being
+    // converted: "とやm" is "とや" so far (rider-app#177).
+    final k = latin ? romajiKey(q) : kanaKey(q).replaceFirst(_converting, '');
     if (k.isEmpty) return const [];
     final starts = <_Entry>[];
     final contains = <_Entry>[];
