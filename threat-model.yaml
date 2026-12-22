@@ -1620,7 +1620,7 @@ properties_disclaimed:
   conditions: 'keeping the map hosts from learning where riders look: loading a map sends the phone''s address, the map area
     and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed
     stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with
-    the phone''s address each time it is opened; after the rider agreed to use their position, "Stops near you" shows the
+    the phone''s address each time it is opened; once location is allowed, "Stops near you" shows the
     area around them and their nearest stops (rider-app#180), so the tile host gets those tiles too. render;'
   tier: correctness-only
   false_friend: false

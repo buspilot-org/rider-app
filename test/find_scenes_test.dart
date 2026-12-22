@@ -224,5 +224,8 @@ class _Here implements PositionSource {
   Future<bool> allowed() async => true;
 
   @override
+  double? get lastAccuracy => 20;
+
+  @override
   Future<LngLat?> current() async => const LngLat(137.2120, 36.6998);
 }

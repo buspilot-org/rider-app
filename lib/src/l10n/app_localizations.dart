@@ -1805,7 +1805,7 @@ abstract class AppLocalizations {
   /// No description provided for @findPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'The timetables of whole areas are kept on this phone and searched here. What you type and where you are never leave the phone.'**
+  /// **'The timetables of whole areas are kept on this phone and searched here. What you type and your position are not sent to Buspilot.'**
   String get findPrivacy;
 
   /// No description provided for @findDestinationTitle.
@@ -2191,6 +2191,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use my position'**
   String get nearbyUsePosition;
+
+  /// No description provided for @nearbyFinding.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding your position…'**
+  String get nearbyFinding;
+
+  /// No description provided for @nearbyNoFix.
+  ///
+  /// In en, this message translates to:
+  /// **'Your position could not be found just now. Pick a stop on the map, or search by name.'**
+  String get nearbyNoFix;
+
+  /// No description provided for @nearbyApproximate.
+  ///
+  /// In en, this message translates to:
+  /// **'Your position is approximate, so the distances may be off.'**
+  String get nearbyApproximate;
 
   /// No description provided for @nearbyNoPosition.
   ///

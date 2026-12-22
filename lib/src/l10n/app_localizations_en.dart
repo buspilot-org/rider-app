@@ -1094,7 +1094,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get findPrivacy =>
-      'The timetables of whole areas are kept on this phone and searched here. What you type and where you are never leave the phone.';
+      'The timetables of whole areas are kept on this phone and searched here. What you type and your position are not sent to Buspilot.';
 
   @override
   String get findDestinationTitle => 'Where to?';
@@ -1354,6 +1354,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get nearbyUsePosition => 'Use my position';
+
+  @override
+  String get nearbyFinding => 'Finding your position…';
+
+  @override
+  String get nearbyNoFix =>
+      'Your position could not be found just now. Pick a stop on the map, or search by name.';
+
+  @override
+  String get nearbyApproximate =>
+      'Your position is approximate, so the distances may be off.';
 
   @override
   String get nearbyNoPosition =>

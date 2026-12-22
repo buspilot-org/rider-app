@@ -1044,7 +1044,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get findPrivacy =>
-      'エリアの時刻表を丸ごとこの端末に入れて、端末の中で探します。入力した文字や現在地は、端末の外に送りません。';
+      'エリアの時刻表を丸ごとこの端末に入れて、端末の中で探します。入力した文字や現在地は、バスパイロットに送りません。';
 
   @override
   String get findDestinationTitle => '行き先';
@@ -1298,6 +1298,15 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get nearbyUsePosition => '現在地を使う';
+
+  @override
+  String get nearbyFinding => '現在地を調べています…';
+
+  @override
+  String get nearbyNoFix => 'いまは現在地が分かりませんでした。地図で停留所を選ぶか、名前で探してください。';
+
+  @override
+  String get nearbyApproximate => '現在地はおおよそなので、距離がずれることがあります。';
 
   @override
   String get nearbyNoPosition =>

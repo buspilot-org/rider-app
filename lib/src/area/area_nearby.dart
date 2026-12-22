@@ -21,6 +21,10 @@ abstract class PositionSource {
   /// Whether location is already allowed, so [current] asks nothing.
   Future<bool> allowed();
 
+  /// How far off (metres) the last position from [current] may be; null
+  /// when not known.
+  double? get lastAccuracy;
+
   /// Asks the system (the first time it asks the rider) and returns the
   /// position, or null when the rider said no or it is not known.
   Future<LngLat?> current();
@@ -35,6 +39,9 @@ class NoPositionSource implements PositionSource {
 
   @override
   Future<bool> allowed() async => false;
+
+  @override
+  double? get lastAccuracy => null;
 
   @override
   Future<LngLat?> current() async => null;
@@ -82,9 +89,10 @@ List<NearbyStop> nearestStops(
 
 /// What the nearby map shows once the rider chose to use their position
 /// (rider-app#180): them and the nearest poles of up to [count] of [near]
-/// within [maxMetres], as the south-west and north-east corners. At least
-/// [minMetres] across, so a stop next to the rider does not zoom in to a
-/// single street.
+/// within [maxMetres] (the nearest stop always), as the south-west and
+/// north-east corners. At least [minMetres] across, so a stop next to the
+/// rider does not zoom in to a single street; an approximate position
+/// passes its error as [minMetres].
 ({LngLat sw, LngLat ne}) nearbyView(
   LngLat at,
   List<NearbyStop> near, {
@@ -93,7 +101,8 @@ List<NearbyStop> nearestStops(
   double minMetres = 400,
 }) {
   var west = at.lng, east = at.lng, south = at.lat, north = at.lat;
-  for (final n in near.where((n) => n.metres <= maxMetres).take(count)) {
+  for (final (i, n) in near.take(count).indexed) {
+    if (i > 0 && n.metres > maxMetres) continue;
     final pole = n.stop.stopIndexes
         .map((i) => LngLat(n.stop.area.stops[i].lon, n.stop.area.stops[i].lat))
         .reduce((a, b) => distanceMetres(at, a) <= distanceMetres(at, b) ? a : b);

@@ -1,6 +1,8 @@
 // "Stops near you" (rider-app#68): the position is read on a tap, or on
 // opening once location is allowed, and stays on the phone; the map then
 // shows the rider (rider-app#180).
+import 'dart:async';
+
 import 'package:buspilot_rider/src/area/area_data.dart';
 import 'package:buspilot_rider/src/area/area_nearby.dart';
 import 'package:buspilot_rider/src/data/ewkb.dart';
@@ -18,12 +20,16 @@ DateTime toyama(int h, int m) => DateTime.utc(2026, 11, 23, h - 9, m);
 const _nearStation = LngLat(137.2120, 36.6998);
 
 class FakePosition implements PositionSource {
-  FakePosition(this.answer, {this.isAllowed = false});
+  FakePosition(this.answer, {this.isAllowed = false, this.accuracy = 20, this.gate});
 
   final LngLat? answer;
 
   /// Location allowed before this screen.
   final bool isAllowed;
+  final double accuracy;
+
+  /// Holds the answer back until completed.
+  final Completer<void>? gate;
   int asked = 0;
 
   @override
@@ -33,8 +39,13 @@ class FakePosition implements PositionSource {
   Future<bool> allowed() async => isAllowed;
 
   @override
+  double? lastAccuracy;
+
+  @override
   Future<LngLat?> current() async {
     asked++;
+    await gate?.future;
+    lastAccuracy = answer == null ? null : accuracy;
     return answer;
   }
 }
@@ -84,10 +95,33 @@ void main() {
     test('no stop close by: just the rider, at least 400 m across (#180)', () {
       const far = LngLat(136.65, 36.56);
       final view = nearbyView(far, nearestStops([area], far));
+      // An approximate position shows the area it may be in.
+      final wide = nearbyView(far, const [], minMetres: 3000);
+      expect(distanceMetres(wide.sw, LngLat(wide.sw.lng, wide.ne.lat)), closeTo(3000, 5));
       expect((view.sw.lat + view.ne.lat) / 2, closeTo(far.lat, 1e-9));
       expect((view.sw.lng + view.ne.lng) / 2, closeTo(far.lng, 1e-9));
       expect(distanceMetres(view.sw, LngLat(view.sw.lng, view.ne.lat)), closeTo(400, 1));
       expect(distanceMetres(view.sw, LngLat(view.ne.lng, view.sw.lat)), closeTo(400, 2));
+    });
+
+    test('the nearest stop is in view even beyond 1 km (#180)', () {
+      // A point whose nearest stop is 1–2 km away, around 富山駅前.
+      late LngLat at;
+      late List<NearbyStop> near;
+      search:
+      for (var step = 1; step < 40; step++) {
+        for (final (dx, dy) in const [(0, 1), (0, -1), (1, 0), (-1, 0)]) {
+          at = LngLat(_nearStation.lng + dx * step * 0.0012, _nearStation.lat + dy * step * 0.0009);
+          near = nearestStops([area], at);
+          if (near.isNotEmpty && near.first.metres > 1000) break search;
+        }
+      }
+      expect(near.first.metres, greaterThan(1000));
+      final view = nearbyView(at, near);
+      bool inside(LngLat p) =>
+          p.lat <= view.ne.lat && p.lat >= view.sw.lat && p.lng <= view.ne.lng && p.lng >= view.sw.lng;
+      expect(inside(at), isTrue);
+      expect([for (final i in near.first.stop.stopIndexes) LngLat(area.stops[i].lon, area.stops[i].lat)].any(inside), isTrue);
     });
 
     test('same-name stops far apart are separate entries', () {
@@ -167,6 +201,46 @@ void main() {
     expect(position.asked, 1);
     expect(find.widgetWithText(ListTile, 'Toyama Station'), findsOneWidget);
     expect(find.byKey(const ValueKey('nearby-use-position')), findsNothing);
+  });
+
+  Future<void> openNearby(WidgetTester tester, FakePosition position) async {
+    await pumpApp(tester, api: FakeApi(), now: toyama(8, 30), areas: fakeAreas(FakeAreaSource()), position: position);
+    await tester.tap(find.byKey(const ValueKey('find-nearby')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('allowed but not found: said so, without sending to the settings (#180)', (tester) async {
+    final gate = Completer<void>();
+    await openNearby(tester, FakePosition(null, isAllowed: true, gate: gate));
+    expect(find.text('Finding your position…'), findsOneWidget);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Your position could not be found just now. Pick a stop on the map, or search by name.'), findsOneWidget);
+    expect(find.textContaining('phone settings'), findsNothing);
+  });
+
+  testWidgets('an approximate position gets a note (#180)', (tester) async {
+    await openNearby(tester, FakePosition(_nearStation, isAllowed: true, accuracy: 1500));
+    expect(find.text('Your position is approximate, so the distances may be off.'), findsOneWidget);
+  });
+
+  testWidgets('a precise position gets no note', (tester) async {
+    await openNearby(tester, FakePosition(_nearStation, isAllowed: true));
+    expect(find.textContaining('approximate'), findsNothing);
+  });
+
+  testWidgets('leaving before the position comes: nothing breaks, read once (#180)', (tester) async {
+    final gate = Completer<void>();
+    final position = FakePosition(_nearStation, isAllowed: true, gate: gate);
+    await openNearby(tester, position);
+    // A tap while the read on opening runs does not read again.
+    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('nearby-use-position'))).onPressed, isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(position.asked, 1);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a build with neither map nor position has no nearby entry', (tester) async {

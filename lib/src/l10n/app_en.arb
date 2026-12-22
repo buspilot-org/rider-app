@@ -401,7 +401,7 @@
 
   "findQuestion": "Where do you want to go?",
   "findField": "Search a stop name",
-  "findPrivacy": "The timetables of whole areas are kept on this phone and searched here. What you type and where you are never leave the phone.",
+  "findPrivacy": "The timetables of whole areas are kept on this phone and searched here. What you type and your position are not sent to Buspilot.",
   "findDestinationTitle": "Where to?",
   "findStartTitle": "Where do you get on?",
   "findStartIntro": "Going to “{stop}”: choose the stop where you get on",
@@ -494,6 +494,9 @@
 
   "nearbyTitle": "Stops near you",
   "nearbyUsePosition": "Use my position",
+  "nearbyFinding": "Finding your position…",
+  "nearbyNoFix": "Your position could not be found just now. Pick a stop on the map, or search by name.",
+  "nearbyApproximate": "Your position is approximate, so the distances may be off.",
   "nearbyNoPosition": "Your position is not known. Pick a stop on the map, or search by name. To use your position, allow location for Buspilot in the phone settings.",
   "nearbyPickOnMap": "Tap a stop on the map to see its next buses.",
   "nearbyDistance": "{metres} m · about {minutes} min on foot",
