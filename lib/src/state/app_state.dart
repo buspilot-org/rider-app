@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../area/area_catalog.dart';
 import '../area/area_nearby.dart';
 import '../area/area_service.dart';
 import '../config.dart';
@@ -190,7 +191,7 @@ class AppState extends ChangeNotifier {
     request: (level) => unawaited(_load(level)),
   );
 
-  late final _loader = DataLoader(api: api, live: live, areas: areas, streams: _streams, clock: clock);
+  late final _loader = DataLoader(api: api, live: live, areas: areas, streams: _streams, clock: clock, follows: follows.queue);
 
   /// See [LiveStreams.watch].
   LiveWatch watch(LiveTarget target) => _streams.watch(target);
@@ -291,7 +292,7 @@ class AppState extends ChangeNotifier {
     unawaited(version.check());
     final cached = store.readCache();
     if (cached != null) {
-      catalog = Catalog(CatalogUpdates.withoutRetired(cached.catalog));
+      catalog = Catalog(_withFollows(CatalogUpdates.withoutRetired(cached.catalog)));
       instances = cached.instances.map(TripInstance.new).toList();
       fetchedAt = cached.fetchedAt;
       // Recent and with its versions: brought up to date by the topic
@@ -418,6 +419,7 @@ class AppState extends ChangeNotifier {
     if (!isReady) return;
     _streams.resume();
     unawaited(areas.sync());
+    unawaited(follows.send());
     await _touchDevice();
     final at = updatedAt, now = clock();
     if (at != null && !now.isBefore(at) && now.difference(at) < resumeQuiet && catalogAt != null) return;
@@ -430,6 +432,32 @@ class AppState extends ChangeNotifier {
     _streams.pause();
     saveCache();
   }
+
+  /// The catalog [json] with the changes to follows that are still on their
+  /// way, and the timetables of the imported stops they name.
+  Json _withFollows(Json json) => follows.queue.isEmpty
+      ? json
+      : visibleCatalog(withAreaTimetables(follows.queue.overlay(json), areas.refIndex));
+
+  /// A follow changed on the phone: shown now, and on the phone's copy.
+  void followsChanged() {
+    if (_erased) return;
+    catalog = Catalog(_withFollows(catalog.json));
+    if (isReady) _streams.update(catalog, instances);
+    if (fetchedAt case final at?) unawaited(_keep(at).then((_) => store.flushCache()));
+    notifyListeners();
+  }
+
+  /// The whole catalog again, also when this try fails: the next poll reads
+  /// it then.
+  Future<void> reload() {
+    catalogAt = null;
+    return refresh();
+  }
+
+  /// Whether the rider's changes can be sent now: signed in, and nothing is
+  /// being deleted.
+  bool get canSend => isReady && !_erased && !version.tooOld && !connecting;
 
   /// The newest state to the cache file, if it is not there yet (the app
   /// may be closed next).
@@ -501,6 +529,8 @@ class AppState extends ChangeNotifier {
   /// the topic stream works, else [catalogMaxAge] (or not loaded since the
   /// start). Nothing while another refresh runs.
   Future<void> poll() {
+    // Also when the poll itself reads nothing (every route is streamed).
+    unawaited(follows.send());
     if (_queue.inflight case final running?) return running;
     final at = catalogAt, now = clock();
     final maxAge = _streams.catalogSignals ? catalogSafetyNet : catalogMaxAge;
@@ -546,8 +576,8 @@ class AppState extends ChangeNotifier {
           what = RefreshLevel.catalog;
         } else {
           if (r.json case final json?) {
-            catalog = Catalog(json);
-            catalogJson = json;
+            catalogJson = _withFollows(json);
+            catalog = Catalog(catalogJson);
           }
           deltaRead = r.read;
           deltaTrips = r.trips;
@@ -616,6 +646,7 @@ class AppState extends ChangeNotifier {
   Future<void> _serverAnswered({required bool recovered}) async {
     if (!isReady || version.tooOld) return;
     final generation = _generation;
+    unawaited(follows.send());
     if (recovered) await _touchDevice();
     if (generation == _generation && isReady) _device.serverAnswered(recovered: recovered);
   }
@@ -716,6 +747,7 @@ class AppState extends ChangeNotifier {
     await api.deleteMyData();
     _erased = true;
     _generation++;
+    follows.clear();
     stopMaps.stop();
     connecting = false;
     _streams.clear();

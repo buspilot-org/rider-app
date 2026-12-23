@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import '../data/models.dart';
 import 'app_state.dart';
+import 'follow_queue.dart';
 
 /// Following stops: saving, ending and leaving follows, each followed by a
 /// refresh. Part of [AppState] (rider-app#130).
@@ -7,6 +10,50 @@ class FollowActions {
   FollowActions(this.app);
 
   final AppState app;
+
+  /// Changes wait here until they are sent (rider-app#174).
+  late final queue = FollowQueue(
+    api: app.api,
+    read: () => app.store.followQueue,
+    write: app.store.setFollowQueue,
+    onSent: () => unawaited(app.reload()),
+    onRefused: () => refused = true,
+    onChanged: app.followsChanged,
+  );
+
+  /// How long a screen waits for the server's answer after a change; then
+  /// it closes and the change goes on by itself.
+  static const answerWait = Duration(seconds: 3);
+
+  /// A change was refused after its screen was closed: home says so.
+  bool refused = false;
+
+  void refusedSeen() {
+    refused = false;
+    app.followsChanged();
+  }
+
+  /// Sends what waits, when that is possible.
+  Future<void> send() => app.canSend && queue.hasWaiting ? queue.send() : Future.value();
+
+  void clear() {
+    queue.clear();
+    refused = false;
+  }
+
+  /// Sends the changes [made]; fails with the server's refusal of one of
+  /// them if it comes soon.
+  Future<void> _sent(List<Future<void>> made) async {
+    if (!app.canSend) return queue.leave();
+    unawaited(send());
+    await Future.wait(made).timeout(
+      answerWait,
+      onTimeout: () {
+        queue.leave();
+        return const [];
+      },
+    );
+  }
 
   /// Removes a public route added from a link, with the stops followed on it
   /// (a followed stop would keep the route on this phone).
@@ -20,6 +67,7 @@ class FollowActions {
     // other routes keeps them.
     // This catalog, not the one each save refreshes (it may lack the route).
     final known = app.catalog;
+    final made = <Future<void>>[];
     for (final s in known.subscriptions) {
       if (s.id == null || s.isLive) continue;
       if (s.scope == FollowScope.routes && s.routeIds.contains(route.id)) {
@@ -28,90 +76,81 @@ class FollowActions {
             if (r != route.id) r,
         ];
         if (rest.isEmpty) {
-          await api.deleteSubscription(s.id!);
+          made.add(queue.remove(s.id!));
         } else {
-          await save(s.copyWith(routeIds: rest));
+          made.add(_replace(s.copyWith(routeIds: rest), s.id!));
         }
       } else if (s.scope == FollowScope.trip && known.routeOfTrip(s.tripId!)?.id == route.id) {
-        await api.deleteSubscription(s.id!);
+        made.add(queue.remove(s.id!));
       } else if (s.scope == FollowScope.anyRoute && known.routesAt(s.stopId!).every((r) => r.id == route.id)) {
-        await api.deleteSubscription(s.id!);
+        made.add(queue.remove(s.id!));
       }
     }
+    await _sent(made);
     await app.refresh();
   }
 
   /// Follows a stop or changes its alert settings. [previous] is the follow
-  /// being edited: if what it follows changed (routes, departure), the new
-  /// follow is made first and then the old one removed, so the rider never
-  /// ends up with neither. Returns true when this was a new follow (time to
-  /// ask for notification permission).
+  /// being edited: if what it follows changed (routes, departure), a new
+  /// follow takes its place in one step, so the rider never ends up with
+  /// neither or both. Shown at once; sent now, or when there is signal.
+  /// Returns true when this was a new follow (time to ask for notification
+  /// permission).
   Future<bool> save(Subscription s, {Subscription? previous}) async {
-    final api = app.api;
     final catalog = app.catalog;
     final old = previous ?? (s.id == null ? null : catalog.subscriptions.where((f) => f.id == s.id).firstOrNull);
+    final made = <Future<void>>[];
+    final isNew = s.id == null && old == null;
     if (old?.id != null && !old!.sameTarget(s)) {
       // A follow of this trip's stop that is already there takes the
       // settings (one per planned stop on the server).
       final twin = s.isLive ? catalog.liveSubscriptionFor(s.tripInstanceId!, s.stopSequence!) : null;
       if (twin?.id != null) {
-        await api.saveSubscription(s.copyWith(id: twin!.id));
-        await api.deleteSubscription(old.id!);
-        await app.refresh();
-        return false;
+        made
+          ..add(queue.settings(s.copyWith(id: twin!.id)))
+          ..add(queue.remove(old.id!));
+      } else {
+        made.add(_replace(s, old.id!));
       }
-      await api.saveSubscription(Subscription(
-        operatorId: s.operatorId,
-        stopId: s.stopId,
-        routeIds: s.routeIds,
-        tripId: s.tripId,
-        tripInstanceId: s.tripInstanceId,
-        stopSequence: s.stopSequence,
-        audienceId: s.audienceId,
-        stopNameJson: s.stopNameJson,
-        schedule: s.schedule,
-        trigger: s.trigger,
-        triggerValue: s.triggerValue,
-        notifyPassed: s.notifyPassed,
-        mutedUntil: s.mutedUntil,
-      ));
-      await api.deleteSubscription(old.id!);
-      await _endCoveredLiveFollows(s);
-      await app.refresh();
-      return false;
+    } else if (s.id == null) {
+      made.add(queue.create(s.copyWith(id: newFollowId())));
+    } else {
+      made.add(queue.settings(s));
     }
-    final isNew = s.id == null;
-    await api.saveSubscription(s);
-    await _endCoveredLiveFollows(s);
-    await app.refresh();
+    made.addAll(_endCoveredLiveFollows(s));
+    await _sent(made);
     return isNew;
   }
 
+  Future<void> _replace(Subscription s, String old) => queue.create(s.copyWith(id: newFollowId()), replaces: old);
+
   /// After a team follow is saved: the rider's follows of single trips of
   /// the team at the same stop go, so the bus does not alert twice.
-  Future<void> _endCoveredLiveFollows(Subscription team) async {
-    if (!team.isTeam) return;
-    for (final f in app.catalog.subscriptions) {
-      if (f.id == null || !f.isLive) continue;
-      final trip = app.liveTrip(f.tripInstanceId!);
-      if (trip == null || !trip.audienceIds.contains(team.audienceId)) continue;
-      if (trip.plannedStopAt(f.stopSequence!)?.stopId == team.stopId) await app.api.deleteSubscription(f.id!);
-    }
+  List<Future<void>> _endCoveredLiveFollows(Subscription team) {
+    if (!team.isTeam) return const [];
+    return [
+      for (final f in app.catalog.subscriptions)
+        if (f.id != null && f.isLive && _covered(f, team)) queue.remove(f.id!),
+    ];
+  }
+
+  bool _covered(Subscription f, Subscription team) {
+    final trip = app.liveTrip(f.tripInstanceId!);
+    return trip != null &&
+        trip.audienceIds.contains(team.audienceId) &&
+        trip.plannedStopAt(f.stopSequence!)?.stopId == team.stopId;
   }
 
   Future<void> unfollow(Subscription s) async {
-    if (s.id != null) await app.api.deleteSubscription(s.id!);
-    await app.refresh();
+    if (s.id != null) await _sent([queue.remove(s.id!)]);
   }
 
   /// The rider closed the note that a follow ended or was narrowed.
-  Future<void> dismissNotice(FollowNotice n) async {
-    await app.api.dismissFollowNotice(n.id);
-    await app.refresh();
-  }
+  Future<void> dismissNotice(FollowNotice n) => _sent([queue.closeNotice(n.id)]);
 
   Future<void> leaveOperator(String operatorId) async {
     await app.api.leaveOperator(operatorId);
+    queue.forgetOperator(operatorId);
     await app.refresh();
   }
 }

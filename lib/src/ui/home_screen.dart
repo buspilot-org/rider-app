@@ -198,6 +198,15 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
             if (!hasRoutes) const _EmptyState(),
             if (hasRoutes) ...[
               _Header(l.myStops),
+              if (state.follows.refused)
+                Card(
+                  key: const ValueKey('follow-refused'),
+                  child: ListTile(
+                    leading: const Icon(Icons.info_outline),
+                    title: Text(l.followRefused),
+                    trailing: TextButton(onPressed: state.follows.refusedSeen, child: Text(l.noticeClose)),
+                  ),
+                ),
               for (final n in catalog.followNotices) _FollowNoticeCard(key: ValueKey('notice-${n.id}'), notice: n),
               if (cards.isEmpty && ended.isEmpty && catalog.followNotices.isEmpty)
                 _HintCard(title: l.homeNoStopsTitle, body: l.homeNoStopsBody),

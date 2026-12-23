@@ -268,6 +268,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get alertSaved => '通知設定を保存しました';
 
   @override
+  String get followWaitingNew => 'まだ通知は届きません。電波のあるところでアプリを開くと、届くようになります。';
+
+  @override
+  String get followWaitingChange => '変更はまだ反映されていません。電波のあるところでアプリを開くと、反映されます。';
+
+  @override
+  String get followStoppedWaiting =>
+      'フォローをやめました。電波のあるところでアプリを開くまでは、通知が届くことがあります。';
+
+  @override
+  String get followRefused => 'フォローの変更を保存できませんでした。もう一度お試しください。';
+
+  @override
   String get alertSettings => '通知設定';
 
   @override
