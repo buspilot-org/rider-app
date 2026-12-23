@@ -99,15 +99,14 @@ class FollowQueue {
       }
       return true;
     });
-    for (final other in others) {
-      _changes.add(_Change(_Kind.remove, other)..number = _number++);
-    }
     if (!unknown) {
       _changes.add(_hidden(id));
       _added();
-      return Future.value();
     }
-    return _add(_Change(_Kind.remove, id));
+    return Future.wait([
+      for (final other in others) _add(_Change(_Kind.remove, other)),
+      if (unknown) _add(_Change(_Kind.remove, id)),
+    ]);
   }
 
   /// Follow [id] is not on the server: only the app's own catalog has it,

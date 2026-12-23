@@ -419,10 +419,11 @@ class AppState extends ChangeNotifier {
     if (!isReady) return;
     _streams.resume();
     unawaited(areas.sync());
-    unawaited(follows.send());
     await _touchDevice();
     final at = updatedAt, now = clock();
-    if (at != null && !now.isBefore(at) && now.difference(at) < resumeQuiet && catalogAt != null) return;
+    if (at != null && !now.isBefore(at) && now.difference(at) < resumeQuiet && catalogAt != null) {
+      return follows.send();
+    }
     await poll();
   }
 
@@ -533,9 +534,16 @@ class AppState extends ChangeNotifier {
   /// and the whole catalog when it is older than [catalogSafetyNet] while
   /// the topic stream works, else [catalogMaxAge] (or not loaded since the
   /// start). Nothing while another refresh runs.
+  ///
+  /// Then what waits is sent, also when nothing was read (every route is
+  /// streamed). Not before: a refusal is told only for a bus still to come.
   Future<void> poll() {
-    // Also when the poll itself reads nothing (every route is streamed).
-    unawaited(follows.send());
+    final read = _poll();
+    unawaited(read.whenComplete(follows.send));
+    return read;
+  }
+
+  Future<void> _poll() {
     if (_queue.inflight case final running?) return running;
     final at = catalogAt, now = clock();
     final maxAge = _streams.catalogSignals ? catalogSafetyNet : catalogMaxAge;

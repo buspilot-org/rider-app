@@ -365,12 +365,30 @@ void main() {
     await idle();
     api.offline = true;
     final old = state.catalog.followsAt(toyamaRef('stop-nishicho')).single;
+    // Something else waits before it: the replacement is not even tried.
+    unawaited(state.follows.queue.closeNotice('n1'));
     await state.follows.save(old.copyWith(routeIds: [toyamaRef('route-west')]));
     await state.follows.unfollow(state.catalog.followsAt(toyamaRef('stop-nishicho')).single);
     expect(state.follows.waiting, isTrue);
     expect(state.catalog.followsAt(toyamaRef('stop-nishicho')), isEmpty);
     api.offline = false;
     await state.poll();
+    await idle();
+    expect(api.subscriptions.where((s) => s['stop_ref'] == toyamaRef('stop-nishicho')), isEmpty);
+  });
+
+  test('with signal, an unfollowed replacement is gone for good: nothing waits', () async {
+    final api = FakeApi();
+    final state = await started(api);
+    await state.follows.save(nishicho());
+    await idle();
+    final old = state.catalog.followsAt(toyamaRef('stop-nishicho')).single;
+    api.offline = true;
+    unawaited(state.follows.queue.closeNotice('n1'));
+    await state.follows.save(old.copyWith(routeIds: [toyamaRef('route-west')]));
+    api.offline = false;
+    await state.follows.unfollow(state.catalog.followsAt(toyamaRef('stop-nishicho')).single);
+    expect(state.follows.waiting, isFalse);
     await idle();
     expect(api.subscriptions.where((s) => s['stop_ref'] == toyamaRef('stop-nishicho')), isEmpty);
   });
@@ -418,7 +436,9 @@ void main() {
         ..offline = false
         ..liveTrips = [liveTrip(status: status)]
         ..saveError = const LimitException(LimitException.followsPerDevice, max: 100);
-      await state.refreshLive(trips: true);
+      // Everything is due: the trips are read, then the follow is sent.
+      state.catalogAt = null;
+      await state.poll();
       await idle();
       expect(state.catalog.liveSubscriptionFor('live-1', 2), isNull);
       expect(state.follows.refused, status == 'planned');
