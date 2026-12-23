@@ -32,7 +32,23 @@ class _NewsScreenState extends State<NewsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       AppScope.read(context).news.markRead();
-      if (widget.highlightPostId != null) unawaited(_scrollToHighlight());
+    });
+  }
+
+  /// The highlighted post was there once: scrolled to only then.
+  bool _highlightShown = false;
+
+  /// The tapped post may come only with the refresh behind this screen.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final id = widget.highlightPostId;
+    if (id == null || _highlightShown || !AppScope.of(context).catalog.posts.any((p) => p.id == id)) return;
+    _highlightShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      AppScope.read(context).news.markRead();
+      unawaited(_scrollToHighlight());
     });
   }
 

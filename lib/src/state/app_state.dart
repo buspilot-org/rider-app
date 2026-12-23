@@ -350,7 +350,11 @@ class AppState extends ChangeNotifier {
       if (generation != _generation) return;
       // Not forced: at most twice a day, or for a new session or language
       // (rider-app#146).
-      await _touchDevice(user: user);
+      // A row this session wrote before is there already: nothing waits
+      // for its update on a slow link (rider-app#174).
+      final known = user == store.deviceTouched.user;
+      final touched = _touchDevice(user: user);
+      if (!known) await touched;
       if (generation != _generation) return;
       // A catalog to catch up: the trips now, the catalog's changes when
       // the stream tells them.
@@ -395,8 +399,12 @@ class AppState extends ChangeNotifier {
     await _connect(hasCache: store.hasCache);
   }
 
+  /// Waited for by [eraseMyData], so an update still on its way cannot
+  /// bring the deleted device row back.
+  Future<void>? _touching;
+
   Future<void> _touchDevice({bool force = false, String? user}) =>
-      _device.touch(platform: platform, language: language, now: clock(), user: user, force: force);
+      _touching = _device.touch(platform: platform, language: language, now: clock(), user: user, force: force);
 
   /// The app came back to the foreground: the topic stream again (its first
   /// messages tell what changed in the catalog meanwhile), and the live
@@ -434,9 +442,21 @@ class AppState extends ChangeNotifier {
     final (next, unknown) = _streams.apply(views, instances, now);
     instances = next;
     liveAt = now;
+    // Also what a stream told reaches the phone's copy (rider-app#174): while
+    // every route is streamed, no refresh reads anything new.
+    if (fetchedAt != null) unawaited(_keep(now));
     notifyListeners();
     if (unknown) unawaited(refreshLive(trips: true));
   }
+
+  /// Hands what is shown, as of [at], to the cache; it reaches the file
+  /// more often while a bus is on its way.
+  Future<void> _keep(DateTime at) => store.writeCache(
+    catalog.json,
+    [for (final i in instances) i.json],
+    at,
+    live: instances.any((i) => i.status == TripStatus.active),
+  );
 
   late final _queue = RefreshQueue(_refreshOnce);
 
@@ -550,11 +570,13 @@ class AppState extends ChangeNotifier {
       // work.
       if (!fresh) return;
       fetchedAt = clock();
+      final recovered = offline || serverError;
       offline = false;
       serverError = false;
       // Read now: live, even if the start still waits for something else.
       connecting = false;
-      await store.writeCache(catalogJson, rows, fetchedAt!);
+      if (recovered) unawaited(_reconnected());
+      await _keep(fetchedAt!);
       if (what == RefreshLevel.catalog) unawaited(_keepStopMaps());
     } on OfflineException {
       offline = true;
@@ -567,6 +589,16 @@ class AppState extends ChangeNotifier {
       refreshing = false;
       notifyListeners();
     }
+  }
+
+  /// The first refresh that works after one that failed: the device row and
+  /// the push token, if they could not be sent (rider-app#174). Without the
+  /// token no alert would come until the next start.
+  Future<void> _reconnected() async {
+    if (!isReady || version.tooOld) return;
+    final generation = _generation;
+    await _touchDevice();
+    if (generation == _generation && isReady) _device.reconnected();
   }
 
   /// Keeps the map around each followed stop on the phone, in the light
@@ -661,6 +693,7 @@ class AppState extends ChangeNotifier {
     // Let a running refresh finish; anything still in flight afterwards is
     // discarded through the generation.
     await _queue.inflight;
+    await _touching;
     await api.deleteMyData();
     _erased = true;
     _generation++;

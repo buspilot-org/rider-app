@@ -86,14 +86,32 @@ class DeviceRegistration {
     await _send(token);
   }
 
+  /// The network is back after a failed start or refresh: what could not
+  /// reach the server then is sent now, not only at the next start
+  /// (rider-app#174). A start without network never got to [listen].
+  void reconnected() {
+    if (!listening) {
+      listen();
+    } else if (store.pushTokenSent == null || _unsent) {
+      unawaited(register());
+    }
+  }
+
+  /// A newer token than the server's did not reach it.
+  bool _unsent = false;
+
   Future<void> _send(String token) async {
     if (token == store.pushTokenSent) return;
+    _unsent = true;
     try {
       // Recorded only when the row took it: an update of a row not there
       // yet (no device update so far) changes nothing.
-      if (await api.setPushToken(token)) await store.setPushTokenSent(token);
+      if (await api.setPushToken(token)) {
+        await store.setPushTokenSent(token);
+        _unsent = false;
+      }
     } catch (e) {
-      // Registered again on the next start.
+      // Registered again once the network is back, or on the next start.
       debugPrint('Push token not stored: $e');
     }
   }

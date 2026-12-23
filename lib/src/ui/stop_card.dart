@@ -205,6 +205,10 @@ class StopCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       [
+                        // Times from an earlier update: how old they are, next
+                        // to them (rider-app#174).
+                        if (!state.liveFresh && status != null && liveStatuses.contains(status))
+                          if (state.updatedAt case final at?) l.asOf(formatLocalTime(at)),
                         if (visit != null && status == null && !timetableOnly && visit.kind != VisitKind.scheduled)
                           phaseText(context, visit.tripPhase),
                         if (visit case Visit(:final trip?, :final instance))
