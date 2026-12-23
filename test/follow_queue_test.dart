@@ -21,6 +21,15 @@ class _SlowTrips extends FakeApi {
   _SlowTrips() : super(joined: true);
   Completer<void>? tripsGate;
   bool held = false;
+
+  /// Holds the unfollow on its way.
+  Completer<void>? deleteGate;
+  @override
+  Future<void> deleteSubscription(String id) async {
+    await deleteGate?.future;
+    return super.deleteSubscription(id);
+  }
+
   @override
   Future<List<Json>> fetchLiveTrips({required List<String> operatorIds, required List<String> serviceDates}) async {
     if (tripsGate case final gate?) {
@@ -230,10 +239,22 @@ void main() {
     final load = state.refresh();
     await idle();
     expect(api.held, isTrue);
+    final sending = api.deleteGate = Completer<void>();
     unawaited(state.follows.queue.remove(follow.id!));
+    // Not even for a moment, until it is sent.
+    final shown = <int>[];
+    void look() => shown.add(state.catalog.followsAt(toyamaRef('stop-nishicho')).length);
+    state.addListener(look);
+    api.tripsGate = null;
     gate.complete();
     await load;
-    expect(state.catalog.followsAt(toyamaRef('stop-nishicho')), isEmpty);
+    await idle();
+    state.removeListener(look);
+    expect(shown, isNotEmpty);
+    expect(shown, everyElement(0));
+    sending.complete();
+    await idle();
+    expect(state.follows.queue.isEmpty, isTrue);
   });
 
   test('tries without signal do not count: one busy answer afterwards drops nothing', () async {
