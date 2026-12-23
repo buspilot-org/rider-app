@@ -8,6 +8,7 @@ import '../data/ewkb.dart' show LngLat;
 import '../data/models.dart';
 import 'live_streams.dart';
 import 'service_days.dart';
+import 'follow_queue.dart';
 
 /// Loads what the app shows: the catalog with the area timetables and the
 /// service days, today's trips with the engine's live state, and map
@@ -29,7 +30,17 @@ class DataLoader {
   /// the topic stream is connected.
   static const toursWhileStreaming = Duration(minutes: 10);
 
-  DataLoader({required this.api, required this.live, required this.areas, required this.streams, required this.clock});
+  DataLoader({
+    required this.api,
+    required this.live,
+    required this.areas,
+    required this.streams,
+    required this.clock,
+    required this.follows,
+  });
+
+  /// The rider's changes to follows that are still on their way.
+  final FollowQueue follows;
 
   final BuspilotApi api;
   final LiveSource live;
@@ -88,7 +99,11 @@ class DataLoader {
     // The stored area files first (a moment at a cold start), so that a
     // catalog without the imported routes is never shown or cached.
     if (!areas.isStoredLoaded) await areas.stored.timeout(const Duration(seconds: 5), onTimeout: () {});
-    final raw = await api.fetchCatalog();
+    final sent = follows.sentNow;
+    final server = await api.fetchCatalog();
+    follows.loaded(sent);
+    // With the rider's changes that are still on their way.
+    final raw = follows.overlay(server);
     // Their areas are kept on the phone (rider-app#144); one that is not
     // there yet downloads now, and the catalog is built again with it.
     areas.follow(importedOperators(raw), partial: raw.remove('partial') == true);

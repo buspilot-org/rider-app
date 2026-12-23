@@ -1581,7 +1581,7 @@ properties_disclaimed:
   - catalog-live
   - areas-nearby
   conditions: 'protection of the phone''s data from whoever holds the unlocked phone or its app data, and on iOS its backup:
-    the session (access and refresh token), the cached catalog with the device''s memberships and follows, and the settings
+    the session (access and refresh token), the cached catalog with the device''s memberships and follows, follow changes not sent yet, and the settings
     are stored unencrypted in the app''s shared preferences, the area files lie in the app''s support directory, and MapLibre''s
     tile cache keeps the tiles of areas viewed until "'
   tier: security-critical

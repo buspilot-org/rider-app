@@ -79,7 +79,9 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
       if (!mounted) return;
       if (isNew) await offerPush(context, state);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.findFollowSaved)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(state.follows.waiting ? l.followWaitingNew : l.findFollowSaved)),
+      );
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {

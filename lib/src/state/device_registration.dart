@@ -86,15 +86,47 @@ class DeviceRegistration {
     await _send(token);
   }
 
+  /// The server answered: a token that could not reach it before is sent
+  /// now, not only at the next start (rider-app#174). [recovered]: the first
+  /// answer after a failed start or refresh; without network the start never
+  /// got to [listen], and FCM may have had no token to give.
+  void serverAnswered({required bool recovered}) {
+    if (_unsent case final token?) {
+      unawaited(_send(token));
+    } else if (recovered && !listening) {
+      listen();
+    } else if (recovered && store.pushTokenSent == null) {
+      unawaited(register());
+    }
+  }
+
+  /// The token that did not reach the server.
+  String? _unsent;
+  bool _sending = false;
+
   Future<void> _send(String token) async {
-    if (token == store.pushTokenSent) return;
+    if (token == store.pushTokenSent) {
+      _unsent = null;
+      return;
+    }
+    _unsent = token;
+    // The newest one goes after a send still on its way (or with the next
+    // answer of the server).
+    if (_sending) return;
+    _sending = true;
     try {
       // Recorded only when the row took it: an update of a row not there
       // yet (no device update so far) changes nothing.
-      if (await api.setPushToken(token)) await store.setPushTokenSent(token);
+      if (await api.setPushToken(token)) {
+        await store.setPushTokenSent(token);
+      }
+      // No row took it: the next device update registers again.
+      if (_unsent == token) _unsent = null;
     } catch (e) {
-      // Registered again on the next start.
+      // Registered again once the network is back, or on the next start.
       debugPrint('Push token not stored: $e');
+    } finally {
+      _sending = false;
     }
   }
 
@@ -102,6 +134,7 @@ class DeviceRegistration {
   Future<void> stop() async {
     final sub = _tokenSub;
     _tokenSub = null;
+    _unsent = null;
     await sub?.cancel();
   }
 

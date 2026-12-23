@@ -389,7 +389,17 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       if (!mounted) return;
       if (isNew) await offerPush(context, state);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(isNew ? l.followSaved : l.alertSaved)));
+      final waiting = state.follows.waiting;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(switch ((isNew, waiting)) {
+            (true, false) => l.followSaved,
+            (false, false) => l.alertSaved,
+            (true, true) => l.followWaitingNew,
+            (false, true) => l.followWaitingChange,
+          }),
+        ),
+      );
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
@@ -402,8 +412,13 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   Future<void> _unfollow() async {
     setState(() => _busy = true);
     try {
-      await AppScope.read(context).follows.unfollow(_existing!);
-      if (mounted) Navigator.of(context).pop();
+      final follows = AppScope.read(context).follows;
+      await follows.unfollow(_existing!);
+      if (!mounted) return;
+      if (follows.waiting) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.followStoppedWaiting)));
+      }
+      Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
         showError(context, e);

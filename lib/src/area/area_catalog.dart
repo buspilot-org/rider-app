@@ -165,7 +165,7 @@ Json withAreaTimetables(Json raw, AreaIndex index) {
     ],
     'calendars': [
       for (final c in list('calendars'))
-        if (!importedRows.contains(c['operator_id'])) c,
+        if (!importedRows.contains(c['operator_id']) && !operators.containsKey(c['operator_id'])) c,
       ...calendars.values,
     ],
     'subscriptions': subscriptions,

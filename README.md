@@ -198,7 +198,15 @@ link is read from `route` by id), service days through `rpc/service_days`
 `national_holiday`, for about 13 months from this month, plus `operator` and
 `service_calendar` of the device's operators only, `post` (general posts are
 members-only on the server) and the device's memberships and subscriptions. All of it is cached as JSON for
-offline use. Stop locations come only from the `stop_location` view: at map
+offline use.
+**Changes to follows without signal (rider-app#174):** following, changing and
+unfollowing a stop shows at once and waits in a small list on the phone
+(`lib/src/state/follow_queue.dart`) until it is sent, in order. A new follow
+carries an id made by the app, so sending it again makes no second one; that
+needs a server with `p_id` and `p_replaces` (server#358). Home says which
+follow has no alerts yet, and when a change was refused.
+
+Stop locations come only from the `stop_location` view: at map
 level all stops, for arrival-times-only audiences the first two followed stops
 per operator (the mini map), else none.
 
