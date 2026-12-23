@@ -105,7 +105,10 @@ class DeviceRegistration {
   bool _sending = false;
 
   Future<void> _send(String token) async {
-    if (token == store.pushTokenSent) return;
+    if (token == store.pushTokenSent) {
+      _unsent = null;
+      return;
+    }
     _unsent = token;
     // The newest one goes after a send still on its way (or with the next
     // answer of the server).

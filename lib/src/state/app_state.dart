@@ -440,8 +440,18 @@ class AppState extends ChangeNotifier {
   @visibleForTesting
   void applyLive(List<Json> views) {
     // Not before start or after "delete my data".
-    if (views.isEmpty || !isReady) return;
+    if (!isReady) return;
     final now = clock();
+    // The stream is back before the next poll, which reads nothing while
+    // every route is streamed: read once, so "offline" goes (rider-app#174).
+    // Also when no bus runs (an empty message).
+    final tried = _recoverAt;
+    final recover = (offline || serverError) && (tried == null || now.difference(tried).abs() >= const Duration(seconds: 30));
+    if (recover) _recoverAt = now;
+    if (views.isEmpty) {
+      if (recover) unawaited(refreshLive(trips: true));
+      return;
+    }
     final (next, unknown) = _streams.apply(views, instances, now);
     instances = next;
     liveAt = now;
@@ -449,11 +459,6 @@ class AppState extends ChangeNotifier {
     // every route is streamed, no refresh reads anything new.
     if (fetchedAt != null) unawaited(_keep(now));
     notifyListeners();
-    // The stream is back before the next poll, which reads nothing while
-    // every route is streamed: read once, so "offline" goes (rider-app#174).
-    final tried = _recoverAt;
-    final recover = (offline || serverError) && (tried == null || now.difference(tried).abs() >= const Duration(seconds: 30));
-    if (recover) _recoverAt = now;
     if (unknown || recover) unawaited(refreshLive(trips: true));
   }
 
@@ -465,9 +470,9 @@ class AppState extends ChangeNotifier {
   /// file must not say "on its way" for minutes after).
   Future<void> _keep(DateTime at) {
     final live = instances.any((i) => i.status == TripStatus.active);
-    final often = live || _keptLive;
+    final ended = _keptLive && !live;
     _keptLive = live;
-    return store.writeCache(catalog.json, [for (final i in instances) i.json], at, live: often);
+    return store.writeCache(catalog.json, [for (final i in instances) i.json], at, live: live, force: ended);
   }
 
   bool _keptLive = false;

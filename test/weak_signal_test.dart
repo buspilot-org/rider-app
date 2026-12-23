@@ -14,6 +14,7 @@ import 'package:buspilot_rider/src/ui/news_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fakes/fake_api.dart';
+import 'fakes/fake_engine.dart';
 import 'fakes/fake_push.dart';
 import 'fakes/harness.dart';
 
@@ -67,20 +68,55 @@ void main() {
       final state = AppState(api: api, store: store, clock: () => now, phoneLanguage: () => 'en');
       await state.start();
       now = now.add(const Duration(minutes: 2));
-      state.applyLive([
-        {
-          'tripInstanceId': 'ti-0730',
-          'status': 'active',
-          'stops': const <Json>[],
-          'generatedAt': now.toIso8601String(),
-        },
-      ]);
+      state.applyLive([tripView('ti-0730')]);
       await settle();
       final kept = store.readCache()!;
+      expect(state.instances.single.status, TripStatus.active);
       expect(kept.instances.single, state.instances.single.json);
       expect(kept.fetchedAt, now);
       state.dispose();
     });
+  });
+
+  test('the last bus ended: written at once, so the copy does not say "on its way"', () async {
+    var now = mondayMorning;
+    final trip = instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'active');
+    final file = MemoryCacheFile();
+    await freshStore();
+    final store = await LocalStore.open(cacheFile: file);
+    final state = AppState(
+      api: FakeApi(joined: true, instances: [trip]),
+      store: store,
+      clock: () => now,
+      phoneLanguage: () => 'en',
+    );
+    await state.start();
+    await settle();
+    now = now.add(const Duration(minutes: 1));
+    state.applyLive([tripView('ti-0730', states: {1: 'departed'})]);
+    await settle();
+    final writes = file.writes;
+    now = now.add(const Duration(seconds: 30));
+    state.applyLive([tripView('ti-0730', status: 'completed')]);
+    await settle();
+    expect(state.instances.single.status, isNot(TripStatus.active));
+    expect(file.writes, writes + 1);
+    state.dispose();
+  });
+
+  test('also a stream without any bus ends "offline"', () async {
+    final now = mondayMorning;
+    final api = FakeApi(joined: true);
+    final state = AppState(api: api, store: await freshStore(), clock: () => now, phoneLanguage: () => 'en');
+    await state.start();
+    api.offline = true;
+    await state.refresh();
+    expect(state.offline, isTrue);
+    api.offline = false;
+    state.applyLive(const []);
+    await settle();
+    expect(state.offline, isFalse);
+    state.dispose();
   });
 
   test('a stream that is back first ends "offline" with one read', () async {
@@ -241,6 +277,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No bus on Friday'), findsOneWidget);
     expect(state.news.unreadPosts, 0);
+  });
+
+  testWidgets('a tapped post that was withdrawn: the others count as read once the refresh is through', (tester) async {
+    final api = FakeApi(joined: true);
+    final push = FakePush();
+    var now = mondayMorning;
+    await pumpApp(tester, api: api, push: push, clockSource: () => now);
+    final gate = api.catalogGate = Completer<void>();
+    now = now.add(const Duration(seconds: 5));
+    push.opened.add(const PushAlert(kind: AlertKind.news, postId: 'gone', operatorId: opId));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    final state = AppScope.read(tester.element(find.byType(NewsScreen)));
+    expect(state.store.newsReadAt, isNull);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(state.store.newsReadAt, isNotNull);
   });
 
   testWidgets('home says how old the times on a card are when they are not live', (tester) async {

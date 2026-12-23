@@ -39,12 +39,28 @@ class _NewsScreenState extends State<NewsScreen> {
   /// The highlighted post was there once: scrolled to only then.
   bool _highlightShown = false;
 
+  /// The catalog as it was when the screen opened.
+  late final DateTime? _openedWith = AppScope.read(context).catalogAt;
+
   /// The tapped post may come only with the refresh behind this screen.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final id = widget.highlightPostId;
-    if (id == null || _highlightShown || !AppScope.of(context).catalog.posts.any((p) => p.id == id)) return;
+    if (id == null || _highlightShown) return;
+    final state = AppScope.of(context);
+    final before = _openedWith;
+    if (!state.catalog.posts.any((p) => p.id == id)) {
+      // Refreshed, and it is not there: withdrawn meanwhile. The others
+      // were shown.
+      if (state.catalogAt != before) {
+        _highlightShown = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) AppScope.read(context).news.markRead();
+        });
+      }
+      return;
+    }
     _highlightShown = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
