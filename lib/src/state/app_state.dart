@@ -448,9 +448,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _reloads = 0;
+
   /// The whole catalog again, also when this try fails: the next poll reads
   /// it then.
   Future<void> reload() {
+    _reloads++;
     catalogAt = null;
     // Nor may the next start take the phone's copy for current.
     catalog = Catalog({...catalog.json}..remove('catalog_at'));
@@ -586,6 +589,7 @@ class AppState extends ChangeNotifier {
         }
       }
       if (what == RefreshLevel.catalog) {
+        final reloads = _reloads;
         // The versions first: a change during the load comes again.
         final before = await _updates.beforeFullLoad(catalog);
         if (generation != _generation) return;
@@ -595,8 +599,11 @@ class AppState extends ChangeNotifier {
         // Again: a follow may have changed since the catalog was read.
         catalogJson = _withFollows(after.json);
         if (after.again) _queue.again(RefreshLevel.catalog);
+        // [reload] was asked for in the meantime: this one is not current.
+        final upToDate = reloads == _reloads;
+        if (!upToDate) catalogJson = {...catalogJson}..remove('catalog_at');
         catalog = Catalog(catalogJson);
-        catalogAt = clock();
+        catalogAt = upToDate ? clock() : null;
         _areasBuilt = loaded.areasKey;
         rows = loaded.instances;
         // A route the engine no longer shows (gone) is read just now.

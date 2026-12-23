@@ -40,7 +40,12 @@ class FollowActions {
     // For a bus that has left by now there is nothing to try again.
     final day = follow?.schedule.date;
     final over = day != null && app.clock().toUtc().difference(day) > const Duration(days: 1);
-    if (follow != null && (follow.isLive || over)) return;
+    final trip = follow != null && follow.isLive ? app.liveTrip(follow.tripInstanceId!) : null;
+    final gone = switch (trip?.status) {
+      TripStatus.planned || TripStatus.active => false,
+      _ => follow?.isLive ?? false,
+    };
+    if (over || gone) return;
     unawaited(
       app.store.setFollowRefusal(switch (error) {
         LimitException(:final key, :final max) => '$key:${max ?? ''}',

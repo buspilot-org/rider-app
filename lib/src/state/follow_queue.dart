@@ -100,7 +100,7 @@ class FollowQueue {
       return true;
     });
     for (final other in others) {
-      _changes.add(_Change(_Kind.remove, other));
+      _changes.add(_Change(_Kind.remove, other)..number = _number++);
     }
     if (!unknown) {
       _changes.add(_hidden(id));

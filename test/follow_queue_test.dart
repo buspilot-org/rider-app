@@ -23,10 +23,10 @@ class _SlowTrips extends FakeApi {
   bool held = false;
 
   /// Holds the unfollow on its way.
-  Completer<void>? deleteGate;
+  Completer<void>? unfollowGate;
   @override
   Future<void> deleteSubscription(String id) async {
-    await deleteGate?.future;
+    await unfollowGate?.future;
     return super.deleteSubscription(id);
   }
 
@@ -239,7 +239,7 @@ void main() {
     final load = state.refresh();
     await idle();
     expect(api.held, isTrue);
-    final sending = api.deleteGate = Completer<void>();
+    final sending = api.unfollowGate = Completer<void>();
     unawaited(state.follows.queue.remove(follow.id!));
     // Not even for a moment, until it is sent.
     final shown = <int>[];
@@ -356,6 +356,102 @@ void main() {
     expect(again.catalog.followsAt(toyamaRef('stop-nishicho')).single.id, old.id);
     again.follows.refusedSeen();
     expect(again.follows.refused, isFalse);
+  });
+
+  test('a replacement dropped again without signal: alerts of the old one may still come', () async {
+    final api = FakeApi();
+    final state = await started(api);
+    await state.follows.save(nishicho());
+    await idle();
+    api.offline = true;
+    final old = state.catalog.followsAt(toyamaRef('stop-nishicho')).single;
+    await state.follows.save(old.copyWith(routeIds: [toyamaRef('route-west')]));
+    await state.follows.unfollow(state.catalog.followsAt(toyamaRef('stop-nishicho')).single);
+    expect(state.follows.waiting, isTrue);
+    expect(state.catalog.followsAt(toyamaRef('stop-nishicho')), isEmpty);
+    api.offline = false;
+    await state.poll();
+    await idle();
+    expect(api.subscriptions.where((s) => s['stop_ref'] == toyamaRef('stop-nishicho')), isEmpty);
+  });
+
+  test('refused while a load runs, and the next load fails: the poll after it reads again', () async {
+    final api = _SlowTrips();
+    final state = await started(api);
+    await state.follows.save(nishicho());
+    await idle();
+    final old = state.catalog.followsAt(toyamaRef('stop-nishicho')).single;
+    api.offline = true;
+    await state.follows.save(old.copyWith(routeIds: [toyamaRef('route-west')]));
+    api
+      ..offline = false
+      ..saveError = StateError('no');
+    final gate = api.tripsGate = Completer<void>();
+    final load = state.refresh();
+    await idle();
+    expect(api.held, isTrue);
+    // Refused now; the load after this one meets no signal.
+    await state.follows.send();
+    api.onCatalog = () => api.offline = true;
+    api.tripsGate = null;
+    gate.complete();
+    await load;
+    await idle();
+    expect(state.offline, isTrue);
+    expect(state.catalog.json['catalog_at'], isNull);
+    api
+      ..onCatalog = null
+      ..offline = false;
+    await state.poll();
+    await idle();
+    expect(state.catalog.followsAt(toyamaRef('stop-nishicho')).single.id, old.id);
+  });
+
+  for (final status in ['planned', 'completed']) {
+    test('a stop of a live trip refused later: told while the bus still runs ($status)', () async {
+      final api = FakeApi(joined: true)..liveTrips = [liveTrip()];
+      final state = await started(api);
+      api.offline = true;
+      await state.follows.save(Subscription(operatorId: opId, tripInstanceId: 'live-1', stopSequence: 2));
+      expect(state.catalog.liveSubscriptionFor('live-1', 2), isNotNull);
+      api
+        ..offline = false
+        ..liveTrips = [liveTrip(status: status)]
+        ..saveError = const LimitException(LimitException.followsPerDevice, max: 100);
+      await state.refreshLive(trips: true);
+      await idle();
+      expect(state.catalog.liveSubscriptionFor('live-1', 2), isNull);
+      expect(state.follows.refused, status == 'planned');
+    });
+  }
+
+  testWidgets('a team follow made without signal: the single trips go once it is saved, also after a restart', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final api = FakeApi(joined: true)
+        ..liveTrips = [
+          liveTrip(audienceIds: ['a1']),
+        ];
+      final store = await freshStore();
+      final state = await started(api, store: store);
+      await state.follows.save(Subscription(operatorId: opId, tripInstanceId: 'live-1', stopSequence: 2));
+      await idle();
+      api.offline = true;
+      await state.follows.save(Subscription(operatorId: opId, stopId: 's3', audienceId: 'a1'));
+      expect(state.catalog.subscriptions.single.isTeam, isTrue);
+      await idle();
+      expect(api.subscriptions.single['scope'], 'live_trip');
+      api.offline = false;
+      final again = await started(api, store: store);
+      expect(again.catalog.subscriptions.single.isTeam, isTrue);
+      await again.poll();
+      await idle();
+      await again.poll();
+      await idle();
+      expect(api.subscriptions.map((s) => s['audience_id']), ['a1']);
+      expect(again.catalog.subscriptions.single.isTeam, isTrue);
+    });
   });
 
   test('refused for a day that is over: nothing to say', () async {
