@@ -106,6 +106,10 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
   /// The view was fitted to the rider once; a style that loads again
   /// (theme, language) leaves the camera where the rider moved it.
   bool _fitted = false;
+
+  /// The rider picked something to look at: a position that comes by itself
+  /// does not take the map away.
+  bool _looked = false;
   bool _drawn = false;
 
   @override
@@ -131,8 +135,8 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
   void didUpdateWidget(StopMap old) {
     super.didUpdateWidget(old);
     String key(List<AreaData> areas) => [for (final a in areas) '${a.id}@${a.version}'].join(',');
-    // The rider looks at a stop they picked: the map stays there.
-    if (old.at != widget.at) _fitted = _selected != null && !widget.asked;
+    // The rider looks at a stop they picked, or a place they tapped: the map stays there.
+    if (old.at != widget.at) _fitted = (_selected != null || _looked) && !widget.asked;
     // So may the rider's position: the same map, so nothing typed is lost.
     if (_drawn && (key(old.areas) != key(widget.areas) || old.at != widget.at)) unawaited(_draw());
   }
@@ -168,21 +172,22 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
     return viewOfArea(area, width: size.maxWidth, height: size.maxHeight);
   }
 
-  /// The rider turns to the map: it stays where they look.
-  void _endSearch() {
-    if (_searching) _fitted = true;
+  /// The rider turns to the map: it stays where they look. Unless they asked
+  /// to be shown where they are and only closed the search ([picked] nothing).
+  void _endSearch({required bool picked}) {
+    if (_searching && (picked || !widget.asked)) _looked = _fitted = true;
     _search.currentState?.close();
   }
 
   void _open(StopGroup stop) {
-    _endSearch();
+    _endSearch(picked: true);
     unawaited(_select(stop));
     widget.onStop(stop);
   }
 
   void _onTap(Point<double> point, LatLng at, String id, String layerId, Annotation? _) {
     if (layerId == _clusterLayer) {
-      _endSearch();
+      _endSearch(picked: true);
       unawaited(_openCluster(point, at));
     } else if (layerId == _selectedLayer || layerId == _selectedName) {
       if (_selected case final stop?) widget.onStop(stop);
@@ -193,16 +198,15 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
 
   /// Next to a marker: the nearest one within a finger's width.
   Future<void> _onMapClick(Point<double> point, LatLng at) async {
-    _endSearch();
     final c = _controller;
-    if (c == null) return;
+    if (c == null) return _endSearch(picked: false);
+    StopGroup? best;
     try {
       final hits = await c.queryRenderedFeaturesInRect(
         Rect.fromCenter(center: Offset(point.x, point.y), width: 48, height: 48),
         const [_placeLayer, _poleLayer],
         null,
       );
-      StopGroup? best;
       var metres = double.infinity;
       for (final h in hits) {
         final stop = _data?.stop('${(h as Map)['id']}');
@@ -211,10 +215,12 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
         final d = distanceMetres(LngLat(at.longitude, at.latitude), LngLat(p[0].toDouble(), p[1].toDouble()));
         if (d < metres) (best, metres) = (stop, d);
       }
-      if (best != null && mounted) _open(best);
     } catch (e) {
       debugPrint('Stop map: nothing found at the tap: $e');
     }
+    // Not before: closing the search may move the map under the finger.
+    if (!mounted) return;
+    best == null ? _endSearch(picked: false) : _open(best);
   }
 
   /// Zooms in to where the circle falls apart.
@@ -289,7 +295,7 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
 
   /// Picked from the list of the field.
   void _goTo(StopGroup stop) {
-    _fitted = true;
+    _looked = _fitted = true;
     unawaited(_select(stop));
     final p = placePoint(stop);
     unawaited(_move(LatLng(p.lat, p.lng), _polesFrom - 0.5));

@@ -330,6 +330,38 @@ void main() {
       expect(map.moves, 0);
     });
 
+    testWidgets('a tap on the map, then the position comes: by itself the map stays, asked for it goes there', (
+      tester,
+    ) async {
+      for (final asked in [false, true]) {
+        for (final tapFirst in [false, true]) {
+          final position = _SlowPosition(allowedBefore: !asked);
+          await open(tester, position: position);
+          final map = await nativeMap(tester);
+          if (asked) {
+            await tester.tap(find.byKey(const ValueKey('nearby-use-position')));
+            await tester.pump();
+          }
+          await tester.enterText(find.byKey(const ValueKey('stop-map-query')), 'nishi');
+          await tester.pumpAndSettle();
+          Future<void> tap() async {
+            tester.widget<MapLibreMap>(find.byType(MapLibreMap)).onMapClick!(
+              const Point(100, 100),
+              const LatLng(36.7, 137.2),
+            );
+            await tester.pumpAndSettle();
+          }
+
+          if (tapFirst) await tap();
+          position.fix.complete(const LngLat(137.2137, 36.7013));
+          await tester.pumpAndSettle();
+          if (!tapFirst) await tap();
+          expect(map.moves, asked ? 1 : 0, reason: 'asked: $asked, tapped first: $tapFirst');
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+
     testWidgets('asked for while a stop is picked, then a search without a pick: the map still goes there', (
       tester,
     ) async {
