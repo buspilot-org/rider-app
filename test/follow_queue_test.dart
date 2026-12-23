@@ -17,16 +17,17 @@ import 'fakes/fake_api.dart';
 import 'fakes/harness.dart';
 
 /// Holds the second half of a catalog load.
-class _SlowDays extends FakeApi {
-  Completer<void>? daysGate;
+class _SlowTrips extends FakeApi {
+  _SlowTrips() : super(joined: true);
+  Completer<void>? tripsGate;
+  bool held = false;
   @override
-  Future<Json> fetchServiceDays({
-    required List<String> operatorIds,
-    required DateTime from,
-    required DateTime to,
-  }) async {
-    await daysGate?.future;
-    return super.fetchServiceDays(operatorIds: operatorIds, from: from, to: to);
+  Future<List<Json>> fetchLiveTrips({required List<String> operatorIds, required List<String> serviceDates}) async {
+    if (tripsGate case final gate?) {
+      held = true;
+      await gate.future;
+    }
+    return super.fetchLiveTrips(operatorIds: operatorIds, serviceDates: serviceDates);
   }
 }
 
@@ -220,18 +221,16 @@ void main() {
   });
 
   test('a change made while a load is almost done stays visible', () async {
-    final api = _SlowDays();
+    final api = _SlowTrips();
     final state = await started(api);
     await state.follows.save(nishicho());
     await idle();
     final follow = state.catalog.followsAt(toyamaRef('stop-nishicho')).single;
-    final gate = api.daysGate = Completer<void>();
-    // Another month: the days are read again.
+    final gate = api.tripsGate = Completer<void>();
     final load = state.refresh();
     await idle();
-    api.offline = true;
+    expect(api.held, isTrue);
     unawaited(state.follows.queue.remove(follow.id!));
-    api.offline = false;
     gate.complete();
     await load;
     expect(state.catalog.followsAt(toyamaRef('stop-nishicho')), isEmpty);
