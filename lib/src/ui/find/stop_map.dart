@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' show Point;
 
-import 'package:flutter/services.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,10 +34,15 @@ class StopMap extends StatefulWidget {
     required this.near,
     required this.onStop,
     required this.onSearching,
+    this.asked = false,
   });
 
   final List<AreaData> areas;
   final LngLat? at;
+
+  /// The rider asked for their position just now: the map goes there, also
+  /// when it shows a stop they picked.
+  final bool asked;
 
   /// The least the map shows across around [at], in metres.
   final double minMetres;
@@ -91,9 +95,13 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
   StopMapData? _data;
   StopGroup? _selected;
   bool _searching = false;
+  final _search = GlobalKey<StopMapSearchState>();
 
   /// Where the map opened, once its size is known.
   MapView? _start;
+
+  /// A view was saved since the map opened.
+  bool _kept = false;
 
   /// The view was fitted to the rider once; a style that loads again
   /// (theme, language) leaves the camera where the rider moved it.
@@ -123,6 +131,8 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
   void didUpdateWidget(StopMap old) {
     super.didUpdateWidget(old);
     String key(List<AreaData> areas) => [for (final a in areas) '${a.id}@${a.version}'].join(',');
+    // The rider looks at a stop they picked: the map stays there.
+    if (old.at != widget.at) _fitted = _selected != null && !widget.asked;
     // So may the rider's position: the same map, so nothing typed is lost.
     if (_drawn && (key(old.areas) != key(widget.areas) || old.at != widget.at)) unawaited(_draw());
   }
@@ -142,7 +152,8 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
     if (camera == null || start == null || widget.at != null) return;
     final view = (centre: LngLat(camera.target.longitude, camera.target.latitude), zoom: camera.zoom);
     // Not moved: another prefecture opens on that one later.
-    if (distanceMetres(view.centre, start.centre) < 50 && (view.zoom - start.zoom).abs() < 0.1) return;
+    if (!_kept && distanceMetres(view.centre, start.centre) < 50 && (view.zoom - start.zoom).abs() < 0.1) return;
+    _kept = true;
     unawaited(_store.setStopMapView(encodeView(view)));
   }
 
@@ -158,14 +169,14 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
   }
 
   void _open(StopGroup stop) {
-    FocusManager.instance.primaryFocus?.unfocus();
+    _search.currentState?.close();
     unawaited(_select(stop));
     widget.onStop(stop);
   }
 
   void _onTap(Point<double> point, LatLng at, String id, String layerId, Annotation? _) {
     if (layerId == _clusterLayer) {
-      FocusManager.instance.primaryFocus?.unfocus();
+      _search.currentState?.close();
       unawaited(_openCluster(point, at));
     } else if (layerId == _selectedLayer || layerId == _selectedName) {
       if (_selected case final stop?) widget.onStop(stop);
@@ -176,7 +187,7 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
 
   /// Next to a marker: the nearest one within a finger's width.
   Future<void> _onMapClick(Point<double> point, LatLng at) async {
-    FocusManager.instance.primaryFocus?.unfocus();
+    _search.currentState?.close();
     final c = _controller;
     if (c == null) return;
     try {
@@ -281,6 +292,12 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
     if (on == _searching) return;
     setState(() => _searching = on);
     widget.onSearching(on);
+    if (on || !_drawn) return;
+    if (_selected == null) {
+      unawaited(_showRider());
+    } else {
+      _fitted = true;
+    }
   }
 
   /// One after the other: timetables may come while the style still loads.
@@ -441,9 +458,9 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
     final c = _controller;
     final at = widget.at;
     if (c == null || at == null || !mounted || _fitted) return;
+    // Under the list of the search: when that ends.
+    if (_searching) return;
     _fitted = true;
-    // Looking at something else already: the map stays there.
-    if (_searching || _selected != null) return;
     final view = nearbyView(at, widget.near, minMetres: widget.minMetres);
     try {
       await c.moveCamera(
@@ -508,7 +525,7 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
                   Flexible(
                     child: Offstage(
                       offstage: low && card,
-                      child: StopMapSearch(onPick: _goTo, onSearching: _setSearching),
+                      child: StopMapSearch(key: _search, onPick: _goTo, onSearching: _setSearching),
                     ),
                   ),
                   if (card)
@@ -574,17 +591,22 @@ class StopMapSearch extends StatefulWidget {
   final void Function(bool) onSearching;
 
   @override
-  State<StopMapSearch> createState() => _StopMapSearchState();
+  State<StopMapSearch> createState() => StopMapSearchState();
 }
 
-class _StopMapSearchState extends State<StopMapSearch> {
+class StopMapSearchState extends State<StopMapSearch> {
   final _text = TextEditingController();
   final _focus = FocusNode();
+
+  /// The keyboard's search key was pressed: what was found stays open. On
+  /// the iPhone the field loses the focus with the keyboard.
+  bool _done = false;
+  bool get _searching => _focus.hasFocus || _done;
 
   @override
   void initState() {
     super.initState();
-    _focus.addListener(_changed);
+    _focus.addListener(_onFocus);
   }
 
   @override
@@ -594,16 +616,40 @@ class _StopMapSearchState extends State<StopMapSearch> {
     super.dispose();
   }
 
+  void _onFocus() {
+    if (_focus.hasFocus) _done = false;
+    _changed();
+  }
+
   void _changed() {
     if (!mounted) return;
     setState(() {});
-    widget.onSearching(_focus.hasFocus);
+    widget.onSearching(_searching);
+  }
+
+  /// The rider turned to the map.
+  void close() {
+    _done = false;
+    _focus.unfocus();
+    _changed();
+  }
+
+  void _submit() {
+    _done = _text.text.trim().isNotEmpty;
+    _focus.unfocus();
+    _changed();
+  }
+
+  void _clear() {
+    _text.clear();
+    _done = false;
+    _changed();
   }
 
   void _pick(StopGroup stop) {
     _text.clear();
-    _focus.unfocus();
     widget.onPick(stop);
+    close();
   }
 
   @override
@@ -612,7 +658,7 @@ class _StopMapSearchState extends State<StopMapSearch> {
     final lang = context.lang;
     final theme = Theme.of(context);
     final query = _text.text.trim();
-    final open = _focus.hasFocus && query.isNotEmpty;
+    final open = _searching && query.isNotEmpty;
     final found = open ? AppScope.of(context).areas.index.search(query, limit: 20) : const <StopGroup>[];
     return Material(
       elevation: 3,
@@ -638,14 +684,11 @@ class _StopMapSearchState extends State<StopMapSearch> {
                   : IconButton(
                       tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
                       icon: const Icon(Icons.clear),
-                      onPressed: () => setState(_text.clear),
+                      onPressed: _clear,
                     ),
             ),
             onChanged: (_) => setState(() {}),
-            // The keyboard's search key: what was found stays.
-            onEditingComplete: () => query.isEmpty
-                ? _focus.unfocus()
-                : unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.hide')),
+            onEditingComplete: _submit,
           ),
           if (open && found.isEmpty)
             Flexible(

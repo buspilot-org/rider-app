@@ -37,6 +37,9 @@ class _NearbyScreenState extends State<NearbyScreen> {
   _Missing? _missing;
   bool _asking = false;
 
+  /// [_at] came because the rider tapped for it.
+  bool _asked = false;
+
   /// The rider types in the map's search field.
   bool _searching = false;
 
@@ -59,7 +62,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
     }
   }
 
-  Future<void> _usePosition() async {
+  Future<void> _usePosition({bool asked = false}) async {
     final position = AppScope.read(context).position;
     setState(() {
       _asking = true;
@@ -79,6 +82,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
     setState(() {
       _asking = false;
       _at = at;
+      _asked = asked;
       _accuracy = at == null ? null : position.lastAccuracy;
       _missing = at != null ? null : (allowed ? _Missing.notFound : _Missing.notAllowed);
     });
@@ -95,6 +99,8 @@ class _NearbyScreenState extends State<NearbyScreen> {
     final at = _at;
     final near = at == null ? const <NearbyStop>[] : nearestStops(areas, at);
     final hasMap = state.maps.url.isNotEmpty && areas.isNotEmpty;
+    // The field went with the map.
+    if (!hasMap) _searching = false;
     return Scaffold(
       appBar: AppBar(title: Text(l.nearbyTitle)),
       body: Column(
@@ -107,6 +113,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 key: const ValueKey('nearby-map'),
                 areas: areas,
                 at: at,
+                asked: _asked,
                 // An approximate position: the area it may be in.
                 minMetres: math.max(400, math.min(2 * (_accuracy ?? 0), 6000)),
                 near: near,
@@ -115,7 +122,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
               ),
             ),
           // Out of the way while the rider types.
-          if (!_searching || !hasMap) Expanded(flex: 2, child: _list(context, near, hasMap: hasMap)),
+          if (!_searching) Expanded(flex: 2, child: _list(context, near, hasMap: hasMap)),
         ],
       ),
     );
@@ -139,7 +146,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: FilledButton.tonalIcon(
               key: const ValueKey('nearby-use-position'),
-              onPressed: _asking ? null : _usePosition,
+              onPressed: _asking ? null : () => _usePosition(asked: true),
               icon: const Icon(Icons.my_location),
               label: Text(l.nearbyUsePosition),
             ),

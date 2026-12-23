@@ -6,6 +6,7 @@ import 'package:buspilot_rider/src/area/area_data.dart';
 import 'package:buspilot_rider/src/area/area_nearby.dart';
 import 'package:buspilot_rider/src/area/stop_map_data.dart';
 import 'package:buspilot_rider/src/data/ewkb.dart' show LngLat;
+import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:buspilot_rider/src/ui/find/stop_departures_screen.dart';
 import 'package:buspilot_rider/src/ui/find/stop_map.dart';
 import 'package:flutter/services.dart';
@@ -19,17 +20,33 @@ import 'fakes/harness.dart';
 
 /// A position that takes its time.
 class _SlowPosition implements PositionSource {
+  _SlowPosition({this.allowedBefore = true});
+  final bool allowedBefore;
   final fix = Completer<LngLat?>();
   @override
   bool get available => true;
   @override
-  Future<bool> allowed() async => true;
+  Future<bool> allowed() async => allowedBefore;
   @override
   Future<LngLat?> current() => fix.future;
   @override
   double? get lastAccuracy => 10;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeMap implements MapLibreMapController {
+  int moves = 0;
+  @override
+  CameraPosition? cameraPosition;
+  @override
+  final onFeatureTapped = [];
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #moveCamera) moves++;
+    if (const [#moveCamera, #animateCamera].contains(invocation.memberName)) return Future<bool?>.value(true);
+    return Future<void>.value();
+  }
 }
 
 void main() {
@@ -218,8 +235,107 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('stop-map-query')), 'nishi');
       await tester.pumpAndSettle();
       await tester.testTextInput.receiveAction(TextInputAction.search);
+      // The iPhone closes the connection with the keyboard.
+      tester.testTextInput.closeConnection();
       await tester.pumpAndSettle();
       expect(find.widgetWithText(ListTile, 'Nishicho'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ListTile, 'Nishicho'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('stop-map-selected')), findsOneWidget);
+      expect(find.text('Tap a stop on the map to see its next buses.'), findsOneWidget);
+    });
+
+    testWidgets('the search key with nothing typed, and clearing the text, give the list back', (tester) async {
+      await open(tester);
+      final field = find.byKey(const ValueKey('stop-map-query'));
+      final hint = find.text('Tap a stop on the map to see its next buses.');
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(hint, findsOneWidget);
+      await tester.enterText(field, 'nishi');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(hint, findsNothing);
+      await tester.tap(find.byIcon(Icons.clear));
+      await tester.pumpAndSettle();
+      expect(hint, findsOneWidget);
+    });
+
+    /// The map as the phone would show it, its style there.
+    Future<_FakeMap> nativeMap(WidgetTester tester) async {
+      final map = _FakeMap(), widget = tester.widget<MapLibreMap>(find.byType(MapLibreMap));
+      widget.onMapCreated!(map);
+      widget.onStyleLoadedCallback!();
+      await tester.pumpAndSettle();
+      return map;
+    }
+
+    testWidgets('"Use my location" moves the map there, also with a stop picked', (tester) async {
+      final position = _SlowPosition(allowedBefore: false);
+      await open(tester, position: position);
+      final map = await nativeMap(tester);
+      await tester.enterText(find.byKey(const ValueKey('stop-map-query')), 'nishi');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Nishicho'));
+      await tester.pumpAndSettle();
+      expect(map.moves, 0);
+      await tester.tap(find.byKey(const ValueKey('nearby-use-position')));
+      position.fix.complete(const LngLat(137.2137, 36.7013));
+      await tester.pumpAndSettle();
+      expect(map.moves, 1);
+    });
+
+    testWidgets('a position that comes by itself waits for the search and leaves a picked stop in view', (
+      tester,
+    ) async {
+      for (final pick in [true, false]) {
+        final position = _SlowPosition();
+        await open(tester, position: position);
+        final map = await nativeMap(tester);
+        await tester.enterText(find.byKey(const ValueKey('stop-map-query')), 'nishi');
+        await tester.pumpAndSettle();
+        position.fix.complete(const LngLat(137.2137, 36.7013));
+        await tester.pumpAndSettle();
+        expect(map.moves, 0);
+        if (pick) {
+          await tester.tap(find.widgetWithText(ListTile, 'Nishicho'));
+        } else {
+          await tester.tap(find.byIcon(Icons.clear));
+          await tester.pumpAndSettle();
+          await tester.testTextInput.receiveAction(TextInputAction.search);
+        }
+        await tester.pumpAndSettle();
+        expect(map.moves, pick ? 0 : 1);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('the view is kept when the app goes to the background and on leaving, not with a position', (
+      tester,
+    ) async {
+      for (final located in [false, true]) {
+        final position = _SlowPosition()..fix.complete(const LngLat(137.2137, 36.7013));
+        await open(tester, position: located ? position : const NoPositionSource());
+        final store = AppScope.read(tester.element(find.byType(StopMap))).store;
+        final map = await nativeMap(tester);
+        void look(double lat) => map.cameraPosition = CameraPosition(target: LatLng(lat, 137.25), zoom: 15);
+        look(36.72);
+        for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+          tester.binding.handleAppLifecycleStateChanged(s);
+        }
+        expect(decodeView(store.stopMapView)?.centre.lat, located ? null : 36.72);
+        for (final s in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+          tester.binding.handleAppLifecycleStateChanged(s);
+        }
+        await tester.pumpAndSettle();
+        look(36.71);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(decodeView(store.stopMapView)?.centre.lat, located ? null : 36.71);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     for (final (size, scale) in [
