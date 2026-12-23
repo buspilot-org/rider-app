@@ -276,6 +276,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertSaved => 'Alerts saved';
 
   @override
+  String get followWaitingNew =>
+      'No alerts yet. They start once you open the app where there is signal.';
+
+  @override
+  String get followWaitingChange =>
+      'Not changed yet. It takes effect once you open the app where there is signal.';
+
+  @override
+  String get followStoppedWaiting =>
+      'Stopped following. An alert may still arrive until you open the app where there is signal.';
+
+  @override
+  String get followRefused =>
+      'A change to a followed stop could not be saved. Please try again.';
+
+  @override
   String get alertSettings => 'Alert settings';
 
   @override

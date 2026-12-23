@@ -292,6 +292,11 @@ void main() {
     }
     final state = AppScope.read(tester.element(find.byType(NewsScreen)));
     expect(state.store.newsReadAt, isNull);
+    // A follow that waited was sent meanwhile: everything is read again.
+    unawaited(state.reload());
+    state.followsChanged();
+    await tester.pump();
+    expect(state.store.newsReadAt, isNull, reason: 'the refresh is not through');
     gate.complete();
     await tester.pumpAndSettle();
     expect(state.store.newsReadAt, isNotNull);

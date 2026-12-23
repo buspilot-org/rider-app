@@ -53,7 +53,8 @@ class _NewsScreenState extends State<NewsScreen> {
     if (!state.catalog.posts.any((p) => p.id == id)) {
       // Refreshed, and it is not there: withdrawn meanwhile. The others
       // were shown.
-      if (state.catalogAt != before) {
+      // Null: another load was asked for and is not through yet.
+      if (state.catalogAt != null && state.catalogAt != before) {
         _highlightShown = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) AppScope.read(context).news.markRead();

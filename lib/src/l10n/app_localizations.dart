@@ -512,6 +512,30 @@ abstract class AppLocalizations {
   /// **'Alerts saved'**
   String get alertSaved;
 
+  /// No description provided for @followWaitingNew.
+  ///
+  /// In en, this message translates to:
+  /// **'No alerts yet. They start once you open the app where there is signal.'**
+  String get followWaitingNew;
+
+  /// No description provided for @followWaitingChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Not changed yet. It takes effect once you open the app where there is signal.'**
+  String get followWaitingChange;
+
+  /// No description provided for @followStoppedWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped following. An alert may still arrive until you open the app where there is signal.'**
+  String get followStoppedWaiting;
+
+  /// No description provided for @followRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'A change to a followed stop could not be saved. Please try again.'**
+  String get followRefused;
+
   /// No description provided for @alertSettings.
   ///
   /// In en, this message translates to:

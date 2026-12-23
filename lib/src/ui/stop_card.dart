@@ -199,6 +199,18 @@ class StopCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(text, key: const ValueKey('follow-summary'), style: muted),
               ],
+              // Made without signal: say so, no alert comes yet (rider-app#174).
+              if (state.follows.queue.stateOf(subscription.id) case (waiting: true, :final isNew)) ...[
+                const SizedBox(height: 6),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    isNew ? l.followWaitingNew : l.followWaitingChange,
+                    key: const ValueKey('follow-waiting'),
+                    style: theme.textTheme.bodySmall?.copyWith(color: context.brand.unknownText),
+                  ),
+                ),
+              ],
               const SizedBox(height: 4),
               Row(
                 children: [

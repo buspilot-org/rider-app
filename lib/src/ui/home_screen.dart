@@ -195,6 +195,22 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
             const UpdatedLine(),
             // Once timetables are on the phone: never a card that cannot be used.
             if (state.areas.areas.isNotEmpty) const FindCard(),
+            // Also without any route: it may have been the only follow.
+            if (state.follows.refused)
+              Card(
+                key: const ValueKey('follow-refused'),
+                child: ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: Semantics(
+                    liveRegion: true,
+                    child: Text(switch (state.follows.refusedLimit) {
+                      final limit? => limitMessage(l, limit),
+                      null => l.followRefused,
+                    }),
+                  ),
+                  trailing: TextButton(onPressed: state.follows.refusedSeen, child: Text(l.noticeClose)),
+                ),
+              ),
             if (!hasRoutes) const _EmptyState(),
             if (hasRoutes) ...[
               _Header(l.myStops),

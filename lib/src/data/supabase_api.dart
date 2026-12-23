@@ -529,32 +529,48 @@ class SupabaseApi implements BuspilotApi {
   });
 
   @override
-  Future<String> saveSubscription(Subscription subscription) => _run(() async {
-    final id = subscription.id;
-    if (id != null) {
-      // Only the settings change; what a follow targets is fixed (server#73).
-      await client.from('subscription').update(subscription.settingsJson()).eq('id', id);
-      return id;
-    }
+  Future<void> saveSubscription(Subscription subscription) => _run(() async {
+    // Only the settings change; what a follow targets is fixed (server#73).
+    await client.from('subscription').update(subscription.settingsJson()).eq('id', subscription.id!);
+  });
+
+  @override
+  bool isPassing(Object e) => !isRefusal(e);
+
+  /// The database said no to what was asked. Anything else (a connection cut
+  /// while it is set up, a login page of a Wi-Fi, an old token, a restart)
+  /// says nothing about the change itself.
+  static bool isRefusal(Object e) =>
+      e is LimitException || e is PostgrestException && _refused.hasMatch(e.code ?? '');
+
+  /// Postgres: bad data, a broken rule, no right, an error raised by one of
+  /// our functions. Not a missing row this one points to (`23503`): the
+  /// phone itself may not be known yet.
+  static final _refused = RegExp(r'^(22...|23(?!503)...|42...|P0...)$');
+
+  @override
+  Future<void> createSubscription(Subscription subscription, {String? replaces}) => _run(() async {
+    final id = subscription.id!;
     if (subscription.isLive) {
-      // The server fills in the scope and the stop.
-      final row = await client
+      // The server fills in the scope and the stop. Sent again with the
+      // same id: nothing happens.
+      await client
           .from('subscription')
-          .insert({
+          .upsert({
+            'id': id,
             'operator_id': subscription.operatorId,
             'device_id': _uid,
             'trip_instance_id': subscription.tripInstanceId,
             'stop_sequence': subscription.stopSequence,
             ...subscription.settingsJson(),
-          })
-          .select('id')
-          .single();
-      return row['id'] as String;
+          }, onConflict: 'id', ignoreDuplicates: true);
+      if (replaces != null) await client.from('subscription').delete().eq('id', replaces);
+      return;
     }
     // The follow and its routes in one call (server#73); an imported stop
     // by its ref (server#174).
     final byRef = isImportedId(subscription.stopId!);
-    final row = await client.rpc<Map<String, dynamic>>(
+    await client.rpc<Map<String, dynamic>>(
       byRef ? 'follow_stop_ref' : 'follow_stop',
       params: {
         byRef ? 'p_stop_ref' : 'p_stop_id': subscription.stopId,
@@ -567,19 +583,19 @@ class SupabaseApi implements BuspilotApi {
         'p_trigger': subscription.trigger.name,
         'p_trigger_value': subscription.triggerValue,
         'p_notify_passed': subscription.notifyPassed,
+        'p_id': id,
+        'p_replaces': replaces,
         // Only for a team follow: an older server has no such parameter.
         if (subscription.isTeam) 'p_audience_id': subscription.audienceId,
       },
     );
-    final newId = row['id'] as String;
     // follow_stop takes no pause: set it afterwards.
     if (subscription.mutedUntil != null) {
       await client
           .from('subscription')
           .update({'muted_until': subscription.mutedUntil!.toUtc().toIso8601String()})
-          .eq('id', newId);
+          .eq('id', id);
     }
-    return newId;
   });
 
   @override

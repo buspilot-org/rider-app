@@ -31,6 +31,8 @@ class LocalStore {
   static const _deviceTouchedLanguage = 'device_touched_language';
   static const _pushTokenSent = 'push_token_sent';
   static const _pushOptedIn = 'push_opted_in';
+  static const _followQueue = 'follow_queue';
+  static const _followRefusal = 'follow_refusal';
   static const _hiddenCategories = 'hidden_post_categories';
   static const _routeMapHidden = 'route_map_hidden';
   static const _installReferrerRead = 'install_referrer_read';
@@ -52,6 +54,8 @@ class LocalStore {
     _deviceTouchedLanguage,
     _pushTokenSent,
     _pushOptedIn,
+    _followQueue,
+    _followRefusal,
     _hiddenCategories,
     _routeMapHidden,
     _installReferrerRead,
@@ -123,6 +127,16 @@ class LocalStore {
   /// keeps it for 90 days, and it must not reopen that stop every time).
   bool get installReferrerRead => _prefs.getBool(_installReferrerRead) ?? false;
   Future<void> setInstallReferrerRead() => _prefs.setBool(_installReferrerRead, true);
+
+  /// Changes to follows that wait for signal (JSON), or null.
+  String? get followQueue => _prefs.getString(_followQueue);
+  Future<void> setFollowQueue(String? value) =>
+      value == null ? _prefs.remove(_followQueue) : _prefs.setString(_followQueue, value);
+
+  /// Why a change to a follow was refused, until the rider has read it.
+  String? get followRefusal => _prefs.getString(_followRefusal);
+  Future<void> setFollowRefusal(String? value) =>
+      value == null ? _prefs.remove(_followRefusal) : _prefs.setString(_followRefusal, value);
 
   /// The note on what 時刻表 means was shown by itself once (rider-app#79,
   /// D5); afterwards only a tap on the badge opens it.

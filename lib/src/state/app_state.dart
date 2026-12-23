@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../area/area_catalog.dart';
 import '../area/area_nearby.dart';
 import '../area/area_service.dart';
 import '../config.dart';
@@ -190,7 +191,7 @@ class AppState extends ChangeNotifier {
     request: (level) => unawaited(_load(level)),
   );
 
-  late final _loader = DataLoader(api: api, live: live, areas: areas, streams: _streams, clock: clock);
+  late final _loader = DataLoader(api: api, live: live, areas: areas, streams: _streams, clock: clock, follows: follows.queue);
 
   /// See [LiveStreams.watch].
   LiveWatch watch(LiveTarget target) => _streams.watch(target);
@@ -291,7 +292,7 @@ class AppState extends ChangeNotifier {
     unawaited(version.check());
     final cached = store.readCache();
     if (cached != null) {
-      catalog = Catalog(CatalogUpdates.withoutRetired(cached.catalog));
+      catalog = Catalog(_withFollows(CatalogUpdates.withoutRetired(cached.catalog)));
       instances = cached.instances.map(TripInstance.new).toList();
       fetchedAt = cached.fetchedAt;
       // Recent and with its versions: brought up to date by the topic
@@ -420,7 +421,9 @@ class AppState extends ChangeNotifier {
     unawaited(areas.sync());
     await _touchDevice();
     final at = updatedAt, now = clock();
-    if (at != null && !now.isBefore(at) && now.difference(at) < resumeQuiet && catalogAt != null) return;
+    if (at != null && !now.isBefore(at) && now.difference(at) < resumeQuiet && catalogAt != null) {
+      return follows.send();
+    }
     await poll();
   }
 
@@ -430,6 +433,37 @@ class AppState extends ChangeNotifier {
     _streams.pause();
     saveCache();
   }
+
+  /// The catalog [json] with the changes to follows that are still on their
+  /// way, and the timetables of the imported stops they name.
+  Json _withFollows(Json json) => follows.queue.isEmpty
+      ? json
+      : visibleCatalog(withAreaTimetables(follows.queue.overlay(json), areas.refIndex));
+
+  /// A follow changed on the phone: shown now, and on the phone's copy.
+  void followsChanged() {
+    if (_erased) return;
+    catalog = Catalog(_withFollows(catalog.json));
+    if (isReady) _streams.update(catalog, instances);
+    if (fetchedAt case final at?) unawaited(_keep(at).then((_) => store.flushCache()));
+    notifyListeners();
+  }
+
+  int _reloads = 0;
+
+  /// The whole catalog again, also when this try fails: the next poll reads
+  /// it then.
+  Future<void> reload() {
+    _reloads++;
+    catalogAt = null;
+    // Nor may the next start take the phone's copy for current.
+    catalog = Catalog({...catalog.json}..remove('catalog_at'));
+    return refresh();
+  }
+
+  /// Whether the rider's changes can be sent now: signed in, and nothing is
+  /// being deleted.
+  bool get canSend => isReady && !_erased && !version.tooOld && !connecting;
 
   /// The newest state to the cache file, if it is not there yet (the app
   /// may be closed next).
@@ -500,7 +534,16 @@ class AppState extends ChangeNotifier {
   /// and the whole catalog when it is older than [catalogSafetyNet] while
   /// the topic stream works, else [catalogMaxAge] (or not loaded since the
   /// start). Nothing while another refresh runs.
+  ///
+  /// Then what waits is sent, also when nothing was read (every route is
+  /// streamed). Not before: a refusal is told only for a bus still to come.
   Future<void> poll() {
+    final read = _poll();
+    unawaited(read.whenComplete(follows.send));
+    return read;
+  }
+
+  Future<void> _poll() {
     if (_queue.inflight case final running?) return running;
     final at = catalogAt, now = clock();
     final maxAge = _streams.catalogSignals ? catalogSafetyNet : catalogMaxAge;
@@ -546,24 +589,29 @@ class AppState extends ChangeNotifier {
           what = RefreshLevel.catalog;
         } else {
           if (r.json case final json?) {
-            catalog = Catalog(json);
-            catalogJson = json;
+            catalogJson = _withFollows(json);
+            catalog = Catalog(catalogJson);
           }
           deltaRead = r.read;
           deltaTrips = r.trips;
         }
       }
       if (what == RefreshLevel.catalog) {
+        final reloads = _reloads;
         // The versions first: a change during the load comes again.
         final before = await _updates.beforeFullLoad(catalog);
         if (generation != _generation) return;
         final loaded = await _loader.load(catalog.json, current);
         if (generation != _generation) return;
         final after = _updates.afterFullLoad({...loaded.json, 'areas_key': loaded.areasKey}, before);
-        catalogJson = after.json;
+        // Again: a follow may have changed since the catalog was read.
+        catalogJson = _withFollows(after.json);
         if (after.again) _queue.again(RefreshLevel.catalog);
+        // [reload] was asked for in the meantime: this one is not current.
+        final upToDate = reloads == _reloads;
+        if (!upToDate) catalogJson = {...catalogJson}..remove('catalog_at');
         catalog = Catalog(catalogJson);
-        catalogAt = clock();
+        catalogAt = upToDate ? clock() : null;
         _areasBuilt = loaded.areasKey;
         rows = loaded.instances;
         // A route the engine no longer shows (gone) is read just now.
@@ -617,7 +665,9 @@ class AppState extends ChangeNotifier {
     if (!isReady || version.tooOld) return;
     final generation = _generation;
     if (recovered) await _touchDevice();
-    if (generation == _generation && isReady) _device.serverAnswered(recovered: recovered);
+    if (generation != _generation || !isReady) return;
+    unawaited(follows.send());
+    _device.serverAnswered(recovered: recovered);
   }
 
   /// Keeps the map around each followed stop on the phone, in the light
@@ -716,6 +766,7 @@ class AppState extends ChangeNotifier {
     await api.deleteMyData();
     _erased = true;
     _generation++;
+    follows.clear();
     stopMaps.stop();
     connecting = false;
     _streams.clear();
