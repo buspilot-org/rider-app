@@ -172,15 +172,15 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   Future<void> _openAlert(PushAlert alert) async {
     // A follow ended or lost routes: the note is on home.
     if (alert.kind == AlertKind.followNotice) {
-      await state.refresh();
+      // Behind it: on a weak link the app must not seem stuck (rider-app#174).
+      unawaited(state.refresh());
       _navigator.currentState?.popUntil((r) => r.isFirst);
       return;
     }
-    // A news post: the news, scrolled to the post. Fresh data first, the
-    // post may be newer than the catalog.
+    // A news post: the news at once, scrolled to the post; when the post is
+    // newer than the catalog, as soon as the refresh behind it brings it.
     if (alert.kind == AlertKind.news) {
-      await state.refresh();
-      if (!state.isReady) return;
+      unawaited(state.refresh());
       final nav = _navigator.currentState;
       nav?.popUntil((r) => r.isFirst);
       unawaited(nav?.push(MaterialPageRoute(builder: (_) => NewsScreen(highlightPostId: alert.postId))));

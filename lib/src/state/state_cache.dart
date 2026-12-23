@@ -74,7 +74,8 @@ class MemoryCacheFile implements CacheFile {
 /// Before, every refresh wrote the whole state (about 400 KB of JSON) to
 /// SharedPreferences, every 30 s. Now a new state is only held in memory
 /// (the same objects the app shows, not a copy) and written to the file
-/// when [writeInterval] has passed since the last write, or when the app
+/// when [writeInterval] ([liveWriteInterval] while a bus is on its way) has
+/// passed since the last write, or when the app
 /// goes to the background ([flush]); and then only when its content
 /// changed, or the time it was fetched is more than [fetchedAtInterval]
 /// older than the time in the file.
@@ -85,6 +86,10 @@ class StateCache {
 
   static const writeInterval = Duration(minutes: 5);
   static const fetchedAtInterval = Duration(hours: 1);
+
+  /// While a bus is on its way: an app that is killed, or a phone that
+  /// restarts, loses at most this much (rider-app#174).
+  static const liveWriteInterval = Duration(minutes: 1);
 
   CachedState? _state;
 
@@ -139,12 +144,21 @@ class StateCache {
 
   /// Takes the new state; writes it now if [writeInterval] has passed
   /// since the last write ([now], the app's clock), else with a later
-  /// call or [flush].
-  Future<void> put(Json catalog, List<Json> instances, DateTime fetchedAt, DateTime now, {bool force = false}) {
+  /// call or [flush]. [live]: a bus is on its way, so [liveWriteInterval].
+  Future<void> put(
+    Json catalog,
+    List<Json> instances,
+    DateTime fetchedAt,
+    DateTime now, {
+    bool force = false,
+    bool live = false,
+  }) {
     _state = (catalog: catalog, instances: instances, fetchedAt: fetchedAt);
     _dirty = true;
     final last = _checkedAt;
-    if (!force && last != null && !now.isBefore(last) && now.difference(last) < writeInterval) return Future.value();
+    if (!force && last != null && !now.isBefore(last) && now.difference(last) < (live ? liveWriteInterval : writeInterval)) {
+      return Future.value();
+    }
     _checkedAt = now;
     return flush();
   }

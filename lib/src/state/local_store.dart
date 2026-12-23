@@ -205,8 +205,15 @@ class LocalStore {
   /// (default [at]).
   /// [force]: written now (the first `me` hashes, which let the next start
   /// catch up without reading the whole catalog).
-  Future<void> writeCache(Json catalog, List<Json> instances, DateTime at, {DateTime? now, bool force = false}) =>
-      _cache.put(catalog, instances, at, now ?? at, force: force);
+  /// [live]: a bus is on its way; written more often.
+  Future<void> writeCache(
+    Json catalog,
+    List<Json> instances,
+    DateTime at, {
+    DateTime? now,
+    bool force = false,
+    bool live = false,
+  }) => _cache.put(catalog, instances, at, now ?? at, force: force, live: live);
 
   /// Writes a state not written yet (the app goes to the background).
   Future<void> flushCache() => _cache.flush();
