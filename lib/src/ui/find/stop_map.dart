@@ -175,7 +175,7 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
   /// The rider turns to the map: it stays where they look. Unless they asked
   /// to be shown where they are and only closed the search ([picked] nothing).
   void _endSearch({required bool picked}) {
-    if (_searching && (picked || !widget.asked)) _looked = _fitted = true;
+    if (picked || _searching && !widget.asked) _looked = _fitted = true;
     _search.currentState?.close();
   }
 

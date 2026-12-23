@@ -362,6 +362,18 @@ void main() {
       }
     });
 
+    testWidgets('a tap on a count circle, then the position comes by itself: the map stays', (tester) async {
+      final position = _SlowPosition();
+      await open(tester, position: position);
+      final map = await nativeMap(tester);
+      final onTap = map.onFeatureTapped.single as Function;
+      onTap(const Point<double>(100, 100), const LatLng(36.7, 137.2), '1', 'bp-stops-cluster', null);
+      await tester.pumpAndSettle();
+      position.fix.complete(const LngLat(137.2137, 36.7013));
+      await tester.pumpAndSettle();
+      expect(map.moves, 0);
+    });
+
     testWidgets('asked for while a stop is picked, then a search without a pick: the map still goes there', (
       tester,
     ) async {
