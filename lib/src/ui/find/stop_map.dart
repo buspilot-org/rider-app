@@ -168,15 +168,21 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
     return viewOfArea(area, width: size.maxWidth, height: size.maxHeight);
   }
 
-  void _open(StopGroup stop) {
+  /// The rider turns to the map: it stays where they look.
+  void _endSearch() {
+    if (_searching) _fitted = true;
     _search.currentState?.close();
+  }
+
+  void _open(StopGroup stop) {
+    _endSearch();
     unawaited(_select(stop));
     widget.onStop(stop);
   }
 
   void _onTap(Point<double> point, LatLng at, String id, String layerId, Annotation? _) {
     if (layerId == _clusterLayer) {
-      _search.currentState?.close();
+      _endSearch();
       unawaited(_openCluster(point, at));
     } else if (layerId == _selectedLayer || layerId == _selectedName) {
       if (_selected case final stop?) widget.onStop(stop);
@@ -187,7 +193,7 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
 
   /// Next to a marker: the nearest one within a finger's width.
   Future<void> _onMapClick(Point<double> point, LatLng at) async {
-    _search.currentState?.close();
+    _endSearch();
     final c = _controller;
     if (c == null) return;
     try {
@@ -283,6 +289,7 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
 
   /// Picked from the list of the field.
   void _goTo(StopGroup stop) {
+    _fitted = true;
     unawaited(_select(stop));
     final p = placePoint(stop);
     unawaited(_move(LatLng(p.lat, p.lng), _polesFrom - 0.5));
@@ -293,11 +300,7 @@ class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
     setState(() => _searching = on);
     widget.onSearching(on);
     if (on || !_drawn) return;
-    if (_selected == null) {
-      unawaited(_showRider());
-    } else {
-      _fitted = true;
-    }
+    unawaited(_showRider());
   }
 
   /// One after the other: timetables may come while the style still loads.

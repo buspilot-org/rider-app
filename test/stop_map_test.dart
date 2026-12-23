@@ -1,6 +1,7 @@
 // The stop map (rider-app#74): what it draws, where it opens, and its search
 // field. The map itself is a platform view, not rendered in tests.
 import 'dart:async';
+import 'dart:math' show Point;
 
 import 'package:buspilot_rider/src/area/area_data.dart';
 import 'package:buspilot_rider/src/area/area_nearby.dart';
@@ -310,6 +311,46 @@ void main() {
         expect(map.moves, pick ? 0 : 1);
         await tester.pumpWidget(const SizedBox());
       }
+    });
+
+    testWidgets('a tap on the map while the search is open: the map stays there', (tester) async {
+      final position = _SlowPosition();
+      await open(tester, position: position);
+      final map = await nativeMap(tester);
+      await tester.enterText(find.byKey(const ValueKey('stop-map-query')), 'nishi');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      position.fix.complete(const LngLat(137.2137, 36.7013));
+      await tester.pumpAndSettle();
+      tester.widget<MapLibreMap>(find.byType(MapLibreMap)).onMapClick!(
+        const Point(100, 100),
+        const LatLng(36.7, 137.2),
+      );
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, 'Nishicho'), findsNothing);
+      expect(map.moves, 0);
+    });
+
+    testWidgets('asked for while a stop is picked, then a search without a pick: the map still goes there', (
+      tester,
+    ) async {
+      final position = _SlowPosition(allowedBefore: false);
+      await open(tester, position: position);
+      final map = await nativeMap(tester);
+      final field = find.byKey(const ValueKey('stop-map-query'));
+      await tester.enterText(field, 'nishi');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Nishicho'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('nearby-use-position')));
+      await tester.pump();
+      await tester.enterText(field, 'ni');
+      position.fix.complete(const LngLat(137.2137, 36.7013));
+      await tester.pumpAndSettle();
+      expect(map.moves, 0);
+      await tester.enterText(field, '');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(map.moves, 1);
     });
 
     testWidgets('the view is kept when the app goes to the background and on leaving, not with a position', (
