@@ -199,12 +199,28 @@ class StopCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(text, key: const ValueKey('follow-summary'), style: muted),
               ],
+              // Made without signal: say so, no alert comes yet (rider-app#174).
+              if (state.follows.queue.stateOf(subscription.id) case (waiting: true, :final isNew)) ...[
+                const SizedBox(height: 6),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    isNew ? l.followWaitingNew : l.followWaitingChange,
+                    key: const ValueKey('follow-waiting'),
+                    style: theme.textTheme.bodySmall?.copyWith(color: context.brand.unknownText),
+                  ),
+                ),
+              ],
               const SizedBox(height: 4),
               Row(
                 children: [
                   Expanded(
                     child: Text(
                       [
+                        // Times from an earlier update: how old they are, next
+                        // to them (rider-app#174).
+                        if (!state.liveFresh && status != null && liveStatuses.contains(status))
+                          if (state.updatedAt case final at?) l.asOf(formatLocalTime(at)),
                         if (visit != null && status == null && !timetableOnly && visit.kind != VisitKind.scheduled)
                           phaseText(context, visit.tripPhase),
                         if (visit case Visit(:final trip?, :final instance))

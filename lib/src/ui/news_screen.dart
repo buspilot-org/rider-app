@@ -30,9 +30,45 @@ class _NewsScreenState extends State<NewsScreen> {
     super.initState();
     // Opening the screen marks everything read.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Not before the tapped post is there: it would count as read without
+      // having been shown ([didChangeDependencies] marks then).
+      if (mounted && widget.highlightPostId == null) AppScope.read(context).news.markRead();
+    });
+  }
+
+  /// The highlighted post was there once: scrolled to only then.
+  bool _highlightShown = false;
+
+  /// The catalog as it was when the screen opened.
+  late final DateTime? _openedWith = AppScope.read(context).catalogAt;
+
+  /// The tapped post may come only with the refresh behind this screen.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final id = widget.highlightPostId;
+    if (id == null || _highlightShown) return;
+    final state = AppScope.of(context);
+    final before = _openedWith;
+    if (!state.catalog.posts.any((p) => p.id == id)) {
+      // Refreshed, and it is not there: withdrawn meanwhile. The others
+      // were shown.
+      // Null: another load was asked for and is not through yet.
+      if (state.catalogAt != null && state.catalogAt != before) {
+        _highlightShown = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) AppScope.read(context).news.markRead();
+        });
+      }
+      return;
+    }
+    _highlightShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       AppScope.read(context).news.markRead();
-      if (widget.highlightPostId != null) unawaited(_scrollToHighlight());
+      // Came late, and the rider is reading something else: no jump.
+      if (_scroll.hasClients && _scroll.offset > 0) return;
+      unawaited(_scrollToHighlight());
     });
   }
 

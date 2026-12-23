@@ -58,6 +58,11 @@ class CatalogUpdates {
   /// After this many failed delta reads in a row the catalog is read whole.
   static const maxFailures = 3;
 
+  /// The reads before a full load only save a later one: on a weak link
+  /// the catalog does not wait longer for them (rider-app#174). Now and
+  /// then that costs one more full load later.
+  static const preloadWait = Duration(seconds: 5);
+
   /// Forgets what the engine told ("delete my data").
   void clear() {
     _latest.clear();
@@ -184,7 +189,7 @@ class CatalogUpdates {
     final ops = {...officeOperators(previous.json), ..._latest.keys};
     if (engine == null) return (versions: known, asked: ops, me: me);
     try {
-      for (final id in await api.fetchOfficeOperatorIds()) {
+      for (final id in await api.fetchOfficeOperatorIds().timeout(preloadWait)) {
         if (!isImportedId(id)) ops.add(id.toLowerCase());
       }
     } catch (e) {
@@ -192,7 +197,7 @@ class CatalogUpdates {
     }
     if (ops.isNotEmpty) {
       try {
-        known.addAll(await engine!.catalogVersions(ops.toList()..sort()));
+        known.addAll(await engine!.catalogVersions(ops.toList()..sort()).timeout(preloadWait));
       } catch (e) {
         debugPrint('Catalog versions not read: $e');
       }

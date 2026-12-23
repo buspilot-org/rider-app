@@ -325,8 +325,13 @@ void main() {
   testWidgets('a tapped imported alert opens the route of its trip at the stop', (tester) async {
     final api = FakeApi();
     // A follow of 西町 on the west route, made by ref (follow_stop_ref).
-    await api.saveSubscription(
-      Subscription(operatorId: toyamaOp, stopId: toyamaRef('stop-nishicho'), routeIds: [toyamaRef('route-west')]),
+    await api.createSubscription(
+      Subscription(
+        id: 'follow-west',
+        operatorId: toyamaOp,
+        stopId: toyamaRef('stop-nishicho'),
+        routeIds: [toyamaRef('route-west')],
+      ),
     );
     final push = FakePush();
     await pumpApp(

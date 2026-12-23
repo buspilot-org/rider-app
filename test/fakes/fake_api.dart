@@ -770,16 +770,41 @@ class FakeApi implements BuspilotApi {
   Future<VehiclePosition?> fetchVehicle(String tripInstanceId) async => null;
 
   @override
-  Future<String> saveSubscription(Subscription s) async {
+  bool isPassing(Object e) => e is OfflineException || passingErrors.contains(e);
+
+  /// Errors the server may not give the next time.
+  final passingErrors = <Object>{};
+
+  /// The next follow reaches the server, but its answer does not come back.
+  bool loseAnswer = false;
+
+  @override
+  Future<void> saveSubscription(Subscription s) async {
     _check();
     if (saveError != null) throw saveError!;
     calls.add('saveSubscription:${s.tripInstanceId ?? ''}${s.stopSequence ?? s.stopId}');
-    if (s.id case final id?) {
-      // As on the server: only the settings change.
-      final i = subscriptions.indexWhere((e) => e['id'] == id);
-      subscriptions[i] = {...subscriptions[i], ...s.settingsJson()};
-      return id;
+    // As on the server: only the settings change; nothing for an unknown id.
+    final i = subscriptions.indexWhere((e) => e['id'] == s.id);
+    if (i >= 0) subscriptions[i] = {...subscriptions[i], ...s.settingsJson()};
+  }
+
+  @override
+  Future<void> createSubscription(Subscription s, {String? replaces}) async {
+    _check();
+    if (saveError != null) throw saveError!;
+    calls.add('saveSubscription:${s.tripInstanceId ?? ''}${s.stopSequence ?? s.stopId}');
+    // As on the server (server#358): the same id again changes nothing.
+    if (!subscriptions.any((e) => e['id'] == s.id)) {
+      _create(s);
+      subscriptions.removeWhere((e) => e['id'] == replaces);
     }
+    if (loseAnswer) {
+      loseAnswer = false;
+      throw const OfflineException('answer lost');
+    }
+  }
+
+  void _create(Subscription s) {
     // As on the server: one follow per planned stop of a live trip
     // (`subscription_device_trip_instance_stop_key`), and it fills in the stop.
     if (s.isLive &&
@@ -795,7 +820,7 @@ class FakeApi implements BuspilotApi {
     final liveStop = !s.isLive
         ? null
         : [for (final t in liveTrips) if (t['id'] == s.tripInstanceId) stopOf(t)].firstOrNull;
-    final id = 'sub-${s.tripInstanceId ?? s.stopId}${s.stopSequence ?? ''}-${++_followCount}';
+    final id = s.id;
     if (isImportedId(s.stopId ?? '')) {
       // As follow_stop_ref (server#174): the rows by id, the refs next to
       // them.
@@ -812,13 +837,10 @@ class FakeApi implements BuspilotApi {
         'stop_ref': s.stopId,
         'trip_ref': s.tripId,
       });
-      return id;
+      return;
     }
     subscriptions.add({...s.toJson(), 'id': id, 'stop_id': ?liveStop ?? s.stopId});
-    return id;
   }
-
-  int _followCount = 0;
 
   @override
   Future<void> deleteSubscription(String id) async {
