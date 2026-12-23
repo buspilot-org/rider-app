@@ -1805,7 +1805,7 @@ abstract class AppLocalizations {
   /// No description provided for @findPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'The timetables of whole areas are kept on this phone and searched here. What you type and your position are not sent to Buspilot.'**
+  /// **'The timetables of whole prefectures are kept on this phone and searched here. What you type and your position are not sent to Buspilot.'**
   String get findPrivacy;
 
   /// No description provided for @findDestinationTitle.
@@ -2441,7 +2441,7 @@ abstract class AppLocalizations {
   /// No description provided for @areaSetupNote.
   ///
   /// In en, this message translates to:
-  /// **'To find buses, the timetables of the prefecture you are in are kept on this phone. Your position is only used on this phone and is not sent to Buspilot.'**
+  /// **'To find buses, the timetables of the prefecture you are in are kept on this phone, and near a border those of the next one too. Your position is only used on this phone and is not sent to Buspilot.'**
   String get areaSetupNote;
 
   /// No description provided for @areaPickMyself.
@@ -2489,7 +2489,7 @@ abstract class AppLocalizations {
   /// No description provided for @areaFollowed.
   ///
   /// In en, this message translates to:
-  /// **'Kept for the stops you get alerts for'**
+  /// **'Kept for the stops and routes you added'**
   String get areaFollowed;
 
   /// No description provided for @areaContinue.

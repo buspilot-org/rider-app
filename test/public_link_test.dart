@@ -210,7 +210,7 @@ void main() {
         api: api,
         links: links.stream,
         now: DateTime.utc(2026, 11, 23, 1),
-        areas: fakeAreas(source),
+        areas: fakeAreas(source, chosen: null),
       );
       expect(state.areas.refIndex.stops[toyamaRef('stop-eki-2')], isNull);
       source.offline = false;
@@ -241,7 +241,7 @@ void main() {
           routeIds: null,
         );
       final links = StreamController<Uri>();
-      await pumpApp(tester, api: api, links: links.stream, areas: fakeAreas(FakeAreaSource()));
+      await pumpApp(tester, api: api, links: links.stream, areas: fakeAreas(FakeAreaSource(), chosen: null));
       links.add(Uri.parse('https://buspilot.org/s/$stopCode'));
       await tester.pumpAndSettle();
       expect(api.calls.where((c) => c.startsWith('joinPublic')), isEmpty);
@@ -260,7 +260,7 @@ void main() {
         );
       final source = FakeAreaSource()..offline = true;
       final links = StreamController<Uri>();
-      await pumpApp(tester, api: api, links: links.stream, areas: fakeAreas(source));
+      await pumpApp(tester, api: api, links: links.stream, areas: fakeAreas(source, chosen: null));
       links.add(Uri.parse('https://buspilot.org/s/$stopCode'));
       await tester.pumpAndSettle();
       expect(api.calls.where((c) => c.startsWith('joinPublic')), isEmpty);
@@ -278,7 +278,7 @@ void main() {
           routeIds: [toyamaRef('route-west')],
         );
       final links = StreamController<Uri>();
-      await pumpApp(tester, api: api, links: links.stream, areas: fakeAreas(FakeAreaSource()));
+      await pumpApp(tester, api: api, links: links.stream, areas: fakeAreas(FakeAreaSource(), chosen: null));
       links.add(Uri.parse('https://buspilot.org/r/$routeCode'));
       await tester.pumpAndSettle();
       expect(api.publicRefs, {toyamaRef('route-west')});
