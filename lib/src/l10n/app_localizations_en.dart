@@ -1094,7 +1094,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get findPrivacy =>
-      'The timetables of whole areas are kept on this phone and searched here. What you type and your position are not sent to Buspilot.';
+      'The timetables of whole prefectures are kept on this phone and searched here. What you type and your position are not sent to Buspilot.';
 
   @override
   String get findDestinationTitle => 'Where to?';
@@ -1520,7 +1520,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get areaSetupNote =>
-      'To find buses, the timetables of the prefecture you are in are kept on this phone. Your position is only used on this phone and is not sent to Buspilot.';
+      'To find buses, the timetables of the prefecture you are in are kept on this phone, and near a border those of the next one too. Your position is only used on this phone and is not sent to Buspilot.';
 
   @override
   String get areaPickMyself => 'Choose a prefecture myself';
@@ -1548,7 +1548,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get areaOnPhone => 'On this phone';
 
   @override
-  String get areaFollowed => 'Kept for the stops you get alerts for';
+  String get areaFollowed => 'Kept for the stops and routes you added';
 
   @override
   String get areaContinue => 'Find a bus';

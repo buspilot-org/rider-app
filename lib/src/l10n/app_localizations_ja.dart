@@ -1044,7 +1044,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get findPrivacy =>
-      'エリアの時刻表を丸ごとこの端末に入れて、端末の中で探します。入力した文字や現在地は、Buspilotに送りません。';
+      '都道府県の時刻表を丸ごとこの端末に入れて、端末の中で探します。入力した文字や現在地は、Buspilotに送りません。';
 
   @override
   String get findDestinationTitle => '行き先';
@@ -1459,7 +1459,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get areaSetupNote =>
-      'バスを探すために、いまいる都道府県の時刻表をこの端末に入れます。現在地はこの端末の中だけで使い、Buspilotには送りません。';
+      'バスを探すために、いまいる都道府県の時刻表をこの端末に入れます。県境の近くでは、となりの県の分も入れます。現在地はこの端末の中だけで使い、Buspilotには送りません。';
 
   @override
   String get areaPickMyself => '都道府県を自分で選ぶ';
@@ -1483,7 +1483,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get areaOnPhone => 'この端末に入っています';
 
   @override
-  String get areaFollowed => '通知を設定した停留所があるため、入れてあります';
+  String get areaFollowed => '追加した停留所や路線があるため、入れてあります';
 
   @override
   String get areaContinue => 'バスを探す';

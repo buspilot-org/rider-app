@@ -37,6 +37,18 @@ class PublicLinks {
     if (resolved == null || resolved.kind != kind) {
       return _endedLink(link, operatorId: resolved?.operatorId);
     }
+    // An imported stop or route is shown from its area file (rider-app#127),
+    // which may not be on the phone yet: kept from here until it is followed.
+    final feed = isImportedId(resolved.operatorId) ? resolved.operatorId : null;
+    try {
+      return await _open(link, resolved);
+    } finally {
+      if (feed != null) app.areas.release(feed);
+    }
+  }
+
+  Future<PublicOpenResult> _open(PublicLink link, PublicTarget resolved) async {
+    final api = app.api;
     final routeIds = resolved.routeIds ?? await _routesFromAreas(resolved);
     final target = PublicTarget(
       kind: resolved.kind,

@@ -40,14 +40,21 @@ class _AreaSetupScreenState extends State<AreaSetupScreen> {
   bool _picking = false;
   String? _note;
   bool _left = false;
+  bool _retrying = false;
 
   @override
   void initState() {
     super.initState();
     final state = AppScope.read(context);
+    final known = {for (final a in state.areas.catalogue?.areas ?? const <AreaInfo>[]) a.id};
     // Chosen before, but the download did not finish: that one first.
-    if (state.areas.chosen.isNotEmpty) {
-      unawaited(state.areas.sync(force: true));
+    if (state.areas.chosen.any(known.contains)) {
+      // After this build: the sync tells its listeners at once.
+      _retrying = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(state.areas.sync(force: true));
+        if (mounted) setState(() => _retrying = false);
+      });
     } else if (state.position.available) {
       unawaited(_locate());
     } else {
@@ -61,7 +68,7 @@ class _AreaSetupScreenState extends State<AreaSetupScreen> {
     final at = await state.position.current();
     // Left, or picked from the list meanwhile.
     if (!mounted || !_locating) return;
-    final near = at == null ? const <AreaInfo>[] : await state.areas.chooseNear(at);
+    final near = at == null ? const <AreaInfo>[] : await state.areas.chooseNear(at, again: true);
     if (!mounted || !_locating) return;
     setState(() {
       _locating = false;
@@ -77,9 +84,14 @@ class _AreaSetupScreenState extends State<AreaSetupScreen> {
     _picking = true;
   });
 
+  /// Only while this screen is in front: not when the rider went back, nor
+  /// over an alert they opened meanwhile (it goes on when they return).
   void _continue() {
-    if (_left || !mounted) return;
+    if (_left || !mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
     _left = true;
+    // What is here for a followed stop is searched too.
+    final areas = AppScope.read(context).areas;
+    if (areas.needsChoice) unawaited(areas.choose([for (final a in areas.areas) a.id]));
     unawaited(Navigator.of(context).pushReplacement(MaterialPageRoute(builder: widget.next)));
   }
 
@@ -97,7 +109,7 @@ class _AreaSetupScreenState extends State<AreaSetupScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: FilledButton(
               key: const ValueKey('area-continue'),
-              onPressed: areas.needsChoice ? null : _continue,
+              onPressed: areas.areas.isEmpty ? null : _continue,
               child: Text(l.areaContinue),
             ),
           ),
@@ -108,9 +120,12 @@ class _AreaSetupScreenState extends State<AreaSetupScreen> {
       for (final a in areas.catalogue?.areas ?? const <AreaInfo>[])
         if (areas.chosen.contains(a.id) && areas.area(a.id) == null) a,
     ];
-    final failed = !_locating && !areas.syncing && areas.checkFailed && missing.isNotEmpty;
+    final failed = !_locating && !_retrying && !areas.syncing && areas.checkFailed && missing.isNotEmpty;
     // All here, or at least one and the rest failed: the search works.
-    if (!_locating && !areas.needsChoice && (missing.isEmpty || failed)) {
+    if (!_locating &&
+        !areas.needsChoice &&
+        (missing.isEmpty || failed) &&
+        (ModalRoute.of(context)?.isCurrent ?? false)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _continue());
     }
     return Scaffold(
@@ -180,7 +195,17 @@ class AreaList extends StatelessWidget {
         if (areas.checkFailed && !areas.syncing)
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Text(l.areaFailed, style: TextStyle(color: theme.colorScheme.error)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l.areaFailed, style: TextStyle(color: theme.colorScheme.error)),
+                TextButton(
+                  key: const ValueKey('area-list-retry'),
+                  onPressed: () => unawaited(areas.sync(force: true)),
+                  child: Text(l.retry),
+                ),
+              ],
+            ),
           ),
       ],
     );

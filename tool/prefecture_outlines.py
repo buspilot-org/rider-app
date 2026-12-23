@@ -19,6 +19,14 @@ import sys
 TOLERANCE = 0.015  # degrees, about 1.5 km; the app looks 10 km around
 
 
+# Natural Earth has the Amami islands in Okinawa; they belong to Kagoshima.
+# The middle of each: Amami Oshima, Kakeroma, Kikai, Tokunoshima,
+# Okinoerabu, Yoron.
+AMAMI = [(129.44, 28.32), (129.28, 28.12), (129.98, 28.32), (128.96, 27.79), (128.59, 27.39), (128.43, 27.05)]
+# Kitayama, a village of Wakayama between Nara and Mie, is not in the source.
+EXTRA = {'jp-30': [[13597, 3393]]}
+
+
 def dbf_rows(path):
     d = open(path, 'rb').read()
     count, header, size = struct.unpack('<IHH', d[4:12])
@@ -88,6 +96,16 @@ def main(base):
                 pts = pts[:1]
             done.append([v for q in pts for v in q])
         out['jp-' + row['iso_3166_2'].split('-')[1]] = sorted(done, key=len, reverse=True)
+    def amami(r):
+        lon, lat = sum(r[::2]) / len(r[::2]) / 100, sum(r[1::2]) / len(r[1::2]) / 100
+        return any(abs(lon - x) < 0.12 and abs(lat - y) < 0.12 for x, y in AMAMI)
+
+    moved = [r for r in out['jp-47'] if amami(r)]
+    assert len(moved) >= len(AMAMI) - 1, len(moved)
+    out['jp-47'] = [r for r in out['jp-47'] if not amami(r)]
+    out['jp-46'] += moved
+    for area, rings in EXTRA.items():
+        out[area] += rings
     assert sorted(out) == [f'jp-{i:02d}' for i in range(1, 48)], sorted(out)
     with open('assets/geo/prefectures.json', 'w') as f:
         json.dump(dict(sorted(out.items())), f, separators=(',', ':'))

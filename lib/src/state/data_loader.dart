@@ -91,7 +91,7 @@ class DataLoader {
     final raw = await api.fetchCatalog();
     // Their areas are kept on the phone (rider-app#144); one that is not
     // there yet downloads now, and the catalog is built again with it.
-    areas.follow(importedOperators(raw));
+    areas.follow(importedOperators(raw), partial: raw.remove('partial') == true);
     final builtFrom = areasKey();
     final catalogJson = visibleCatalog(withAreaTimetables(raw, areas.refIndex));
     catalogJson.addAll(await serviceDaysFor(catalogJson, previous: previous, api: api, clock: clock));

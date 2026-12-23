@@ -97,8 +97,8 @@ class AppState extends ChangeNotifier {
   /// Open timetables of whole areas (server#95), searched on the phone.
   final Areas areas;
 
-  /// The phone's position for "stops near you", asked only on a tap; it
-  /// never leaves the phone.
+  /// The phone's position, for "stops near you" and to find the prefecture
+  /// whose timetables to get; it never leaves the phone.
   final PositionSource position;
 
   /// MapLibre's tile cache on the phone, cleared by [eraseMyData].
@@ -466,6 +466,8 @@ class AppState extends ChangeNotifier {
     final at = catalogAt, now = clock();
     final maxAge = _streams.catalogSignals ? catalogSafetyNet : catalogMaxAge;
     if (at == null || now.isBefore(at) || now.difference(at) >= maxAge) return refresh();
+    // A timetable came while a load ran that then failed.
+    if (_areasBuilt != null && _loader.areasKey() != _areasBuilt) return refresh();
     if (_updates.due(catalog)) return _load(RefreshLevel.delta);
     return refreshLive();
   }
@@ -518,7 +520,13 @@ class AppState extends ChangeNotifier {
         // The versions first: a change during the load comes again.
         final before = await _updates.beforeFullLoad(catalog);
         if (generation != _generation) return;
-        final loaded = await _loader.load(catalog.json, current);
+        final ({Json json, Catalog catalog, List<Json> instances, String areasKey, bool unknown, bool gone}) loaded;
+        _loadingCatalog = true;
+        try {
+          loaded = await _loader.load(catalog.json, current);
+        } finally {
+          _loadingCatalog = false;
+        }
         if (generation != _generation) return;
         final after = _updates.afterFullLoad({...loaded.json, 'areas_key': loaded.areasKey}, before);
         catalogJson = after.json;
@@ -526,6 +534,8 @@ class AppState extends ChangeNotifier {
         catalog = Catalog(catalogJson);
         catalogAt = clock();
         _areasBuilt = loaded.areasKey;
+        // A timetable came during the load.
+        if (_loader.areasKey() != _areasBuilt) _queue.again(RefreshLevel.catalog);
         rows = loaded.instances;
         // A route the engine no longer shows (gone) is read just now.
         if (loaded.unknown) _queue.again(RefreshLevel.trips);
@@ -612,10 +622,14 @@ class AppState extends ChangeNotifier {
 
   /// The area files the catalog was built from (id@version).
   String? _areasBuilt;
+  bool _loadingCatalog = false;
 
   /// Imported timetables come from the area files (rider-app#127): build the
   /// catalog again when another version arrives (first start, an update).
+  /// Not while a load runs, which may itself have changed the areas; it
+  /// compares when it is done.
   void _onAreas() {
+    if (_loadingCatalog) return;
     if (_areasBuilt != null && _loader.areasKey() != _areasBuilt && isReady) unawaited(refresh());
   }
 

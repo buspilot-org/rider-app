@@ -228,6 +228,7 @@ class SupabaseApi implements BuspilotApi {
 
   @override
   Future<Json> fetchCatalog() => _run(() async {
+    var partial = false;
     final results = await Future.wait<List<dynamic>>([
       // Routes of joined operators and followed routes only; reading `route`
       // would return every public route as well. A public route opened from
@@ -252,10 +253,11 @@ class SupabaseApi implements BuspilotApi {
             onError: (Object e) {
               if (e is! PostgrestException) throw e;
               debugPrint('Public routes not read: ${e.message}');
+              partial = true;
               return const [];
             },
           ),
-      _followNotices(),
+      _followNotices(onUnread: () => partial = true),
     ]);
     final routes = results[0];
     final members = {
@@ -310,6 +312,8 @@ class SupabaseApi implements BuspilotApi {
       'public_routes': results[4],
       'follow_notices': results[5],
       'posts': more[2],
+      // Not everything was read: no timetable goes from the phone for it.
+      if (partial) 'partial': true,
     };
   });
 
@@ -317,7 +321,7 @@ class SupabaseApi implements BuspilotApi {
       client.from('subscription').select(_subscriptionColumns).eq('device_id', _uid);
 
   /// Follows that ended or were narrowed (server#73), until closed.
-  Future<List<dynamic>> _followNotices() => client
+  Future<List<dynamic>> _followNotices({void Function()? onUnread}) => client
       .from(_noticeTable)
       // All columns: names and a nearby stop where the server has them.
       .select()
@@ -329,6 +333,7 @@ class SupabaseApi implements BuspilotApi {
         onError: (Object e) {
           if (e is! PostgrestException) throw e;
           debugPrint('Follow notices not read: ${e.message}');
+          onUnread?.call();
           return const [];
         },
       );
