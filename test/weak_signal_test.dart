@@ -294,6 +294,7 @@ void main() {
     expect(state.store.newsReadAt, isNull);
     // A follow that waited was sent meanwhile: everything is read again.
     unawaited(state.reload());
+    state.followsChanged();
     await tester.pump();
     expect(state.store.newsReadAt, isNull, reason: 'the refresh is not through');
     gate.complete();
