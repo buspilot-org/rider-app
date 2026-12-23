@@ -1,4 +1,4 @@
 /* Japanese texts of the system's permission questions (rider-app#185).
    The English ones are in Info.plist. */
-"NSLocationWhenInUseUsageDescription" = "近くの停留所を探して地図に出すために、アプリを開いている間だけ現在地を使います。現在地はこの端末の中だけで使い、サーバーには送りません。";
+"NSLocationWhenInUseUsageDescription" = "いまいる都道府県の時刻表を用意し、近くの停留所を探して地図に出すために、アプリを開いている間だけ現在地を使います。現在地はこの端末の中だけで使い、サーバーには送りません。";
 "NSCameraUsageDescription" = "カメラは、バスサービスや停留所のQRコードを読み取るときだけ使います。";

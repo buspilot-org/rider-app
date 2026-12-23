@@ -74,6 +74,8 @@ class _NearbyScreenState extends State<NearbyScreen> {
       at = null;
     }
     if (!mounted) return;
+    // In another prefecture than before: its timetables too (rider-app#144).
+    if (at != null) unawaited(AppScope.read(context).areas.chooseNear(at));
     setState(() {
       _asking = false;
       _at = at;
@@ -213,6 +215,16 @@ class _NearbyMapState extends State<_NearbyMap> {
   /// (theme, language) leaves the camera where the rider moved it.
   bool _fitted = false;
 
+  /// The timetables of the area the rider is in may come after the map.
+  @override
+  void didUpdateWidget(_NearbyMap old) {
+    super.didUpdateWidget(old);
+    String key(List<AreaData> areas) => [for (final a in areas) '${a.id}@${a.version}'].join(',');
+    if (_drawn && key(old.areas) != key(widget.areas)) unawaited(_draw());
+  }
+
+  bool _drawn = false;
+
   /// Feature id → stop, for taps.
   final _stops = <String, StopGroup>{};
 
@@ -231,6 +243,7 @@ class _NearbyMapState extends State<_NearbyMap> {
   Future<void> _draw() async {
     final c = _controller;
     if (c == null || !mounted) return;
+    _drawn = true;
     final lang = context.lang;
     final scheme = Theme.of(context).colorScheme;
     final features = <Map<String, dynamic>>[];

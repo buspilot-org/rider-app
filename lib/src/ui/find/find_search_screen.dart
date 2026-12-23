@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../area/area_search.dart';
 import '../../state/app_state.dart';
 import '../widgets.dart';
+import 'area_choice.dart';
 import 'find_widgets.dart';
 import 'open_data_info.dart';
 import 'ride_results_screen.dart';
@@ -149,6 +150,22 @@ class _FindSearchScreenState extends State<FindSearchScreen> {
           // Where the stops listed come from (rider-app#134).
           if (results.isNotEmpty)
             OpenDataInfo(entries: [for (final g in results) ...openDataEntries(g.area, g.operators)]),
+          // From one stop to another stays within one area file: no other
+          // prefecture would add anything there.
+          if (fixed == null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: TextButton.icon(
+                  key: const ValueKey('find-more-areas'),
+                  icon: const Icon(Icons.map_outlined),
+                  label: Text(l.areaMore),
+                  onPressed: () =>
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AreaPickScreen())),
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             child: Text(l.findInvitedNote, style: small),

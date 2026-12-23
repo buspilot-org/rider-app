@@ -88,6 +88,7 @@ flutter:
     - assets/markers/
     - assets/brand/
     - assets/fonts/OFL.txt
+    - assets/geo/
 
   # Brand font, bundled so that no font requests go to a third party.
   fonts:

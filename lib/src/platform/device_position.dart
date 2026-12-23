@@ -7,10 +7,10 @@ import 'package:geolocator/geolocator.dart';
 import '../area/area_nearby.dart';
 import '../data/ewkb.dart' show LngLat;
 
-/// The phone's position, while the app is open, for "stops near you".
-/// The system asks the rider the first time [current] runs, which happens
-/// only after they tapped "use my position"; once allowed, "Stops near you"
-/// reads it when it opens. The position is used on the phone and never
+/// The phone's position, while the app is open, for "stops near you" and
+/// to find the prefecture whose timetables to get. The system asks the rider
+/// the first time [current] runs: when they first look for a bus, or tap
+/// "use my position"; once allowed, "Stops near you" reads it when it opens. The position is used on the phone and never
 /// sent; nothing runs in the background.
 class DevicePositionSource implements PositionSource {
   DevicePositionSource();

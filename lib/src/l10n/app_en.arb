@@ -160,7 +160,7 @@
   "cancel": "Cancel",
   "delete": "Delete",
   "settingsPrivacy": "Privacy and data",
-  "privacyText": "Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes or links, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of whole areas on this phone and searches here. These downloads do not send the anonymous ID, and what you type is never sent to the server. If you let Buspilot use your position to find stops near you, it is used on this phone only and never sent.\n\nIf you don't use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.",
+  "privacyText": "Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes or links, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of the prefectures you use on this phone and searches here. These downloads do not send the anonymous ID; the server only sees which prefecture's timetables are downloaded. What you type is never sent to the server. If you let Buspilot use your position to choose the prefecture and find stops near you, it is used on this phone only and never sent.\n\nIf you don't use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.",
   "deleteData": "Delete my data",
   "deleteConfirmTitle": "Delete your data?",
   "deleteConfirmBody": "This removes this phone's anonymous ID, your bus services, followed stops and alert settings from the server and from this phone. You will need the invite codes again to rejoin.",
@@ -405,7 +405,7 @@
 
   "findQuestion": "Where do you want to go?",
   "findField": "Search a stop name",
-  "findPrivacy": "The timetables of whole areas are kept on this phone and searched here. What you type and your position are not sent to Buspilot.",
+  "findPrivacy": "The timetables of whole prefectures are kept on this phone and searched here. What you type and your position are not sent to Buspilot.",
   "findDestinationTitle": "Where to?",
   "findStartTitle": "Where do you get on?",
   "findStartIntro": "Going to “{stop}”: choose the stop where you get on",
@@ -554,5 +554,25 @@
   "captchaHint": "Please tick the box so we know you are not a robot.",
   "@captchaHint": {
     "description": "Above the Cloudflare Turnstile box on first start, shown only when Cloudflare asks the person to tick it (server#10)."
-  }
+  },
+
+  "areaSetupTitle": "Getting timetables",
+  "areaLocating": "Finding the prefecture you are in…",
+  "areaLoading": "Getting the timetables of {names} ({size})…",
+  "@areaLoading": {"placeholders": {"names": {"type": "String"}, "size": {"type": "String"}}},
+  "areaSetupNote": "To find buses, the timetables of the prefecture you are in are kept on this phone, and near a border those of the next one too. Your position is only used on this phone and is not sent to Buspilot.",
+  "areaPickMyself": "Choose a prefecture myself",
+  "areaPickTitle": "Choose prefectures",
+  "areaPickIntro": "Choose the prefectures where you want to find buses. Their timetables are kept on this phone.",
+  "areaNoPosition": "Your position is not known, so please choose from the list. The timetables are kept on this phone.",
+  "areaNoneNear": "There are no timetables near you yet. You can choose other prefectures from the list.",
+  "areaFailed": "The timetables could not be downloaded. Please try again where the signal is better.",
+  "areaOnPhone": "On this phone",
+  "areaFollowed": "Kept for the stops and routes you added",
+  "areaContinue": "Find a bus",
+  "areaMore": "Look in other prefectures too",
+  "areaSize": "{mb} MB",
+  "@areaSize": {"placeholders": {"mb": {"type": "String"}}},
+  "listSeparator": ", ",
+  "@listSeparator": {"description": "Between names in a list, e.g. prefectures."}
 }

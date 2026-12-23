@@ -444,7 +444,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyText =>
-      'Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes or links, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of whole areas on this phone and searches here. These downloads do not send the anonymous ID, and what you type is never sent to the server. If you let Buspilot use your position to find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.';
+      'Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes or links, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of the prefectures you use on this phone and searches here. These downloads do not send the anonymous ID; the server only sees which prefecture\'s timetables are downloaded. What you type is never sent to the server. If you let Buspilot use your position to choose the prefecture and find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.';
 
   @override
   String get deleteData => 'Delete my data';
@@ -1110,7 +1110,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get findPrivacy =>
-      'The timetables of whole areas are kept on this phone and searched here. What you type and your position are not sent to Buspilot.';
+      'The timetables of whole prefectures are kept on this phone and searched here. What you type and your position are not sent to Buspilot.';
 
   @override
   String get findDestinationTitle => 'Where to?';
@@ -1522,4 +1522,61 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get captchaHint =>
       'Please tick the box so we know you are not a robot.';
+
+  @override
+  String get areaSetupTitle => 'Getting timetables';
+
+  @override
+  String get areaLocating => 'Finding the prefecture you are in…';
+
+  @override
+  String areaLoading(String names, String size) {
+    return 'Getting the timetables of $names ($size)…';
+  }
+
+  @override
+  String get areaSetupNote =>
+      'To find buses, the timetables of the prefecture you are in are kept on this phone, and near a border those of the next one too. Your position is only used on this phone and is not sent to Buspilot.';
+
+  @override
+  String get areaPickMyself => 'Choose a prefecture myself';
+
+  @override
+  String get areaPickTitle => 'Choose prefectures';
+
+  @override
+  String get areaPickIntro =>
+      'Choose the prefectures where you want to find buses. Their timetables are kept on this phone.';
+
+  @override
+  String get areaNoPosition =>
+      'Your position is not known, so please choose from the list. The timetables are kept on this phone.';
+
+  @override
+  String get areaNoneNear =>
+      'There are no timetables near you yet. You can choose other prefectures from the list.';
+
+  @override
+  String get areaFailed =>
+      'The timetables could not be downloaded. Please try again where the signal is better.';
+
+  @override
+  String get areaOnPhone => 'On this phone';
+
+  @override
+  String get areaFollowed => 'Kept for the stops and routes you added';
+
+  @override
+  String get areaContinue => 'Find a bus';
+
+  @override
+  String get areaMore => 'Look in other prefectures too';
+
+  @override
+  String areaSize(String mb) {
+    return '$mb MB';
+  }
+
+  @override
+  String get listSeparator => ', ';
 }

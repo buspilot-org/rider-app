@@ -10,10 +10,11 @@ import 'area_data.dart';
 import 'area_places.dart';
 import 'area_search.dart';
 
-/// Where the phone is, while the app is open: read when the rider taps
-/// "use my position", or when they open "Stops near you" once they allowed
-/// location (rider-app#180). The position is used on the phone to sort
-/// stops and is never sent to Buspilot.
+/// Where the phone is, while the app is open: read when the rider first
+/// looks for a bus (rider-app#144), taps "use my position", or opens "Stops
+/// near you" once they allowed location (rider-app#180). The position is used
+/// on the phone to sort stops and to find the prefecture, and is never sent
+/// to Buspilot.
 abstract class PositionSource {
   /// Whether this build can ask for the position at all.
   bool get available;

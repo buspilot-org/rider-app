@@ -84,6 +84,7 @@ void main() {
     final follow = state.catalog.followsAt(toyamaRef('stop-nishicho')).single;
     expect(state.catalog.routesAt(follow.stopId!), isNotEmpty);
     expect(state.follows.queue.stateOf(follow.id), (waiting: true, isNew: true));
+    expect(state.areas.followedKey, 'jp-16@v1', reason: 'its prefecture stays on the phone');
     expect(api.subscriptions, hasLength(before));
 
     api.offline = false;

@@ -193,8 +193,8 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
           children: [
             if (state.version.updateAvailable) const UpdateNotice(),
             const UpdatedLine(),
-            // Once timetables are on the phone: never a card that cannot be used.
-            if (state.areas.areas.isNotEmpty) const FindCard(),
+            // Once there are timetables to search: never a card that cannot be used.
+            if (state.areas.available) const FindCard(),
             // Also without any route: it may have been the only follow.
             if (state.follows.refused)
               Card(
@@ -605,8 +605,8 @@ class _EmptyState extends StatelessWidget {
           ],
           // Next to "Where do you want to go?" an empty home is not empty:
           // the invite code is one more way in, not the only one.
-          if (AppScope.of(context).areas.areas.isEmpty) ...[const BrandMark(size: 64), const SizedBox(height: 16)],
-          Text(AppScope.of(context).areas.areas.isNotEmpty ? l.homeInviteTitle : l.homeEmptyTitle, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+          if (!AppScope.of(context).areas.available) ...[const BrandMark(size: 64), const SizedBox(height: 16)],
+          Text(AppScope.of(context).areas.available ? l.homeInviteTitle : l.homeEmptyTitle, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: 8),
           Text(l.homeEmptyBody, textAlign: TextAlign.center),
           const SizedBox(height: 24),

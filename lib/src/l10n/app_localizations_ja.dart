@@ -423,7 +423,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get privacyText =>
-      'Buspilotにアカウントは必要ありません。サーバーには、この端末について次の情報を保存します：匿名ID、言語、端末の種類（AndroidかiOSか）と最後にアプリを使った日時、プッシュトークン（通知を有効にした場合）、フォローしている停留所と便（曜日などの通知設定を含む）、参加したバスサービス、QRコードやリンクから追加した路線、匿名IDでサインインした記録（IPアドレスを含む）。送った通知の記録、フォローが終わったり変わったりしたことのお知らせ、フォローをやめた停留所は30日間、招待コードの入力に失敗した記録は1日だけ保存します。名前・メールアドレス・電話番号・位置情報は保存しません。\n\n時刻表からバスを探すときは、エリアの時刻表を丸ごとこの端末に入れて、端末の中で探します。このダウンロードでは匿名IDを送らず、入力した文字もサーバーに送りません。近くの停留所を探すために現在地を使うことを許可した場合も、現在地はこの端末の中だけで使い、送りません。\n\nBuspilotを90日間使わないと、これらはすべてサーバーから削除されます。アプリを開いたときや、到着・遅れ・運休のお知らせが届いたときは、使ったことになります。停留所をフォローしているか、バスサービスに参加していて、通知を有効にしている場合は、削除の約1週間前に一度お知らせします。\n\n下のボタンで、これらすべてをサーバーとこの端末からすぐに削除できます。これまでに表示した地図のデータも消えます。';
+      'Buspilotにアカウントは必要ありません。サーバーには、この端末について次の情報を保存します：匿名ID、言語、端末の種類（AndroidかiOSか）と最後にアプリを使った日時、プッシュトークン（通知を有効にした場合）、フォローしている停留所と便（曜日などの通知設定を含む）、参加したバスサービス、QRコードやリンクから追加した路線、匿名IDでサインインした記録（IPアドレスを含む）。送った通知の記録、フォローが終わったり変わったりしたことのお知らせ、フォローをやめた停留所は30日間、招待コードの入力に失敗した記録は1日だけ保存します。名前・メールアドレス・電話番号・位置情報は保存しません。\n\n時刻表からバスを探すときは、使う都道府県の時刻表を丸ごとこの端末に入れて、端末の中で探します。このダウンロードでは匿名IDを送りません。サーバーに分かるのは、どの都道府県の時刻表をダウンロードしたかだけです。入力した文字もサーバーに送りません。都道府県を選んだり近くの停留所を探したりするために現在地を使うことを許可した場合も、現在地はこの端末の中だけで使い、送りません。\n\nBuspilotを90日間使わないと、これらはすべてサーバーから削除されます。アプリを開いたときや、到着・遅れ・運休のお知らせが届いたときは、使ったことになります。停留所をフォローしているか、バスサービスに参加していて、通知を有効にしている場合は、削除の約1週間前に一度お知らせします。\n\n下のボタンで、これらすべてをサーバーとこの端末からすぐに削除できます。これまでに表示した地図のデータも消えます。';
 
   @override
   String get deleteData => 'データを削除';
@@ -1057,7 +1057,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get findPrivacy =>
-      'エリアの時刻表を丸ごとこの端末に入れて、端末の中で探します。入力した文字や現在地は、Buspilotに送りません。';
+      '都道府県の時刻表を丸ごとこの端末に入れて、端末の中で探します。入力した文字や現在地は、Buspilotに送りません。';
 
   @override
   String get findDestinationTitle => '行き先';
@@ -1458,4 +1458,57 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get captchaHint => 'ロボットではないことを確かめるため、チェックを入れてください。';
+
+  @override
+  String get areaSetupTitle => '時刻表の準備';
+
+  @override
+  String get areaLocating => '現在地の都道府県を調べています…';
+
+  @override
+  String areaLoading(String names, String size) {
+    return '$namesの時刻表を入れています（$size）…';
+  }
+
+  @override
+  String get areaSetupNote =>
+      'バスを探すために、いまいる都道府県の時刻表をこの端末に入れます。県境の近くでは、となりの県の分も入れます。現在地はこの端末の中だけで使い、Buspilotには送りません。';
+
+  @override
+  String get areaPickMyself => '都道府県を自分で選ぶ';
+
+  @override
+  String get areaPickTitle => '都道府県を選ぶ';
+
+  @override
+  String get areaPickIntro => 'バスを探したい都道府県を選んでください。その時刻表をこの端末に入れます。';
+
+  @override
+  String get areaNoPosition => '現在地が分からないため、一覧から選んでください。その時刻表をこの端末に入れます。';
+
+  @override
+  String get areaNoneNear => '現在地の近くの時刻表は、まだありません。ほかの都道府県を一覧から選べます。';
+
+  @override
+  String get areaFailed => '時刻表を入れられませんでした。電波のよいところで、もう一度お試しください。';
+
+  @override
+  String get areaOnPhone => 'この端末に入っています';
+
+  @override
+  String get areaFollowed => '追加した停留所や路線があるため、入れてあります';
+
+  @override
+  String get areaContinue => 'バスを探す';
+
+  @override
+  String get areaMore => 'ほかの都道府県の停留所も探す';
+
+  @override
+  String areaSize(String mb) {
+    return '${mb}MB';
+  }
+
+  @override
+  String get listSeparator => '・';
 }

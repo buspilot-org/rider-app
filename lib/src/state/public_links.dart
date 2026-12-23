@@ -37,6 +37,18 @@ class PublicLinks {
     if (resolved == null || resolved.kind != kind) {
       return _endedLink(link, operatorId: resolved?.operatorId);
     }
+    // An imported stop or route is shown from its area file (rider-app#127),
+    // which may not be on the phone yet: kept from here until it is followed.
+    final feed = isImportedId(resolved.operatorId) ? resolved.operatorId : null;
+    try {
+      return await _open(link, resolved);
+    } finally {
+      if (feed != null) app.areas.release(feed);
+    }
+  }
+
+  Future<PublicOpenResult> _open(PublicLink link, PublicTarget resolved) async {
+    final api = app.api;
     final routeIds = resolved.routeIds ?? await _routesFromAreas(resolved);
     final target = PublicTarget(
       kind: resolved.kind,
@@ -48,7 +60,7 @@ class PublicLinks {
     // An imported route is shown from its area file (rider-app#127): on a
     // first start it may still be on its way.
     if (isImportedId(target.operatorId) && app.areas.refIndex.routes[routeIds.first] == null) {
-      await app.areas.sync(force: true);
+      await app.areas.want(target.operatorId);
     }
     PublicJoinStatus? problem;
     var changed = false;
@@ -88,7 +100,7 @@ class PublicLinks {
     if (target.kind != 'stop' || !isImportedId(target.operatorId)) return const [];
     // On a first start the stop's area file may still be on its way.
     if (app.areas.refIndex.stops[target.id] == null) {
-      await app.areas.sync(force: true);
+      await app.areas.want(target.operatorId);
       // Not downloaded (the sync does not throw): try again, not "ended".
       if (app.areas.refIndex.stops[target.id] == null && app.areas.checkFailed) {
         throw const OfflineException('area file for a stop code');

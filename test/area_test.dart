@@ -504,7 +504,7 @@ void main() {
       final areas2 = fakeAreas(source2, cache: cache2);
       await areas2.start();
       expect(areas2.areas, isEmpty);
-      expect(cache2.catalogue, isNull);
+      expect(cache2.catalogue?.etag, isNull);
       expect(areas2.checkedAt, isNull);
     });
 
@@ -520,7 +520,8 @@ void main() {
       await areas.sync(force: true);
       expect(areas.areas.single.version, 'v1');
       expect(areas.checkFailed, isTrue);
-      expect(cache.catalogue?.etag, '"cat-v1"');
+      // What is stored names the version on the phone, and asks in full next.
+      expect(cache.catalogue?.etag, isNull);
       expect(cache.files.keys, ['jp-16@v1']);
       // Restart without network.
       final offline = fakeAreas(FakeAreaSource()..offline = true, cache: cache);

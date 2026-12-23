@@ -228,6 +228,7 @@ class SupabaseApi implements BuspilotApi {
 
   @override
   Future<Json> fetchCatalog() => _run(() async {
+    var partial = false;
     final results = await Future.wait<List<dynamic>>([
       // Routes of joined operators and followed routes only; reading `route`
       // would return every public route as well. A public route opened from
@@ -245,17 +246,18 @@ class SupabaseApi implements BuspilotApi {
       // A server without the table (before server#65) must not break home.
       client
           .from('public_route_member')
-          .select('route_id,route_ref')
+          .select('route_id,route_ref,operator_id')
           .eq('device_id', _uid)
           .then<List<dynamic>>(
             (rows) => rows,
             onError: (Object e) {
               if (e is! PostgrestException) throw e;
               debugPrint('Public routes not read: ${e.message}');
+              partial = true;
               return const [];
             },
           ),
-      _followNotices(),
+      _followNotices(onUnread: () => partial = true),
     ]);
     final routes = results[0];
     final members = {
@@ -305,10 +307,13 @@ class SupabaseApi implements BuspilotApi {
       'calendars': more[1],
       'memberships': results[2],
       'subscriptions': results[3],
-      // An imported route by its ref (server#174), as the area files have it.
-      'public_routes': [for (final r in results[4]) (r as Map)['route_ref'] ?? r['route_id']],
+      // An imported route has a ref (server#174), as the area files name it;
+      // its operator tells which area file (rider-app#144).
+      'public_routes': results[4],
       'follow_notices': results[5],
       'posts': more[2],
+      // Not everything was read: no timetable goes from the phone for it.
+      if (partial) 'partial': true,
     };
   });
 
@@ -316,7 +321,7 @@ class SupabaseApi implements BuspilotApi {
       client.from('subscription').select(_subscriptionColumns).eq('device_id', _uid);
 
   /// Follows that ended or were narrowed (server#73), until closed.
-  Future<List<dynamic>> _followNotices() => client
+  Future<List<dynamic>> _followNotices({void Function()? onUnread}) => client
       .from(_noticeTable)
       // All columns: names and a nearby stop where the server has them.
       .select()
@@ -328,6 +333,7 @@ class SupabaseApi implements BuspilotApi {
         onError: (Object e) {
           if (e is! PostgrestException) throw e;
           debugPrint('Follow notices not read: ${e.message}');
+          onUnread?.call();
           return const [];
         },
       );
