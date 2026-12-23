@@ -1,5 +1,7 @@
 // The stop map (rider-app#74): what it draws, where it opens, and its search
 // field. The map itself is a platform view, not rendered in tests.
+import 'dart:async';
+
 import 'package:buspilot_rider/src/area/area_data.dart';
 import 'package:buspilot_rider/src/area/area_nearby.dart';
 import 'package:buspilot_rider/src/area/stop_map_data.dart';
@@ -14,6 +16,21 @@ import 'package:material_ui/material_ui.dart';
 import 'fakes/fake_api.dart';
 import 'fakes/fake_areas.dart';
 import 'fakes/harness.dart';
+
+/// A position that takes its time.
+class _SlowPosition implements PositionSource {
+  final fix = Completer<LngLat?>();
+  @override
+  bool get available => true;
+  @override
+  Future<bool> allowed() async => true;
+  @override
+  Future<LngLat?> current() => fix.future;
+  @override
+  double? get lastAccuracy => 10;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -178,5 +195,59 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('the position comes while the rider types: nothing typed is lost, the list comes after', (
+      tester,
+    ) async {
+      final position = _SlowPosition();
+      await open(tester, position: position);
+      final field = find.byKey(const ValueKey('stop-map-query'));
+      await tester.enterText(field, 'nishi');
+      await tester.pumpAndSettle();
+      position.fix.complete(const LngLat(137.2137, 36.7013));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, 'nishi');
+      await tester.tap(find.widgetWithText(ListTile, 'Nishicho'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('stop-map-selected')), findsOneWidget);
+      expect(find.byIcon(Icons.signpost_outlined), findsWidgets);
+    });
+
+    testWidgets('the search key of the keyboard keeps what was found', (tester) async {
+      await open(tester);
+      await tester.enterText(find.byKey(const ValueKey('stop-map-query')), 'nishi');
+      await tester.pumpAndSettle();
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, 'Nishicho'), findsOneWidget);
+    });
+
+    for (final (size, scale) in [
+      (const Size(667, 375), 1.0),
+      (const Size(844, 390), 1.0),
+      (const Size(320, 568), 2.0),
+      (const Size(375, 667), 2.0),
+      (const Size(390, 844), 3.0),
+    ]) {
+      for (final located in [false, true]) {
+        testWidgets('the card fits: $size, text ×$scale, ${located ? 'with' : 'no'} position', (tester) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.view.reset);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          final position = _SlowPosition()..fix.complete(const LngLat(137.2137, 36.7013));
+          await open(tester, position: located ? position : const NoPositionSource());
+          await tester.enterText(find.byKey(const ValueKey('stop-map-query')), 'nishi');
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(ListTile, 'Nishicho'));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          await tester.tap(find.byIcon(Icons.close));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('stop-map-query')).hitTestable(), findsOneWidget);
+        });
+      }
+    }
   });
 }

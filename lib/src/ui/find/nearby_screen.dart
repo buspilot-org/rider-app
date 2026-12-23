@@ -104,7 +104,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
             Expanded(
               flex: at == null ? 3 : 2,
               child: StopMap(
-                key: ValueKey('nearby-map-${at != null}'),
+                key: const ValueKey('nearby-map'),
                 areas: areas,
                 at: at,
                 // An approximate position: the area it may be in.
@@ -115,7 +115,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
               ),
             ),
           // Out of the way while the rider types.
-          if (!_searching) Expanded(flex: 2, child: _list(context, near, hasMap: hasMap)),
+          if (!_searching || !hasMap) Expanded(flex: 2, child: _list(context, near, hasMap: hasMap)),
         ],
       ),
     );

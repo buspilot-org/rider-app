@@ -43,6 +43,9 @@ class StopMapData {
 
   /// The stop of the feature with [id], null for a cluster.
   StopGroup? stop(String id) => _stops[id];
+
+  /// The stop with [StopGroup.key] [key], null when it is not here any more.
+  StopGroup? byKey(String key) => _stops.values.where((g) => g.key == key).firstOrNull;
 }
 
 /// Nothing on the map.

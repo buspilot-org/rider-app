@@ -844,7 +844,8 @@ contract_dimensions:
   dimension: x-outbound-requests
   status: disclaimed
   conditions: the map style and tile hosts learn the phone's address and the map area shown, including the area around a followed
-    stop on its alert settings screen
+    stop on its alert settings screen and the part of the "Stops near you" map they look at (around them once
+    location is allowed)
   property_id: D-MAP-REQUESTS
   provenance:
     kind: maintainer

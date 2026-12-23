@@ -123,16 +123,3 @@ List<NearbyStop> nearestStops(
   east = math.max(east, midLng + halfLng);
   return (sw: LngLat(west, south), ne: LngLat(east, north));
 }
-
-/// The middle of [stops] (indexes into [area].stops), for a map with no
-/// position to start from.
-LngLat centreOf(AreaData area, [Iterable<int>? stops]) {
-  final list = stops?.toList() ?? [for (var i = 0; i < area.stops.length; i++) i];
-  if (list.isEmpty) return const LngLat(139.76, 35.68);
-  var lng = 0.0, lat = 0.0;
-  for (final i in list) {
-    lng += area.stops[i].lon;
-    lat += area.stops[i].lat;
-  }
-  return LngLat(lng / list.length, lat / list.length);
-}

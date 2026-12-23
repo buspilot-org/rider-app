@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' show Point;
 
+import 'package:flutter/services.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -51,7 +52,7 @@ class StopMap extends StatefulWidget {
   State<StopMap> createState() => _StopMapState();
 }
 
-class _StopMapState extends State<StopMap> {
+class _StopMapState extends State<StopMap> with WidgetsBindingObserver {
   static const _places = 'bp-stops',
       _poles = 'bp-stop-poles',
       _selectedSrc = 'bp-stop-selected',
@@ -100,6 +101,18 @@ class _StopMapState extends State<StopMap> {
   bool _drawn = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// The system may end the app while it is not shown.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _keepView();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _store = AppScope.read(context).store;
@@ -110,11 +123,13 @@ class _StopMapState extends State<StopMap> {
   void didUpdateWidget(StopMap old) {
     super.didUpdateWidget(old);
     String key(List<AreaData> areas) => [for (final a in areas) '${a.id}@${a.version}'].join(',');
-    if (_drawn && key(old.areas) != key(widget.areas)) unawaited(_draw());
+    // So may the rider's position: the same map, so nothing typed is lost.
+    if (_drawn && (key(old.areas) != key(widget.areas) || old.at != widget.at)) unawaited(_draw());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _keepView();
     _controller?.onFeatureTapped.remove(_onTap);
     super.dispose();
@@ -150,6 +165,7 @@ class _StopMapState extends State<StopMap> {
 
   void _onTap(Point<double> point, LatLng at, String id, String layerId, Annotation? _) {
     if (layerId == _clusterLayer) {
+      FocusManager.instance.primaryFocus?.unfocus();
       unawaited(_openCluster(point, at));
     } else if (layerId == _selectedLayer || layerId == _selectedName) {
       if (_selected case final stop?) widget.onStop(stop);
@@ -278,6 +294,8 @@ class _StopMapState extends State<StopMap> {
     final lang = context.lang;
     final bp = context.brand;
     final data = _data = StopMapData(widget.areas, lang);
+    // The stop as the new timetables have it, or none.
+    if (_selected case final s?) setState(() => _selected = data.byKey(s.key));
     String hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
     final primary = hex(bp.primary), onPrimary = hex(bp.onPrimary), surface = hex(bp.surface), text = hex(bp.text);
     // Idempotent: a style that loads again keeps nothing from before.
@@ -424,6 +442,8 @@ class _StopMapState extends State<StopMap> {
     final at = widget.at;
     if (c == null || at == null || !mounted || _fitted) return;
     _fitted = true;
+    // Looking at something else already: the map stays there.
+    if (_searching || _selected != null) return;
     final view = nearbyView(at, widget.near, minMetres: widget.minMetres);
     try {
       await c.moveCamera(
@@ -477,24 +497,38 @@ class _StopMapState extends State<StopMap> {
           right: 12,
           top: 12,
           bottom: 12,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: StopMapSearch(onPick: _goTo, onSearching: _setSearching),
-              ),
-              if (!_searching && selected != null) ...[
-                // Above the map's attribution.
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 28),
-                  child: _SelectedCard(
-                    stop: selected,
-                    onOpen: () => widget.onStop(selected),
-                    onClose: () => unawaited(_select(null)),
+          child: LayoutBuilder(
+            builder: (context, size) {
+              final card = !_searching && selected != null;
+              // Landscape, or large text on a small phone: one at a time.
+              final low = size.maxHeight < MediaQuery.textScalerOf(context).scale(200);
+              return Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Offstage(
+                      offstage: low && card,
+                      child: StopMapSearch(onPick: _goTo, onSearching: _setSearching),
+                    ),
                   ),
-                ),
-              ],
-            ],
+                  if (card)
+                    Flexible(
+                      flex: low ? 1000 : 1,
+                      child: Padding(
+                        // Above the map's attribution.
+                        padding: EdgeInsets.only(bottom: low ? 0 : 28),
+                        child: SingleChildScrollView(
+                          child: _SelectedCard(
+                            stop: selected,
+                            onOpen: () => widget.onStop(selected),
+                            onClose: () => unawaited(_select(null)),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ],
@@ -608,9 +642,18 @@ class _StopMapSearchState extends State<StopMapSearch> {
                     ),
             ),
             onChanged: (_) => setState(() {}),
+            // The keyboard's search key: what was found stays.
+            onEditingComplete: () => query.isEmpty
+                ? _focus.unfocus()
+                : unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.hide')),
           ),
           if (open && found.isEmpty)
-            Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), child: Text(l.findNoMatch(query)))
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                child: Text(l.findNoMatch(query)),
+              ),
+            )
           else if (open)
             Flexible(
               child: ListView(
