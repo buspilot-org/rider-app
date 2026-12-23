@@ -83,6 +83,25 @@ void main() {
     });
   });
 
+  test('a stream that is back first ends "offline" with one read', () async {
+    var now = mondayMorning;
+    final trip = instance(id: 'ti-0730', tripId: trip0730, serviceDate: '2026-11-23', status: 'planned');
+    final api = FakeApi(joined: true, instances: [trip]);
+    final state = AppState(api: api, store: await freshStore(), clock: () => now, phoneLanguage: () => 'en');
+    await state.start();
+    api.offline = true;
+    await state.refresh();
+    expect(state.offline, isTrue);
+    api.offline = false;
+    now = now.add(const Duration(minutes: 1));
+    state.applyLive([
+      {'tripInstanceId': 'ti-0730', 'status': 'active', 'stops': const <Json>[], 'generatedAt': now.toIso8601String()},
+    ]);
+    await settle();
+    expect(state.offline, isFalse);
+    state.dispose();
+  });
+
   group('alerts after a start without network', () {
     test('the token is sent once a refresh works, not only at the next start', () async {
       final api = FakeApi(joined: true);
@@ -136,10 +155,32 @@ void main() {
       api
         ..offline = false
         ..pushTokenError = null;
-      final before = push.tokenCalls;
       await state.refresh();
       await settle();
-      expect(push.tokenCalls, before + 1);
+      expect(api.pushToken, 'fid-456');
+      expect(store.pushTokenSent, 'fid-456');
+      state.dispose();
+    });
+
+    test('only the token failed, no refresh did: sent with the next one that works', () async {
+      final api = FakeApi(joined: true)..pushTokenError = const OfflineException('timeout');
+      final store = await freshStore();
+      await store.setPushOptedIn();
+      final state = AppState(
+        api: api,
+        store: store,
+        push: FakePush(),
+        clock: () => mondayMorning,
+        phoneLanguage: () => 'en',
+      );
+      await state.start();
+      await settle();
+      expect(state.offline, isFalse);
+      expect(api.pushToken, isNull);
+      api.pushTokenError = null;
+      await state.refresh();
+      await settle();
+      expect(api.pushToken, 'fid-123');
       state.dispose();
     });
   });
@@ -193,11 +234,13 @@ void main() {
     }
     expect(find.byType(NewsScreen), findsOneWidget, reason: 'the refresh still waits');
     expect(find.text('No bus on Friday'), findsNothing);
+    final state = AppScope.read(tester.element(find.byType(NewsScreen)));
+    expect(state.store.newsReadAt, isNull, reason: 'the post was not shown yet');
 
     gate.complete();
     await tester.pumpAndSettle();
     expect(find.text('No bus on Friday'), findsOneWidget);
-    expect(AppScope.read(tester.element(find.byType(NewsScreen))).news.unreadPosts, 0);
+    expect(state.news.unreadPosts, 0);
   });
 
   testWidgets('home says how old the times on a card are when they are not live', (tester) async {

@@ -59,7 +59,8 @@ class CatalogUpdates {
   static const maxFailures = 3;
 
   /// The reads before a full load only save a later one: on a weak link
-  /// the catalog does not wait longer for them (rider-app#174).
+  /// the catalog does not wait longer for them (rider-app#174). Now and
+  /// then that costs one more full load later.
   static const preloadWait = Duration(seconds: 5);
 
   /// Forgets what the engine told ("delete my data").

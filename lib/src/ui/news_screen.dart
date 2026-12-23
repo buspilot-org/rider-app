@@ -30,8 +30,9 @@ class _NewsScreenState extends State<NewsScreen> {
     super.initState();
     // Opening the screen marks everything read.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      AppScope.read(context).news.markRead();
+      // Not before the tapped post is there: it would count as read without
+      // having been shown ([didChangeDependencies] marks then).
+      if (mounted && widget.highlightPostId == null) AppScope.read(context).news.markRead();
     });
   }
 
@@ -48,6 +49,8 @@ class _NewsScreenState extends State<NewsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       AppScope.read(context).news.markRead();
+      // Came late, and the rider is reading something else: no jump.
+      if (_scroll.hasClients && _scroll.offset > 0) return;
       unawaited(_scrollToHighlight());
     });
   }
