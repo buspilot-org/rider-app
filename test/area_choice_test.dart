@@ -546,4 +546,39 @@ void main() {
     expect(loads() - before, 1);
     state.dispose();
   });
+
+  test('a timetable that came during a load that failed: read at the next poll', () async {
+    final api = FakeApi();
+    final areas = make(_Source());
+    final state = AppState(
+      api: api,
+      store: await freshStore(),
+      areas: areas,
+      clock: () => mondayMorning,
+      phoneLanguage: () => 'en',
+    );
+    await state.start();
+    await areas.start();
+    await state.refresh();
+    int loads() => api.calls.where((c) => c == 'catalog').length;
+    api.catalogGate = Completer<void>();
+    final failing = state.refresh();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    areas.follow({toyamaOpRow});
+    await areas.sync(force: true);
+    expect(areas.followedKey, 'jp-16@v1');
+    api.offline = true;
+    api.catalogGate!.complete();
+    await failing;
+    api
+      ..offline = false
+      ..catalogGate = null;
+    final before = loads();
+    await state.poll();
+    expect(loads() - before, 1);
+    // The follow is not on the server here: that load settles it.
+    await state.poll();
+    expect(loads() - before, lessThanOrEqualTo(2));
+    state.dispose();
+  });
 }

@@ -257,7 +257,7 @@ class SupabaseApi implements BuspilotApi {
               return const [];
             },
           ),
-      _followNotices(),
+      _followNotices(onUnread: () => partial = true),
     ]);
     final routes = results[0];
     final members = {
@@ -321,7 +321,7 @@ class SupabaseApi implements BuspilotApi {
       client.from('subscription').select(_subscriptionColumns).eq('device_id', _uid);
 
   /// Follows that ended or were narrowed (server#73), until closed.
-  Future<List<dynamic>> _followNotices() => client
+  Future<List<dynamic>> _followNotices({void Function()? onUnread}) => client
       .from(_noticeTable)
       // All columns: names and a nearby stop where the server has them.
       .select()
@@ -333,6 +333,7 @@ class SupabaseApi implements BuspilotApi {
         onError: (Object e) {
           if (e is! PostgrestException) throw e;
           debugPrint('Follow notices not read: ${e.message}');
+          onUnread?.call();
           return const [];
         },
       );

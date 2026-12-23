@@ -466,6 +466,8 @@ class AppState extends ChangeNotifier {
     final at = catalogAt, now = clock();
     final maxAge = _streams.catalogSignals ? catalogSafetyNet : catalogMaxAge;
     if (at == null || now.isBefore(at) || now.difference(at) >= maxAge) return refresh();
+    // A timetable came while a load ran that then failed.
+    if (_areasBuilt != null && _loader.areasKey() != _areasBuilt) return refresh();
     if (_updates.due(catalog)) return _load(RefreshLevel.delta);
     return refreshLive();
   }
