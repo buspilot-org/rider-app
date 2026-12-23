@@ -35,17 +35,26 @@ class FollowQueue {
   /// Everything that waited was sent: read the server again.
   final void Function() onSent;
 
-  /// The server refused a change after the screen was left.
-  final void Function() onRefused;
+  /// The server refused a change (to this follow, when it is one) after the
+  /// screen was left.
+  final void Function(Object error, Subscription? follow) onRefused;
   final void Function() onChanged;
 
-  /// After as many failures that are not a missing network, a change is
-  /// given up (as refused): it must not hold up the others for ever.
-  static const maxTries = 10;
+  /// After as many failures that are neither a missing network nor a
+  /// refusal, a change is given up: it must not hold up the others for ever.
+  /// At one try per poll that is about half an hour with the app open.
+  static const maxFailures = 60;
 
   List<_Change> _changes = [];
   Future<void>? _sending;
   int _generation = 0;
+  int _number = 0;
+
+  /// The changes made from now on, for [waitingSince].
+  int get mark => _number;
+
+  /// Whether a change made after [mark] is not sent yet.
+  bool waitingSince(int mark) => _changes.any((c) => !c.sent && c.number >= mark);
 
   /// The sending now under way, or null.
   Future<void>? get sending => _sending;
@@ -53,37 +62,46 @@ class FollowQueue {
   bool get hasWaiting => _changes.any((c) => !c.sent);
 
   /// Whether follow [id] has a change that is not sent yet, and whether it
-  /// is a new follow (no alerts until then).
+  /// is a new follow (no alerts until then; one that takes the place of
+  /// another still has the alerts of that one).
   ({bool waiting, bool isNew}) stateOf(String? id) {
     final own = _changes.where((c) => c.id == id && !c.sent);
-    return (waiting: own.isNotEmpty, isNew: own.any((c) => c.kind == _Kind.create));
+    return (waiting: own.isNotEmpty, isNew: own.any((c) => c.kind == _Kind.create && c.replaces == null));
   }
 
   /// A new follow [s] with the id [Subscription.id]; [replaces]: the follow
-  /// it takes the place of.
-  Future<void> create(Subscription s, {String? replaces}) =>
-      _add(_Change(_Kind.create, s.id!, follow: s, replaces: replaces));
+  /// it takes the place of. [ends]: follows that this one makes needless;
+  /// they go once it is saved, never when it is refused.
+  Future<void> create(Subscription s, {String? replaces, List<String> ends = const []}) =>
+      _add(_Change(_Kind.create, s.id!, follow: s, replaces: replaces, ends: ends));
 
-  /// Other days, alert or pause of a follow.
-  Future<void> settings(Subscription s) {
+  /// Other days, alert or pause of a follow; [ends] as in [create].
+  Future<void> settings(Subscription s, {List<String> ends = const []}) {
     // Only the last word counts.
-    _changes.removeWhere((c) => c.kind == _Kind.settings && c.id == s.id && c.idle);
-    return _add(_Change(_Kind.settings, s.id!, follow: s));
+    final all = [...ends];
+    _changes.removeWhere((c) {
+      if (c.kind != _Kind.settings || c.id != s.id || !c.idle) return false;
+      all.addAll(c.ends);
+      return true;
+    });
+    return _add(_Change(_Kind.settings, s.id!, follow: s, ends: all));
   }
 
   Future<void> remove(String id) {
-    String? replaced;
+    final others = <String>[];
     var unknown = true;
     _changes.removeWhere((c) {
       if (c.id != id || !c.idle || c.kind == _Kind.notice) return false;
+      others.addAll([?c.replaces, ...c.ends]);
       if (c.kind == _Kind.create) {
-        replaced = c.replaces;
         // Never sent: the server does not know it.
         unknown = c.tries > 0;
       }
       return true;
     });
-    if (replaced != null) _changes.add(_Change(_Kind.remove, replaced!));
+    for (final other in others) {
+      _changes.add(_Change(_Kind.remove, other));
+    }
     if (!unknown) {
       _changes.add(_hidden(id));
       _added();
@@ -109,11 +127,20 @@ class FollowQueue {
   void clear() {
     _generation++;
     _changes = [];
+    _sending = null;
   }
 
   /// Sends what waits. Never fails: a refused change ends the future its
   /// caller got with the error, or calls [onRefused] once nobody waits.
-  Future<void> send() => _sending ??= _sendAll().whenComplete(() => _sending = null);
+  Future<void> send() {
+    if (_sending case final running?) return running;
+    late final Future<void> run;
+    run = _sendAll().whenComplete(() {
+      // Not the one after [clear].
+      if (identical(_sending, run)) _sending = null;
+    });
+    return _sending = run;
+  }
 
   Future<void> _sendAll() async {
     final generation = _generation;
@@ -127,14 +154,19 @@ class FollowQueue {
         await _call(next);
         if (generation != _generation) return;
         next.sent = any = true;
+        for (final id in next.ends) {
+          _changes.add(_Change(_Kind.remove, id));
+        }
       } on OfflineException {
         next.tries++;
         break;
       } catch (e) {
         if (generation != _generation) return;
         debugPrint('Follow change not saved: $e');
-        next.tries++;
-        if (api.isPassing(e) && next.tries < maxTries) break;
+        next
+          ..tries += 1
+          ..failures += 1;
+        if (api.isPassing(e) && next.failures < maxFailures) break;
         refused = e;
       } finally {
         next.busy = false;
@@ -148,15 +180,17 @@ class FollowQueue {
         if (next.waiter case final w? when !w.isCompleted) {
           w.completeError(refused);
         } else {
-          onRefused();
+          onRefused(refused, next.follow);
         }
       } else if (next.waiter case final w? when !w.isCompleted) {
         w.complete();
       }
     }
+    if (generation != _generation) return;
     // No signal: the screens go on, the rest is sent later.
     leave();
-    if (any) onSent();
+    if (!any) return;
+    onSent();
     onChanged();
   }
 
@@ -181,6 +215,7 @@ class FollowQueue {
   }
 
   Future<void> _add(_Change c) {
+    c.number = _number++;
     _changes.add(c);
     c.waiter = Completer<void>();
     // Nobody may be listening any more when it is refused.
@@ -199,7 +234,10 @@ class FollowQueue {
   // ------------------------------------------------------------------
 
   /// What is sent by now: a load that starts now has it.
-  Set<Object> get sentNow => {for (final c in _changes) if (c.sent) c};
+  Set<Object> get sentNow => {
+    for (final c in _changes)
+      if (c.sent) c,
+  };
 
   /// A load that started after [sent] was sent is here.
   void loaded(Set<Object> sent) => _changes.removeWhere(sent.contains);
@@ -210,11 +248,10 @@ class FollowQueue {
   /// that it may not have yet.
   Json overlay(Json json) {
     if (_changes.isEmpty) return json;
-    final follows = [
-      for (final s in (json['subscriptions'] as List? ?? const [])) (s as Map).cast<String, dynamic>(),
-    ];
+    final follows = [for (final s in (json['subscriptions'] as List? ?? const [])) (s as Map).cast<String, dynamic>()];
     final notices = [...(json['follow_notices'] as List? ?? const [])];
     for (final c in _changes) {
+      if (c.ends.isNotEmpty) follows.removeWhere((s) => c.ends.contains(s['id']));
       final at = follows.indexWhere((s) => s['id'] == c.id);
       switch (c.kind) {
         case _Kind.create:
@@ -236,7 +273,10 @@ class FollowQueue {
   // ------------------------------------------------------------------
 
   void _keep() {
-    final waiting = [for (final c in _changes) if (!c.sent) c.toJson()];
+    final waiting = [
+      for (final c in _changes)
+        if (!c.sent) c.toJson(),
+    ];
     unawaited(write(waiting.isEmpty ? null : jsonEncode(waiting)));
   }
 
@@ -267,14 +307,16 @@ Json followRow(Subscription s) => {
 enum _Kind { create, settings, remove, notice }
 
 class _Change {
-  _Change(this.kind, this.id, {this.follow, this.replaces, this.tries = 0});
+  _Change(this.kind, this.id, {this.follow, this.replaces, this.ends = const [], this.tries = 0, this.failures = 0});
 
   factory _Change.fromJson(Json json) => _Change(
     _Kind.values.byName(json['kind'] as String),
     json['id'] as String,
     follow: json['follow'] is Map ? Subscription.fromJson((json['follow'] as Map).cast<String, dynamic>()) : null,
     replaces: json['replaces'] as String?,
+    ends: [...(json['ends'] as List? ?? const []).cast<String>()],
     tries: (json['tries'] as num?)?.toInt() ?? 0,
+    failures: (json['failures'] as num?)?.toInt() ?? 0,
   );
 
   final _Kind kind;
@@ -284,8 +326,17 @@ class _Change {
   final Subscription? follow;
   final String? replaces;
 
-  /// How often sending failed: the server may have it all the same.
+  /// Follows that go once this is saved.
+  final List<String> ends;
+
+  /// How often sending was tried: the server may have it all the same.
   int tries;
+
+  /// How often the server answered with an error.
+  int failures;
+
+  /// In the order the rider made them; -1: none of theirs.
+  int number = -1;
   bool busy = false, sent = false;
   Completer<void>? waiter;
 
@@ -296,6 +347,8 @@ class _Change {
     'id': id,
     'follow': ?follow?.toJson(),
     'replaces': ?replaces,
+    if (ends.isNotEmpty) 'ends': ends,
+    if (failures > 0) 'failures': failures,
     // On its way: it may arrive even if the app is closed now.
     'tries': busy ? tries + 1 : tries,
   };

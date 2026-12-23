@@ -389,7 +389,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       if (!mounted) return;
       if (isNew) await offerPush(context, state);
       if (!mounted) return;
-      final waiting = state.follows.queue.hasWaiting;
+      final waiting = state.follows.waiting;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(switch ((isNew, waiting)) {
@@ -415,7 +415,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       final follows = AppScope.read(context).follows;
       await follows.unfollow(_existing!);
       if (!mounted) return;
-      if (follows.queue.hasWaiting) {
+      if (follows.waiting) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.followStoppedWaiting)));
       }
       Navigator.of(context).pop();

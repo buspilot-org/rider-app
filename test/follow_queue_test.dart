@@ -1,16 +1,34 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HandshakeException;
 
+import 'package:buspilot_rider/src/data/api.dart';
 import 'package:buspilot_rider/src/data/models.dart';
+import 'package:buspilot_rider/src/data/supabase_api.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:buspilot_rider/src/state/follow_queue.dart';
 import 'package:buspilot_rider/src/state/local_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException, PostgrestException;
 
 import 'fakes/fake_areas.dart';
 import 'fakes/fake_api.dart';
 import 'fakes/harness.dart';
+
+/// Holds the second half of a catalog load.
+class _SlowDays extends FakeApi {
+  Completer<void>? daysGate;
+  @override
+  Future<Json> fetchServiceDays({
+    required List<String> operatorIds,
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    await daysGate?.future;
+    return super.fetchServiceDays(operatorIds: operatorIds, from: from, to: to);
+  }
+}
 
 void main() {
   setUpAll(initTimeZones);
@@ -41,7 +59,10 @@ void main() {
   test('new ids are random UUIDs', () {
     final ids = {for (var i = 0; i < 50; i++) newFollowId()};
     expect(ids, hasLength(50));
-    expect(ids, everyElement(matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'))));
+    expect(
+      ids,
+      everyElement(matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'))),
+    );
   });
 
   test('without signal: shown at once with its buses, sent later, once', () async {
@@ -173,7 +194,7 @@ void main() {
       ..saveError = busy;
     await state.follows.save(nishicho());
     expect(state.follows.queue.hasWaiting, isTrue);
-    for (var i = 0; i < FollowQueue.maxTries; i++) {
+    for (var i = 0; i < FollowQueue.maxFailures; i++) {
       await state.poll();
       await idle();
     }
@@ -198,6 +219,199 @@ void main() {
     expect(state.follows.queue.isEmpty, isTrue);
   });
 
+  test('a change made while a load is almost done stays visible', () async {
+    final api = _SlowDays();
+    final state = await started(api);
+    await state.follows.save(nishicho());
+    await idle();
+    final follow = state.catalog.followsAt(toyamaRef('stop-nishicho')).single;
+    final gate = api.daysGate = Completer<void>();
+    // Another month: the days are read again.
+    final load = state.refresh();
+    await idle();
+    api.offline = true;
+    unawaited(state.follows.queue.remove(follow.id!));
+    api.offline = false;
+    gate.complete();
+    await load;
+    expect(state.catalog.followsAt(toyamaRef('stop-nishicho')), isEmpty);
+  });
+
+  test('tries without signal do not count: one busy answer afterwards drops nothing', () async {
+    final api = FakeApi();
+    final state = await started(api);
+    api.offline = true;
+    await state.follows.save(nishicho());
+    for (var i = 0; i < FollowQueue.maxFailures + 5; i++) {
+      await state.follows.send();
+    }
+    final busy = StateError('503');
+    api
+      ..offline = false
+      ..passingErrors.add(busy)
+      ..saveError = busy;
+    await state.follows.send();
+    expect(state.follows.refused, isFalse);
+    api.saveError = null;
+    await state.poll();
+    await idle();
+    expect(api.subscriptions.where((s) => s['stop_ref'] == toyamaRef('stop-nishicho')), hasLength(1));
+  });
+
+  test('failed tries leave the phone\'s copy as large as it was', () async {
+    final api = FakeApi();
+    final state = await started(api);
+    api.offline = true;
+    await state.follows.save(nishicho());
+    final size = jsonEncode(state.catalog.json).length;
+    for (var i = 0; i < 5; i++) {
+      await state.poll();
+      state.followsChanged();
+    }
+    expect(jsonEncode(state.catalog.json).length, size);
+  });
+
+  for (final refused in [true, false]) {
+    test('follows that a new one makes needless go only when it is saved (refused: $refused)', () async {
+      final api = FakeApi();
+      final state = await started(api);
+      await state.follows.save(nishicho());
+      await idle();
+      final old = state.catalog.followsAt(toyamaRef('stop-nishicho')).single;
+      if (refused) api.saveError = StateError('no');
+      final next = nishicho(routes: ['route-west']).copyWith(id: newFollowId());
+      final made = state.follows.queue.create(next, ends: [old.id!]);
+      // Shown as if it were done.
+      expect(state.catalog.followsAt(toyamaRef('stop-nishicho')).single.id, next.id);
+      unawaited(state.follows.send());
+      if (refused) {
+        await expectLater(made, throwsStateError);
+      } else {
+        await made;
+      }
+      await idle();
+      final left = refused ? old.id : next.id;
+      expect(api.subscriptions.where((s) => s['stop_ref'] == toyamaRef('stop-nishicho')).map((s) => s['id']), [left]);
+      expect(state.catalog.followsAt(toyamaRef('stop-nishicho')).single.id, left);
+      expect(state.follows.queue.isEmpty, isTrue);
+    });
+  }
+
+  test('a replacement that waits: the old alerts still come, so not "no alerts yet"', () async {
+    final api = FakeApi();
+    final state = await started(api);
+    await state.follows.save(nishicho());
+    await idle();
+    expect(state.follows.waiting, isFalse);
+    api.offline = true;
+    final old = state.catalog.followsAt(toyamaRef('stop-nishicho')).single;
+    await state.follows.save(old.copyWith(routeIds: [toyamaRef('route-west')]));
+    expect(state.follows.waiting, isTrue);
+    final now = state.catalog.followsAt(toyamaRef('stop-nishicho')).single;
+    expect(state.follows.queue.stateOf(now.id), (waiting: true, isNew: false));
+  });
+
+  test('a refused replacement and the app closed: the next start reads everything again', () async {
+    final api = FakeApi();
+    final store = await freshStore();
+    final state = await started(api, store: store);
+    await state.follows.save(nishicho());
+    await idle();
+    final old = state.catalog.followsAt(toyamaRef('stop-nishicho')).single;
+    expect(state.catalog.json['catalog_at'], isNotNull);
+    api.offline = true;
+    await state.follows.save(old.copyWith(routeIds: [toyamaRef('route-west')]));
+    api
+      ..offline = false
+      ..saveError = LimitException(LimitException.routesPerFollow, max: 50)
+      ..catalogGate = Completer<void>();
+    unawaited(state.follows.send());
+    await idle();
+    expect(store.readCache()!.catalog['catalog_at'], isNull);
+    // What was refused is told after the restart too, with the reason.
+    api.catalogGate!.complete();
+    api.catalogGate = null;
+    final again = await started(api, store: store);
+    expect(again.follows.refusedLimit?.max, 50);
+    expect(again.catalog.followsAt(toyamaRef('stop-nishicho')).single.id, old.id);
+    again.follows.refusedSeen();
+    expect(again.follows.refused, isFalse);
+  });
+
+  test('refused for a day that is over: nothing to say', () async {
+    final api = FakeApi();
+    final state = await started(api);
+    api.offline = true;
+    await state.follows.save(nishicho().copyWith(schedule: FollowSchedule.once(DateTime.utc(2026, 11, 20))));
+    api
+      ..offline = false
+      ..saveError = StateError('over');
+    await state.poll();
+    await idle();
+    expect(state.follows.refused, isFalse);
+    expect(state.catalog.followsAt(toyamaRef('stop-nishicho')), isEmpty);
+  });
+
+  test('what is a refusal, and what only a bad moment', () {
+    bool refusal(Object e) => SupabaseApi.isRefusal(e);
+    for (final code in ['22023', '23505', '23514', '42501', 'P0001', 'P0002']) {
+      expect(
+        refusal(PostgrestException(message: 'no', code: code)),
+        isTrue,
+        reason: code,
+      );
+    }
+    expect(refusal(const LimitException(LimitException.followsPerDevice, max: 100)), isTrue);
+    for (final code in [
+      '200',
+      '401',
+      '429',
+      '503',
+      'PGRST002',
+      'PGRST202',
+      'PGRST301',
+      '23503',
+      '40001',
+      '57P01',
+      null,
+    ]) {
+      expect(
+        refusal(PostgrestException(message: 'later', code: code)),
+        isFalse,
+        reason: '$code',
+      );
+    }
+    for (final e in [
+      const HandshakeException('Connection terminated during handshake'),
+      const OfflineException('x'),
+      const FormatException('<html>'),
+      const AuthException('slow down', statusCode: '429'),
+    ]) {
+      expect(refusal(e), isFalse, reason: '$e');
+    }
+  });
+
+  testWidgets('refused, and it was the only follow: home still says so', (tester) async {
+    final api = FakeApi();
+    final state = await pumpApp(tester, api: api, areas: fakeAreas(FakeAreaSource()), now: mondayMorning);
+    api.offline = true;
+    await state.follows.save(nishicho());
+    api
+      ..offline = false
+      ..saveError = StateError('no');
+    await tester.runAsync(() async {
+      await state.poll();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    final card = find.byKey(const ValueKey('follow-refused'));
+    expect(state.catalog.routes, isEmpty);
+    expect(card, findsOneWidget);
+    await tester.tap(find.descendant(of: card, matching: find.byType(TextButton)));
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
+  });
+
   test('"delete my data" forgets what waits', () async {
     final api = FakeApi();
     final store = await freshStore();
@@ -217,7 +431,11 @@ void main() {
     api.offline = true;
     await state.follows.save(nishicho());
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('follow-waiting')), 200, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('follow-waiting')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('No alerts yet'), findsOneWidget);
     api.offline = false;
     await tester.runAsync(() async {

@@ -308,8 +308,8 @@ abstract class BuspilotApi implements LiveSource {
   /// change).
   Future<void> saveSubscription(Subscription subscription);
 
-  /// Whether the error [e] of a call may be gone the next time (the server
-  /// is busy or restarts), unlike a refusal.
+  /// Whether the error [e] of a call may be gone the next time (a broken
+  /// connection, a busy server), unlike a refusal.
   bool isPassing(Object e);
 
   Future<void> deleteSubscription(String id);

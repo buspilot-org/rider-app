@@ -535,12 +535,18 @@ class SupabaseApi implements BuspilotApi {
   });
 
   @override
-  bool isPassing(Object e) =>
-      e is OfflineException || e is PostgrestException && _passing.hasMatch(e.code ?? '');
+  bool isPassing(Object e) => !isRefusal(e);
 
-  /// HTTP 401, 429 and 5xx; PostgREST without its database or with an old
-  /// token; Postgres: connection, conflict, resources, shutdown.
-  static final _passing = RegExp(r'^(401|429|5\d\d|PGRST00\d|PGRST30\d|(08|40|53|55|57)...)$');
+  /// The database said no to what was asked. Anything else (a connection cut
+  /// while it is set up, a login page of a Wi-Fi, an old token, a restart)
+  /// says nothing about the change itself.
+  static bool isRefusal(Object e) =>
+      e is LimitException || e is PostgrestException && _refused.hasMatch(e.code ?? '');
+
+  /// Postgres: bad data, a broken rule, no right, an error raised by one of
+  /// our functions. Not a missing row this one points to (`23503`): the
+  /// phone itself may not be known yet.
+  static final _refused = RegExp(r'^(22...|23(?!503)...|42...|P0...)$');
 
   @override
   Future<void> createSubscription(Subscription subscription, {String? replaces}) => _run(() async {

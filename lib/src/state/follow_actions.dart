@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../data/api.dart' show LimitException;
 import '../data/models.dart';
 import 'app_state.dart';
 import 'follow_queue.dart';
@@ -17,7 +18,7 @@ class FollowActions {
     read: () => app.store.followQueue,
     write: app.store.setFollowQueue,
     onSent: () => unawaited(app.reload()),
-    onRefused: () => refused = true,
+    onRefused: _onRefused,
     onChanged: app.followsChanged,
   );
 
@@ -25,25 +26,49 @@ class FollowActions {
   /// it closes and the change goes on by itself.
   static const answerWait = Duration(seconds: 3);
 
-  /// A change was refused after its screen was closed: home says so.
-  bool refused = false;
+  /// A change was refused after its screen was closed: home says so until
+  /// the rider closes it, also after a restart.
+  bool get refused => app.store.followRefusal != null;
+
+  /// The server's limit that a refused change ran into, or null.
+  LimitException? get refusedLimit {
+    final parts = app.store.followRefusal?.split(':') ?? const [];
+    return parts.length == 2 ? LimitException(parts[0], max: int.tryParse(parts[1])) : null;
+  }
+
+  void _onRefused(Object error, Subscription? follow) {
+    // For a bus that has left by now there is nothing to try again.
+    final day = follow?.schedule.date;
+    final over = day != null && app.clock().toUtc().difference(day) > const Duration(days: 1);
+    if (follow != null && (follow.isLive || over)) return;
+    unawaited(
+      app.store.setFollowRefusal(switch (error) {
+        LimitException(:final key, :final max) => '$key:${max ?? ''}',
+        _ => 'refused',
+      }),
+    );
+  }
 
   void refusedSeen() {
-    refused = false;
+    unawaited(app.store.setFollowRefusal(null));
     app.followsChanged();
   }
+
+  /// The last change the rider made is not sent yet.
+  bool waiting = false;
 
   /// Sends what waits, when that is possible.
   Future<void> send() => app.canSend && queue.hasWaiting ? queue.send() : Future.value();
 
   void clear() {
     queue.clear();
-    refused = false;
+    waiting = false;
   }
 
-  /// Sends the changes [made]; fails with the server's refusal of one of
+  /// Sends the changes [made] since [mark]; fails with the server's refusal of one of
   /// them if it comes soon.
-  Future<void> _sent(List<Future<void>> made) async {
+  Future<void> _sent(int mark, List<Future<void>> made) async {
+    waiting = true;
     if (!app.canSend) return queue.leave();
     unawaited(send());
     await Future.wait(made).timeout(
@@ -53,6 +78,7 @@ class FollowActions {
         return const [];
       },
     );
+    waiting = queue.waitingSince(mark);
   }
 
   /// Removes a public route added from a link, with the stops followed on it
@@ -67,6 +93,7 @@ class FollowActions {
     // other routes keeps them.
     // This catalog, not the one each save refreshes (it may lack the route).
     final known = app.catalog;
+    final mark = queue.mark;
     final made = <Future<void>>[];
     for (final s in known.subscriptions) {
       if (s.id == null || s.isLive) continue;
@@ -86,7 +113,7 @@ class FollowActions {
         made.add(queue.remove(s.id!));
       }
     }
-    await _sent(made);
+    await _sent(mark, made);
     await app.refresh();
   }
 
@@ -99,38 +126,41 @@ class FollowActions {
   Future<bool> save(Subscription s, {Subscription? previous}) async {
     final catalog = app.catalog;
     final old = previous ?? (s.id == null ? null : catalog.subscriptions.where((f) => f.id == s.id).firstOrNull);
+    final mark = queue.mark;
     final made = <Future<void>>[];
+    final ends = _covering(s);
     final isNew = s.id == null && old == null;
     if (old?.id != null && !old!.sameTarget(s)) {
       // A follow of this trip's stop that is already there takes the
       // settings (one per planned stop on the server).
       final twin = s.isLive ? catalog.liveSubscriptionFor(s.tripInstanceId!, s.stopSequence!) : null;
       if (twin?.id != null) {
-        made
-          ..add(queue.settings(s.copyWith(id: twin!.id)))
-          ..add(queue.remove(old.id!));
+        made.add(queue.settings(s.copyWith(id: twin!.id), ends: [old.id!]));
       } else {
-        made.add(_replace(s, old.id!));
+        made.add(_replace(s, old.id!, ends: ends));
       }
     } else if (s.id == null) {
-      made.add(queue.create(s.copyWith(id: newFollowId())));
+      made.add(queue.create(s.copyWith(id: newFollowId()), ends: ends));
     } else {
-      made.add(queue.settings(s));
+      made.add(queue.settings(s, ends: ends));
     }
-    made.addAll(_endCoveredLiveFollows(s));
-    await _sent(made);
+    await _sent(mark, made);
     return isNew;
   }
 
-  Future<void> _replace(Subscription s, String old) => queue.create(s.copyWith(id: newFollowId()), replaces: old);
+  Future<void> _replace(Subscription s, String old, {List<String> ends = const []}) =>
+      queue.create(s.copyWith(id: newFollowId()), replaces: old, ends: [
+        for (final id in ends)
+          if (id != old) id,
+      ]);
 
-  /// After a team follow is saved: the rider's follows of single trips of
+  /// Once a team follow is saved, the rider's follows of single trips of
   /// the team at the same stop go, so the bus does not alert twice.
-  List<Future<void>> _endCoveredLiveFollows(Subscription team) {
+  List<String> _covering(Subscription team) {
     if (!team.isTeam) return const [];
     return [
       for (final f in app.catalog.subscriptions)
-        if (f.id != null && f.isLive && _covered(f, team)) queue.remove(f.id!),
+        if (f.id != null && f.isLive && _covered(f, team)) f.id!,
     ];
   }
 
@@ -142,11 +172,12 @@ class FollowActions {
   }
 
   Future<void> unfollow(Subscription s) async {
-    if (s.id != null) await _sent([queue.remove(s.id!)]);
+    final mark = queue.mark;
+    if (s.id != null) await _sent(mark, [queue.remove(s.id!)]);
   }
 
   /// The rider closed the note that a follow ended or was narrowed.
-  Future<void> dismissNotice(FollowNotice n) => _sent([queue.closeNotice(n.id)]);
+  Future<void> dismissNotice(FollowNotice n) => _sent(queue.mark, [queue.closeNotice(n.id)]);
 
   Future<void> leaveOperator(String operatorId) async {
     await app.api.leaveOperator(operatorId);

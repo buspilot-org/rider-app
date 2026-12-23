@@ -452,6 +452,8 @@ class AppState extends ChangeNotifier {
   /// it then.
   Future<void> reload() {
     catalogAt = null;
+    // Nor may the next start take the phone's copy for current.
+    catalog = Catalog({...catalog.json}..remove('catalog_at'));
     return refresh();
   }
 
@@ -590,7 +592,8 @@ class AppState extends ChangeNotifier {
         final loaded = await _loader.load(catalog.json, current);
         if (generation != _generation) return;
         final after = _updates.afterFullLoad({...loaded.json, 'areas_key': loaded.areasKey}, before);
-        catalogJson = after.json;
+        // Again: a follow may have changed since the catalog was read.
+        catalogJson = _withFollows(after.json);
         if (after.again) _queue.again(RefreshLevel.catalog);
         catalog = Catalog(catalogJson);
         catalogAt = clock();
@@ -646,9 +649,10 @@ class AppState extends ChangeNotifier {
   Future<void> _serverAnswered({required bool recovered}) async {
     if (!isReady || version.tooOld) return;
     final generation = _generation;
-    unawaited(follows.send());
     if (recovered) await _touchDevice();
-    if (generation == _generation && isReady) _device.serverAnswered(recovered: recovered);
+    if (generation != _generation || !isReady) return;
+    unawaited(follows.send());
+    _device.serverAnswered(recovered: recovered);
   }
 
   /// Keeps the map around each followed stop on the phone, in the light
