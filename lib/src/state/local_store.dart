@@ -21,6 +21,7 @@ class LocalStore {
   static const _theme = 'theme';
   static const _onboarded = 'onboarded';
   static const _newsReadAt = 'news_read_at';
+  static const _stopMapView = 'stop_map_view';
   // Where builds before rider-app#142 kept the cache: read once, moved to
   // the cache file and removed.
   static const _catalog = 'cache.catalog';
@@ -46,6 +47,7 @@ class LocalStore {
     _theme,
     _onboarded,
     _newsReadAt,
+    _stopMapView,
     _catalog,
     _instances,
     _fetchedAt,
@@ -170,6 +172,11 @@ class LocalStore {
   DateTime? get newsReadAt => _time(_newsReadAt);
   Future<void> setNewsReadAt(DateTime t) =>
       _prefs.setString(_newsReadAt, t.toUtc().toIso8601String());
+
+  /// Where the rider last moved the stop map (rider-app#74), as
+  /// `encodeView` writes it; never their position.
+  String? get stopMapView => _prefs.getString(_stopMapView);
+  Future<void> setStopMapView(String v) => _prefs.setString(_stopMapView, v);
 
   DateTime? get deviceTouchedAt => _time(_deviceTouchedAt);
   Future<void> setDeviceTouchedAt(DateTime t) =>

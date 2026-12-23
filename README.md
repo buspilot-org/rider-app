@@ -4,7 +4,7 @@ App for parents, students and passengers of [Buspilot](https://buspilot.org), a 
 
 - Know when the bus comes: arrival times for your stops, alerts a few minutes before the bus arrives.
 - One place for everything about the bus: today's status, cancellations, delays, announcements, service calendar.
-- No account and no personal data: join an operator with an invite code or QR code. Alerts are computed on the server without the phone's location. The only location permission is optional and foreground only: asked when the rider first looks for a bus, to get the timetables of the prefecture they are in, and when they tap "use my position" on "stops near you" (once allowed, used when that screen opens), to sort stops and show the rider on the map; the position is never sent to Buspilot.
+- No account and no personal data: join an operator with an invite code or QR code. Alerts are computed on the server without the phone's location. The only location permission is optional and foreground only: asked when the rider first looks for a bus, to get the timetables of the prefecture they are in, and when they tap "use my position" on "stops near you" (once allowed, used when that screen opens), to sort stops and show the rider on the map; the position is never sent to Buspilot. "Stops near you" shows a map with every stop of the prefectures on the phone, also without location: counts from afar, stops closer up, the single poles closest; tapping a stop or finding it by name opens its next buses (`lib/src/ui/find/stop_map.dart`).
 
 iOS and Android. The backend is [buspilot-org/server](https://github.com/buspilot-org/server) (Supabase).
 
