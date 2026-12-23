@@ -4,11 +4,14 @@
 // docs/screenshots:
 //
 //   flutter test test/find_scenes_test.dart --dart-define=SCENES=true
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:buspilot_rider/src/app.dart';
 import 'package:buspilot_rider/src/area/area_nearby.dart';
+import 'package:buspilot_rider/src/area/area_service.dart';
+import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/data/ewkb.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:flutter/rendering.dart';
@@ -55,7 +58,7 @@ Future<void> _shoot(WidgetTester tester, String name) async {
   });
 }
 
-Future<void> _app(WidgetTester tester, {required String lang, DateTime? now, PositionSource? position}) async {
+Future<void> _app(WidgetTester tester, {required String lang, DateTime? now, PositionSource? position, Areas? areas}) async {
   final state = AppState(
     api: FakeApi(),
     store: await freshStore(language: lang),
@@ -63,7 +66,7 @@ Future<void> _app(WidgetTester tester, {required String lang, DateTime? now, Pos
     phoneLanguage: () => lang,
     mapStyleUrl: '',
     mapStyleUrlDark: '',
-    areas: fakeAreas(FakeAreaSource()),
+    areas: areas ?? fakeAreas(FakeAreaSource()),
     position: position ?? const NoPositionSource(),
   );
   await tester.pumpWidget(
@@ -212,6 +215,15 @@ void main() {
       // Location allowed: the stops show on opening (#180).
       await _shoot(tester, '${88 + n}-find-nearby-$lang');
     });
+
+    testWidgets('scene: pick the prefectures ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      await _app(tester, lang: lang, areas: fakeAreas(_ManyAreas(), chosen: null));
+      await tester.tap(find.byKey(const ValueKey('find-field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('area-jp-16')));
+      await _shoot(tester, '${126 + n}-find-prefectures-$lang');
+    });
   }
 }
 
@@ -228,4 +240,33 @@ class _Here implements PositionSource {
 
   @override
   Future<LngLat?> current() async => const LngLat(137.2120, 36.6998);
+}
+
+/// A catalogue with some prefectures, for the list.
+class _ManyAreas extends FakeAreaSource {
+  @override
+  Future<CatalogueAnswer> fetchCatalogue({String? etag}) async {
+    final json = catalogue();
+    final base = (json['areas'] as List).first as Json;
+    const areas = [
+      ('jp-05', '秋田県', 'Akita', 110000),
+      ('jp-10', '群馬県', 'Gunma', 240000),
+      ('jp-16', '富山県', 'Toyama', 230000),
+      ('jp-17', '石川県', 'Ishikawa', 180000),
+      ('jp-21', '岐阜県', 'Gifu', 410000),
+      ('jp-28', '兵庫県', 'Hyogo', 520000),
+      ('jp-33', '岡山県', 'Okayama', 390000),
+    ];
+    json['areas'] = [
+      for (final (id, ja, en, bytes) in areas)
+        {
+          ...base,
+          'id': id,
+          'name': {'ja': ja, 'en': en},
+          'bytes': bytes,
+          if (id != 'jp-16') 'operators': const <Json>[],
+        },
+    ];
+    return (body: jsonEncode(json), etag: null);
+  }
 }

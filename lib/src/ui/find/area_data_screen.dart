@@ -5,9 +5,10 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../area/area_data.dart';
 import '../../state/app_state.dart';
 import '../widgets.dart';
+import 'area_choice.dart';
 import 'find_widgets.dart';
 
-/// Every area on the phone with its operators: publisher, feed, licence
+/// The areas on the phone (which ones: [AreaPickScreen]) with their operators: publisher, feed, licence
 /// (linked), "as of" date and the dates the timetables cover. Built from
 /// the catalogue alone.
 class AreaDataScreen extends StatelessWidget {
@@ -27,10 +28,17 @@ class AreaDataScreen extends StatelessWidget {
       body: ListView(
         children: [
           Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Text(l.dataIntro)),
-          if (catalogue == null || catalogue.areas.isEmpty)
+          ListTile(
+            key: const ValueKey('data-areas'),
+            leading: const Icon(Icons.map_outlined),
+            title: Text(l.areaPickTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AreaPickScreen())),
+          ),
+          if (catalogue == null || !catalogue.areas.any((a) => areas.area(a.id) != null))
             Padding(padding: const EdgeInsets.all(16), child: Text(l.dataNone))
           else
-            for (final a in catalogue.areas) ...[
+            for (final a in catalogue.areas.where((a) => areas.area(a.id) != null)) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                 child: Text(

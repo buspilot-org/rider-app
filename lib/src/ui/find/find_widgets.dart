@@ -14,6 +14,7 @@ import '../../state/app_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'find_search_screen.dart';
+import 'area_choice.dart';
 import 'nearby_screen.dart';
 
 /// "10:30" in the operator's time zone.
@@ -261,8 +262,7 @@ class FindCard extends StatelessWidget {
                   key: const ValueKey('find-nearby'),
                   avatar: const Icon(Icons.near_me_outlined),
                   label: Text(l.nearbyTitle),
-                  onPressed: () =>
-                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NearbyScreen())),
+                  onPressed: () => openWithArea(context, (_) => const NearbyScreen()),
                 ),
               ),
             ],
@@ -277,4 +277,4 @@ class FindCard extends StatelessWidget {
 
 /// Opens destination search.
 Future<void> openFind(BuildContext context, {StopGroup? from}) =>
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => FindSearchScreen(from: from)));
+    openWithArea(context, (_) => FindSearchScreen(from: from));

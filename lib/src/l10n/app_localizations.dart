@@ -779,7 +779,7 @@ abstract class AppLocalizations {
   /// No description provided for @privacyText.
   ///
   /// In en, this message translates to:
-  /// **'Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes or links, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of whole areas on this phone and searches here. These downloads do not send the anonymous ID, and what you type is never sent to the server. If you let Buspilot use your position to find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.'**
+  /// **'Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes or links, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of the prefectures you use on this phone and searches here. These downloads do not send the anonymous ID; the server only sees which prefecture\'s timetables are downloaded. What you type is never sent to the server. If you let Buspilot use your position to choose the prefecture and find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.'**
   String get privacyText;
 
   /// No description provided for @deleteData.
@@ -2419,6 +2419,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Please tick the box so we know you are not a robot.'**
   String get captchaHint;
+
+  /// No description provided for @areaSetupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting timetables'**
+  String get areaSetupTitle;
+
+  /// No description provided for @areaLocating.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding the prefecture you are in…'**
+  String get areaLocating;
+
+  /// No description provided for @areaLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting the timetables of {names} ({size})…'**
+  String areaLoading(String names, String size);
+
+  /// No description provided for @areaSetupNote.
+  ///
+  /// In en, this message translates to:
+  /// **'To find buses, the timetables of the prefecture you are in are kept on this phone. Your position is only used on this phone and is not sent to Buspilot.'**
+  String get areaSetupNote;
+
+  /// No description provided for @areaPickMyself.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a prefecture myself'**
+  String get areaPickMyself;
+
+  /// No description provided for @areaPickTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose prefectures'**
+  String get areaPickTitle;
+
+  /// No description provided for @areaPickIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the prefectures where you want to find buses. Their timetables are kept on this phone.'**
+  String get areaPickIntro;
+
+  /// No description provided for @areaNoPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Your position is not known, so please choose from the list. The timetables are kept on this phone.'**
+  String get areaNoPosition;
+
+  /// No description provided for @areaNoneNear.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no timetables near you yet. You can choose other prefectures from the list.'**
+  String get areaNoneNear;
+
+  /// No description provided for @areaFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The timetables could not be downloaded. Please try again where the signal is better.'**
+  String get areaFailed;
+
+  /// No description provided for @areaOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'On this phone'**
+  String get areaOnPhone;
+
+  /// No description provided for @areaFollowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept for the stops you get alerts for'**
+  String get areaFollowed;
+
+  /// No description provided for @areaContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a bus'**
+  String get areaContinue;
+
+  /// No description provided for @areaMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Look in other prefectures too'**
+  String get areaMore;
+
+  /// No description provided for @areaSize.
+  ///
+  /// In en, this message translates to:
+  /// **'{mb} MB'**
+  String areaSize(String mb);
+
+  /// Between names in a list, e.g. prefectures.
+  ///
+  /// In en, this message translates to:
+  /// **', '**
+  String get listSeparator;
 }
 
 class _AppLocalizationsDelegate

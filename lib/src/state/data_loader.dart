@@ -41,9 +41,9 @@ class DataLoader {
   /// route pattern) at most this often, unless the trips are read anyway.
   static const supabaseLiveEvery = Duration(seconds: 60);
 
-  /// The area files in use (id@version), to tell when the catalog has to be
-  /// built again.
-  String areasKey() => [for (final a in areas.areas) '${a.id}@${a.version}'].join(',');
+  /// The area files the catalog is built from (id@version), to tell when it
+  /// has to be built again.
+  String areasKey() => areas.followedKey;
 
   /// Which trips exist: trip instances of the routes, without stop events,
   /// by id ([LiveSource.fetchTripInstances]).
@@ -89,6 +89,9 @@ class DataLoader {
     // catalog without the imported routes is never shown or cached.
     if (!areas.isStoredLoaded) await areas.stored.timeout(const Duration(seconds: 5), onTimeout: () {});
     final raw = await api.fetchCatalog();
+    // Their areas are kept on the phone (rider-app#144); one that is not
+    // there yet downloads now, and the catalog is built again with it.
+    areas.follow(importedOperators(raw));
     final builtFrom = areasKey();
     final catalogJson = visibleCatalog(withAreaTimetables(raw, areas.refIndex));
     catalogJson.addAll(await serviceDaysFor(catalogJson, previous: previous, api: api, clock: clock));

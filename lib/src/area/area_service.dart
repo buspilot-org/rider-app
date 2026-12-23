@@ -1,9 +1,12 @@
 // Downloads and keeps the public area files (server#95) on the phone.
 //
-// The app asks for the catalogue (with If-None-Match), and downloads an area
-// file only when its version changed. A file's address never changes its
+// The app asks for the catalogue (with If-None-Match), and downloads the
+// files of the areas the rider uses (rider-app#144), each only when its
+// version changed. A file's address never changes its
 // content, so a stored version is never fetched again. No request carries
-// anything about the rider: no position, no search, no token.
+// anything about the rider: no position, no search, no token. Which areas
+// are near the rider is worked out on the phone (prefectures.dart); the
+// server sees only which files are downloaded.
 
 import 'dart:async';
 import 'dart:convert';
@@ -14,23 +17,37 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../data/ewkb.dart' show LngLat;
 import '../data/models.dart' show I18nText, Json, parseDate;
 import 'area_catalog.dart' show AreaIndex;
 import 'area_data.dart';
 import 'area_search.dart';
+import 'prefectures.dart';
 
 /// One operator in the catalogue (enough for the data page).
 class CatalogueOperator {
-  const CatalogueOperator({required this.id, required this.name, required this.realtime, required this.attribution});
+  const CatalogueOperator({
+    required this.id,
+    required this.name,
+    required this.realtime,
+    required this.attribution,
+    this.feedKey,
+  });
 
   factory CatalogueOperator.fromJson(Json json) => CatalogueOperator(
     id: json['id'] as String,
     name: I18nText.fromJson(json['name']),
     realtime: json['realtime'] == true,
     attribution: Attribution.fromJson(json['attribution']),
+    feedKey: json['feedKey'] as String?,
   );
 
+  /// Its row id.
   final String id;
+
+  /// Its feed key, which refs start with; null from a server that does not
+  /// name it in the catalogue yet.
+  final String? feedKey;
   final I18nText name;
   final bool realtime;
   final Attribution attribution;
@@ -144,6 +161,10 @@ abstract class AreaCache {
   Future<String?> readFile(String areaId, String version);
   Future<void> writeFile(String areaId, String version, String body);
 
+  /// Which areas the phone keeps ([Areas]), as text; null: never written.
+  Future<String?> readKept();
+  Future<void> writeKept(String body);
+
   /// Deletes every stored area file except [keep] (`<area id>@<version>`).
   Future<void> prune(Set<String> keep);
   Future<void> clear();
@@ -207,6 +228,15 @@ class FileAreaCache implements AreaCache {
   }
 
   @override
+  Future<String?> readKept() async {
+    final f = File('${(await _dir()).path}/kept.json');
+    return f.existsSync() ? f.readAsString() : null;
+  }
+
+  @override
+  Future<void> writeKept(String body) async => _atomicWrite(File('${(await _dir()).path}/kept.json'), body);
+
+  @override
   Future<void> prune(Set<String> keep) async {
     final names = {for (final k in keep) '$k.json'};
     await for (final e in (await _dir()).list()) {
@@ -233,6 +263,12 @@ class FileAreaCache implements AreaCache {
 class MemoryAreaCache implements AreaCache {
   ({String body, String? etag})? catalogue;
   final files = <String, String>{};
+  String? kept;
+
+  @override
+  Future<String?> readKept() async => kept;
+  @override
+  Future<void> writeKept(String body) async => kept = body;
 
   @override
   Future<({String body, String? etag})?> readCatalogue() async => catalogue;
@@ -248,6 +284,7 @@ class MemoryAreaCache implements AreaCache {
   @override
   Future<void> clear() async {
     catalogue = null;
+    kept = null;
     files.clear();
   }
 }
@@ -270,8 +307,10 @@ Future<AreaData> parseInIsolate(String text, String version) =>
 Future<AreaData> parseHere(String text, String version) async => AreaData.fromJson(_decode(text), version: version);
 
 /// The areas on this phone: loaded from the cache at start, refreshed from
-/// the catalogue. All areas are kept while there are few (Hyogo and Toyama);
-/// the choice is never derived from the phone's position.
+/// the catalogue. Only those the rider uses are downloaded and kept
+/// (rider-app#144): the [chosen] ones (near the rider when they first looked
+/// for a bus, or picked from the list) and those of the operators they
+/// follow ([follow]).
 class Areas extends ChangeNotifier {
   Areas({
     required AreaSource? source,
@@ -279,11 +318,13 @@ class Areas extends ChangeNotifier {
     DateTime Function()? clock,
     JsonDecoder decode = decodeHere,
     AreaParser parse = parseInIsolate,
+    Future<Prefectures> Function() prefectures = Prefectures.load,
   }) : _source = source, // ignore: prefer_initializing_formals
        _cache = cache, // ignore: prefer_initializing_formals
        _clock = clock ?? DateTime.now,
        _decode = decode, // ignore: prefer_initializing_formals
-       _parse = parse; // ignore: prefer_initializing_formals
+       _parse = parse, // ignore: prefer_initializing_formals
+       _loadPrefectures = prefectures;
 
   /// No engine configured: no open data in this build.
   Areas.disabled() : this(source: null, cache: MemoryAreaCache());
@@ -293,6 +334,7 @@ class Areas extends ChangeNotifier {
   final DateTime Function() _clock;
   final JsonDecoder _decode;
   final AreaParser _parse;
+  final Future<Prefectures> Function() _loadPrefectures;
 
   /// The catalogue answers with `max-age=300`: asking more often than that
   /// would only hit the cache in between.
@@ -322,6 +364,129 @@ class Areas extends ChangeNotifier {
 
   AreaData? area(String id) => _loaded[id];
 
+  /// The areas the rider looks for buses in, by id.
+  Set<String> get chosen => Set.unmodifiable(_chosen);
+  Set<String> _chosen = {};
+
+  /// The operators whose timetables the catalog needs, by row id or feed
+  /// key; null until [follow] was first told (an install from before
+  /// rider-app#144: what is on the phone stays until then).
+  Set<String>? _operators;
+
+  /// Operators needed just now, before they are followed ([want]).
+  Set<String> _wanted = {};
+
+  /// The areas to keep changed while a sync ran.
+  bool _keptChanged = false;
+
+  /// Bus search has nothing to search yet: no chosen area is on the phone.
+  bool get needsChoice =>
+      enabled && (catalogue?.areas.isNotEmpty ?? false) && !_chosen.any(_loaded.containsKey);
+
+  /// There are timetables to search, on the phone or to download.
+  bool get available => _loaded.isNotEmpty || (enabled && (catalogue?.areas.isNotEmpty ?? false));
+
+  bool _has(AreaInfo a, Set<String> operators) =>
+      operators.isNotEmpty &&
+      (a.operators.any((o) => operators.contains(o.id) || operators.contains(o.feedKey)) ||
+          (_loaded[a.id]?.operators.any((o) => operators.contains(o.id) || operators.contains(o.rowId)) ?? false));
+
+  /// Area [a] has timetables of operators the rider follows.
+  bool isFollowed(AreaInfo a) => _has(a, _operators ?? const {});
+
+  bool _keeps(AreaInfo a) =>
+      _chosen.contains(a.id) ||
+      (_operators == null ? _loaded.containsKey(a.id) : isFollowed(a)) ||
+      _has(a, _wanted) ||
+      // A catalogue without feed keys does not say where a wanted feed is:
+      // look in every area, as before rider-app#144.
+      (_wanted.isNotEmpty && !catalogue!.areas.any((a) => a.operators.any((o) => o.feedKey != null)));
+
+  /// The loaded areas the catalog is built from (those of followed
+  /// operators), as `id@version`: another one means building it again; an
+  /// area chosen only for search does not.
+  String get followedKey => [
+    for (final a in areas)
+      if (_operators == null ||
+          a.operators.any((o) => _operators!.contains(o.id) || _operators!.contains(o.rowId)))
+        '${a.id}@${a.version}',
+  ].join(',');
+
+  /// Chooses the areas at and near [at] and downloads them; returns those
+  /// the catalogue has (empty: no timetables near there yet).
+  Future<List<AreaInfo>> chooseNear(LngLat at) async {
+    final Prefectures outlines;
+    try {
+      outlines = await (_prefectures ??= _loadPrefectures());
+    } catch (e) {
+      _prefectures = null;
+      debugPrint('Prefecture outlines not read: $e');
+      return const [];
+    }
+    final byId = {for (final a in catalogue?.areas ?? const <AreaInfo>[]) a.id: a};
+    final near = [for (final id in outlines.near(at)) ?byId[id]];
+    unawaited(choose([for (final a in near) a.id]));
+    return near;
+  }
+
+  Future<Prefectures>? _prefectures;
+
+  /// Adds [ids] to the chosen areas and downloads what is missing.
+  Future<void> choose(Iterable<String> ids) {
+    final next = {..._chosen, ...ids};
+    final same = next.length == _chosen.length;
+    if (same && next.every(_loaded.containsKey)) return Future.value();
+    _chosen = next;
+    return _keptSetChanged(write: !same);
+  }
+
+  /// Takes [id] off the chosen areas; its file goes unless the rider
+  /// follows a stop there.
+  Future<void> unchoose(String id) {
+    if (!_chosen.contains(id)) return Future.value();
+    _chosen = {..._chosen}..remove(id);
+    return _keptSetChanged();
+  }
+
+  /// The operators (row ids or feed keys) of the rider's follows and public
+  /// routes, as the server just told: their areas are kept too.
+  void follow(Set<String> operators) {
+    if (!enabled) return;
+    final same = _operators != null && setEquals(operators, _operators);
+    if (same && _wanted.isEmpty) return;
+    _operators = operators;
+    _wanted = {};
+    unawaited(_keptSetChanged(write: !same));
+  }
+
+  /// Downloads the area of [operator] (a feed key) before it is followed: a
+  /// public link to one of its stops. Kept until the next [follow].
+  Future<void> want(String operator) {
+    if (!enabled) return Future.value();
+    _wanted = {..._wanted, operator};
+    return _keptSetChanged(write: false);
+  }
+
+  Future<void> _keptSetChanged({bool write = true}) async {
+    final gen = _generation;
+    _keptChanged = true;
+    notifyListeners();
+    if (write) {
+      try {
+        await _cache.writeKept(jsonEncode({'chosen': _chosen.toList()..sort(), 'operators': _operators?.toList()}));
+      } catch (e) {
+        debugPrint('Kept areas not stored: $e');
+      }
+      // "Delete my data" meanwhile: nothing of the rider's stays.
+      if (gen != _generation) return _cache.clear();
+    }
+    // Before the start: it reads the catalogue and syncs itself.
+    if (_storedLoaded) await sync(force: true);
+  }
+
+  /// The start has read what is stored.
+  bool _storedLoaded = false;
+
   StopIndex get index => _index ??= StopIndex(areas);
 
   /// Where each imported operator, route, stop and trip is, by id
@@ -350,9 +515,22 @@ class Areas extends ChangeNotifier {
       // A damaged catalogue: ask the server in full.
       debugPrint('Stored area catalogue not read: $e');
     }
+    try {
+      if (await _cache.readKept() case final text?) {
+        final kept = await _decode(text);
+        if (gen == _generation) {
+          _chosen = {..._chosen, ...(kept['chosen'] as List).cast<String>()};
+          _operators ??= (kept['operators'] as List?)?.cast<String>().toSet();
+        }
+      }
+    } catch (e) {
+      // Asked again when the rider looks for a bus.
+      debugPrint('Kept areas not read: $e');
+    }
     if (gen != _generation) return _storedDone();
     catalogue = stored;
     for (final a in stored?.areas ?? const <AreaInfo>[]) {
+      if (_operators != null && !_keeps(a)) continue;
       try {
         final text = await _cache.readFile(a.id, a.version);
         if (text != null) {
@@ -365,6 +543,7 @@ class Areas extends ChangeNotifier {
         debugPrint('Stored area ${a.id} not read: $e');
       }
     }
+    _storedLoaded = true;
     _storedDone();
     notifyListeners();
     await sync(force: true);
@@ -380,7 +559,16 @@ class Areas extends ChangeNotifier {
     if (!enabled) return Future.value();
     final last = checkedAt;
     if (!force && last != null && _clock().difference(last) < minInterval) return Future.value();
-    return _running ??= _sync().whenComplete(() => _running = null);
+    // A sync running now takes areas chosen meanwhile too.
+    return _running ??= _syncAll().whenComplete(() => _running = null);
+  }
+
+  Future<void> _syncAll() async {
+    final gen = _generation;
+    do {
+      _keptChanged = false;
+      await _sync();
+    } while (_keptChanged && gen == _generation);
   }
 
   Future<void> _sync() async {
@@ -391,10 +579,9 @@ class Areas extends ChangeNotifier {
     var failed = false;
     try {
       final stored = await _cache.readCatalogue();
-      final hasAll = catalogue != null && catalogue!.areas.every((a) => _loaded[a.id]?.version == a.version);
-      // Ask with the ETag only when every area of the stored catalogue is
-      // here: a 304 then really means "nothing to do".
-      var answer = await _source!.fetchCatalogue(etag: hasAll ? stored?.etag : null);
+      // Unchanged (304): the stored one; areas it names that are kept but
+      // not here yet are downloaded all the same.
+      var answer = await _source!.fetchCatalogue(etag: catalogue == null ? null : stored?.etag);
       if (answer.body == null && stored == null) answer = await _source.fetchCatalogue();
       final body = answer.body ?? stored!.body;
       final fresh = AreaCatalogue.fromJson(await _decode(body));
@@ -402,7 +589,7 @@ class Areas extends ChangeNotifier {
       catalogue = fresh;
       checkedAt = _clock();
       for (final a in fresh.areas) {
-        if (_loaded[a.id]?.version == a.version) continue;
+        if (!_keeps(a) || _loaded[a.id]?.version == a.version) continue;
         try {
           var text = await _cache.readFile(a.id, a.version);
           final AreaData data;
@@ -429,14 +616,17 @@ class Areas extends ChangeNotifier {
         }
       }
       if (gen != _generation) return;
-      final keep = {for (final a in fresh.areas) a.id};
+      final keep = {
+        for (final a in fresh.areas)
+          if (_keeps(a)) a.id,
+      };
       final dropped = _loaded.keys.where((id) => !keep.contains(id)).toList();
       for (final id in dropped) {
         _loaded.remove(id);
         _index = null;
         _refIndex = null;
       }
-      // The catalogue is stored only once every area it names is stored
+      // The catalogue is stored only once every kept area it names is stored
       // too: an update cut off half-way leaves the phone with the previous
       // catalogue and files, which it can still start from offline.
       if (!failed && answer.body != null) await _cache.writeCatalogue(body, answer.etag);
@@ -444,7 +634,8 @@ class Areas extends ChangeNotifier {
       await _cache.prune({
         for (final a in _loaded.values) '${a.id}@${a.version}',
         // What the stored catalogue still names, while it is the old one.
-        for (final a in (failed ? before : fresh)?.areas ?? const <AreaInfo>[]) '${a.id}@${a.version}',
+        for (final a in (failed ? before : fresh)?.areas ?? const <AreaInfo>[])
+          if (_keeps(a)) '${a.id}@${a.version}',
       });
       checkFailed = failed;
     } catch (e) {
@@ -472,6 +663,11 @@ class Areas extends ChangeNotifier {
     _running = null;
     syncing = false;
     _loaded.clear();
+    _chosen = {};
+    _operators = null;
+    _wanted = {};
+    _keptChanged = false;
+    _storedLoaded = false;
     _index = null;
     _refIndex = null;
     catalogue = null;

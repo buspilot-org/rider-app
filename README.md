@@ -4,7 +4,7 @@ App for parents, students and passengers of [Buspilot](https://buspilot.org), a 
 
 - Know when the bus comes: arrival times for your stops, alerts a few minutes before the bus arrives.
 - One place for everything about the bus: today's status, cancellations, delays, announcements, service calendar.
-- No account and no personal data: join an operator with an invite code or QR code. Alerts are computed on the server without the phone's location. The only location permission is optional and foreground only: asked when the rider taps "use my position" on "stops near you" (once allowed, used when that screen opens), to sort stops and show the rider on the map; the position is never sent to Buspilot.
+- No account and no personal data: join an operator with an invite code or QR code. Alerts are computed on the server without the phone's location. The only location permission is optional and foreground only: asked when the rider first looks for a bus, to get the timetables of the prefecture they are in, and when they tap "use my position" on "stops near you" (once allowed, used when that screen opens), to sort stops and show the rider on the map; the position is never sent to Buspilot.
 
 iOS and Android. The backend is [buspilot-org/server](https://github.com/buspilot-org/server) (Supabase).
 
@@ -297,12 +297,19 @@ The engine's messages are described in buspilot-org/server
 **Open timetables (find a bus):** with `ENGINE_URL` set, the app downloads
 the public area files (`GET <engine>/v1/public/areas`, then
 `/v1/public/areas/<id>/<version>.json`; format in buspilot-org/server
-`docs/area-files.md`): all areas while there are few, never chosen by the
-phone's position. The catalogue is asked at start and on resume, at most every
+`docs/area-files.md`): only those of the prefectures the
+rider uses (rider-app#144). When they first look for a bus, the app asks for
+the position, compares it on the phone with rough prefecture outlines
+(`assets/geo/prefectures.json`, made by `tool/prefecture_outlines.py` from
+Natural Earth, public domain) and downloads the prefecture they are in, and a
+neighbour within 10 km; without a position the rider picks from a list. Areas
+of followed stops are kept too, and one that is neither chosen nor followed is
+removed. The catalogue is asked at start and on resume, at most every
 5 minutes, with `If-None-Match`; an area file is downloaded only when its
 version changed (it is immutable) and kept in the app's support directory.
 Search and planning run on the phone over these files, so neither what the
-rider types nor where they are reaches a server. Every screen that shows this
+rider types nor their position reaches a server; it can only tell which
+prefectures' files are downloaded. Every screen that shows this
 data names the publisher, licence and "as of" date (gtfs-data.jp terms), and
 labels every time "timetable", never live. When no bus goes directly, results
 offer one change at a stop of the same name in the same area (at least 3

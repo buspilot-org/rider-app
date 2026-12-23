@@ -73,6 +73,32 @@ class AreaIndex {
   }
 }
 
+/// The imported operators (row ids and feed keys) whose timetables [raw]
+/// (as `fetchCatalog` returns it) needs: those of the device's follows,
+/// public routes and notices about follows.
+Set<String> importedOperators(Json raw) {
+  Iterable<Json> list(String key) => (raw[key] as List? ?? const []).map((e) => (e as Map).cast<String, dynamic>());
+  final imported = {
+    for (final o in list('operators'))
+      if (o['source'] == 'import') o['id'],
+  };
+  return {
+    for (final s in [...list('subscriptions'), ...list('follow_notices')])
+      if (s['feed_key'] != null || imported.contains(s['operator_id'])) ...[
+        ?(s['operator_id'] as String?),
+        ?(s['feed_key'] as String?),
+      ],
+    for (final r in (raw['public_routes'] as List? ?? const []))
+      if (r is Map) ...[
+        if (r['route_ref'] != null) ...[
+          ?(r['operator_id'] as String?),
+          (r['route_ref'] as String).split(':').first,
+        ],
+      ] else if (r is String && r.contains(':'))
+        r.split(':').first,
+  };
+}
+
 /// [raw] (as `fetchCatalog` returns it) with the imported operators' rows
 /// replaced by the area files' in [index] (ids are refs and feed keys), and
 /// the device's follows, notices and joins of them by ref.

@@ -245,7 +245,7 @@ class SupabaseApi implements BuspilotApi {
       // A server without the table (before server#65) must not break home.
       client
           .from('public_route_member')
-          .select('route_id,route_ref')
+          .select('route_id,route_ref,operator_id')
           .eq('device_id', _uid)
           .then<List<dynamic>>(
             (rows) => rows,
@@ -305,8 +305,9 @@ class SupabaseApi implements BuspilotApi {
       'calendars': more[1],
       'memberships': results[2],
       'subscriptions': results[3],
-      // An imported route by its ref (server#174), as the area files have it.
-      'public_routes': [for (final r in results[4]) (r as Map)['route_ref'] ?? r['route_id']],
+      // An imported route has a ref (server#174), as the area files name it;
+      // its operator tells which area file (rider-app#144).
+      'public_routes': results[4],
       'follow_notices': results[5],
       'posts': more[2],
     };

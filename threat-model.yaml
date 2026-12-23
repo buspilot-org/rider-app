@@ -1338,9 +1338,7 @@ properties_claimed:
   components:
   - areas-nearby
   tier: security-critical
-  conditions: the app reads the phone's position only when the rider taps "use my position" on "Stops near you" (the
-    system asks the first time) or, once location is allowed, when they open "Stops near you" (rider-app#180), only while
-    the app is open, one fix at a time, and uses it on the phone to sort stops; it sends the
+  conditions: the app reads the phone's position only when the rider first looks for a bus and no prefecture is chosen yet (rider-app#144), when they tap "use my position" on "Stops near you" (the system asks the first time) or, once location is allowed, when they open "Stops near you" (rider-app#180), only while the app is open, one fix at a time, and uses it on the phone to sort stops and to find the prefecture whose timetables to download; it sends the
     position to no server, and no request for area files carries a position, a search text or a token. Alerts are computed
     on the server without the position. The Android manife
   violation_symptoms:
@@ -1424,7 +1422,7 @@ properties_claimed:
   components:
   - areas-nearby
   tier: security-critical
-  conditions: the area catalogue and area files are fetched without the access token, the position or anything the rider typed;
+  conditions: the area catalogue and area files are fetched without the access token, the position or anything the rider typed; which prefectures' files are fetched follows from the prefecture the rider is in or picked and from the stops they follow (rider-app#144), so the server and whoever sees the address can tell these prefectures, nothing finer;
     search and trip planning run on the phone over the downloaded files; a stored file is written in full or not at all, under
     a name made only of letters, digits, _ and -
   violation_symptoms:
@@ -1432,7 +1430,7 @@ properties_claimed:
   provenance:
     kind: documented
     source: 'lib/src/area/area_service.dart header: "No request carries anything about the rider: no position, no search,
-      no token."; README "Open timetables": "neither what the rider types nor where they are reaches a server"'
+      no token."; README "Open timetables": "neither what the rider types nor their position reaches a server"'
 - id: P-PUSH-OPT-IN
   kind: confidentiality
   components:

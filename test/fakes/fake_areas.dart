@@ -252,5 +252,15 @@ class FakeAreaSource implements AreaSource {
 }
 
 /// Areas backed by [source] and an in-memory cache, parsing on this thread.
-Areas fakeAreas(FakeAreaSource source, {MemoryAreaCache? cache, DateTime Function()? clock}) =>
-    Areas(source: source, cache: cache ?? MemoryAreaCache(), clock: clock, parse: parseHere);
+/// [chosen]: the areas the rider chose before, unless [cache] knows; null:
+/// none yet.
+Areas fakeAreas(
+  AreaSource source, {
+  MemoryAreaCache? cache,
+  DateTime Function()? clock,
+  List<String>? chosen = const ['jp-16'],
+}) {
+  final c = cache ?? MemoryAreaCache();
+  if (chosen != null) c.kept ??= jsonEncode({'chosen': chosen, 'operators': null});
+  return Areas(source: source, cache: c, clock: clock, parse: parseHere);
+}

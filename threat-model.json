@@ -146,7 +146,7 @@
     },
     {
       "component": "areas-nearby",
-      "boundary": "App → Engine. Member requests and the topic stream carry the access token in the `Authorization` header; area files and public lookups carry none (§1.11 `P-TOKEN-ONLY-IN-HEADER`, `P-AREA-REQUESTS-ANONYMOUS`). The route channels connect to the Centrifugo address the Engine's token answer names, with only the connection and channel tokens the Engine signed for them, never the access token (rider-app#169). Phone → app. The position, only after the rider taps \"use my position\", never leaves the phone (§1.11 `P-POSITION-STAYS-ON-PHONE`).",
+      "boundary": "App → Engine. Member requests and the topic stream carry the access token in the `Authorization` header; area files and public lookups carry none (§1.11 `P-TOKEN-ONLY-IN-HEADER`, `P-AREA-REQUESTS-ANONYMOUS`). The route channels connect to the Centrifugo address the Engine's token answer names, with only the connection and channel tokens the Engine signed for them, never the access token (rider-app#169). Phone → app. The position, only when the rider first looks for a bus or taps \"use my position\", never leaves the phone (§1.11 `P-POSITION-STAYS-ON-PHONE`).",
       "provenance": "documented",
       "reachability_precondition": "area file downloads and cache (lib/src/area/area_service.dart), search and planning on the phone, \"Stops near you\" with the phone's position (lib/src/platform/device_position.dart)"
     },
@@ -481,7 +481,7 @@
       "property": "P-POSITION-STAYS-ON-PHONE",
       "violation_symptom": "x-location-disclosure",
       "severity_tier": "security",
-      "conditions": "the app reads the phone's position only when the rider taps \"use my position\" on \"Stops near you\" (the system asks the first time) or, once location is allowed, when they open \"Stops near you\" (rider-app#180), only while the app is open, one fix at a time, and uses it on the phone to sort stops; it sends the position to no server, and no request for area files carries a position, a search text or a token. Alerts are computed on the server without the position. The Android manife",
+      "conditions": "the app reads the phone's position only when the rider first looks for a bus and no prefecture is chosen yet (rider-app#144), when they tap \"use my position\" on \"Stops near you\" (the system asks the first time) or, once location is allowed, when they open \"Stops near you\" (rider-app#180), only while the app is open, one fix at a time, and uses it on the phone to sort stops and to find the prefecture whose timetables to download; it sends the position to no server, and no request for area files carries a position, a search text or a token. Alerts are computed on the server without the position. The Android manife",
       "provenance": "documented",
       "source": "README introduction: \"the position is never sent\"; lib/src/platform/device_position.dart header: \"The position is used on the phone and never sent; nothing runs in the background.\"; lib/src/area/area_service.dart header; lib/src/area/area_nearby.dart header: \"The nearby map then shows the area around it (rider-app#180), so the map's tile host sees which area is shown, as with any map.\""
     },
@@ -529,9 +529,9 @@
       "property": "P-AREA-REQUESTS-ANONYMOUS",
       "violation_symptom": "x-location-disclosure",
       "severity_tier": "security",
-      "conditions": "the area catalogue and area files are fetched without the access token, the position or anything the rider typed; search and trip planning run on the phone over the downloaded files; a stored file is written in full or not at all, under a name made only of letters, digits, _ and -",
+      "conditions": "the area catalogue and area files are fetched without the access token, the position or anything the rider typed; which prefectures' files are fetched follows from the prefecture the rider is in or picked and from the stops they follow (rider-app#144), so the server and whoever sees the address can tell these prefectures, nothing finer; search and trip planning run on the phone over the downloaded files; a stored file is written in full or not at all, under a name made only of letters, digits, _ and -",
       "provenance": "documented",
-      "source": "lib/src/area/area_service.dart header: \"No request carries anything about the rider: no position, no search, no token.\"; README \"Open timetables\": \"neither what the rider types nor where they are reaches a server\""
+      "source": "lib/src/area/area_service.dart header: \"No request carries anything about the rider: no position, no search, no token.\"; README \"Open timetables\": \"neither what the rider types nor their position reaches a server\""
     },
     {
       "property": "P-PUSH-OPT-IN",

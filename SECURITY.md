@@ -22,7 +22,8 @@ adversaries the app treats as untrusted, which properties it promises
 release it must do (§1.13).
 
 - A report that breaks a property in §1.11 is a vulnerability. The most
-  important ones: the phone's position never leaves the phone; the app asks
+  important ones: the phone's position never leaves the phone (which
+  prefecture's timetables it downloads can be seen by the server); the app asks
   for no name, email address or phone number; the app acts only on links to
   its own host with the known paths; opening an invite link never joins an
   operator without the rider's tap; no link can sign the app into another
