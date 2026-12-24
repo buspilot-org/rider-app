@@ -182,6 +182,10 @@ class RideCard extends StatelessWidget {
                 l.rideArrive(areaTime(ride.arrival, op), ride.toStop.name.resolve(lang)),
                 style: theme.textTheme.titleMedium,
               ),
+              if (fareText(context, op) case final fare?) ...[
+                const SizedBox(height: 4),
+                Text(fare, style: theme.textTheme.titleSmall),
+              ],
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -279,6 +283,8 @@ class TransferCard extends StatelessWidget {
                 style: theme.textTheme.titleMedium,
               ),
               Text(l.rideArrive(areaTime(r.arrival, op), r.toStop.name.resolve(lang))),
+              // Each bus its own, no total: whether a change costs again is not known.
+              if (fareText(context, op) case final fare?) Text(fare, style: theme.textTheme.titleSmall),
               Text(l.rideNextStop(r.nextStop.name.resolve(lang)), style: theme.textTheme.bodySmall),
             ],
           ),

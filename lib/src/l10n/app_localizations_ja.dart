@@ -1146,6 +1146,14 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String fareAdult(String yen) {
+    return '運賃 $yen円（大人）';
+  }
+
+  @override
+  String get fareFree => '運賃 無料';
+
+  @override
   String get rideLater => 'その後';
 
   @override

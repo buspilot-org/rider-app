@@ -55,6 +55,11 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
             ),
           ),
           Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text(op.name.resolve(lang))),
+          if (fareText(context, op) case final fare?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Text(fare, key: const ValueKey('ride-fare'), style: theme.textTheme.titleSmall),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Row(

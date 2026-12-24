@@ -1946,6 +1946,18 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{No stops in between} =1{1 stop in between} other{{count} stops in between}} · {minutes} min'**
   String rideStopsBetween(int count, int minutes);
 
+  /// No description provided for @fareAdult.
+  ///
+  /// In en, this message translates to:
+  /// **'Fare: ¥{yen} (adult)'**
+  String fareAdult(String yen);
+
+  /// No description provided for @fareFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Fare: free'**
+  String get fareFree;
+
   /// No description provided for @rideLater.
   ///
   /// In en, this message translates to:
