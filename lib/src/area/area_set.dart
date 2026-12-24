@@ -72,6 +72,7 @@ class AreaSet {
   Timer? _retry;
   int _retries = 0;
   static const _maxRetries = 4;
+  static const _longestWait = Duration(hours: 1);
 
   /// Waiting for the server: a check comes by itself.
   bool get waiting => _retry != null;
@@ -113,7 +114,15 @@ class AreaSet {
     final last = checkedAt;
     if (!force && last != null && _clock().difference(last) < Areas.minInterval) return Future.value();
     if (_running case final running?) return running; // it takes areas chosen meanwhile too
-    if (_notBefore case final t? when _clock().isBefore(t)) return Future.value();
+    if (_notBefore case final t? when _clock().isBefore(t)) {
+      // Asked for ("try again") with no check on its way any more: one comes
+      // when the time is over.
+      if (force && _retry == null) {
+        _retryIn(t.difference(_clock()));
+        _onChange();
+      }
+      return Future.value();
+    }
     return _running = _syncAll().whenComplete(() => _running = null);
   }
 
@@ -122,7 +131,8 @@ class AreaSet {
     do {
       _keptChanged = false;
       await _sync();
-    } while (_keptChanged && !waiting && gen == _generation);
+      // Told to wait: the changed areas come with the next check.
+    } while (_keptChanged && _notBefore == null && gen == _generation);
   }
 
   Future<void> _sync() async {
@@ -240,7 +250,7 @@ class AreaSet {
     // At least 5, 10, 20, 40 seconds, whatever a server that stays busy says.
     final least = Duration(seconds: 5 << math.min(_retries, 3));
     final asked = retryAfter ?? const Duration(seconds: 30);
-    final wait = asked < least ? least : asked;
+    final wait = asked < least ? least : (asked > _longestWait ? _longestWait : asked);
     _notBefore = _clock().add(wait);
     // The next ordinary check may ask as soon as the wait is over.
     checkedAt = null;
@@ -248,6 +258,10 @@ class AreaSet {
       _retries = 0;
       return;
     }
+    _retryIn(wait);
+  }
+
+  void _retryIn(Duration wait) {
     _retry = Timer(wait, () {
       _retry = null;
       _notBefore = null;

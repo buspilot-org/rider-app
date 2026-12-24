@@ -452,6 +452,9 @@ class Areas extends ChangeNotifier {
   /// just be missing (unlike [checkFailed], also while waiting).
   bool get incomplete => _sets.any((s) => s.checkFailed);
 
+  /// A busy server asked to wait, and a check comes by itself.
+  bool get waiting => _sets.any((s) => s.waiting);
+
   bool get syncing => _sets.any((s) => s.syncing);
 
   StopIndex? _index;
@@ -536,10 +539,14 @@ class Areas extends ChangeNotifier {
   /// Areas the rider took off the list: not chosen again by [chooseNear].
   Set<String> _declined = {};
 
-  bool _isLoaded(String id) => _sets.any((s) => s.loaded.containsKey(id));
+  /// The timetables of area [id] are on the phone: the public ones where
+  /// there are any. The signed-in file alone (of a followed stop) is not
+  /// enough then: search would miss most of the area without a word.
+  bool isHere(String id) =>
+      _public?.info(id) != null ? _public!.loaded.containsKey(id) : _sets.any((s) => s.loaded.containsKey(id));
 
   /// Bus search has nothing to search yet: no chosen area is on the phone.
-  bool get needsChoice => enabled && _hasCatalogue && !_chosen.any(_isLoaded);
+  bool get needsChoice => enabled && _hasCatalogue && !_chosen.any(isHere);
 
   bool get _hasCatalogue => _sets.any((s) => s.catalogue?.areas.isNotEmpty ?? false);
 
@@ -608,7 +615,7 @@ class Areas extends ChangeNotifier {
     final next = {..._chosen, ...ids};
     final same = next.length == _chosen.length;
     _declined = _declined.difference(next);
-    if (same && next.every(_isLoaded)) return Future.value();
+    if (same && next.every(isHere)) return Future.value();
     _chosen = next;
     return _keptSetChanged(write: !same);
   }
@@ -635,10 +642,28 @@ class Areas extends ChangeNotifier {
   }
 
   /// Downloads the area of [operator] (a feed key) before it is followed: a
-  /// public link to one of its stops. Kept until [release].
-  Future<void> want(String operator) async {
+  /// public link to one of its stops. Kept until [release]. Completes when
+  /// everything was asked for, or as soon as [found]: the public files need
+  /// not wait for a slow answer about the signed-in ones, nor these for them.
+  Future<void> want(String operator, {bool Function()? found}) async {
     if (!enabled) return;
     _wanted = [..._wanted, operator];
+    final all = _fetchWanted();
+    if (found == null) return all;
+    final here = Completer<void>();
+    void look() {
+      if (!here.isCompleted && found()) here.complete();
+    }
+
+    addListener(look);
+    try {
+      await Future.any([all, here.future]);
+    } finally {
+      removeListener(look);
+    }
+  }
+
+  Future<void> _fetchWanted() async {
     // What is stored first (it may be there), and what the start downloads.
     if (!_storedLoaded) await start();
     await _keptSetChanged(write: false);

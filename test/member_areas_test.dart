@@ -1,5 +1,6 @@
 // The area files only for signed-in clients (rider-app#199), next to the
 // public ones, with a made-up operator.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,13 +9,18 @@ import 'package:buspilot_rider/src/area/area_nearby.dart';
 import 'package:buspilot_rider/src/area/area_service.dart';
 import 'package:buspilot_rider/src/area/area_data.dart';
 import 'package:buspilot_rider/src/area/area_transfers.dart';
+import 'package:buspilot_rider/src/area/area_trips.dart';
 import 'package:buspilot_rider/src/area/member_area_source.dart';
+import 'package:buspilot_rider/src/data/api.dart';
 import 'package:buspilot_rider/src/data/ewkb.dart' show LngLat;
 import 'package:buspilot_rider/src/data/file_cache.dart';
 import 'package:buspilot_rider/src/data/live_api.dart';
 import 'package:buspilot_rider/src/data/models.dart' show Json;
 import 'package:buspilot_rider/src/platform/app_folder.dart';
 import 'package:buspilot_rider/src/state/state_cache.dart';
+import 'package:buspilot_rider/src/ui/find/area_choice.dart';
+import 'package:buspilot_rider/src/ui/find/find_search_screen.dart';
+import 'package:buspilot_rider/src/ui/find/ride_results_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -327,6 +333,227 @@ void main() {
     });
   });
 
+  group('after the first review', () {
+    testWidgets('a kept area changes while the server is busy: no request before the time', (tester) async {
+      var now = toyama(10, 0);
+      final engine = FakeAreaEngine()
+        ..memberStatus = 429
+        ..retryAfter = '600';
+      final areas = engine.areas(clock: () => now);
+      await areas.start();
+      // Use up the tries; in the last one the rider picks another area.
+      for (var i = 0; i < 4; i++) {
+        now = now.add(const Duration(minutes: 10));
+        if (i == 3) unawaited(areas.choose(['jp-13']));
+        await tester.pump(const Duration(minutes: 10));
+      }
+      await tester.pump();
+      final asked = engine.memberRequests.length;
+      expect(asked, 5);
+      // "Try again" too early: one check, by itself, when the time is over.
+      await areas.sync(force: true);
+      expect(engine.memberRequests, hasLength(asked));
+      expect(areas.waiting, isTrue);
+      engine.memberStatus = null;
+      now = now.add(const Duration(minutes: 10));
+      await tester.pump(const Duration(minutes: 10));
+      await tester.pump();
+      expect(_ops(areas), contains(memberOp));
+      areas.dispose();
+    });
+
+    testWidgets('"Delete my data" while waiting for a busy server: nothing is asked or kept', (tester) async {
+      var now = toyama(10, 0);
+      final engine = FakeAreaEngine()
+        ..memberStatus = 503
+        ..retryAfter = '20';
+      final memberCache = MemoryAreaCache();
+      final areas = engine.areas(clock: () => now, memberCache: memberCache);
+      await areas.start();
+      expect(areas.waiting, isTrue);
+      await areas.clear();
+      engine
+        ..memberStatus = null
+        ..requests.clear();
+      now = now.add(const Duration(hours: 2));
+      await tester.pump(const Duration(hours: 2));
+      expect(engine.requests, isEmpty);
+      expect(memberCache.files, isEmpty);
+      areas.dispose();
+    });
+
+    test('only the signed-in file of a followed stop is here: a picked area is not ready', () async {
+      final engine = FakeAreaEngine();
+      final cache = MemoryAreaCache()..kept = jsonEncode({'chosen': <String>[], 'operators': [memberOp]});
+      final areas = engine.areas(cache: cache, chosen: null);
+      await areas.start();
+      expect(_ops(areas), [memberOp]);
+      engine.offline = true;
+      await areas.choose(['jp-16']);
+      expect(areas.needsChoice, isTrue);
+      expect(areas.isHere('jp-16'), isFalse);
+      engine.offline = false;
+      await areas.sync(force: true);
+      expect(areas.needsChoice, isFalse);
+      expect(_ops(areas), [toyamaOp, memberOp]);
+    });
+
+    test('a wanted public file does not wait for the signed-in answer', () async {
+      final engine = FakeAreaEngine();
+      final never = Completer<String?>();
+      final areas = Areas(
+        source: HttpAreaSource(baseUrl: FakeAreaEngine.base, client: engine.client),
+        cache: MemoryAreaCache()..kept = '{"chosen":[],"operators":[]}',
+        memberSource: MemberAreaSource(
+          baseUrl: FakeAreaEngine.base,
+          token: ({bool force = false}) => never.future,
+          client: engine.client,
+        ),
+        parse: parseHere,
+      );
+      await areas
+          .want(toyamaOp, found: () => areas.refIndex.operators.containsKey(toyamaOp))
+          .timeout(const Duration(seconds: 5));
+      expect(_ops(areas), [toyamaOp]);
+    });
+
+    test('a line that arrives after "Delete my data" is not kept', () async {
+      final files = MemoryFileCache();
+      final answer = Completer<http.Response>();
+      final engine = HttpEngineLive(
+        baseUrl: FakeAreaEngine.base,
+        token: ({bool force = false}) async => 'good',
+        files: files,
+        client: MockClient((_) => answer.future),
+      );
+      final line = engine.routeShapes('feed:r1');
+      await pumpEventQueue();
+      await files.clear();
+      answer.complete(http.Response('{"shapes":[]}', 200, headers: {'etag': '"a"'}));
+      await line;
+      await pumpEventQueue();
+      expect(files.files, isEmpty);
+    });
+
+    testWidgets('the signed-in file comes while the rider searches: the stop chosen before still works', (
+      tester,
+    ) async {
+      final engine = FakeAreaEngine()..token = null..refreshed = null;
+      final areas = engine.areas();
+      await pumpApp(tester, api: FakeApi(), now: toyama(10, 6), areas: areas, start: false, settle: false).then(
+        (state) => tester.runAsync(() async {
+          await state.start();
+          await areas.sync(force: true);
+        }),
+      );
+      await tester.pumpAndSettle();
+      expect(_ops(areas), [toyamaOp]);
+      await tester.tap(find.byKey(const ValueKey('find-field')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('find-query')), 'nishicho');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(ListTile).first);
+      await tester.pumpAndSettle();
+
+      engine
+        ..token = 'good'
+        ..refreshed = 'good';
+      await tester.runAsync(() => areas.sync(force: true));
+      await tester.pumpAndSettle();
+      expect(_ops(areas), [toyamaOp, memberOp]);
+      await tester.enterText(find.byKey(const ValueKey('find-query')).last, '富山駅前');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(ListTile).last);
+      await tester.pumpAndSettle();
+      final shown = tester.widget<RideResultsScreen>(find.byType(RideResultsScreen));
+      expect(shown.from.area.version, 'v1+m1');
+      expect(shown.to.area.version, 'v1+m1');
+      expect(directRides(shown.from, shown.to, toyama(10, 6)), isNotEmpty);
+    });
+
+    for (final lang in ['ja', 'en']) {
+      testWidgets('nothing of a picked area yet and the server busy ($lang): said calmly, then goes on', (
+        tester,
+      ) async {
+        var now = toyama(10, 6);
+        final engine = FakeAreaEngine(member: {'m1': memberAreaFile(area: 'jp-13')})
+          ..memberStatus = 503
+          ..retryAfter = '20'
+          ..busyFiles = true;
+        final areas = engine.areas(chosen: const [], clock: () => now);
+        await pumpApp(tester, api: FakeApi(), clockSource: () => now, language: lang, areas: areas);
+        await tester.runAsync(pumpEventQueue); // the start's own check ends
+        unawaited(areas.choose(['jp-13']));
+        await _frames(tester);
+        await tester.tap(find.byKey(const ValueKey('find-field')));
+        await _frames(tester);
+        expect(find.byType(AreaSetupScreen), findsOneWidget);
+        expect(find.byKey(const ValueKey('area-busy')), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        engine.memberStatus = null;
+        now = now.add(const Duration(minutes: 1));
+        await tester.pump(const Duration(minutes: 1));
+        await tester.pumpAndSettle();
+        expect(find.byType(FindSearchScreen), findsOneWidget);
+      });
+    }
+
+    for (final (kind, id) in [('route', 'route-west'), ('stop', 'stop-eki-2')]) {
+      testWidgets('a $kind link of a signed-in operator: try again while busy, nothing added; then it opens', (
+        tester,
+      ) async {
+        var now = toyama(10, 6);
+        final code = kind == 'stop' ? '5f11dww' : 'r5hn21b';
+        final api = FakeApi()
+          ..importedCodes[code] = PublicTarget(
+            kind: kind,
+            id: memberRef(id),
+            operatorId: memberOp,
+            routeIds: kind == 'route' ? [memberRef(id)] : null,
+          );
+        final engine = FakeAreaEngine()
+          ..memberStatus = 429
+          ..retryAfter = '20'
+          ..busyFiles = true;
+        final links = StreamController<Uri>();
+        await pumpApp(
+          tester,
+          api: api,
+          clockSource: () => now,
+          links: links.stream,
+          areas: engine.areas(chosen: null, clock: () => now),
+        );
+        await tester.runAsync(pumpEventQueue); // the start's own check ends
+        links.add(Uri.parse('https://buspilot.org/${kind[0]}/$code'));
+        await _frames(tester);
+        expect(find.byKey(const Key('public-retry')), findsOneWidget);
+        expect(find.byKey(const Key('public-ended')), findsNothing);
+        expect(api.calls.where((c) => c.startsWith('joinPublic')), isEmpty);
+
+        engine.memberStatus = null;
+        now = now.add(const Duration(minutes: 1));
+        await tester.pump(const Duration(minutes: 1));
+        await tester.tap(find.byKey(const Key('public-retry')));
+        await tester.pumpAndSettle();
+        expect(api.calls, contains('joinPublic:${memberRef('route-west')}'));
+        await links.close();
+      });
+    }
+
+    testWidgets('a first start: the signed-in files come once the app has signed in', (tester) async {
+      final engine = FakeAreaEngine()..token = null..refreshed = null;
+      final areas = engine.areas();
+      final api = _SignsIn(() => engine..token = 'good'..refreshed = 'good');
+      final state = await pumpApp(tester, api: api, now: toyama(10, 6), areas: areas, start: false, settle: false);
+      await tester.runAsync(() async {
+        await state.start();
+        await pumpEventQueue();
+      });
+      await tester.pumpAndSettle();
+      expect(_ops(areas), [toyamaOp, memberOp]);
+    });
+  });
+
   group('the token', () {
     test('goes to signed-in area addresses of the engine only', () async {
       final sent = <Uri>[];
@@ -473,6 +700,23 @@ void main() {
       expect(areas.catalogue, isNull);
     });
 
+    test('the state cache moves out of the folder with backups, and nothing stays there', () async {
+      final before = await Directory('${dir.path}/support').create();
+      final now = await Directory('${dir.path}/cache').create();
+      final old = File('${before.path}/state_cache.json')..writeAsStringSync('old');
+      File('${old.path}.tmp').writeAsStringSync('half');
+      FileCacheFile file() => FileCacheFile(() async => now, () async => before);
+      expect(await file().read(), 'old');
+      expect(before.listSync(), isEmpty);
+      // A newer one stays; "Delete my data" as the first thing takes both.
+      old.writeAsStringSync('older');
+      expect(await file().read(), 'old');
+      expect(before.listSync(), isEmpty);
+      old.writeAsStringSync('older');
+      await file().delete();
+      expect([...before.listSync(), ...now.listSync()], isEmpty);
+    });
+
     test('the state cache, with the timetables of followed routes, stays out of backups too', () {
       expect(File('lib/src/state/state_cache.dart').readAsStringSync(), contains('root ?? folderOutOfBackups'));
       expect(FileCacheFile(() async => dir), isA<CacheFile>());
@@ -543,6 +787,27 @@ class _LatePublic implements AreaSource {
 
   @override
   Future<String> fetchAreaFile(String url) => _http.fetchAreaFile(url);
+}
+
+/// Two seconds of frames: [WidgetTester.pumpAndSettle] would never end while
+/// a progress bar shows.
+Future<void> _frames(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Signs in with [onSignIn].
+class _SignsIn extends FakeApi {
+  _SignsIn(this.onSignIn);
+  final void Function() onSignIn;
+
+  @override
+  Future<String> ensureSignedIn() async {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    onSignIn();
+    return super.ensureSignedIn();
+  }
 }
 
 class _RealClient extends HttpOverrides {}

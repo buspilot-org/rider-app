@@ -272,6 +272,7 @@ class HttpEngineLive implements EngineLive {
     // (rider-app#145). Both addresses give the same body.
     final path = '/shapes/routes/${Uri.encodeComponent(routeRef)}';
     final key = 'route-shapes:$routeRef';
+    final generation = _files.generation;
     final kept = useKept ? await _files.read(key) : null;
     final headers = {'Accept': 'application/json', 'If-None-Match': ?kept?.tag};
     Future<http.Response> signedIn(String token) async {
@@ -328,7 +329,9 @@ class HttpEngineLive implements EngineLive {
     }
     final shapes = _shapes(res.bodyBytes);
     final etag = res.headers['etag'];
-    if (etag != null) {
+    if (generation != _files.generation) {
+      // "Delete my data" meanwhile: not kept.
+    } else if (etag != null) {
       unawaited(_files.write(key, CachedFile(res.bodyBytes, tag: etag)));
     } else if (kept != null) {
       unawaited(_files.remove(key));

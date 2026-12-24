@@ -59,8 +59,11 @@ class PublicLinks {
     if (routeIds.isEmpty) return _endedLink(link, operatorId: target.operatorId);
     // An imported route is shown from its area file (rider-app#127): on a
     // first start it may still be on its way.
-    if (isImportedId(target.operatorId) && app.areas.refIndex.routes[routeIds.first] == null) {
-      await app.areas.want(target.operatorId);
+    bool here() => app.areas.refIndex.routes[routeIds.first] != null;
+    if (isImportedId(target.operatorId) && !here()) {
+      await app.areas.want(target.operatorId, found: here);
+      // Not downloaded: try again, not "ended", and nothing is added yet.
+      if (!here() && app.areas.incomplete) throw const OfflineException('area file for a route code');
     }
     PublicJoinStatus? problem;
     var changed = false;
@@ -99,10 +102,11 @@ class PublicLinks {
   Future<List<String>> _routesFromAreas(PublicTarget target) async {
     if (target.kind != 'stop' || !isImportedId(target.operatorId)) return const [];
     // On a first start the stop's area file may still be on its way.
-    if (app.areas.refIndex.stops[target.id] == null) {
-      await app.areas.want(target.operatorId);
+    bool here() => app.areas.refIndex.stops[target.id] != null;
+    if (!here()) {
+      await app.areas.want(target.operatorId, found: here);
       // Not downloaded (the sync does not throw): try again, not "ended".
-      if (app.areas.refIndex.stops[target.id] == null && app.areas.incomplete) {
+      if (!here() && app.areas.incomplete) {
         throw const OfflineException('area file for a stop code');
       }
     }
