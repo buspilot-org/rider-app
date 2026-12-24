@@ -64,9 +64,8 @@ class AreaIndex {
   /// has hundreds of thousands, and this is built on the UI thread.
   String? routeOfTrip(String tripId) => _routeOfTrip.putIfAbsent(tripId, () {
     for (final a in areas.reversed) {
-      for (final t in a.trips) {
-        if (t.id == tripId) return a.routes[a.patterns[t.pattern].route].id;
-      }
+      final i = a.indexOfTrip(tripId);
+      if (i >= 0) return a.routes[a.patterns[a.trips[i].pattern].route].id;
     }
     return null;
   });

@@ -5,8 +5,9 @@
 // file are moved behind the first's.
 //
 // This runs on the UI thread, and the two files of a large city have
-// hundreds of thousands of trips and visits: those are not copied but moved
-// when they are read (rider-app#205).
+// hundreds of thousands of trips and visits: those are not copied, each is
+// moved when it is first read, and kept for the next time: planning a ride
+// reads the same ones over and over (rider-app#205).
 
 import 'dart:collection';
 import 'dart:math' as math;
@@ -39,26 +40,33 @@ AreaData mergeAreas(AreaData a, AreaData b, {Set<int> dropA = const {}, Set<int>
     patterns: _Joined(
       a.patterns,
       b.patterns,
-      (p) => p.movedTo(routes + p.route, _Joined(const [], p.stops, (s) => stops + s)),
+      (p) => p.movedTo(routes + p.route, [for (final s in p.stops) stops + s]),
     ),
+    tripFiles: [a.trips, b.trips],
     trips: _Joined(a.trips, b.trips, (t) => t.movedTo(patterns + t.pattern, calendars + t.calendar)),
     visits: _JoinedLookup(a.visits, b.visits, stops, (v) => (pattern: patterns + v.pattern, position: v.position)),
     tripsOf: _JoinedLookup(a.tripsOf, b.tripsOf, patterns, (t) => trips + t),
   );
 }
 
-/// [head], then [tail] with each entry [move]d as it is read.
-class _Joined<T> extends ListBase<T> {
-  _Joined(this.head, this.tail, this.move);
+/// [head], then [tail] with each entry [move]d when it is first read.
+class _Joined<T extends Object> extends ListBase<T> {
+  _Joined(this.head, this.tail, this.move) : _split = head.length, length = head.length + tail.length;
 
   final List<T> head;
   final List<T> tail;
   final T Function(T) move;
+  final int _split;
+  late final List<T?> _moved = List.filled(tail.length, null);
 
   @override
-  int get length => head.length + tail.length;
+  final int length;
   @override
-  T operator [](int index) => index < head.length ? head[index] : move(tail[index - head.length]);
+  T operator [](int index) {
+    if (index < _split) return head[index];
+    final i = index - _split;
+    return _moved[i] ??= move(tail[i]);
+  }
 
   @override
   set length(int _) => throw UnsupportedError('read only');
@@ -67,7 +75,7 @@ class _Joined<T> extends ListBase<T> {
 }
 
 /// [head], and [tail] with its keys behind [offset] and the entries of
-/// its lists [move]d as they are read.
+/// a list [move]d when it is first read.
 class _JoinedLookup<T> extends UnmodifiableMapBase<int, List<T>> {
   _JoinedLookup(this.head, this.tail, this.offset, this.move);
 
@@ -75,6 +83,7 @@ class _JoinedLookup<T> extends UnmodifiableMapBase<int, List<T>> {
   final Map<int, List<T>> tail;
   final int offset;
   final T Function(T) move;
+  final Map<int, List<T>> _moved = {};
 
   @override
   Iterable<int> get keys => head.keys.followedBy(tail.keys.map((k) => offset + k));
@@ -83,8 +92,10 @@ class _JoinedLookup<T> extends UnmodifiableMapBase<int, List<T>> {
   List<T>? operator [](Object? key) {
     if (key is! int) return null;
     if (key < offset) return head[key];
+    final kept = _moved[key];
+    if (kept != null) return kept;
     final list = tail[key - offset];
-    return list == null ? null : _Joined(const [], list, move);
+    return list == null ? null : _moved[key] = List.generate(list.length, (i) => move(list[i]), growable: false);
   }
 }
 

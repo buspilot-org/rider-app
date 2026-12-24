@@ -444,7 +444,8 @@ class AreaData {
     required this.trips,
     List<NameKeys>? stopKeys,
   }) : visits = {},
-       tripsOf = {} {
+       tripsOf = {},
+       _tripFiles = [trips] {
     _groupStops();
     for (var p = 0; p < patterns.length; p++) {
       final s = patterns[p].stops;
@@ -479,8 +480,25 @@ class AreaData {
     required this.stopKeys,
     required this.visits,
     required this.tripsOf,
+    required this._tripFiles,
   }) {
     _groupStops();
+  }
+
+  /// The [trips] of each file, one after the other.
+  final List<List<AreaTrip>> _tripFiles;
+
+  /// Where the trip with [id] is in [trips], the last one if there are
+  /// several; -1 when there is none. Looks in the files as they are, so
+  /// that no trip of a joined area is moved for it.
+  int indexOfTrip(String id) {
+    var start = trips.length;
+    for (final file in _tripFiles.reversed) {
+      start -= file.length;
+      final i = file.lastIndexWhere((t) => t.id == id);
+      if (i >= 0) return start + i;
+    }
+    return -1;
   }
 
   void _groupStops() {
