@@ -1579,4 +1579,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get listSeparator => ', ';
+
+  @override
+  String statusLeft(String stop) {
+    return 'Left $stop';
+  }
+
+  @override
+  String get anyOrderHeader => 'From here, in any order';
+
+  @override
+  String get anyOrderOpen => 'The order of the last stops is still open';
+
+  @override
+  String get anyOrderHint =>
+      'The arrival time shows once the bus is on its way to this stop.';
+
+  @override
+  String anyOrderPlanned(String time) {
+    return 'Planned $time';
+  }
+
+  @override
+  String get arrivalNoTimeYet => 'Arrival time not known yet';
 }

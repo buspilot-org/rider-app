@@ -123,6 +123,12 @@ class RouteStatusLine extends StatelessWidget {
           headline = l.statusBusAtStop(stops[progress.from].name);
         } else if (progress.from >= stops.length - 1) {
           headline = l.statusLeftLast(stops[progress.from].name);
+        } else if (visits[progress.from + 1]?.orderOpen ?? false) {
+          // In any order: between two stops only once the next one is known.
+          final next = nextStopIndex(visits);
+          headline = next < 0
+              ? l.statusLeft(stops[progress.from].name)
+              : l.statusBetween(stops[progress.from].name, stops[next].name);
         } else {
           headline = l.statusBetween(stops[progress.from].name, stops[progress.from + 1].name);
         }
@@ -130,14 +136,19 @@ class RouteStatusLine extends StatelessWidget {
         final next = nextStopIndex(visits);
         var target = -1;
         for (var i = next < 0 ? stops.length : next; i < stops.length; i++) {
-          if (stops[i].followed) {
+          if (stops[i].followed && !(visits[i]?.awaitsOrder ?? false)) {
             target = i;
             break;
           }
         }
         if (target < 0) target = next;
         final v = target < 0 ? null : visits[target];
-        final time = v?.time ?? v?.scheduled;
+        final time = v?.time ?? (v?.noTime ?? false ? null : v?.scheduled);
+        if (v == null && visits.any((x) => x?.awaitsOrder ?? false)) {
+          detail = l.anyOrderOpen;
+        } else if (v?.noTime ?? false) {
+          detail = l.arrivalNoTimeYet;
+        }
         if (v != null && time != null) {
           final minutes = minutesUntil(time, now);
           final approaching = v.event?.state == StopState.approaching;
@@ -283,11 +294,18 @@ class StopTimelineRow extends StatelessWidget {
     final kind = visit?.kind;
     final passed = kind == VisitKind.passed;
     final delayed = kind == VisitKind.delayed;
-    final time = visit?.time ?? visit?.scheduled;
+    // A stop in any order without an arrival time (server#120): the planned
+    // time only as the plan, in words.
+    final planOnly = visit != null && (visit.noTime || visit.leftOut);
+    final time = visit?.time ?? (planOnly ? null : visit?.scheduled);
+    final offLine = visit != null && (visit.orderOpen || visit.leftOut);
 
     String? label;
     Color? labelColor;
     switch (kind) {
+      case _ when planOnly:
+        final planned = visit.scheduled;
+        label = planned == null ? null : l.anyOrderPlanned(formatTime(planned, op));
       case VisitKind.passed:
         label = switch (leftHow(visit!)) {
           LeftHow.departed => l.stopDeparted,
@@ -315,10 +333,10 @@ class StopTimelineRow extends StatelessWidget {
     // rail and a tag next to the name (brand README, "Stop list").
     final end = isFirst
         ? (loop ? _End.loop : _End.start)
-        : isLast
+        : isLast && !offLine
         ? (loop ? _End.loop : _End.destination)
         : null;
-    final endTag = isFirst ? l.routeStart : (isLast ? l.routeDestination : null);
+    final endTag = isFirst ? l.routeStart : (isLast && !offLine ? l.routeDestination : null);
 
     // The bus in this row: -1 at the top edge, 0 at the stop, 1 at the
     // bottom edge.
@@ -358,8 +376,8 @@ class StopTimelineRow extends StatelessWidget {
                       rest: lineColor.withValues(alpha: 0.28),
                       surface: scheme.surface,
                       passedFill: bp.border,
-                      showTop: !isFirst,
-                      showBottom: !isLast,
+                      showTop: !isFirst && !offLine,
+                      showBottom: !isLast && !offLine,
                       topDone: topDone,
                       bottomDone: bottomDone,
                       dot: passed
@@ -687,6 +705,41 @@ class _LinePainter extends CustomPainter {
       old.surface != surface ||
       old.showTop != showTop ||
       old.showBottom != showBottom;
+}
+
+/// Before the stops whose order is still open (server#120): the line ends
+/// here in dots, the stops below stand on their own.
+class AnyOrderHeader extends StatelessWidget {
+  const AnyOrderHeader({super.key, required this.lineColor});
+
+  final Color lineColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 32,
+            child: CustomPaint(painter: _GapPainter(color: lineColor.withValues(alpha: 0.28))),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(0, 12, 16, 12),
+              child: Text(
+                context.l10n.anyOrderHeader,
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Hidden stops of the compact list (「… 他3停留所 …」): the line passes

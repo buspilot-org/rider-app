@@ -158,6 +158,14 @@ class RouteBadge extends StatelessWidget {
 String visitText(BuildContext context, Visit? visit, Operator? op, DateTime now) {
   final l = context.l10n;
   if (visit == null) return l.arrivalNoBusToday;
+  if (visit.noTime || visit.leftOut) {
+    // In any order (server#120): the planned time only as the plan.
+    final planned = visit.scheduled;
+    return [
+      if (visit.noTime) visit.orderOpen ? l.anyOrderOpen : l.arrivalNoTimeYet,
+      if (planned != null) l.anyOrderPlanned(formatTime(planned, op)) else if (visit.leftOut) phaseText(context, visit.tripPhase),
+    ].join(' · ');
+  }
   final time = visit.time ?? visit.scheduled;
   final t = time == null ? '–' : formatTime(time, op);
   switch (visit.kind) {

@@ -2539,6 +2539,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **', '**
   String get listSeparator;
+
+  /// No description provided for @statusLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left {stop}'**
+  String statusLeft(String stop);
+
+  /// No description provided for @anyOrderHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'From here, in any order'**
+  String get anyOrderHeader;
+
+  /// No description provided for @anyOrderOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'The order of the last stops is still open'**
+  String get anyOrderOpen;
+
+  /// No description provided for @anyOrderHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The arrival time shows once the bus is on its way to this stop.'**
+  String get anyOrderHint;
+
+  /// No description provided for @anyOrderPlanned.
+  ///
+  /// In en, this message translates to:
+  /// **'Planned {time}'**
+  String anyOrderPlanned(String time);
+
+  /// No description provided for @arrivalNoTimeYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrival time not known yet'**
+  String get arrivalNoTimeYet;
 }
 
 class _AppLocalizationsDelegate

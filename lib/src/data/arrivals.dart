@@ -1,5 +1,6 @@
 import 'package:timezone/timezone.dart' as tz;
 
+import 'any_order.dart';
 import 'models.dart';
 
 /// What a rider sees for one visit of a bus at a stop.
@@ -40,6 +41,9 @@ class Visit {
     this.departure,
     this.position,
     this.serviceDay,
+    this.anyOrder = false,
+    this.orderOpen = false,
+    this.due,
   });
 
   final VisitKind kind;
@@ -74,10 +78,33 @@ class Visit {
   final TripInstance? instance;
   final StopEvent? event;
 
+  /// One of the last stops of a live trip, served in any order (server#120).
+  final bool anyOrder;
+
+  /// Several stops in any order are still open, this one among them.
+  final bool orderOpen;
+
+  /// The latest planned time of the stops in any order: none is late before
+  /// it. Null for every other stop.
+  final DateTime? due;
+
+  /// No arrival time is known for this stop in any order: [time] is null and
+  /// [scheduled] is only where it stands in the plan.
+  bool get noTime =>
+      anyOrder &&
+      time == null &&
+      (kind == VisitKind.scheduled || kind == VisitKind.onTheWay || kind == VisitKind.delayed);
+
+  /// The bus may come here next or later: nobody can say yet.
+  bool get awaitsOrder => orderOpen && noTime;
+
+  /// The trip is over and the bus was never seen at this stop in any order.
+  bool get leftOut => anyOrder && kind == VisitKind.passed && !(event?.reached ?? false);
+
   /// How late the bus is: against the scheduled departure at the trip's
   /// first stop (the bus leaves there), else the scheduled arrival.
   Duration get delay {
-    final base = origin ? (departure ?? scheduled) : scheduled;
+    final base = origin ? (departure ?? scheduled) : (due ?? scheduled);
     return (time != null && base != null) ? time!.difference(base) : Duration.zero;
   }
 
@@ -303,6 +330,9 @@ Visit _visit(
   DateTime? departure,
   StopPosition? position,
   DateTime? serviceDay,
+  bool anyOrder = false,
+  bool orderOpen = false,
+  DateTime? due,
 }) {
   final event = instance?.eventAt(sequence);
   Visit v(VisitKind kind, DateTime? time) => Visit(
@@ -317,6 +347,9 @@ Visit _visit(
     departure: departure,
     position: position,
     serviceDay: serviceDay,
+    anyOrder: anyOrder,
+    orderOpen: orderOpen,
+    due: due,
   );
 
   if (instance?.status == TripStatus.cancelled) {
@@ -348,13 +381,20 @@ Visit _visit(
     return v(VisitKind.atStop, event!.arrivedAt);
   }
   if (instance?.status == TripStatus.completed) {
-    return v(VisitKind.passed, event?.eta ?? scheduled);
+    return v(VisitKind.passed, anyOrder ? null : event?.eta ?? scheduled);
+  }
+  // In any order: only the engine knows a time; the planned one is no guess
+  // at it, and the bus may come at any time until the last one is due.
+  if (anyOrder && event?.eta == null) {
+    if (instance?.status == TripStatus.active) return v(VisitKind.onTheWay, null);
+    final over = due != null && now.isAfter(due.add(_assumePassedAfter));
+    return v(over ? VisitKind.passed : VisitKind.scheduled, null);
   }
   var eta = event?.eta ?? scheduled;
   if (instance?.status == TripStatus.active) {
     // At the first stop the bus leaves: an early bus waits for the
     // departure, a late one leaves when it gets there.
-    final base = origin ? (departure ?? scheduled) : scheduled;
+    final base = origin ? (departure ?? scheduled) : (due ?? scheduled);
     if (origin && base != null && eta != null && eta.isBefore(base)) eta = base;
     final late = base != null &&
         eta != null &&
@@ -483,8 +523,11 @@ Visit? liveVisitAt(TripInstance trip, int sequence, DateTime now) {
   final stop = trip.plannedStopAt(sequence);
   if (stop == null) return null;
   final stops = trip.plannedStops;
-  final terminal = stops.isNotEmpty && stops.last.sequence == sequence;
-  final origin = !terminal && stops.isNotEmpty && stops.first.sequence == sequence;
+  final order = AnyOrder.of(trip);
+  final last = order.stops.isEmpty ? stops.last.sequence : order.lastSequence;
+  final terminal = last == sequence;
+  final anyOrder = order.contains(sequence);
+  final origin = !terminal && stops.first.sequence == sequence;
   return _visit(
     stop.planned,
     null,
@@ -494,19 +537,10 @@ Visit? liveVisitAt(TripInstance trip, int sequence, DateTime now) {
     terminal: terminal,
     origin: origin,
     departure: stop.plannedDeparture,
+    anyOrder: anyOrder,
+    orderOpen: order.undecided(sequence),
+    due: anyOrder ? order.due : null,
   );
-}
-
-/// The next stop of a live trip that the bus has not reached yet, with its
-/// visit; null when all stops are done or the trip is cancelled.
-({PlannedStop stop, Visit visit})? nextLiveStop(TripInstance trip, DateTime now) {
-  for (final s in trip.plannedStops) {
-    final v = liveVisitAt(trip, s.sequence, now);
-    if (v == null) continue;
-    if (v.kind == VisitKind.cancelled) return null;
-    if (v.kind != VisitKind.passed) return (stop: s, visit: v);
-  }
-  return null;
 }
 
 /// The trip instance to show on the route screen by default: an active one,

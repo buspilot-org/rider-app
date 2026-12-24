@@ -1511,4 +1511,26 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get listSeparator => '・';
+
+  @override
+  String statusLeft(String stop) {
+    return '$stopを出発しました';
+  }
+
+  @override
+  String get anyOrderHeader => 'ここから先は順番が決まっていません';
+
+  @override
+  String get anyOrderOpen => '最後の停留所を回る順番はまだ決まっていません';
+
+  @override
+  String get anyOrderHint => 'バスがこの停留所に向かい始めると、到着予定の時刻が表示されます。';
+
+  @override
+  String anyOrderPlanned(String time) {
+    return '予定 $time';
+  }
+
+  @override
+  String get arrivalNoTimeYet => '到着時刻はまだ分かりません';
 }

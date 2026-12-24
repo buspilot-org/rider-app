@@ -445,7 +445,9 @@ class SupabaseApi implements BuspilotApi {
         .select(
           'id,operator_id,route_id,pattern_id,trip_id,service_date,kind,status,'
           'off_route_since,progress_at,title,visible_until,updated_at,'
-          'trip_instance_stop(stop_sequence,stop_id,planned_arrival,planned_departure,stop(name)),'
+          // All columns: an older server has no any_order (server#120), and
+          // naming it would fail there.
+          'trip_instance_stop(*,stop(name)),'
           // The rider's own audiences of the trip (server#127), for team
           // follows; none on an older server.
           'trip_instance_audience(audience_id),'

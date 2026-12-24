@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/any_order.dart';
 import '../data/arrivals.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
@@ -13,7 +14,8 @@ import 'theme.dart';
 import 'widgets.dart';
 
 /// A live trip with its own planned stops (an extra trip, a tour): the stops
-/// in order with planned time, state and ETA. Riders follow a stop of this
+/// in order with planned time, state and ETA; the last ones as a group while
+/// their order is open (server#120). Riders follow a stop of this
 /// one trip.
 class LiveTripScreen extends StatefulWidget {
   const LiveTripScreen({super.key, required this.tripInstanceId, this.highlightSequence});
@@ -60,8 +62,7 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
     final lineColor = route == null
         ? scheme.primary
         : routeColors(route.color, route.textColor, scheme).background;
-    final stops = trip.plannedStops;
-    final loop = isLoopRoute([for (final s in stops) s.stopId]);
+    final stops = stopsAsServed(trip);
     final lang = context.lang;
     final rows = <TimelineStop>[
       for (final s in stops)
@@ -73,6 +74,10 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
           paused: catalog.followOfLiveStop(trip, s.sequence)?.isMuted(now) ?? false,
         ),
     ];
+    // Open stops in any order stand below the line, which ends before them.
+    final undecided = rows.indexWhere((r) => r.visit?.orderOpen ?? false);
+    final lastOnLine = rows.lastIndexWhere((r) => !(r.visit?.orderOpen ?? false) && !(r.visit?.leftOut ?? false));
+    final loop = lastOnLine == rows.length - 1 && isLoopRoute([for (final s in stops) s.stopId]);
     final nextIndex = nextStopIndex([for (final r in rows) r.visit]);
     final travelled = travelledPosition(rows, now);
     final busStale = (trip.live?.stale ?? false) || trip.offRouteSince != null;
@@ -104,7 +109,8 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
             ),
             if (rows.isNotEmpty) RouteStatusLine(stops: rows, operator: op, now: now),
             const Divider(height: 1),
-            for (var i = 0; i < rows.length; i++)
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i == undecided) AnyOrderHeader(lineColor: lineColor),
               StopTimelineRow(
                 key: ValueKey('live-stop-${stops[i].sequence}'),
                 index: i,
@@ -113,7 +119,7 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
                 lineColor: lineColor,
                 isNext: i == nextIndex,
                 isFirst: i == 0,
-                isLast: i == rows.length - 1,
+                isLast: undecided < 0 && i == lastOnLine,
                 loop: loop,
                 highlighted: stops[i].sequence == widget.highlightSequence,
                 travelled: travelled,
@@ -128,6 +134,7 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
                   ),
                 ),
               ),
+            ],
             const SizedBox(height: 24),
           ],
         ),
