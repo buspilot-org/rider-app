@@ -6,6 +6,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -37,7 +38,7 @@ class MemberAreaSource implements AreaSource {
   }
 
   @override
-  Future<String> fetchAreaFile(String url) async {
+  Future<Uint8List> fetchAreaFile(String url) async {
     final uri = _base.resolve(url);
     // The token goes along: only to where these files are.
     if (uri.origin != _base.origin || uri.hasQuery || !_filePath.hasMatch(uri.path)) {
@@ -46,7 +47,7 @@ class MemberAreaSource implements AreaSource {
     final r = await _get(uri, const Duration(seconds: 60));
     if (r.statusCode == 404) throw AreaFileGone(url);
     if (r.statusCode != 200) throw HttpException('member area file: ${r.statusCode}');
-    return utf8.decode(r.bodyBytes);
+    return r.bodyBytes;
   }
 
   /// GET with the token; without a session, or when it is refused (401), once

@@ -165,8 +165,9 @@ class AreaBusy implements Exception {
 abstract class AreaSource {
   Future<CatalogueAnswer> fetchCatalogue({String? etag});
 
-  /// The area file's text (decompressed).
-  Future<String> fetchAreaFile(String url);
+  /// The area file (JSON as UTF-8, decompressed). Not turned into text here:
+  /// that stalls the screen for a large area (rider-app#209).
+  Future<Uint8List> fetchAreaFile(String url);
 }
 
 class HttpAreaSource implements AreaSource {
@@ -188,11 +189,11 @@ class HttpAreaSource implements AreaSource {
   }
 
   @override
-  Future<String> fetchAreaFile(String url) async {
+  Future<Uint8List> fetchAreaFile(String url) async {
     final r = await _client.get(_uri(url)).timeout(const Duration(seconds: 60));
     if (r.statusCode == 404) throw AreaFileGone(url);
     if (r.statusCode != 200) throw HttpException('area file: ${r.statusCode}');
-    return utf8.decode(r.bodyBytes);
+    return r.bodyBytes;
   }
 }
 
@@ -200,8 +201,8 @@ class HttpAreaSource implements AreaSource {
 abstract class AreaCache {
   Future<({String body, String? etag})?> readCatalogue();
   Future<void> writeCatalogue(String body, String? etag);
-  Future<String?> readFile(String areaId, String version);
-  Future<void> writeFile(String areaId, String version, String body);
+  Future<Uint8List?> readFile(String areaId, String version);
+  Future<void> writeFile(String areaId, String version, Uint8List body);
 
   /// Which areas the phone keeps ([Areas]), as text; null: never written.
   Future<String?> readKept();
@@ -259,16 +260,16 @@ class FileAreaCache implements AreaCache {
   }
 
   @override
-  Future<String?> readFile(String areaId, String version) async {
+  Future<Uint8List?> readFile(String areaId, String version) async {
     final f = await _file(areaId, version);
     if (f == null || !f.existsSync()) return null;
-    return f.readAsString();
+    return f.readAsBytes();
   }
 
   @override
-  Future<void> writeFile(String areaId, String version, String body) async {
+  Future<void> writeFile(String areaId, String version, Uint8List body) async {
     final f = await _file(areaId, version);
-    if (f != null) await _atomicWrite(f, body);
+    if (f != null) await _atomicWriteBytes(f, body);
   }
 
   @override
@@ -296,9 +297,11 @@ class FileAreaCache implements AreaCache {
   }
 
   /// Written in full or not at all: a half-written file is never read.
-  static Future<void> _atomicWrite(File f, String body) async {
+  static Future<void> _atomicWrite(File f, String body) => _atomicWriteBytes(f, utf8.encode(body));
+
+  static Future<void> _atomicWriteBytes(File f, Uint8List body) async {
     final tmp = File('${f.path}.tmp');
-    await tmp.writeAsString(body, flush: true);
+    await tmp.writeAsBytes(body, flush: true);
     await tmp.rename(f.path);
   }
 }
@@ -306,7 +309,7 @@ class FileAreaCache implements AreaCache {
 /// In memory, for tests and builds without an engine.
 class MemoryAreaCache implements AreaCache {
   ({String body, String? etag})? catalogue;
-  final files = <String, String>{};
+  final files = <String, Uint8List>{};
   String? kept;
 
   @override
@@ -319,9 +322,9 @@ class MemoryAreaCache implements AreaCache {
   @override
   Future<void> writeCatalogue(String body, String? etag) async => catalogue = (body: body, etag: etag);
   @override
-  Future<String?> readFile(String areaId, String version) async => files['$areaId@$version'];
+  Future<Uint8List?> readFile(String areaId, String version) async => files['$areaId@$version'];
   @override
-  Future<void> writeFile(String areaId, String version, String body) async => files['$areaId@$version'] = body;
+  Future<void> writeFile(String areaId, String version, Uint8List body) async => files['$areaId@$version'] = body;
   @override
   Future<void> prune(Set<String> keep) async => files.removeWhere((k, _) => !keep.contains(k));
 
@@ -336,19 +339,25 @@ class MemoryAreaCache implements AreaCache {
 /// Decodes JSON text (the catalogue: small).
 typedef JsonDecoder = Future<Json> Function(String text);
 
-/// Parses an area file's text.
-typedef AreaParser = Future<AreaData> Function(String text, String version);
+/// Parses an area file (JSON as UTF-8).
+typedef AreaParser = Future<AreaData> Function(Uint8List bytes, String version);
 
 Json _decode(String text) => (jsonDecode(text) as Map).cast<String, dynamic>();
 
 Future<Json> decodeHere(String text) async => _decode(text);
 
-/// Decodes and builds an area file off the UI thread: tens of thousands of
-/// rows would otherwise stall the screen.
-Future<AreaData> parseInIsolate(String text, String version) =>
-    Isolate.run(() => AreaData.fromJson(_decode(text), version: version));
+AreaData _parse(Uint8List bytes, String version) =>
+    AreaData.fromJson((_utf8Json.convert(bytes) as Map).cast<String, dynamic>(), version: version);
 
-Future<AreaData> parseHere(String text, String version) async => AreaData.fromJson(_decode(text), version: version);
+/// From bytes to JSON without the text in between.
+final _utf8Json = utf8.decoder.fuse(json.decoder);
+
+/// Decodes and builds an area file off the UI thread: tens of thousands of
+/// rows would otherwise stall the screen. The bytes are copied to the other
+/// isolate, which takes a small part of the time decoding them here would.
+Future<AreaData> parseInIsolate(Uint8List bytes, String version) => Isolate.run(() => _parse(bytes, version));
+
+Future<AreaData> parseHere(Uint8List bytes, String version) async => _parse(bytes, version);
 
 /// The areas on this phone: loaded from the cache at start, refreshed from
 /// the catalogues. Only those the rider uses are downloaded and kept
