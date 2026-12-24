@@ -1,11 +1,11 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-rider-app
-prose_version: threat-model.md@sha256:801b5a1574f9cd33b8cc489cb68f46a4d70aa0e09af2dc7dd9db40eca267ef3a
+prose_version: threat-model.md@sha256:e2b7887f62c835d4b4cef5d7312a0109131666345118f19213ae2b0206e10fc5
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 136
+  documented: 137
   maintainer: 68
   inferred: 0
   assumption: 0
@@ -47,8 +47,8 @@ components:
 - name: catalog-live
   scope: in
   reachability_precondition: catalog reads (lib/src/data/supabase_api.dart), the Engine's live API and topic stream (lib/src/data/live_api.dart,
-    lib/src/state/topic_feed.dart), polling fallbacks, the local cache (lib/src/state/local_store.dart), the minimum build
-    check
+    lib/src/state/topic_feed.dart), route channels on Centrifugo (lib/src/state/route_channels.dart, lib/src/data/channel_client.dart),
+    polling fallbacks, the local cache (lib/src/state/local_store.dart), the minimum build check
   provenance:
     kind: documented
     source: threat-model.md §1.2 component families; README "Code layout"
@@ -278,10 +278,10 @@ entry_points:
     control_kinds:
     - data
     caller_must_enforce: trusted
+    obligation_id: obl-data-api-answers-1
     provenance:
       kind: documented
       source: README "Data"
-    obligation_id: obl-data-api-answers-1
 - id: RPC answers
   component: links
   parameters:
@@ -290,10 +290,10 @@ entry_points:
     control_kinds:
     - collaborator-implementation
     caller_must_enforce: trusted for content; an unknown status is shown as "not checked"
+    obligation_id: obl-rpc-answers-2
     provenance:
       kind: maintainer
       date: 2026-12
-    obligation_id: obl-rpc-answers-2
 - id: app_version_policy
   component: catalog-live
   parameters:
@@ -302,22 +302,23 @@ entry_points:
     control_kinds:
     - collaborator-implementation
     caller_must_enforce: trusted; below min_build the app stops signing in
+    obligation_id: obl-app-version-policy-3
     provenance:
       kind: documented
       source: lib/src/state/app_version.dart header
-    obligation_id: obl-app-version-policy-3
-- id: Engine live API and topic stream
+- id: Engine live API, topic stream and route channels
   component: catalog-live
   parameters:
-  - name: trip views, ETAs, positions, catalog versions, me hashes
+  - name: trip views, ETAs, positions, catalog versions, me hashes; the live part of route views that the Engine publishes
+      on Centrifugo channels, and its channel tokens
     attacker_controllable: false
     control_kinds:
     - collaborator-implementation
     caller_must_enforce: trusted for content; unknown format versions are not read
+    obligation_id: obl-engine-live-api-topic-stream-and-route-channels-4
     provenance:
       kind: documented
       source: 'lib/src/data/live_api.dart header: "format v: 1"'
-    obligation_id: obl-engine-live-api-and-topic-stream-4
 - id: Engine public answers
   component: links
   parameters:
@@ -326,10 +327,10 @@ entry_points:
     control_kinds:
     - collaborator-implementation
     caller_must_enforce: trusted
+    obligation_id: obl-engine-public-answers-5
     provenance:
       kind: documented
       source: README "Public stop and route links"
-    obligation_id: obl-engine-public-answers-5
 - id: push message
   component: follows-push
   parameters:
@@ -338,10 +339,10 @@ entry_points:
     control_kinds:
     - collaborator-implementation
     caller_must_enforce: trusted for content; parsed as a closed set (P-PUSH-CLOSED-SET)
+    obligation_id: obl-push-message-6
     provenance:
       kind: documented
       source: lib/src/push/push_alert.dart comment on fromData
-    obligation_id: obl-push-message-6
 - id: area catalogue and files
   component: areas-nearby
   parameters:
@@ -351,10 +352,10 @@ entry_points:
     - collaborator-implementation
     - size
     caller_must_enforce: trusted for content; format version checked; file names restricted; no size limit (D-ENGINE-CONTENT)
+    obligation_id: obl-area-catalogue-and-files-7
     provenance:
       kind: documented
       source: lib/src/area/area_service.dart header; README "Open timetables"
-    obligation_id: obl-area-catalogue-and-files-7
 - id: map style at run time
   component: render
   parameters:
@@ -363,10 +364,10 @@ entry_points:
     control_kinds:
     - collaborator-implementation
     caller_must_enforce: trusted
+    obligation_id: obl-map-style-at-run-time-8
     provenance:
       kind: documented
       source: 'README "Development": "The styles decide which tiles are loaded"'
-    obligation_id: obl-map-style-at-run-time-8
 - id: phone position
   component: areas-nearby
   parameters:
@@ -375,10 +376,10 @@ entry_points:
     control_kinds:
     - collaborator-implementation
     caller_must_enforce: trusted; used on the phone only (P-POSITION-STAYS-ON-PHONE)
+    obligation_id: obl-phone-position-9
     provenance:
       kind: documented
       source: lib/src/platform/device_position.dart header
-    obligation_id: obl-phone-position-9
 - id: shared preferences
   component: identity
   parameters:
@@ -398,10 +399,10 @@ entry_points:
     control_kinds:
     - serialized-state
     caller_must_enforce: trusted; names are checked before use
+    obligation_id: obl-area-file-cache-10
     provenance:
       kind: documented
       source: 'lib/src/area/area_service.dart comment on FileAreaCache: "not shared with other apps"'
-    obligation_id: obl-area-file-cache-10
 - id: build configuration
   component: release
   parameters:
@@ -410,10 +411,10 @@ entry_points:
     control_kinds:
     - data
     caller_must_enforce: trusted (R-BUILD-CONFIG)
+    obligation_id: obl-build-configuration-11
     provenance:
       kind: documented
       source: lib/src/config.dart header
-    obligation_id: obl-build-configuration-11
 - id: release inputs
   component: release
   parameters:
@@ -422,10 +423,10 @@ entry_points:
     control_kinds:
     - collaborator-implementation
     caller_must_enforce: trusted (D-RELEASE-BY-ONE)
+    obligation_id: obl-release-inputs-12
     provenance:
       kind: documented
       source: 'README "Version": "build from main after it is merged"'
-    obligation_id: obl-release-inputs-12
 - id: pull requests from forks
   component: release
   parameters:
@@ -775,12 +776,12 @@ contract_dimensions:
 - component: areas-nearby
   dimension: x-rider-location
   status: claimed
-  conditions: the position is used on the phone only; area requests carry no position and no search, those for the public files no token either
+  conditions: the position is used on the phone only; area requests carry no position and no search, those for the public
+    files no token either
   property_id: P-POSITION-STAYS-ON-PHONE
   provenance:
     kind: documented
-    source: 'lib/src/area/area_service.dart header: "No request carries anything about the rider: no position, no search,
-      no token."'
+    source: 'lib/src/area/area_service.dart header: "No request carries the rider''s position or search"'
 - component: render
   dimension: numeric-domain
   status: not-applicable
@@ -844,8 +845,8 @@ contract_dimensions:
   dimension: x-outbound-requests
   status: disclaimed
   conditions: the map style and tile hosts learn the phone's address and the map area shown, including the area around a followed
-    stop on its alert settings screen and the part of the "Stops near you" map they look at (around them once
-    location is allowed)
+    stop on its alert settings screen and the part of the "Stops near you" map they look at (around them once location is
+    allowed)
   property_id: D-MAP-REQUESTS
   provenance:
     kind: maintainer
@@ -938,6 +939,19 @@ outputs:
       kind: documented
       source: 'lib/src/data/live_api.dart comment: "Members send the Supabase access token of the anonymous device"'
 - component: areas-nearby
+  channel: requests to the Engine (signed-in area files and route lines, rider-app#199)
+  taint: same-as-input
+  taint_provenance:
+    kind: documented
+    source: lib/src/area/member_area_source.dart header
+  invariants: []
+  downstream_must_not_assume:
+  - id: out-3-not-assumed
+    statement: that the Engine cannot tell which prefectures and route lines this anonymous account loads
+    provenance:
+      kind: documented
+      source: lib/src/area/member_area_source.dart header
+- component: areas-nearby
   channel: requests to the Engine (public)
   taint: same-as-input
   taint_provenance:
@@ -945,7 +959,7 @@ outputs:
     source: lib/src/area/area_service.dart header
   invariants: []
   downstream_must_not_assume:
-  - id: out-3-not-assumed
+  - id: out-4-not-assumed
     statement: that the Engine does not learn the phone's address and when it asked
     provenance:
       kind: documented
@@ -958,7 +972,7 @@ outputs:
     source: README "Push"
   invariants: []
   downstream_must_not_assume:
-  - id: out-4-not-assumed
+  - id: out-5-not-assumed
     statement: that Google cannot link it to the phone
     provenance:
       kind: documented
@@ -971,7 +985,7 @@ outputs:
     date: 2026-12
   invariants: []
   downstream_must_not_assume:
-  - id: out-5-not-assumed
+  - id: out-6-not-assumed
     statement: that the hosts do not learn them (D-MAP-REQUESTS)
     provenance:
       kind: maintainer
@@ -984,7 +998,7 @@ outputs:
     date: 2026-12
   invariants: []
   downstream_must_not_assume:
-  - id: out-6-not-assumed
+  - id: out-7-not-assumed
     statement: that they never hold an ID (D-SYSTEM-LOG)
     provenance:
       kind: maintainer
@@ -997,7 +1011,7 @@ outputs:
     source: lib/src/ui/widgets.dart comment on openOperatorLink
   invariants: []
   downstream_must_not_assume:
-  - id: out-7-not-assumed
+  - id: out-8-not-assumed
     statement: 'that the target is safe: it is the operator''s or publisher''s choice'
     provenance:
       kind: documented
@@ -1190,6 +1204,18 @@ dependencies:
   provenance:
     kind: documented
     source: lib/src/ui/widgets.dart comment on openExternalUri
+- name: centrifuge (Centrifugo's Dart client)
+  relied_on_for: connecting only to the address it is given, with the tokens it is given; applying fossil deltas to the publication
+    they were made from
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: 'lib/src/data/channel_client.dart comment on CentrifugeConnection: "over the centrifuge package"'
 - name: maplibre_gl
   relied_on_for: drawing the style without running code from it
   relied_on_properties: []
@@ -1339,9 +1365,14 @@ properties_claimed:
   components:
   - areas-nearby
   tier: security-critical
-  conditions: the app reads the phone's position only when the rider first looks for a bus and no prefecture is chosen yet (rider-app#144), when they tap "use my position" on "Stops near you" (the system asks the first time) or, once location is allowed, when they open "Stops near you" (rider-app#180), only while the app is open, one fix at a time, and uses it on the phone to sort stops and to find the prefecture whose timetables to download; it sends the
-    position to no server, and no request for area files carries a position or a search text. Alerts are computed
-    on the server without the position. The Android manife
+  conditions: the app reads the phone's position only when the rider first looks for a bus and no prefecture is chosen yet
+    (rider-app#144), when they tap "use my position" on "Stops near you" (the system asks the first time) or, once location
+    is allowed, when they open "Stops near you" (rider-app#180), only while the app is open, one fix at a time, and uses it
+    on the phone to sort stops and to find the prefecture whose timetables to download; it sends the position to no server,
+    and no request for area files carries a position or a search text. Alerts are computed on the server without the position.
+    The Android manifest removes the background location permission. Once location is allowed, the nearby map shows the area
+    around them and their nearest stops (rider-app#180), so the tile host sees that map area; the position itself is in no
+    request.
   violation_symptoms:
   - x-location-disclosure
   provenance:
@@ -1356,7 +1387,7 @@ properties_claimed:
   - identity
   tier: security-critical
   conditions: 'the app asks for no name, email address or phone number and makes no account with one: the device is an anonymous
-    Supabase account, and the device row holds only its language, platform, last use and, after opt-in, the push identifier'
+    Supabase account, and the device row holds only its language, platform, last use and, after opt-in, the push identifier.'
   violation_symptoms:
   - info-leak
   provenance:
@@ -1370,7 +1401,8 @@ properties_claimed:
   conditions: the app acts only on https links to buspilot.org (and www.buspilot.org; for invite links also app.buspilot.org)
     with the known paths, on bare invite codes of the known alphabet and length, and on public codes of exactly seven Crockford
     base32 characters; anything else (another host or scheme, a malformed escape; for public links also a port other than
-    443 or a fragment) is ignored without a reques
+    443 or a fragment) is ignored without a request; invite links are not checked for a port, user info or a query, which
+    the code ignores. The install referrer is read once, on the first start, and only a public link in it is used.
   violation_symptoms:
   - x-link-handling
   provenance:
@@ -1385,7 +1417,7 @@ properties_claimed:
   conditions: an opened invite link, an invite code in the Play referrer path or a QR code scanned from home only fills in
     the join screen; the rider joins by tapping Join, so opening a link never joins an operator by itself. A QR code scanned
     with the join screen's own scan button is redeemed at once, because the rider started the join there; any scanned text
-    of 4 to 41 letters and digits counts as an invite c
+    of 4 to 41 letters and digits counts as an invite code.
   violation_symptoms:
   - x-unauthorized-membership
   provenance:
@@ -1397,7 +1429,7 @@ properties_claimed:
   - identity
   tier: security-critical
   conditions: 'the Supabase client is started with detectSessionInUri: false, so no link can sign the app into another account
-    or replace its session; the app uses anonymous sign-in only'
+    or replace its session; the app uses anonymous sign-in only.'
   violation_symptoms:
   - x-authentication-bypass
   provenance:
@@ -1410,7 +1442,10 @@ properties_claimed:
   - catalog-live
   tier: security-critical
   conditions: the anonymous account's access token goes only to the Supabase project and the Engine that the build names,
-    and to the Engine only in the Authorization header, never in a URL, a QR code or a log; public Engine requests (public area files, public lookups, shapes without a session) carry no token; the signed-in area files (rider-app#199) are asked for with it only at /v1/member/areas… on the Engine's own address
+    and to the Engine only in the Authorization header, never in a URL, a QR code or a log; public Engine requests (public
+    area files, public lookups, shapes without a session) carry no token. The signed-in area files (rider-app#199) are asked
+    for with the token only at /v1/member/areas… on the Engine's own address, and neither these requests nor those for route
+    lines follow redirects.
   violation_symptoms:
   - info-leak
   provenance:
@@ -1422,15 +1457,20 @@ properties_claimed:
   components:
   - areas-nearby
   tier: security-critical
-  conditions: the public area catalogue and area files are fetched without the access token, and no area request carries the position or anything the rider typed; the catalogue and files of operators under the ODPT Basic License (rider-app#199) need the access token; every signed-in app asks for that catalogue, and the server can tell for which prefectures the anonymous account loads such files; the lines of all imported routes are asked for with the token too, once signed in; which prefectures' files are fetched follows from the prefecture the rider is in or picked and from the stops they follow (rider-app#144), so the server and whoever sees the address can tell these prefectures, nothing finer;
-    search and trip planning run on the phone over the downloaded files; a stored file is written in full or not at all, under
-    a name made only of letters, digits, _ and -
+  conditions: the public area catalogue and area files are fetched without the access token, and no area request carries the
+    position or anything the rider typed; the catalogue and files of operators under the ODPT Basic License (rider-app#199)
+    need the access token; every signed-in app asks for that catalogue, and the server can tell for which prefectures the
+    anonymous account loads such files; the lines of all imported routes are asked for with the token too, once signed in;
+    which prefectures' files are fetched follows from the prefecture the rider is in or picked and from the stops they follow
+    (rider-app#144), so the server and whoever sees the address can tell these prefectures, nothing finer; search and trip
+    planning run on the phone over the downloaded files; a stored file is written in full or not at all, under a name made
+    only of letters, digits, _ and -.
   violation_symptoms:
   - x-location-disclosure
   provenance:
     kind: documented
-    source: 'lib/src/area/area_service.dart header: "No request carries anything about the rider: no position, no search,
-      no token."; README "Open timetables": "neither what the rider types nor their position reaches a server"'
+    source: 'lib/src/area/area_service.dart header: "No request carries the rider''s position or search"; README "Open timetables":
+      "neither what the rider types nor their position reaches a server"'
 - id: P-PUSH-OPT-IN
   kind: confidentiality
   components:
@@ -1438,7 +1478,7 @@ properties_claimed:
   tier: security-critical
   conditions: the app registers with Firebase and stores a push identifier only after the rider agreed in the app's explanation
     (asked after following a stop, never on the first start) and the OS allows notifications; automatic FCM registration is
-    off in the manifest
+    off in the manifest.
   violation_symptoms:
   - info-leak
   provenance:
@@ -1453,7 +1493,7 @@ properties_claimed:
   conditions: a push message is read only when its v is 1 and its type and kind are known; it can only open a screen of the
     app (a route, a trip, a stop, the news) by ID, never a URL or another app; the title and body are shown as text. In the
     background Android itself shows a message's notification title and body, whatever its v; the closed set governs what the
-    app does with it
+    app does with it.
   violation_symptoms:
   - x-link-handling
   provenance:
@@ -1466,7 +1506,7 @@ properties_claimed:
   tier: security-critical
   conditions: operator logos and cover images are loaded only when their URL has the same scheme, host and port as the build's
     Supabase URL, no user info, query or fragment, and a path in the operator's own folder of the operator-branding bucket
-    with plain file names; otherwise no image is loaded, so riders' phones never contact a host that an operator chose
+    with plain file names; otherwise no image is loaded, so riders' phones never contact a host that an operator chose.
   violation_symptoms:
   - x-location-disclosure
   provenance:
@@ -1479,7 +1519,7 @@ properties_claimed:
   - catalog-live
   tier: correctness-only
   conditions: the app opens an operator's contact link only for https, mailto and tel, a data publisher's link only for http
-    and https, and always in another app, never inside the app
+    and https, and always in another app, never inside the app.
   violation_symptoms:
   - x-link-handling
   provenance:
@@ -1493,7 +1533,7 @@ properties_claimed:
   tier: security-critical
   conditions: 'the captcha web view loads only the app''s own Turnstile page (as https://buspilot.org/), about:, data: and
     pages and frames on the host challenges.cloudflare.com; any other main-frame http or https navigation opens in the browser,
-    everything else is refused'
+    everything else is refused.'
   violation_symptoms:
   - x-script-injection
   provenance:
@@ -1506,7 +1546,7 @@ properties_claimed:
   - render
   tier: correctness-only
   conditions: text that operator staff wrote (names, posts, link labels) and push titles and bodies are shown with Flutter
-    text widgets; nothing is rendered as HTML or Markdown, and links in a post are not made clickable
+    text widgets; nothing is rendered as HTML or Markdown, and links in a post are not made clickable.
   violation_symptoms:
   - x-script-injection
   provenance:
@@ -1523,7 +1563,9 @@ properties_claimed:
   conditions: 'on Android, no data of the app goes into a cloud backup or a device-to-device transfer: the manifest sets android:allowBackup="false"
     (cloud backup on every version, transfer up to Android 11), android:dataExtractionRules that exclude every storage domain
     from both (from Android 12 on, where some phones transfer an app''s data despite allowBackup), and android:fullBackupContent
-    that excludes every '
+    that excludes every domain on Android 11 and older as a second guard. Transfer to an iPhone is not configured. The session,
+    the cached catalog with the follows and memberships, the settings, the area files and MapLibre''s tile cache therefore
+    stay on the phone, and a new phone starts at the language screen with a new anonymous account.'
   violation_symptoms:
   - x-data-retained
   provenance:
@@ -1539,8 +1581,9 @@ properties_claimed:
   tier: security-critical
   conditions: '"Delete my data" asks once, then deletes the anonymous account on the server through delete_my_device (the
     device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token
-    updates, unregisters from FCM, clears the app''s store, deletes the area files (the public and the signed-in ones) and resets MapLibre''s offline database,
-    which holds the tile cache; afterwards the app starts '
+    updates, unregisters from FCM, clears the app''s store, deletes the area files (the public and the signed-in ones) and
+    resets MapLibre''s offline database, which holds the tile cache; afterwards the app starts again at the language screen.
+    If the server call fails, nothing is cleared and the rider sees the error.'
   violation_symptoms:
   - x-data-retained
   provenance:
@@ -1554,7 +1597,7 @@ properties_claimed:
   - release
   tier: correctness-only
   conditions: the release script refuses a bundle that is not signed with the upload key whose SHA-256 the README publishes,
-    and the upload script checks the signature again before it sends the bundle to Play
+    and the upload script checks the signature again before it sends the bundle to Play.
   violation_symptoms:
   - wrong-output
   provenance:
@@ -1580,9 +1623,13 @@ properties_disclaimed:
   - catalog-live
   - areas-nearby
   conditions: 'protection of the phone''s data from whoever holds the unlocked phone or its app data, and on iOS its backup:
-    the session (access and refresh token), the cached catalog with the device''s memberships and follows, follow changes not sent yet, and the settings
-    are stored unencrypted in the app''s shared preferences, the public area files lie in the app''s support directory, the signed-in ones there on Android and in the cache folder on iOS, and MapLibre''s
-    tile cache keeps the tiles of areas viewed until "'
+    the session (access and refresh token), the cached catalog with the device''s memberships and follows, follow changes
+    not sent yet, and the settings are stored unencrypted in the app''s shared preferences, the public area files lie in the
+    app''s support directory, the signed-in ones there on Android and in the cache folder on iOS, and MapLibre''s tile cache
+    keeps the tiles of areas viewed until "Delete my data" (P-DELETE-MY-DATA); iOS backups include them, except what is in
+    the cache folder (the signed-in area files and the cached catalog). identity, catalog-live, areas-nearby; the platform''s
+    app sandbox keeps other apps out; Android backups and transfers are excluded (P-NO-BACKUP). Basis: stated (the cache by
+    the lib/src/state/local_store.dart header, iOS backups and the session storage by the maintainer).'
   tier: security-critical
   false_friend: false
   provenance:
@@ -1594,7 +1641,8 @@ properties_disclaimed:
   conditions: 'a confirmation before a public link adds a route: opening a public stop or route link, scanning one, or installing
     from a Play link that carries one adds the public route (for a stop, the first few public routes serving it) to the device
     without asking; on the first start such a link also skips the language screen and creates the anonymous account and its
-    device row; the routes are listed in setti'
+    device row; the routes are listed in settings and can be removed there. links; only routes the server resolves as public
+    (server P-PUBLIC-ONLY-BY-VISIBILITY). Basis: stated'
   tier: correctness-only
   false_friend: false
   provenance:
@@ -1618,10 +1666,10 @@ properties_disclaimed:
   conditions: 'keeping the map hosts from learning where riders look: loading a map sends the phone''s address, the map area
     and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed
     stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with
-    the phone''s address each time it is opened; on "Stops near you" the map with
-    every stop shows what the rider looks at: the area around them and their nearest stops once location
-    is allowed (rider-app#180), else the prefecture on the phone or the last view, which the app remembers
-    until "Delete my data" (rider-app#74), so the tile host gets those tiles too. render;'
+    the phone''s address each time it is opened; on "Stops near you" the map with every stop shows what the rider looks at:
+    the area around them and their nearest stops once location is allowed (rider-app#180), else the prefecture on the phone
+    or the last view, which the app remembers until "Delete my data" (rider-app#74), so the tile host gets those tiles too.
+    render; the style host is the Buspilot website, which chooses the tile hosts. Basis: stated by the maintainer'
   tier: correctness-only
   false_friend: false
   provenance:
@@ -1633,9 +1681,10 @@ properties_disclaimed:
   - links
   - areas-nearby
   conditions: 'secrecy of the IDs in request URLs: the topic stream''s query lists the route, trip and operator IDs on screen
-    and followed, and the catalog versions request lists operator IDs; public requests carry public codes, area IDs and imported
-    route refs; platform logs in front of the Engine may keep them. catalog-live, links, areas-nearby; route and trip IDs,
-    not stops; server P-LOGS-NO-POSITIONS covers r'
+    and followed, the channel token request lists the same route IDs, and the catalog versions request lists operator IDs;
+    public requests carry public codes, area IDs and imported route refs; platform logs in front of the Engine may keep them.
+    catalog-live, links, areas-nearby; route and trip IDs, not stops; server P-LOGS-NO-POSITIONS covers request paths, not
+    query strings, and R-PLATFORM-LOGS. Basis: stated by the maintainer'
   tier: correctness-only
   false_friend: false
   provenance:
@@ -1647,7 +1696,10 @@ properties_disclaimed:
   - areas-nearby
   conditions: 'limits on what the Engine sends: the live API, the topic stream and the area files are trusted for content
     and checked for format version only; there is no size limit on an area file or a stream message beyond timeouts, and an
-    area file URL in the catalogue is resolved against the Engine''s address, so an entry of the public catalogue with an absolute URL would be fetched from that host, without a token (an entry of the signed-in catalogue only from the Engine itself). catalog-live, areas-nearb'
+    area file URL in the catalogue is resolved against the Engine''s address, so an entry of the public catalogue with an
+    absolute URL would be fetched from that host, without a token (an entry of the signed-in catalogue only from the Engine
+    itself). catalog-live, areas-nearby; the Engine is a trusted collaborator (server model). Basis: stated (the trust by
+    the server model, the missing limits by the maintainer)'
   tier: correctness-only
   false_friend: false
   provenance:
