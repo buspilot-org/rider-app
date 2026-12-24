@@ -394,8 +394,9 @@ StopCard? _teamCard(BuildContext context, AppState state, Subscription sub, Date
 }
 
 /// The time a card is sorted by: without an arrival time, a stop in any
-/// order stands where it is in the plan.
-DateTime? _sortTime(Visit? v) => v?.time ?? (v != null && v.noTime ? v.scheduled : null);
+/// order, or one the bus leaves out, stands where it is in the plan.
+DateTime? _sortTime(Visit? v) =>
+    v?.time ?? (v != null && (v.noTime || v.kind == VisitKind.skipped) ? v.scheduled : null);
 
 /// When a visit is due, for sorting; untimed visits last.
 DateTime _at(Visit v) => v.scheduled ?? v.time ?? DateTime.utc(9999);

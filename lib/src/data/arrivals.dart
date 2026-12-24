@@ -8,7 +8,9 @@ enum VisitKind {
   /// Not started yet; [Visit.time] is the scheduled time (or the ETA).
   scheduled,
 
-  /// The bus is on its way; [Visit.time] is the ETA.
+  /// The bus is on its way; [Visit.time] is the ETA. Also a bus that has not
+  /// left yet when its publisher tells what to expect (server#47):
+  /// [Visit.tripPhase] says which.
   onTheWay,
 
   /// On its way and late by [Visit.delay].
@@ -22,6 +24,10 @@ enum VisitKind {
 
   /// This trip is cancelled.
   cancelled,
+
+  /// The trip runs, but the bus does not stop here today (a publisher's live
+  /// data, server#47); [Visit.time] is null.
+  skipped,
 }
 
 /// Status of a whole trip, for the route status line.
@@ -35,6 +41,7 @@ class Visit {
     required this.time,
     this.trip,
     this.instance,
+    this.tracked,
     this.event,
     this.terminal = false,
     this.origin = false,
@@ -76,6 +83,11 @@ class Visit {
   final DateTime? time;
   final Trip? trip;
   final TripInstance? instance;
+
+  /// The run whose position is known: [instance], or a publisher's run that
+  /// tells only where its bus is ([TripInstance.positionOnly]). The times of
+  /// such a visit are the timetable's, so [instance] is null.
+  final TripInstance? tracked;
   final StopEvent? event;
 
   /// One of the last stops of a live trip, served in any order (server#120).
@@ -110,7 +122,16 @@ class Visit {
 
   /// No trip instance: an open-data timetable without live data (rider-app
   /// #79). Live or timetable is a property of the trip, not the operator.
-  bool get timetableOnly => instance == null;
+  /// So is a stop its publisher tells nothing about (server#47).
+  bool get timetableOnly {
+    final i = instance;
+    if (i == null) return true;
+    return i.fromPublisher &&
+        (kind == VisitKind.scheduled || kind == VisitKind.passed) &&
+        i.status != TripStatus.completed &&
+        event?.eta == null &&
+        !(event?.reached ?? false);
+  }
 
   /// The scheduled time the bus leaves the stop: the departure, else the
   /// arrival.
@@ -311,11 +332,11 @@ Visit visitOfLiveTrip(
   bool terminal = false,
 }) => _visit(scheduled, null, trip, sequence, now, departure: departure, origin: origin, terminal: terminal);
 
-/// Whether [v] is done for the rider: passed, or cancelled and its time
-/// is over (as on the home card).
+/// Whether [v] is done for the rider: passed, or cancelled (or the stop is
+/// left out) and its time is over (as on the home card).
 bool _over(Visit v, DateTime now) {
   if (v.kind == VisitKind.passed) return true;
-  if (v.kind != VisitKind.cancelled) return false;
+  if (v.kind != VisitKind.cancelled && v.kind != VisitKind.skipped) return false;
   final at = v.scheduled ?? v.time;
   return at == null || now.isAfter(at.add(_assumePassedAfter));
 }
@@ -334,7 +355,7 @@ int _byTime(Visit a, Visit b) {
 Visit _visit(
   DateTime? scheduled,
   Trip? trip,
-  TripInstance? instance,
+  TripInstance? tracked,
   int sequence,
   DateTime now, {
   bool terminal = false,
@@ -346,6 +367,8 @@ Visit _visit(
   bool orderOpen = false,
   DateTime? due,
 }) {
+  // A publisher that tells only where the bus is: the timetable's times.
+  final instance = (tracked?.positionOnly ?? false) ? null : tracked;
   final event = instance?.eventAt(sequence);
   Visit v(VisitKind kind, DateTime? time) => Visit(
     kind: kind,
@@ -353,6 +376,7 @@ Visit _visit(
     time: time,
     trip: trip,
     instance: instance,
+    tracked: tracked,
     event: event,
     terminal: terminal,
     origin: origin,
@@ -367,7 +391,36 @@ Visit _visit(
   if (instance?.status == TripStatus.cancelled) {
     return v(VisitKind.cancelled, scheduled);
   }
+  if (event?.skipped ?? false) return v(VisitKind.skipped, null);
+
+  /// By the timetable: gone shortly after the bus leaves by it. At the first
+  /// stop the time to show is the departure; at the last stop the bus only
+  /// arrives.
+  Visit byTimetable(DateTime scheduled) {
+    final leaves = terminal ? scheduled : (departure ?? scheduled);
+    final shown = origin ? leaves : scheduled;
+    return v(now.isAfter(leaves.add(timetableGoneAfter)) ? VisitKind.passed : VisitKind.scheduled, shown);
+  }
+
   final state = event?.state;
+  if (instance != null && instance.fromPublisher) {
+    // When the bus was at a stop its publisher does not say: no time.
+    if (state == StopState.arrived && instance.status != TripStatus.completed) {
+      return v(VisitKind.atStop, event!.arrivedAt);
+    }
+    if (instance.status == TripStatus.completed || (event?.reached ?? false)) {
+      return v(VisitKind.passed, event?.departedAt ?? event?.passedAt ?? event?.arrivedAt);
+    }
+    var eta = event?.eta;
+    if (eta == null) return scheduled == null ? v(VisitKind.scheduled, null) : byTimetable(scheduled);
+    final base = origin ? (departure ?? scheduled) : scheduled;
+    // An early bus waits for its departure at the first stop.
+    if (origin && base != null && eta.isBefore(base)) eta = base;
+    // The bus is due but has not been here: it comes now, not in the past.
+    if (eta.isBefore(now)) eta = now;
+    final late = base != null && eta.difference(base) >= delayThreshold;
+    return v(late ? VisitKind.delayed : VisitKind.onTheWay, eta);
+  }
   // At the last stop the bus arrives: done once it got there (the engine
   // may still mark it departed), shown with the arrival time.
   if (terminal &&
@@ -413,15 +466,7 @@ Visit _visit(
         eta.difference(base) >= delayThreshold;
     return v(late ? VisitKind.delayed : VisitKind.onTheWay, eta);
   }
-  if (instance == null && scheduled != null) {
-    // Timetable only: gone shortly after the bus leaves by the timetable.
-    // At the first stop the time to show is the departure; at the last
-    // stop the bus only arrives.
-    final leaves = terminal ? scheduled : (departure ?? scheduled);
-    final shown = origin ? leaves : scheduled;
-    if (now.isAfter(leaves.add(timetableGoneAfter))) return v(VisitKind.passed, shown);
-    return v(VisitKind.scheduled, shown);
-  }
+  if (instance == null && scheduled != null) return byTimetable(scheduled);
   // A planned trip without live data yet: after its time, assume it has
   // gone (later: the bus may still start late).
   if (eta != null && now.isAfter(eta.add(_assumePassedAfter))) {
@@ -515,12 +560,12 @@ NextArrival _pickNext(List<Visit> visits, DateTime now) {
   Visit? next;
   for (final v in visits) {
     final at = v.scheduled ?? v.time;
-    // A cancelled trip is news until its time is over, then the next one
-    // counts.
-    final cancelledAndOver = v.kind == VisitKind.cancelled &&
+    // A cancelled trip (or one that leaves the stop out) is news until its
+    // time is over, then the next one counts.
+    final offAndOver = (v.kind == VisitKind.cancelled || v.kind == VisitKind.skipped) &&
         at != null &&
         now.isAfter(at.add(_assumePassedAfter));
-    if (v.kind != VisitKind.passed && !cancelledAndOver) {
+    if (v.kind != VisitKind.passed && !offAndOver) {
       next = v;
       break;
     }
@@ -580,7 +625,7 @@ Visit? currentVisitOfPattern({
 /// How far the bus of [visit] has come on its way to the stop, from 0 (trip
 /// start) to 1 (at the stop), by time: from when the trip started (or was
 /// due to start) to [Visit.time]. Null when the bus is not on its way to the
-/// stop (not started, passed, cancelled) or the start is not known.
+/// stop (not started, passed, cancelled, left out) or the start is not known.
 double? tripProgress(Visit visit, Operator? op, DateTime now) {
   switch (visit.kind) {
     case VisitKind.atStop:
@@ -591,8 +636,11 @@ double? tripProgress(Visit visit, Operator? op, DateTime now) {
     case VisitKind.scheduled:
     case VisitKind.passed:
     case VisitKind.cancelled:
+    case VisitKind.skipped:
       return null;
   }
+  // Expected, but not on its way yet (only publishers tell that).
+  if ((visit.instance?.fromPublisher ?? false) && visit.tripPhase != TripPhase.onTheWay) return null;
   final arrival = visit.time;
   final start = tripStart(visit, op, now);
   if (arrival == null || start == null) return null;

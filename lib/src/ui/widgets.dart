@@ -171,7 +171,13 @@ String visitText(BuildContext context, Visit? visit, Operator? op, DateTime now)
   }
   final time = visit.time ?? visit.scheduled;
   final t = time == null ? '–' : formatTime(time, op);
+  // A publisher says that the bus was here, not when (server#47).
+  if (visit.kind == VisitKind.passed && visit.time == null) {
+    return leftHow(visit) == LeftHow.arrived ? l.stopArrived : l.stopDeparted;
+  }
   switch (visit.kind) {
+    case VisitKind.skipped:
+      return l.arrivalSkipped(t);
     case VisitKind.cancelled:
       return l.arrivalCancelled(t);
     case VisitKind.passed:
@@ -200,7 +206,8 @@ String visitText(BuildContext context, Visit? visit, Operator? op, DateTime now)
       final minutes = (time.difference(now).inSeconds / 60).ceil();
       // At the trip's first stop the bus departs.
       final origin = visit.origin;
-      if (visit.kind == VisitKind.scheduled && minutes > 60) {
+      final waiting = visit.kind == VisitKind.scheduled || visit.tripPhase == TripPhase.notStarted;
+      if (waiting && minutes > 60) {
         return origin ? l.arrivalDepartsScheduled(t) : l.arrivalScheduled(t);
       }
       // Without live data never "arriving". Timetable only: "soon by the

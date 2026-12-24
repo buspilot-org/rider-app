@@ -34,6 +34,16 @@ class FakeEngine implements EngineLive {
     return trips[tripInstanceId];
   }
 
+  /// Stop ref → the arrivals there; a missing stop answers 404 (null).
+  final Map<String, List<Json>> stops = {};
+
+  @override
+  Future<List<Json>?> stopArrivals(String stopId) async {
+    calls.add('stop:$stopId');
+    if (error != null) throw error!;
+    return stops[stopId];
+  }
+
   /// Public code → operator id the public 404 names.
   final Map<String, String> endedLinks = {};
 

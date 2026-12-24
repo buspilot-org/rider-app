@@ -228,6 +228,7 @@ Json _operatorJson(AreaOperator op) => {
   'branding': const <String, dynamic>{},
   'default_visibility': 'public',
   'source': 'import',
+  'publisher_realtime': op.publisherRealtime,
   'operator_link': const <Json>[],
 };
 

@@ -31,7 +31,8 @@ class LiveStreamData extends LiveStreamEvent {
   const LiveStreamData(this.trips, {this.topic, this.partial = false, this.removed = const []});
   final List<Json> trips;
 
-  /// The topic's name (`route:<id>`, `trip:<id>`), in lower case.
+  /// The topic's name (`route:<id>`, `trip:<id>`): uuids in lower case, refs
+  /// of imported routes as they are.
   final String? topic;
   final bool partial;
   final List<String> removed;
@@ -134,7 +135,12 @@ Stream<LiveStreamEvent> parseServerSentEvents(Stream<String> lines) async* {
 /// The event [name] with [json] as data, or null when unknown or of a
 /// newer format.
 LiveStreamEvent? topicEvent(String name, Json json) {
-  final topic = (json['topic'] as String?)?.toLowerCase();
+  final topic = switch (json['topic']) {
+    // `route:<feed key>:<GTFS id>`: the case of a ref counts.
+    final String t when t.startsWith('route:') && isImportedId(t.substring('route:'.length)) => t,
+    final String t => t.toLowerCase(),
+    _ => null,
+  };
   switch (name) {
     case 'route' when json['v'] == 1:
       return LiveStreamData(

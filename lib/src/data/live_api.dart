@@ -30,6 +30,11 @@ abstract class EngineLive {
   /// `GET /v1/live/trips/:id`: one trip view, or null when not visible.
   Future<Json?> trip(String tripInstanceId);
 
+  /// `GET /v1/live/stops/:id`: today's arrivals at a stop around now, or null
+  /// when it is not visible. For an imported stop (by ref) these are the
+  /// buses its publisher has fresh live data of (server#47).
+  Future<List<Json>?> stopArrivals(String stopId);
+
   /// `GET /v1/live/stream?topics=…` (server#253): one stream per app for
   /// [topics] (`me`, `operator:<id>`, `route:<id>`, `trip:<id>`) as events.
   /// The stream ends after an [LiveStreamEnd] or with an error; a `404`
@@ -95,8 +100,8 @@ class LiveTarget {
   final bool isRoute;
 
   /// Its topic on the topic stream (`route:<id>`, `trip:<id>`), as the
-  /// engine names it in events (uuids in lower case).
-  String get topic => isRoute ? 'route:${id.toLowerCase()}' : 'trip:${id.toLowerCase()}';
+  /// engine names it in events (uuids in lower case, refs as they are).
+  String get topic => '${isRoute ? 'route' : 'trip'}:${isImportedId(id) ? id : id.toLowerCase()}';
 
   /// The id as one path segment: an imported route's ref
   /// (`<feed key>:<GTFS id>`, server#174) may hold `:`, `%` and `/`.
@@ -472,6 +477,16 @@ class HttpEngineLive implements EngineLive {
   }
 
   @override
+  Future<List<Json>?> stopArrivals(String stopId) async {
+    final json = await _get('/v1/live/stops/${Uri.encodeComponent(stopId)}');
+    if (json == null) return null;
+    return [
+      for (final a in json['arrivals'] as List? ?? const [])
+        if (a is Map) a.cast<String, dynamic>(),
+    ];
+  }
+
+  @override
   Future<Map<String, Map<String, int>>> catalogVersions(List<String> operatorIds) async {
     if (operatorIds.isEmpty) return const {};
     final ids = (operatorIds.map((id) => id.toLowerCase()).toSet().toList()..sort()).take(100).join(',');
@@ -586,6 +601,7 @@ Json overlayLiveTrip(Json instance, Json view, {required DateTime receivedAt}) {
             'departed_at': s['departedAt'],
             'passed_at': s['passedAt'],
             'any_order': s['anyOrder'] == true,
+            if (s['skipped'] == true) 'skipped': true,
           },
     ];
   }

@@ -9,8 +9,8 @@ import '../widgets.dart';
 import 'find_widgets.dart';
 
 /// On a bus's page: is it on time? For an operator that works with Buspilot
-/// (server#113) from the bus itself, while it is on its way; else by the
-/// timetable. [live]: the bus as the engine sees it, null when it does not
+/// (server#113) from the bus itself, while it is on its way; from the bus
+/// company's own live data (server#47), also before; else by the timetable. [live]: the bus as the engine sees it, null when it does not
 /// (yet).
 class RideLiveStatus extends StatelessWidget {
   const RideLiveStatus({super.key, required this.ride, required this.live, required this.now, this.connected = true, this.toChosen = true});
@@ -47,6 +47,16 @@ class RideLiveStatus extends StatelessWidget {
       child: Text(text, style: theme.textTheme.bodySmall),
     );
 
+    // The bus does not stop where the rider wants to get off.
+    Widget noStop() => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        l.rideSkipped(ride.toStop.name.resolve(lang)),
+        key: const ValueKey('ride-alight-skipped'),
+        style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.error),
+      ),
+    );
+
     final List<Widget> lines;
     if (live != null && live.cancelled) {
       lines = [
@@ -57,7 +67,20 @@ class RideLiveStatus extends StatelessWidget {
           key: const ValueKey('ride-cancelled'),
         ),
       ];
-    } else if (live == null || visit == null || visit.kind == VisitKind.scheduled || live.trip.status == TripStatus.planned) {
+    } else if (visit?.kind == VisitKind.skipped) {
+      lines = [
+        row(
+          Icon(Icons.not_interested, color: theme.colorScheme.error),
+          l.rideSkipped(ride.fromStop.name.resolve(lang)),
+          color: theme.colorScheme.error,
+          key: const ValueKey('ride-skipped'),
+        ),
+      ];
+    } else if (live == null ||
+        visit == null ||
+        visit.timetableOnly ||
+        visit.kind == VisitKind.scheduled ||
+        (live.trip.status == TripStatus.planned && !live.trip.fromPublisher)) {
       // Overdue and not started: "now" would be a guess.
       final countdown = office && now.isAfter(ride.departure) ? null : timetableCountdown(context, ride.departure, now);
       lines = [
@@ -95,6 +118,7 @@ class RideLiveStatus extends StatelessWidget {
           const SizedBox(height: 8),
           Text(_expected(context, alight, ride.to), style: theme.textTheme.bodyLarge),
         ],
+        if (toChosen && alight.kind == VisitKind.skipped) noStop(),
         if (live.trip.status != TripStatus.completed) note(l.rideTimesPlanned),
       ];
     } else if (!live.knows(visit)) {
@@ -118,6 +142,7 @@ class RideLiveStatus extends StatelessWidget {
           Text(_expected(context, visit, ride.from), style: theme.textTheme.bodyLarge),
         if (toChosen && live.knows(alight) && alight.time != null)
           Text(_expected(context, alight, ride.to), style: theme.textTheme.bodyLarge),
+        if (toChosen && alight.kind == VisitKind.skipped) noStop(),
         note(l.rideTimesPlanned),
       ];
     }

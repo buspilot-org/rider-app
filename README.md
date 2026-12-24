@@ -281,6 +281,14 @@ joined with those trips by id; the Live API is polled
 every 30 seconds while a screen is open (`ETag`, so mostly `304`) only for
 routes and trips that are not on the stream or have not said anything on this
 connection yet (or while it is not connected).
+Imported routes have no trips in the database. Where the publisher of the
+timetable also has live data (`publisherHasRealtime` in the area file,
+server#47), the routes the rider follows and the one on screen are on the
+stream too (by ref, `route:<feed key>:<GTFS id>`), and their runs are kept
+apart (`PublisherRuns`): never in the phone's cache, matched to the timetable
+by `tripId`, day and the place of each stop, and gone when the engine no longer
+lists them, or a minute after the last word from it. Then the timetable's times
+show again, marked as timetable.
 Supabase (`trip_instance` with `stop_event`, only trips that are not planned)
 is read for live state only where the engine does not answer, at most once a
 minute; live trips with their planned stops (`trip_instance_stop`) are read
@@ -353,17 +361,21 @@ leave out buses that are not due soon and one of them may be cancelled.
 route (`join_public_route`), as its QR code would; the screens say so.
 Search and planning run on the phone over these files, so neither what the
 rider types nor their position reaches a server; it can only tell which
-prefectures' files are downloaded, and of which route a bus with live state is
-opened. Every screen that shows this
+prefectures' files are downloaded, of which route a bus with live state is
+opened, and at which stop with live times the next buses are. Every screen that shows this
 data names the publisher, licence and "as of" date (gtfs-data.jp terms), and
-labels every time "timetable", never live (except on the page of a bus of a
-listed operator). When no bus goes directly, results
+labels every time "timetable", except where the bus is known: the page of a bus
+of a listed operator, and buses whose publisher has live data (server#47). For
+those the stop's page asks `GET /v1/live/stops/<ref>` every 30 seconds while it
+is on top, for at most 8 poles with buses within two hours (`stop_live.dart`).
+The list of connections between two stops stays the timetable. When no bus goes directly, results
 offer one change at a stop of the same name in the same area (at least 3
 minutes, at most 90 minutes of waiting). "Notify me for this bus" makes a
 follow (`rpc/follow_stop`, server#73) of the stop where the rider gets on, with
 the row ids from the area file: that trip only, or every bus of its route
 there; `rpc/my_routes` then returns the imported route, and its home card says
-"timetable" (`operator.source = 'import'`) instead of a live status. "Stops near
+"timetable" (`operator.source = 'import'`) instead of a live status, unless the
+publisher tells about that bus. "Stops near
 you" shows the areas' stops on a map and, once the rider taps "use my
 position" (or on opening, when location is already allowed), the nearest
 stops with walking minutes, with the map moved to the rider (rider-app#180)

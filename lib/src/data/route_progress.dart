@@ -49,16 +49,26 @@ BusProgress? busProgress(List<Visit?> visits, DateTime now) {
   if (visits[reached]!.kind == VisitKind.atStop || reached == visits.length - 1) {
     return BusProgress(reached.toDouble(), atStop: visits[reached]!.kind == VisitKind.atStop);
   }
-  final start = visits[reached]!.time;
-  final next = visits[reached + 1];
+  // The next stop the bus calls at; those it leaves out it only drives by.
+  final ahead = visits.indexWhere((v) => v?.kind != VisitKind.skipped, reached + 1);
+  if (ahead < 0) return BusProgress(reached.toDouble(), atStop: false);
+  final from = visits[reached]!;
+  final next = visits[ahead];
   // Several stops may come next: the bus has left the last one, no more.
   if (next?.orderOpen ?? false) return BusProgress(reached + _undecidedShare, atStop: false);
   final end = next?.time ?? (next?.noTime ?? false ? null : next?.scheduled);
+  // When it left the last stop may not be known: as long before the next one
+  // as the timetable has it.
+  var start = from.time;
+  if (start == null && end != null) {
+    final leaves = from.leaves, due = next?.scheduled;
+    if (leaves != null && due != null && !due.isBefore(leaves)) start = end.subtract(due.difference(leaves));
+  }
   var share = 0.5;
   if (start != null && end != null && end.isAfter(start)) {
     share = now.difference(start).inMilliseconds / end.difference(start).inMilliseconds;
   }
-  return BusProgress(reached + share.clamp(0.0, _maxShare), atStop: false);
+  return BusProgress(reached + share.clamp(0.0, _maxShare) * (ahead - reached), atStop: false);
 }
 
 /// Where a timetable-only bus should be along [visits] (one per stop, in
@@ -119,12 +129,15 @@ int nextStopIndex(List<Visit?> visits) {
   var next = -1;
   for (var i = group; i < visits.length; i++) {
     final v = visits[i]!;
-    if (v.kind == VisitKind.passed || v.kind == VisitKind.atStop || v.kind == VisitKind.cancelled) continue;
+    if (v.kind == VisitKind.passed || v.kind == VisitKind.atStop || _notServed(v)) continue;
     if (!v.orderOpen) return i;
     if (v.time != null && (next < 0 || v.time!.isBefore(visits[next]!.time!))) next = i;
   }
   return next;
 }
+
+/// The bus does not come: cancelled, or it leaves the stop out.
+bool _notServed(Visit v) => v.kind == VisitKind.cancelled || v.kind == VisitKind.skipped;
 
 int _nextInOrder(List<Visit?> visits) {
   var start = 0;
@@ -136,7 +149,7 @@ int _nextInOrder(List<Visit?> visits) {
   if (visits.every((v) => v?.event == null)) start = 0;
   for (var i = start; i < visits.length; i++) {
     final v = visits[i];
-    if (v != null && v.kind != VisitKind.passed && v.kind != VisitKind.atStop && v.kind != VisitKind.cancelled) return i;
+    if (v != null && v.kind != VisitKind.passed && v.kind != VisitKind.atStop && !_notServed(v)) return i;
   }
   return -1;
 }
@@ -149,6 +162,9 @@ enum LeftHow { departed, passedBy, arrived, unknown }
 
 LeftHow leftHow(Visit visit) => visit.timetableOnly
     ? LeftHow.unknown
+    // A publisher says that the bus was here, not whether it stopped.
+    : visit.instance!.fromPublisher
+    ? (visit.terminal ? LeftHow.arrived : LeftHow.departed)
     // The last open stop in any order, driven past: no arrival (server#120).
     : visit.anyOrder && visit.event?.state == StopState.passed && visit.event!.arrivedAt == null
     ? LeftHow.passedBy

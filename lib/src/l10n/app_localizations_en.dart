@@ -444,7 +444,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyText =>
-      'Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes, links or search, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of the prefectures you use on this phone and searches here. Most of these downloads do not send the anonymous ID. Some bus companies\' timetables may only be shown in this app: the app sends the anonymous ID when it checks the list of these and when it downloads them. It also sends it when it loads the line of any route on the map, and when you open a bus whose position can be shown, to get the latest on that bus. The server sees which prefecture\'s timetables or which route\'s line is downloaded, and of which route you open a bus. What you type is never sent to the server. If you let Buspilot use your position to choose the prefecture and find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.';
+      'Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes, links or search, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of the prefectures you use on this phone and searches here. Most of these downloads do not send the anonymous ID. Some bus companies\' timetables may only be shown in this app: the app sends the anonymous ID when it checks the list of these and when it downloads them. It also sends it when it loads the line of any route on the map, and when you open a bus whose position can be shown, or the next buses at a stop where a bus company sends live times, to get the latest on them. The server sees which prefecture\'s timetables or which route\'s line is downloaded, of which route you open a bus, and of which stop you open the next buses. What you type is never sent to the server. If you let Buspilot use your position to choose the prefecture and find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.';
 
   @override
   String get deleteData => 'Delete my data';
@@ -1161,7 +1161,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get timetableNote =>
-      'Buspilot shows the timetable only. Times are as planned. The bus on the map is an estimate from the timetable; delays are not known.';
+      'There is no live information, so you see the planned times. The bus on the map is an estimate from the timetable; delays are not known.';
 
   @override
   String rideDepart(String time) {
@@ -1412,6 +1412,27 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get findFollowTimetable =>
       'This is a timetable without live data: you are told by the planned time, and delays are not known.';
+
+  @override
+  String get findFollowPublisher =>
+      'While the bus company sends live information, you are told by the expected time. Otherwise you are told by the planned time.';
+
+  @override
+  String get stopLiveNote =>
+      'Times marked with the live sign come from the bus company and include delays. The other times are as planned.';
+
+  @override
+  String get stopSkipped => 'Does not stop here';
+
+  @override
+  String arrivalSkipped(String time) {
+    return 'Does not stop here ($time)';
+  }
+
+  @override
+  String rideSkipped(String stop) {
+    return 'This bus does not stop at $stop';
+  }
 
   @override
   String get findFollowSave => 'Notify me';

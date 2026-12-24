@@ -119,10 +119,13 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   void initState() {
     super.initState();
     _patternId = widget.patternId;
-    // Imported routes have no buses (timetables only): nothing to stream.
-    _watch = isImportedId(widget.routeId)
+    // An imported route whose publisher has no live data: nothing to stream.
+    final state = AppScope.read(context);
+    final operatorId = state.catalog.route(widget.routeId)?.operatorId;
+    final publisher = operatorId != null && (state.catalog.operator(operatorId)?.publisherRealtime ?? false);
+    _watch = isImportedId(widget.routeId) && !publisher
         ? LiveWatch.none()
-        : AppScope.read(context).watch(LiveTarget.route(widget.routeId));
+        : state.watch(LiveTarget.route(widget.routeId));
   }
 
   @override
@@ -255,7 +258,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
               instances: state.instances,
               now: now,
             ))
-              if (v.kind == VisitKind.passed || v.kind == VisitKind.atStop) _keyOf(v),
+              if (v.kind == VisitKind.passed || v.kind == VisitKind.atStop || v.tripPhase == TripPhase.finished) _keyOf(v),
           };
     // The trip to show by default: the running one, else the next one that
     // is not cancelled, else the last one that is over, else the first.
@@ -292,7 +295,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
           : v.tripPhase == TripPhase.onTheWay ||
                 // Timetable only, its time has come: running by the
                 // timetable (its badge says so).
-                (v.timetableOnly && start != null && !start.isAfter(now))
+                (v.instance == null && start != null && !start.isAfter(now))
           ? TripState.running
           : TripState.before;
       return (
@@ -304,8 +307,13 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             : formatTime(v.leaves ?? v.scheduled!, op),
         start: start,
         state: state,
-        live: state == TripState.running && v.instance?.status == TripStatus.active && liveFresh && !stale,
-        timetable: v.timetableOnly,
+        live:
+            liveFresh &&
+            !stale &&
+            (state == TripState.running && v.instance?.status == TripStatus.active ||
+                // Its publisher tells the expected times before it leaves.
+                state == TripState.before && (v.instance?.fromPublisher ?? false)),
+        timetable: v.instance == null,
       );
     }
 
@@ -351,7 +359,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final nextDay = nothingLeft && _tripKey == null && fromAlert == null
         ? nextTripAfterToday(catalog: catalog, route: route, pattern: pattern, now: now)
         : null;
-    final lastEnd = tripVisits.isEmpty ? null : visitFor(stops.last.sequence)?.time;
+    final lastVisit = tripVisits.isEmpty ? null : visitFor(stops.last.sequence);
+    final lastEnd = lastVisit?.time ?? lastVisit?.scheduled;
     final justEnded = selectedVisit != null &&
         doneKeys.contains(_keyOf(selectedVisit)) &&
         lastEnd != null &&
@@ -360,7 +369,15 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         ? null
         : l.tripNextOn(dayLabel(context, nextDay, now, op), formatTime(nextDay, op));
     final instance = selectedVisit?.instance;
-    final timetableOnly = selectedVisit?.timetableOnly ?? false;
+    // The trip as a whole: a single stop without a live time does not count.
+    final timetableOnly = selectedVisit != null && instance == null;
+    // Its bus is on the map also when its publisher tells only where it is.
+    final tracked = selectedVisit?.tracked;
+    final onMap = tracked != null &&
+            tracked.status == TripStatus.active &&
+            (!tracked.positionOnly || liveVehicle(tracked) != null)
+        ? tracked
+        : null;
     // Not on data that may only be missing (offline, or the server did not
     // answer): a live operator's trips must not be explained as timetable.
     if (timetableOnly && !state.offline && !state.serverError) _maybeShowTimetableNote(state);
@@ -406,11 +423,12 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
       // Fresh data: a map without geometry tries again (a map permission
       // given meanwhile shows without a restart, #17).
       dataVersion: state.fetchedAt,
-      tripInstanceId: active ? instance?.id : null,
+      tripInstanceId: onMap?.id,
       // From the engine when its live state is there; else the map polls
       // Supabase (fallback).
-      engineLive: instance?.live != null,
-      vehicle: liveVehicle(instance),
+      engineLive: tracked?.live != null,
+      vehicle: liveVehicle(tracked),
+      vehicleMaxAge: tracked?.fromPublisher ?? false ? stalePublisherVehicleAfter : staleVehicleAfter,
       // Keep the last position as "no signal" only at map level.
       stale: (instance?.live?.stale ?? false) && (instance?.live?.mapAccess ?? false),
       etaMinutes: labels.eta,

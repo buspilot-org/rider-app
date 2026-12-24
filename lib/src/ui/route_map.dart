@@ -32,6 +32,7 @@ class RouteMap extends StatefulWidget {
     this.delayMinutes,
     this.engineLive = false,
     this.vehicle,
+    this.vehicleMaxAge = staleVehicleAfter,
     this.stale = false,
     this.dataVersion,
     this.followedSequences = const {},
@@ -61,6 +62,9 @@ class RouteMap extends StatefulWidget {
   /// polls Supabase for it every [vehiclePoll] (fallback when the engine is
   /// not reachable).
   final bool engineLive;
+
+  /// How old [vehicle]'s position may be before it is drawn as no signal.
+  final Duration vehicleMaxAge;
 
   /// How often the map asks Supabase for the bus without the engine's live
   /// state (and redraws an engine position that may have gone stale).
@@ -123,11 +127,20 @@ String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(
 /// bus as no signal (the admin console has the same limit with the browser's).
 const staleVehicleAfter = Duration(minutes: 2);
 
+/// The same for a publisher's bus (server#47): many publish only once a
+/// minute, and the engine shows them for this long.
+const stalePublisherVehicleAfter = Duration(minutes: 3);
+
 /// The bus marker for [vehicle] at [now]: no signal when the position is
 /// stale, else arriving (yamabuki halo) or the plain bus.
-String busMarkerFor(VehiclePosition vehicle, {required DateTime now, required bool arriving}) {
+String busMarkerFor(
+  VehiclePosition vehicle, {
+  required DateTime now,
+  required bool arriving,
+  Duration maxAge = staleVehicleAfter,
+}) {
   final at = vehicle.recordedAt;
-  if (at != null && now.difference(at) > staleVehicleAfter) return 'assets/markers/bus-no-signal.png';
+  if (at != null && now.difference(at) > maxAge) return 'assets/markers/bus-no-signal.png';
   return arriving ? 'assets/markers/bus-arriving.png' : 'assets/markers/bus-marker.png';
 }
 
@@ -692,7 +705,7 @@ class _RouteMapState extends State<RouteMap> {
     await c.setGeoJsonSource(_srcStops, _collection(stopFeatures));
 
     final v = _vehicle;
-    final fresh = v != null && busMarkerFor(v, now: now, arriving: false) != 'assets/markers/bus-no-signal.png';
+    final fresh = v != null && busMarkerFor(v, now: now, arriving: false, maxAge: widget.vehicleMaxAge) != 'assets/markers/bus-no-signal.png';
     if (line.points.length >= 2) {
       // By the timetable nothing is known to be travelled: the line stays
       // light, only the hollow bus moves.
@@ -718,7 +731,7 @@ class _RouteMapState extends State<RouteMap> {
     }
     if (v != null) {
       _setEstimated(null);
-      final base = busMarkerFor(v, now: now, arriving: widget.arriving);
+      final base = busMarkerFor(v, now: now, arriving: widget.arriving, maxAge: widget.vehicleMaxAge);
       await _addMarker(c, base);
       final icon = await _busIcon(c, base, bp, l);
       if (!mounted) return;
