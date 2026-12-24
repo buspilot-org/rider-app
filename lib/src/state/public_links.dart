@@ -61,9 +61,8 @@ class PublicLinks {
     // first start it may still be on its way.
     bool here() => app.areas.refIndex.routes[routeIds.first] != null;
     if (isImportedId(target.operatorId) && !here()) {
-      await app.areas.want(target.operatorId, found: here);
-      // Not downloaded: try again, not "ended", and nothing is added yet.
-      if (!here() && app.areas.incomplete) throw const OfflineException('area file for a route code');
+      // Nothing is added yet when it did not arrive.
+      await _fetchArea(target.operatorId, here);
     }
     PublicJoinStatus? problem;
     var changed = false;
@@ -104,13 +103,20 @@ class PublicLinks {
     // On a first start the stop's area file may still be on its way.
     bool here() => app.areas.refIndex.stops[target.id] != null;
     if (!here()) {
-      await app.areas.want(target.operatorId, found: here);
-      // Not downloaded (the sync does not throw): try again, not "ended".
-      if (!here() && app.areas.incomplete) {
-        throw const OfflineException('area file for a stop code');
-      }
+      await _fetchArea(target.operatorId, here);
     }
     return app.areas.refIndex.routesAt(target.id).toList()..sort();
+  }
+
+  /// Downloads the area file of [operator] until [here]. Throws when it did
+  /// not arrive (the sync does not): try again, not "ended".
+  Future<void> _fetchArea(String operator, bool Function() here) async {
+    // Some files need a session, which may be gone (rider-app#199).
+    await signingIn(app.api.ensureSignedIn);
+    await app.areas.want(operator, found: here);
+    if (here() || !app.areas.incompleteFor(operator)) return;
+    if (app.areas.refused) throw StateError('area file for a public code: refused');
+    throw const OfflineException('area file for a public code');
   }
 
   /// Where [target] is in the catalog: the route, or for a stop the first

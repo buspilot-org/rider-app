@@ -3,6 +3,7 @@
 // address, or a signed-in address without one, fails the test. The signed-in
 // operator is made up.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:buspilot_rider/src/area/area_service.dart';
@@ -96,6 +97,9 @@ class FakeAreaEngine {
   String? retryAfter;
   bool busyFiles = false;
 
+  /// Holds the signed-in answers back until it completes.
+  Completer<void>? memberGate;
+
   final requests = <String>[];
   List<String> get memberRequests => [for (final r in requests) if (r.startsWith('/v1/member')) r];
 
@@ -120,6 +124,7 @@ class FakeAreaEngine {
     if (!path.startsWith('/v1/member/areas') || !(auth ?? '').startsWith('Bearer ') || req.followRedirects) {
       wrong.add('$path, ${auth == null ? 'no token' : 'token'}, redirects ${req.followRedirects}');
     }
+    await memberGate?.future;
     if (auth != 'Bearer good') return http.Response('{}', 401);
     if (memberStatus case final s? when !busyFiles || path != '/v1/member/areas') {
       return http.Response('{}', s, headers: {'retry-after': ?retryAfter});

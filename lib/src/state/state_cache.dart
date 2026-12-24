@@ -77,6 +77,9 @@ class FileCacheFile implements CacheFile {
     for (final g in [f, File('${f.path}.tmp')]) {
       if (g.existsSync()) await g.delete();
     }
+    // Still in the old folder when moving it failed.
+    final old = File('${(await _before()).path}/state_cache.json');
+    if (old.existsSync()) await old.delete();
   }
 }
 

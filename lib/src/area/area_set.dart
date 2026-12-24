@@ -77,6 +77,10 @@ class AreaSet {
   /// Waiting for the server: a check comes by itself.
   bool get waiting => _retry != null;
 
+  /// The last check failed because the server refused it (busy, or no
+  /// session), not for want of a network.
+  bool get refused => checkFailed && (unauthorized || _notBefore != null);
+
   AreaInfo? info(String id) => catalogue?.areas.where((a) => a.id == id).firstOrNull;
 
   /// The stored catalogue and the files [wanted] says to read.

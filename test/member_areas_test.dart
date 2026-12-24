@@ -344,10 +344,13 @@ void main() {
       // Use up the tries; in the last one the rider picks another area.
       for (var i = 0; i < 4; i++) {
         now = now.add(const Duration(minutes: 10));
-        if (i == 3) unawaited(areas.choose(['jp-13']));
+        if (i == 3) engine.memberGate = Completer();
         await tester.pump(const Duration(minutes: 10));
       }
+      unawaited(areas.choose(['jp-13'])); // while the last request is open
       await tester.pump();
+      engine.memberGate!.complete();
+      await _frames(tester);
       final asked = engine.memberRequests.length;
       expect(asked, 5);
       // "Try again" too early: one check, by itself, when the time is over.
@@ -360,6 +363,41 @@ void main() {
       await tester.pump();
       expect(_ops(areas), contains(memberOp));
       areas.dispose();
+    });
+
+    testWidgets('a server that asks to wait for a day: asked again after an hour', (tester) async {
+      var now = toyama(10, 0);
+      final engine = FakeAreaEngine()
+        ..memberStatus = 503
+        ..retryAfter = '86400';
+      final areas = engine.areas(clock: () => now);
+      await areas.start();
+      engine.memberStatus = null;
+      now = now.add(const Duration(hours: 1));
+      await tester.pump(const Duration(minutes: 59));
+      expect(engine.memberRequests, hasLength(1));
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pump();
+      expect(_ops(areas), contains(memberOp));
+      areas.dispose();
+    });
+
+    testWidgets('an ended route of a public operator: ended, whatever the signed-in files do', (tester) async {
+      final engine = FakeAreaEngine()..memberStatus = 503;
+      final api = FakeApi()
+        ..importedCodes['r5hn21b'] = PublicTarget(
+          kind: 'route',
+          id: '$toyamaOp:route-gone',
+          operatorId: toyamaOp,
+          routeIds: ['$toyamaOp:route-gone'],
+        );
+      final links = StreamController<Uri>();
+      await pumpApp(tester, api: api, now: toyama(10, 6), links: links.stream, areas: engine.areas());
+      await tester.runAsync(pumpEventQueue);
+      links.add(Uri.parse('https://buspilot.org/r/r5hn21b'));
+      await _frames(tester);
+      expect(find.byKey(const Key('public-ended')), findsOneWidget);
+      await links.close();
     });
 
     testWidgets('"Delete my data" while waiting for a busy server: nothing is asked or kept', (tester) async {
@@ -490,9 +528,16 @@ void main() {
         expect(find.byType(AreaSetupScreen), findsOneWidget);
         expect(find.byKey(const ValueKey('area-busy')), findsOneWidget);
         expect(find.byType(LinearProgressIndicator), findsNothing);
+        // The list says it too.
+        await tester.tap(find.byKey(const ValueKey('area-pick')));
+        await _frames(tester);
+        expect(find.byKey(const ValueKey('area-list-busy')), findsOneWidget);
         engine.memberStatus = null;
         now = now.add(const Duration(minutes: 1));
         await tester.pump(const Duration(minutes: 1));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('area-list-busy')), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('area-continue')));
         await tester.pumpAndSettle();
         expect(find.byType(FindSearchScreen), findsOneWidget);
       });
@@ -528,6 +573,7 @@ void main() {
         await _frames(tester);
         expect(find.byKey(const Key('public-retry')), findsOneWidget);
         expect(find.byKey(const Key('public-ended')), findsNothing);
+        expect(find.textContaining('No connection'), findsNothing);
         expect(api.calls.where((c) => c.startsWith('joinPublic')), isEmpty);
 
         engine.memberStatus = null;
@@ -542,7 +588,8 @@ void main() {
 
     testWidgets('a first start: the signed-in files come once the app has signed in', (tester) async {
       final engine = FakeAreaEngine()..token = null..refreshed = null;
-      final areas = engine.areas();
+      // The follows change nothing, so no other check fetches them.
+      final areas = engine.areas(cache: MemoryAreaCache()..kept = '{"chosen":["jp-16"],"operators":[]}');
       final api = _SignsIn(() => engine..token = 'good'..refreshed = 'good');
       final state = await pumpApp(tester, api: api, now: toyama(10, 6), areas: areas, start: false, settle: false);
       await tester.runAsync(() async {

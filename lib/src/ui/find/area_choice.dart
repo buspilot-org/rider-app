@@ -210,6 +210,12 @@ class AreaList extends StatelessWidget {
                 ),
               ],
             ),
+          )
+        // Ticked, not here, and the server is busy: it comes by itself.
+        else if (areas.waiting && !areas.syncing && areas.chosen.any((id) => !areas.isHere(id)))
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(l.areaBusy, key: const ValueKey('area-list-busy')),
           ),
       ],
     );

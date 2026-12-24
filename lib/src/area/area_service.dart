@@ -452,6 +452,18 @@ class Areas extends ChangeNotifier {
   /// just be missing (unlike [checkFailed], also while waiting).
   bool get incomplete => _sets.any((s) => s.checkFailed);
 
+  /// Like [incomplete], for one operator (row id or feed key): false when
+  /// its own timetable is here and up to date, whatever else failed.
+  bool incompleteFor(String operator) =>
+      incomplete &&
+      !_sets.any(
+        (s) =>
+            !s.checkFailed && s.loaded.values.any((a) => a.operators.any((o) => o.id == operator || o.rowId == operator)),
+      );
+
+  /// What failed was refused by the server, not for want of a network.
+  bool get refused => _sets.any((s) => s.refused) && !(_public?.checkFailed ?? false);
+
   /// A busy server asked to wait, and a check comes by itself.
   bool get waiting => _sets.any((s) => s.waiting);
 
