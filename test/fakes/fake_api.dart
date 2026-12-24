@@ -884,6 +884,9 @@ class FakeApi implements BuspilotApi {
   /// The demo route is public (its codes resolve, it can be added).
   bool routePublic = true;
 
+  /// Holds the answer of `joinPublicRoute` back until it completes.
+  Completer<void>? joinGate;
+
   /// The device added the demo route from a link.
   bool publicJoined = false;
 
@@ -917,6 +920,7 @@ class FakeApi implements BuspilotApi {
   Future<PublicJoinStatus> joinPublicRoute(String id) async {
     _check();
     calls.add('joinPublic:$id');
+    await joinGate?.future;
     // Needs the anonymous user: signs in again when the session is gone.
     if (!hasSession) await ensureSignedIn();
     if (joinAnswers.isNotEmpty) return joinAnswers.removeAt(0);

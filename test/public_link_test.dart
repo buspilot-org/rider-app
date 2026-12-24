@@ -410,7 +410,7 @@ void main() {
     await pumpApp(tester, api: api);
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Routes from QR codes'), findsOneWidget);
+    expect(find.text('Routes you added'), findsOneWidget);
     await tester.tap(
       find.descendant(of: find.byKey(const ValueKey('public-route-$routeId')), matching: find.text('Remove')),
     );
@@ -419,7 +419,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls, contains('leavePublic:$routeId'));
     expect(api.subscriptions, isEmpty);
-    expect(find.text('Routes from QR codes'), findsNothing);
+    expect(find.text('Routes you added'), findsNothing);
   });
 
   test('removing a route that fails on the server keeps the followed stops', () async {

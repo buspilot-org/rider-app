@@ -13,6 +13,7 @@ import 'package:buspilot_rider/src/area/area_nearby.dart';
 import 'package:buspilot_rider/src/area/area_service.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/data/ewkb.dart';
+import 'package:buspilot_rider/src/data/live_api.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +22,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fakes/fake_api.dart';
 import 'fakes/fake_areas.dart';
+import 'fakes/fake_engine.dart';
+import 'fakes/fake_listed.dart';
 import 'fakes/harness.dart';
 
 const _write = bool.fromEnvironment('SCENES');
@@ -58,7 +61,7 @@ Future<void> _shoot(WidgetTester tester, String name) async {
   });
 }
 
-Future<void> _app(WidgetTester tester, {required String lang, DateTime? now, PositionSource? position, Areas? areas}) async {
+Future<void> _app(WidgetTester tester, {required String lang, DateTime? now, PositionSource? position, Areas? areas, FakeEngine? engine}) async {
   final state = AppState(
     api: FakeApi(),
     store: await freshStore(language: lang),
@@ -68,6 +71,7 @@ Future<void> _app(WidgetTester tester, {required String lang, DateTime? now, Pos
     mapStyleUrlDark: '',
     areas: areas ?? fakeAreas(FakeAreaSource()),
     position: position ?? const NoPositionSource(),
+    engine: engine,
   );
   await tester.pumpWidget(
     RepaintBoundary(
@@ -126,6 +130,25 @@ void main() {
       await _app(tester, lang: lang);
       await toResults(tester);
       await _shoot(tester, '${74 + n}-find-results-$lang');
+    });
+
+    testWidgets('scene: a bus of a listed operator, planned, late, and an alert ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      final engine = FakeEngine();
+      await _app(tester, lang: lang, now: toyama(7, 20), areas: areasWithListed(FakeListedSource()), engine: engine);
+      await tester.tap(find.byKey(const ValueKey('find-field')));
+      await tester.pumpAndSettle();
+      for (final name in ja ? const ['三宮', '新神戸駅'] : const ['Sannomiya', 'Shin-Kobe Station']) {
+        await _search(tester, name);
+        await tester.tap(find.widgetWithText(ListTile, name));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text(ja ? '07:30 発' : '07:30 dep.'));
+      await _shoot(tester, '${130 + n}-found-bus-planned-$lang');
+      engine.streams.last.add(LiveStreamData([listedView(lateS: 360)], topic: 'route:$routeId'));
+      await _shoot(tester, '${132 + n}-found-bus-late-$lang');
+      await tester.tap(find.byKey(const ValueKey('ride-follow')));
+      await _shoot(tester, '${134 + n}-found-bus-alert-$lang');
     });
 
     testWidgets('scene: where the timetable comes from ($lang)', skip: !_write, (tester) async {

@@ -189,7 +189,7 @@ class RideCard extends StatelessWidget {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  const TimetableBadge(),
+                  TimetableBadge(office: op.isOffice),
                   const SizedBox(width: 8),
                   if (timetableCountdown(context, ride.departure, now) case final c?) Flexible(child: Text(c)),
                 ],
@@ -331,7 +331,7 @@ class TransferCard extends StatelessWidget {
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const TimetableBadge(),
+                  TimetableBadge(office: t.first.run.operator.isOffice || t.second.run.operator.isOffice),
                   if (countdown != null) Text(countdown),
                   Text(l.transferTotal(t.duration.inMinutes), style: theme.textTheme.bodySmall),
                 ],

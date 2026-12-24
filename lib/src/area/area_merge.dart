@@ -1,5 +1,6 @@
-// One area from two files (rider-app#199): the public one and the one for
-// signed-in clients can both have an area (jp-13), with different operators.
+// One area from two files (rider-app#199): the public one, the one for
+// signed-in clients and the one of the Office operators listed in search
+// (server#113) can have the same area (jp-13), with different operators.
 // Search, nearby stops and changes between buses then see one area. Indexes
 // and pole groups count only inside their own file, so those of the second
 // file are moved behind the first's.
@@ -31,7 +32,8 @@ AreaData mergeAreas(AreaData a, AreaData b, {Set<int> dropA = const {}, Set<int>
     credit: a.credit,
     operators: [
       for (final file in [a, b])
-        for (final o in file.operators) o.attribution.provider == null ? _withSource(o, file.credit) : o,
+        for (final o in file.operators)
+          o.attribution.provider == null && !o.isOffice ? _withSource(o, file.credit) : o,
     ],
     routes: [...a.routes, for (final r in b.routes) r.movedTo(operators + r.op)],
     stops: [...a.stops, for (final s in b.stops) s.movedTo(operators + s.op, groups + s.group)],

@@ -94,6 +94,31 @@ class PublicLinks {
     };
   }
 
+  /// Adds public route [routeId], found in search (server#113), as a printed
+  /// QR code would: afterwards it is in the catalog. Throws like [open].
+  Future<PublicOpenResult> add(String routeId) async {
+    final opened = PublicOpenResult.opened(routeId: routeId);
+    if (app.catalog.route(routeId) != null) return opened;
+    switch (await signingIn(() => app.api.joinPublicRoute(routeId))) {
+      case PublicJoinStatus.joined || PublicJoinStatus.alreadyJoined:
+        break;
+      case PublicJoinStatus.notFound:
+        return const PublicOpenResult(PublicOpenStatus.ended);
+      case PublicJoinStatus.limitReached:
+        return const PublicOpenResult(PublicOpenStatus.limitReached);
+      case PublicJoinStatus.rateLimited:
+        return const PublicOpenResult(PublicOpenStatus.rateLimited);
+      case PublicJoinStatus.notChecked:
+        throw StateError('join_public_route: no answer');
+    }
+    await app.refresh();
+    if (app.catalog.route(routeId) != null) return opened;
+    if (app.offline) throw const OfflineException('refresh after adding a route');
+    if (app.serverError) throw StateError('refresh after adding a route failed');
+    // Made private just now.
+    return const PublicOpenResult(PublicOpenStatus.ended);
+  }
+
   /// The routes of an imported stop the server named without them
   /// (server#175): those whose patterns stop there in its area file, once
   /// the file is on the phone (rider-app#129). Sorted, so the same few are

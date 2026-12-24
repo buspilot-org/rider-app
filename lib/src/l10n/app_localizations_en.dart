@@ -444,7 +444,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyText =>
-      'Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes or links, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of the prefectures you use on this phone and searches here. Most of these downloads do not send the anonymous ID. Some bus companies\' timetables may only be shown in this app: the app sends the anonymous ID when it checks the list of these and when it downloads them. It also sends it when it loads the line of any route on the map. The server sees which prefecture\'s timetables or which route\'s line is downloaded. What you type is never sent to the server. If you let Buspilot use your position to choose the prefecture and find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.';
+      'Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes, links or search, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of the prefectures you use on this phone and searches here. Most of these downloads do not send the anonymous ID. Some bus companies\' timetables may only be shown in this app: the app sends the anonymous ID when it checks the list of these and when it downloads them. It also sends it when it loads the line of any route on the map, and when you open a bus whose position can be shown. The server sees which prefecture\'s timetables or which route\'s line is downloaded, and of which route you open a bus. What you type is never sent to the server. If you let Buspilot use your position to choose the prefecture and find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.';
 
   @override
   String get deleteData => 'Delete my data';
@@ -869,7 +869,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get publicLimitReached =>
-      'This phone already has many routes added from QR codes. Remove one you no longer need in Settings, then scan again.';
+      'This phone already has many routes added. Remove one you no longer need in Settings, then scan again.';
 
   @override
   String get publicRateLimited =>
@@ -893,7 +893,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanAgainButton => 'Scan the code again';
 
   @override
-  String get settingsPublicRoutes => 'Routes from QR codes';
+  String get settingsPublicRoutes => 'Routes you added';
 
   @override
   String get removeRoute => 'Remove';
@@ -905,7 +905,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get removeRouteConfirmBody =>
-      'Its stops and alerts disappear from this phone. To add it again, scan its QR code.';
+      'Its stops and alerts disappear from this phone. To add it again, scan its QR code. If you found it by searching, search for it again.';
 
   @override
   String get followMore => 'More options';
@@ -1247,7 +1247,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dataIntro =>
-      'Timetables published by bus operators and towns. Buspilot shows them as timetables; live positions are not included.';
+      'Timetables of bus operators and towns. Where it says \"Timetable only\", live positions are not included.';
 
   @override
   String dataValid(String from, String to) {
@@ -1359,6 +1359,55 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get findFollowWeekdays => 'Monday to Friday';
+
+  @override
+  String get timetableNoteRide =>
+      'Times are as planned. When the bus is on its way, you see here whether it is on time.';
+
+  @override
+  String get timetableNoteTap =>
+      'Times are as planned. Some buses send their position: tap a bus to see whether it is on time.';
+
+  @override
+  String get rideNoSignal =>
+      'We can\'t tell right now when the bus comes. Times are as planned.';
+
+  @override
+  String get rideTimesPlanned => 'The times below are as planned.';
+
+  @override
+  String get rideMap => 'See the bus on the map';
+
+  @override
+  String get foundRouteAdds =>
+      'This adds the route to the app. You can remove it in Settings.';
+
+  @override
+  String get foundRouteEnded => 'This route is not shown in Buspilot any more.';
+
+  @override
+  String get foundRouteLimit =>
+      'This phone already has many routes added. Remove one you no longer need in Settings, then try again.';
+
+  @override
+  String get foundRouteWait =>
+      'Many routes were added in the last hour. Please try again in an hour.';
+
+  @override
+  String get findFollowLive =>
+      'Alerts go by where the bus really is. If it is late, the alert comes later too.';
+
+  @override
+  String get dataOffice =>
+      'The operator enters this timetable in Buspilot. You can also see where its buses are.';
+
+  @override
+  String get rideNoConnection =>
+      'Whether the bus is on time can\'t be loaded right now. Times are as planned.';
+
+  @override
+  String get rideNoNews =>
+      'Nothing has come from this bus yet. Times are as planned.';
 
   @override
   String get findFollowTimetable =>

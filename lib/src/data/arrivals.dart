@@ -299,6 +299,18 @@ List<Visit> visitsAt({
   return visits;
 }
 
+/// The visit of a bus that is not in the catalog (found in search,
+/// server#113) at the stop with [sequence] of its live [trip].
+Visit visitOfLiveTrip(
+  TripInstance trip,
+  int sequence,
+  DateTime now, {
+  required DateTime scheduled,
+  required DateTime departure,
+  bool origin = false,
+  bool terminal = false,
+}) => _visit(scheduled, null, trip, sequence, now, departure: departure, origin: origin, terminal: terminal);
+
 /// Whether [v] is done for the rider: passed, or cancelled and its time
 /// is over (as on the home card).
 bool _over(Visit v, DateTime now) {

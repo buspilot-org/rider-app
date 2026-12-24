@@ -177,7 +177,7 @@ flutter test integration_test -d <device> --dart-define-from-file=config/local.j
 
 | Folder | Content |
 |---|---|
-| `lib/src/area/` | Timetables of whole areas (server#95 area files, public and signed-in): download and cache by version, stop search (kanji, kana, romaji), departures and direct buses planned on the phone |
+| `lib/src/area/` | Timetables of whole areas (server#95 area files: public, signed-in, and of operators listed in search): download and cache by version, stop search (kanji, kana, romaji), departures and direct buses planned on the phone |
 | `lib/src/data/` | Read models over the PostgREST JSON, the `BuspilotApi` interface and its Supabase implementation, next-arrival logic (`arrivals.dart`) |
 | `lib/src/state/` | `AppState` and the on-phone store (settings, offline cache) |
 | `lib/src/ui/` | Screens: language, join and QR scan, home, route and map, alert settings, news, calendar, settings |
@@ -324,11 +324,27 @@ device's access token, which never goes to a public address
 (`area_merge.dart`). Without a session, or while the engine is busy
 (`Retry-After`), it goes on with the public files and the copies on the phone.
 Don't export or share these files, also not in tests or screenshots.
+A third set has the public routes of operators who work with Buspilot and
+switched on "listed in search" (`GET <engine>/v1/public/listed-areas`,
+server#113; an engine without it answers 404, and refuses the topic `search`,
+which the app then leaves out). Only search
+uses it: the rider's own routes still come from the database. The topic stream
+tells on the topic `search` when it changed, so an operator or route that was
+taken off is gone from open apps within seconds (when the download fails, it is
+tried again a few times, and with the next connection). Its operators have no licence
+note, and their buses can be live: the page of a bus (`RideDetailScreen`)
+watches its route's topic while it is open and finds its trip by `tripId`
+and day (`ride_live.dart`). It also reads the whole route once, as the topic can
+leave out buses that are not due soon and one of them may be cancelled.
+"See the bus on the map" and "Notify me for this bus" first add the public
+route (`join_public_route`), as its QR code would; the screens say so.
 Search and planning run on the phone over these files, so neither what the
 rider types nor their position reaches a server; it can only tell which
-prefectures' files are downloaded. Every screen that shows this
+prefectures' files are downloaded, and of which route a bus with live state is
+opened. Every screen that shows this
 data names the publisher, licence and "as of" date (gtfs-data.jp terms), and
-labels every time "timetable", never live. When no bus goes directly, results
+labels every time "timetable", never live (except on the page of a bus of a
+listed operator). When no bus goes directly, results
 offer one change at a stop of the same name in the same area (at least 3
 minutes, at most 90 minutes of waiting). "Notify me for this bus" makes a
 follow (`rpc/follow_stop`, server#73) of the stop where the rider gets on, with

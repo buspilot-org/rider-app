@@ -14,8 +14,11 @@ import 'find_widgets.dart' show areaDate, openWebLink, plainDate;
 typedef OpenDataEntry = ({AreaOperator op, AreaCredit credit});
 
 /// The entries for [operators] of [area] (the sheet shows each operator once).
+/// Not those that work with Buspilot (server#113): their timetable is their
+/// own, not open data.
 List<OpenDataEntry> openDataEntries(AreaData area, Iterable<AreaOperator> operators) => [
-  for (final op in operators) (op: op, credit: area.credit),
+  for (final op in operators)
+    if (!op.isOffice) (op: op, credit: area.credit),
 ];
 
 /// The small ⓘ: opens [showOpenDataSheet] for [entries].
@@ -49,10 +52,12 @@ class OpenDataInfo extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-    child: Align(
-      alignment: AlignmentDirectional.centerEnd,
-      child: OpenDataInfoButton(entries: entries),
-    ),
+    child: entries.isEmpty
+        ? null
+        : Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: OpenDataInfoButton(entries: entries),
+          ),
   );
 }
 

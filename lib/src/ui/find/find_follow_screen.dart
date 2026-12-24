@@ -7,6 +7,7 @@ import '../../state/app_state.dart';
 import '../alert_settings_screen.dart';
 import '../widgets.dart';
 import 'find_widgets.dart';
+import 'found_route.dart';
 import 'open_data_info.dart';
 
 /// Which buses at the stop: the one found, or every bus of its route.
@@ -74,6 +75,17 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
     setState(() => _busy = true);
     final state = AppScope.read(context);
     final l = context.l10n;
+    // An operator that works with Buspilot: its route has to be the rider's
+    // before one of its stops can be followed (server#113).
+    if (_run.operator.isOffice) {
+      final added = await addFoundRoute(context, _run.route.id);
+      // Went back meanwhile: no alert the rider does not know of.
+      if (!mounted) return;
+      if (!added) {
+        setState(() => _busy = false);
+        return;
+      }
+    }
     try {
       final isNew = await state.follows.save(_build());
       if (!mounted) return;
@@ -197,9 +209,18 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const TimetableBadge(),
-                const SizedBox(width: 8),
-                Expanded(child: Text(l.findFollowTimetable, style: theme.textTheme.bodySmall)),
+                if (!op.isOffice) ...[const TimetableBadge(), const SizedBox(width: 8)],
+                Expanded(
+                  child: Text(
+                    !op.isOffice
+                        ? l.findFollowTimetable
+                        : [
+                            l.findFollowLive,
+                            if (AppScope.of(context).catalog.route(route.id) == null) l.foundRouteAdds,
+                          ].join('\n'),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
               ],
             ),
           ),

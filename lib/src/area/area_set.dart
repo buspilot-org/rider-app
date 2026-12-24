@@ -1,7 +1,8 @@
 // One set of area files on the phone: a catalogue and the files of the areas
-// the rider uses. [Areas] has two (rider-app#199): the public one, and the one
-// for signed-in clients (operators whose licence lets us show their timetables
-// but not hand them out). They are fetched and stored apart.
+// the rider uses. [Areas] has three: the public one, the one for signed-in
+// clients (rider-app#199: operators whose licence lets us show their timetables
+// but not hand them out), and the one of the Office operators that are listed
+// in search (server#113). They are fetched and stored apart.
 
 import 'dart:async';
 import 'dart:convert';
@@ -40,6 +41,11 @@ class AreaSet {
   final VoidCallback _onChange;
 
   AreaCatalogue? catalogue;
+
+  /// The version (ETag) of [catalogue], while the files on the phone are all
+  /// of that version; else null.
+  String? get etag => _etag;
+  String? _etag;
 
   /// The files on the phone, by area id.
   final Map<String, AreaData> loaded = {};
@@ -87,15 +93,20 @@ class AreaSet {
   Future<void> loadStored(bool Function(AreaInfo a) wanted) async {
     final gen = _generation;
     AreaCatalogue? stored;
+    String? etag;
     try {
       final c = await cache.readCatalogue();
-      if (c != null) stored = AreaCatalogue.fromJson(await _decode(c.body));
+      if (c != null) {
+        stored = AreaCatalogue.fromJson(await _decode(c.body));
+        etag = c.etag;
+      }
     } catch (e) {
       // A damaged catalogue: ask the server in full.
       debugPrint('Stored area catalogue not read: $e');
     }
     if (gen != _generation) return;
     catalogue = stored;
+    _etag = etag;
     for (final a in stored?.areas ?? const <AreaInfo>[]) {
       if (!wanted(a)) continue;
       try {
@@ -228,6 +239,7 @@ class AreaSet {
       if (gen != _generation) return await _clearedMeanwhile();
       await cache.prune({for (final a in loaded.values) '${a.id}@${a.version}'});
       checkFailed = failed;
+      _etag = failed ? null : (answer.etag ?? stored?.etag);
     } on AreaBusy catch (e) {
       busy = e;
       if (gen == _generation) checkFailed = true;
@@ -240,7 +252,10 @@ class AreaSet {
       if (gen == _generation) {
         if (busy != null) {
           _wait(busy.retryAfter);
+        } else if (_pressing && checkFailed) {
+          _wait(null);
         } else {
+          _pressing = false;
           _retries = 0;
           _notBefore = null;
         }
@@ -263,6 +278,15 @@ class AreaSet {
       return;
     }
     _retryIn(wait);
+  }
+
+  /// A failed check is tried again by itself until one succeeds.
+  bool _pressing = false;
+
+  /// After a failed check that matters: again by itself, a few times.
+  void retrySoon() {
+    _pressing = true;
+    if (_retry == null) _wait(null);
   }
 
   void _retryIn(Duration wait) {
@@ -292,10 +316,12 @@ class AreaSet {
     _retries = 0;
     _running = null;
     _keptChanged = false;
+    _pressing = false;
     syncing = false;
     checkFailed = false;
     unauthorized = false;
     catalogue = null;
+    _etag = null;
     checkedAt = null;
     loaded.clear();
     await cache.clear();

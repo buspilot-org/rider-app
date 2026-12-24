@@ -17,7 +17,7 @@ import '../data/live_api.dart';
 /// stream, and the old one is closed once the new one delivers (README
 /// "Topic stream"), so nothing is missed in between.
 class TopicFeed {
-  TopicFeed({required this.engine, required this.onEvent, required this.clock, this.onConnection, Random? random})
+  TopicFeed({required this.engine, required this.onEvent, required this.clock, this.onConnection, this.onRefused, Random? random})
     : _random = random ?? Random();
 
   final EngineLive engine;
@@ -30,6 +30,9 @@ class TopicFeed {
   /// A connection delivers its first message: what earlier connections
   /// delivered no longer counts (called before that message's event).
   final void Function()? onConnection;
+
+  /// The engine answered `400`: it does not know one of the topics.
+  final void Function()? onRefused;
   final Random _random;
 
   static const minBackoff = Duration(seconds: 5);
@@ -216,6 +219,7 @@ class TopicFeed {
           return;
         }
         _schedule(retryAfter ?? _nextBackoff());
+        if (e is EngineUnavailable && e.status == 400) onRefused?.call();
       },
       onDone: () {
         if (identical(sub, _old)) {

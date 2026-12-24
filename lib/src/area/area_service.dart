@@ -1,8 +1,9 @@
 // Downloads and keeps the area files (server#95) on the phone.
 //
-// Two sets (rider-app#199): the public files, and those only for signed-in
-// clients (`member_area_source.dart`), each with its own catalogue
-// (`area_set.dart`). An area that is in both is shown as one
+// Three sets, each with its own catalogue (`area_set.dart`): the public files,
+// those only for signed-in clients (rider-app#199, `member_area_source.dart`),
+// and those of the operators working in Office who want to be found in search
+// (server#113). An area that is in several is shown as one
 // (`area_merge.dart`).
 //
 // The app asks for the catalogue (with If-None-Match), and downloads the
@@ -40,6 +41,7 @@ class CatalogueOperator {
     required this.realtime,
     required this.attribution,
     this.feedKey,
+    this.isOffice = false,
   });
 
   factory CatalogueOperator.fromJson(Json json) => CatalogueOperator(
@@ -48,6 +50,7 @@ class CatalogueOperator {
     realtime: json['realtime'] == true,
     attribution: Attribution.fromJson(json['attribution']),
     feedKey: json['feedKey'] as String?,
+    isOffice: json['source'] == 'office',
   );
 
   /// Its row id.
@@ -59,6 +62,9 @@ class CatalogueOperator {
   final I18nText name;
   final bool realtime;
   final Attribution attribution;
+
+  /// See [AreaOperator.isOffice].
+  final bool isOffice;
 }
 
 class AreaInfo {
@@ -171,19 +177,42 @@ abstract class AreaSource {
 }
 
 class HttpAreaSource implements AreaSource {
-  HttpAreaSource({required this.baseUrl, http.Client? client}) : _client = client ?? http.Client();
+  HttpAreaSource({required this.baseUrl, this.path = '/v1/public/areas', this.optional = false, http.Client? client})
+    : _client = client ?? http.Client();
+
+  /// The files of the Office operators listed in search (server#113). An
+  /// older engine has none.
+  HttpAreaSource.listed({required String baseUrl, http.Client? client})
+    : this(baseUrl: baseUrl, path: '/v1/public/listed-areas', optional: true, client: client);
 
   final String baseUrl;
+
+  /// The catalogue's address.
+  final String path;
+
+  /// An engine without this catalogue (404) has no such files; that is not a
+  /// failure.
+  final bool optional;
   final http.Client _client;
 
   Uri _uri(String path) => Uri.parse(baseUrl).resolve(path);
 
+  /// The listed files answer 503 while the engine does not know what is
+  /// listed: ask again when it says, as something may have been taken off.
+  static void _busy(http.Response r) {
+    if (r.statusCode != 429 && r.statusCode != 503) return;
+    final seconds = int.tryParse(r.headers['retry-after'] ?? '');
+    throw AreaBusy(seconds == null || seconds < 0 ? null : Duration(seconds: seconds));
+  }
+
   @override
   Future<CatalogueAnswer> fetchCatalogue({String? etag}) async {
     final r = await _client
-        .get(_uri('/v1/public/areas'), headers: {'If-None-Match': ?etag})
+        .get(_uri(path), headers: {'If-None-Match': ?etag})
         .timeout(const Duration(seconds: 20));
     if (r.statusCode == 304) return (body: null, etag: etag);
+    if (r.statusCode == 404 && optional) return (body: jsonEncode({'v': 1, 'areas': const <Object>[]}), etag: null);
+    if (optional) _busy(r);
     if (r.statusCode != 200) throw HttpException('area catalogue: ${r.statusCode}');
     return (body: utf8.decode(r.bodyBytes), etag: r.headers['etag']);
   }
@@ -192,6 +221,7 @@ class HttpAreaSource implements AreaSource {
   Future<Uint8List> fetchAreaFile(String url) async {
     final r = await _client.get(_uri(url)).timeout(const Duration(seconds: 60));
     if (r.statusCode == 404) throw AreaFileGone(url);
+    if (optional) _busy(r);
     if (r.statusCode != 200) throw HttpException('area file: ${r.statusCode}');
     return r.bodyBytes;
   }
@@ -359,6 +389,9 @@ Future<AreaData> parseInIsolate(Uint8List bytes, String version) => Isolate.run(
 
 Future<AreaData> parseHere(Uint8List bytes, String version) async => _parse(bytes, version);
 
+/// An area made of two files ([mergeAreas]) and what it was made from.
+typedef _Merged = ({AreaData a, AreaData b, Set<int> dropA, Set<int> dropB, AreaData area});
+
 /// The areas on this phone: loaded from the cache at start, refreshed from
 /// the catalogues. Only those the rider uses are downloaded and kept
 /// (rider-app#144): the [chosen] ones (near the rider when they first looked
@@ -366,11 +399,14 @@ Future<AreaData> parseHere(Uint8List bytes, String version) async => _parse(byte
 /// follow ([follow]).
 class Areas extends ChangeNotifier {
   /// [memberSource], [memberCache]: the files only for signed-in clients.
+  /// [listedSource], [listedCache]: the operators listed in search.
   Areas({
     required AreaSource? source,
     required AreaCache cache,
     AreaSource? memberSource,
     AreaCache? memberCache,
+    AreaSource? listedSource,
+    AreaCache? listedCache,
     DateTime Function()? clock,
     JsonDecoder decode = decodeHere,
     AreaParser parse = parseInIsolate,
@@ -390,6 +426,7 @@ class Areas extends ChangeNotifier {
     );
     _public = source == null ? null : set(source, cache);
     _member = source == null || memberSource == null ? null : set(memberSource, memberCache ?? MemoryAreaCache());
+    _listed = source == null || listedSource == null ? null : set(listedSource, listedCache ?? MemoryAreaCache());
   }
 
   /// No engine configured: no open data in this build.
@@ -397,7 +434,12 @@ class Areas extends ChangeNotifier {
 
   late final AreaSet? _public;
   late final AreaSet? _member;
-  late final List<AreaSet> _sets = [?_public, ?_member];
+
+  /// The operators listed in search (server#113). Only search uses them: the
+  /// rider's own routes come from the database, with their live state.
+  late final AreaSet? _listed;
+  late final List<AreaSet> _imported = [?_public, ?_member];
+  late final List<AreaSet> _sets = [..._imported, ?_listed];
 
   /// Of the public set; also holds which areas are kept.
   final AreaCache _cache;
@@ -413,11 +455,13 @@ class Areas extends ChangeNotifier {
   /// Bumped by [clear].
   int _generation = 0;
 
-  /// Both catalogues as one: an area in both is listed once, with the
-  /// operators of both. Null until one is here.
+  /// The catalogues as one: an area in several is listed once, with the
+  /// operators of all. Null until one is here.
   AreaCatalogue? get catalogue {
-    final all = [for (final s in _sets) ?s.catalogue];
-    if (all.length < 2 || all.last.areas.isEmpty) return all.firstOrNull;
+    final here = [for (final s in _sets) ?s.catalogue];
+    final some = [for (final c in here) if (c.areas.isNotEmpty) c];
+    final all = some.isEmpty ? here : some;
+    if (all.length < 2 || some.isEmpty) return all.firstOrNull;
     if (_catalogueOf case final of? when listEquals(of, all)) return _catalogue;
     _catalogueOf = all;
     final byId = <String, AreaInfo>{};
@@ -426,7 +470,7 @@ class Areas extends ChangeNotifier {
     }
     return _catalogue = AreaCatalogue(
       areas: [for (final id in byId.keys.toList()..sort()) byId[id]!],
-      credit: all.first.areas.isEmpty ? all.last.credit : all.first.credit,
+      credit: all.first.credit,
     );
   }
 
@@ -434,77 +478,119 @@ class Areas extends ChangeNotifier {
   List<AreaCatalogue>? _catalogueOf;
 
   /// The operators of area [id] whose timetables are on the phone, as the
-  /// catalogues name them, with each catalogue's credit.
+  /// catalogues name them, with each catalogue's credit. One that is just
+  /// moving from open data to Office counts as Office's.
   List<({CatalogueOperator op, AreaCredit credit})> operatorsOnPhone(String id) => [
     for (final s in _sets)
       if (s.loaded.containsKey(id))
-        for (final op in s.info(id)?.operators ?? const <CatalogueOperator>[]) (op: op, credit: s.catalogue!.credit),
+        for (final op in s.info(id)?.operators ?? const <CatalogueOperator>[])
+          if (op.isOffice || !(_listed?.loaded[id]?.operators.any((o) => o.id == op.id) ?? false))
+            (op: op, credit: s.catalogue!.credit),
   ];
 
   /// When the public catalogue last answered (200 or 304).
   DateTime? get checkedAt => _public?.checkedAt;
 
   /// The last check failed (offline, server, or an area did not arrive);
-  /// the stored areas are used. The signed-in files count only where the
-  /// rider has nothing of an area without them, and not while the app waits
-  /// for a busy server.
-  bool get checkFailed {
-    if (_public?.checkFailed ?? false) return true;
-    final m = _member;
-    return m != null &&
-        m.checkFailed &&
-        !m.waiting &&
-        (m.catalogue?.areas.any((a) => _keeps(m, a) && area(a.id) == null) ?? false);
-  }
+  /// the stored areas are used. The other files count only where the rider
+  /// has nothing of an area without them, and not while the app waits for a
+  /// busy server.
+  bool get checkFailed =>
+      (_public?.checkFailed ?? false) ||
+      [?_member, ?_listed].any(
+        (s) =>
+            s.checkFailed &&
+            !s.waiting &&
+            (s.catalogue?.areas.any((a) => _keeps(s, a) && area(a.id) == null) ?? false),
+      );
 
-  /// Not all timetables the rider uses may be here: something not found may
-  /// just be missing (unlike [checkFailed], also while waiting).
-  bool get incomplete => _sets.any((s) => s.checkFailed);
+  /// Not all open timetables the rider uses may be here: something not found
+  /// may just be missing (unlike [checkFailed], also while waiting).
+  bool get incomplete => _imported.any((s) => s.checkFailed);
 
   /// Like [incomplete], for one operator (row id or feed key): false when
   /// its own timetable is here and up to date, whatever else failed.
   bool incompleteFor(String operator) =>
       incomplete &&
-      !_sets.any(
+      !_imported.any(
         (s) =>
             !s.checkFailed && s.loaded.values.any((a) => a.operators.any((o) => o.id == operator || o.rowId == operator)),
       );
 
   /// What failed was refused by the server, not for want of a network.
-  bool get refused => _sets.any((s) => s.refused) && !(_public?.checkFailed ?? false);
+  bool get refused => _imported.any((s) => s.refused) && !(_public?.checkFailed ?? false);
 
   /// A busy server asked to wait, and a check comes by itself.
-  bool get waiting => _sets.any((s) => s.waiting);
+  bool get waiting => _imported.any((s) => s.waiting);
 
   bool get syncing => _sets.any((s) => s.syncing);
 
   StopIndex? _index;
 
-  /// Loaded areas, sorted by id. One in both sets is one here.
+  /// Loaded areas to search in, sorted by id. One in several sets is one
+  /// here.
   List<AreaData> get areas => _areas ??= _joined();
   List<AreaData>? _areas;
 
-  /// What [areas] was last, to keep the indexes when nothing changed.
+  /// What [areas] was last, to keep the index when nothing changed.
   List<AreaData> _areasBefore = const [];
 
-  /// Areas made of two files, with what they were made from.
-  final Map<String, ({AreaData a, AreaData b, Set<int> dropA, Set<int> dropB, AreaData area})> _merged = {};
+  /// The areas without the operators listed in search: what the catalog is
+  /// built from. A change in Office does not touch it.
+  List<AreaData> get importedAreas {
+    areas; // brings it up to date
+    return _importedBefore;
+  }
+
+  List<AreaData> _importedBefore = const [];
+
+  /// Areas made of two files, with what they were made from: of the imported
+  /// files, and of those with the listed ones.
+  final Map<String, _Merged> _merged = {};
+  final Map<String, _Merged> _withListed = {};
 
   List<AreaData> _joined() {
-    final ids = {for (final s in _sets) ...s.loaded.keys}.toList()..sort();
-    _merged.removeWhere((id, _) => !_sets.every((s) => s.loaded.containsKey(id)));
-    final now = [for (final id in ids) _area(id)];
+    List<String> idsOf(List<AreaSet> sets) => {for (final s in sets) ...s.loaded.keys}.toList()..sort();
+    final imported = {for (final id in idsOf(_imported)) id: _area(id)};
+    _merged.removeWhere((id, _) => !_imported.every((s) => s.loaded.containsKey(id)));
+    if (!listEquals([...imported.values], _importedBefore)) {
+      _importedBefore = List.unmodifiable(imported.values);
+      _refIndex = null;
+    }
+    final listed = _listed?.loaded ?? const <String, AreaData>{};
+    _withListed.removeWhere((id, _) => !imported.containsKey(id) || !listed.containsKey(id));
+    final now = [
+      for (final id in idsOf(_sets))
+        if ((imported[id], listed[id]) case (final a?, final b?))
+          _merge(_withListed, a, b, _claimed(a, b), const {})
+        else
+          (imported[id] ?? listed[id])!,
+    ];
     if (listEquals(now, _areasBefore)) return _areasBefore;
     _index = null;
-    _refIndex = null;
     return _areasBefore = List.unmodifiable(now);
+  }
+
+  /// Operators of the imported file [a] that work in Office now and are in
+  /// the listed file [b] too: the import may still have them for a day.
+  static Set<int> _claimed(AreaData a, AreaData b) {
+    final office = {for (final o in b.operators) o.id};
+    return {
+      for (final (i, o) in a.operators.indexed)
+        if (office.contains(o.rowId) || office.contains(o.id)) i,
+    };
   }
 
   AreaData _area(String id) {
     final a = _public!.loaded[id], b = _member?.loaded[id];
     if (a == null || b == null) return (a ?? b)!;
     final (dropA, dropB) = _twice(a, b);
-    final old = _merged[id];
+    return _merge(_merged, a, b, dropA, dropB);
+  }
+
+  /// [a] and [b] as one, kept in [made] until one of them changes.
+  static AreaData _merge(Map<String, _Merged> made, AreaData a, AreaData b, Set<int> dropA, Set<int> dropB) {
+    final old = made[a.id];
     if (old != null &&
         identical(old.a, a) &&
         identical(old.b, b) &&
@@ -513,7 +599,7 @@ class Areas extends ChangeNotifier {
       return old.area;
     }
     final area = mergeAreas(a, b, dropA: dropA, dropB: dropB);
-    _merged[id] = (a: a, b: b, dropA: dropA, dropB: dropB, area: area);
+    made[a.id] = (a: a, b: b, dropA: dropA, dropB: dropB, area: area);
     return area;
   }
 
@@ -563,6 +649,7 @@ class Areas extends ChangeNotifier {
   /// The timetables of area [id] are on the phone: the public ones where
   /// there are any. The signed-in file alone (of a followed stop) is not
   /// enough then: search would miss most of the area without a word.
+  /// Nor is the listed one alone.
   bool isHere(String id) =>
       _public?.info(id) != null ? _public!.loaded.containsKey(id) : _sets.any((s) => s.loaded.containsKey(id));
 
@@ -577,6 +664,7 @@ class Areas extends ChangeNotifier {
   /// A catalogue without feed keys does not say where a wanted feed is: look
   /// in one area after the other until it is found.
   bool _looksEverywhere(AreaSet set) =>
+      !identical(set, _listed) &&
       !set.catalogue!.areas.any((a) => a.operators.any((o) => o.feedKey != null)) &&
       _wanted.any(
         (w) => !_sets.any((s) => s.loaded.values.any((a) => a.operators.any((o) => o.id == w || o.rowId == w))),
@@ -593,6 +681,12 @@ class Areas extends ChangeNotifier {
   /// Whether [set]'s file of area [a] is kept.
   bool _keeps(AreaSet set, AreaInfo a) {
     final file = set.loaded[a.id];
+    if (identical(set, _listed)) {
+      // Wherever the rider can search. A followed Office operator needs no
+      // file: its timetable is in the catalog.
+      return _chosen.contains(a.id) ||
+          _imported.any((s) => s.info(a.id) != null && _keeps(s, s.info(a.id)!));
+    }
     return _chosen.contains(a.id) ||
         (_operators == null ? file != null : _has(a, file, _operators!)) ||
         _has(a, file, _wanted);
@@ -602,7 +696,7 @@ class Areas extends ChangeNotifier {
   /// operators), as `id@version`: another one means building it again; an
   /// area chosen only for search does not.
   String get followedKey => [
-    for (final a in areas)
+    for (final a in importedAreas)
       if (_operators == null ||
           a.operators.any((o) => _operators!.contains(o.id) || _operators!.contains(o.rowId)))
         '${a.id}@${a.version}',
@@ -746,7 +840,7 @@ class Areas extends ChangeNotifier {
   /// Where each imported operator, route and stop is, by id
   /// (rider-app#127); built once per set of area files.
   AreaIndex get refIndex {
-    final now = areas;
+    final now = importedAreas;
     return _refIndex ??= AreaIndex(now);
   }
 
@@ -785,7 +879,9 @@ class Areas extends ChangeNotifier {
       debugPrint('Kept areas not read: $e');
     }
     if (gen != _generation) return _storedDone();
-    await Future.wait([for (final s in _sets) s.loadStored((a) => _operators == null || _keeps(s, a))]);
+    await Future.wait([for (final s in _imported) s.loadStored((a) => _operators == null || _keeps(s, a))]);
+    // Then this one: it follows what the others keep.
+    if (_listed case final s? when gen == _generation) await s.loadStored((a) => _keeps(s, a));
     if (gen != _generation) return _storedDone();
     _areas = null;
     _storedLoaded = true;
@@ -801,6 +897,23 @@ class Areas extends ChangeNotifier {
   /// Checks the catalogues (at most every [minInterval] unless [force]) and
   /// downloads areas whose version changed.
   Future<void> sync({bool force = false}) => Future.wait([for (final s in _sets) s.sync(force: force)]);
+
+  /// Whether this build searches operators listed by Office: then it wants to
+  /// hear when that changes ([listedChanged]).
+  bool get hasListed => _listed != null;
+
+  /// The engine told the version of the listed operators' catalogue
+  /// (server#113): read again at once when it is not the one on the phone,
+  /// so an operator or route that was taken off goes within seconds.
+  Future<void> listedChanged(String version) async {
+    final s = _listed;
+    if (s == null || !_storedLoaded || s.etag?.replaceAll('"', '').replaceFirst('W/', '') == version) return;
+    // A check on its way may have read the old one: once more after it.
+    s.keptChanged();
+    await s.sync(force: true);
+    // Something may have been taken off: not only at the next ordinary check.
+    if (s.checkFailed) s.retrySoon();
+  }
 
   /// The device is signed in now: the files that need it, if they were asked
   /// for before (the first start loads both side by side).
