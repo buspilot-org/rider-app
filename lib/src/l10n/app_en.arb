@@ -438,7 +438,7 @@
   "@rideStopsBetween": {"placeholders": {"count": {"type": "int"}, "minutes": {"type": "int"}}},
   "fareAdult": "Fare: ¥{yen} (adult)",
   "@fareAdult": {"placeholders": {"yen": {"type": "String"}}},
-  "fareFree": "Free",
+  "fareFree": "Fare: free",
   "rideLater": "Later",
   "rideNoMoreToday": "No more buses today.",
   "rideTomorrow": "Tomorrow",

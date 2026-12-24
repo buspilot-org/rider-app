@@ -1955,7 +1955,7 @@ abstract class AppLocalizations {
   /// No description provided for @fareFree.
   ///
   /// In en, this message translates to:
-  /// **'Free'**
+  /// **'Fare: free'**
   String get fareFree;
 
   /// No description provided for @rideLater.

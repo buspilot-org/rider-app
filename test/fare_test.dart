@@ -13,7 +13,7 @@ import 'fakes/harness.dart';
 /// 2026-11-23 (Monday) hh:mm in Toyama.
 DateTime toyama(int h, int m) => DateTime.utc(2026, 11, 23, h - 9, m);
 
-final _anyFare = find.textContaining(RegExp('運賃|無料|円|Fare|Free|¥'));
+final _anyFare = find.textContaining(RegExp('運賃|無料|円|Fare|¥'));
 
 /// Searches [from] → [to] (typed in romaji).
 Future<void> _search(WidgetTester tester, {required String to, required String from}) async {
@@ -45,7 +45,7 @@ void main() {
     ('en', 200, false, 'Fare: ¥200 (adult)'),
     ('ja', 1200, false, '運賃 1,200円（大人）'),
     ('ja', 0, false, '運賃 無料'),
-    ('en', 0, false, 'Free'),
+    ('en', 0, false, 'Fare: free'),
     ('ja', null, false, null),
     ('en', null, false, null),
     ('ja', null, true, null),
@@ -82,59 +82,98 @@ void main() {
     });
   }
 
-  testWidgets('a stop of two operators: the known fares by name', (tester) async {
-    await pumpApp(
-      tester,
-      api: FakeApi(),
-      now: toyama(10, 6),
-      language: 'ja',
-      areas: fakeAreas(_TwoOperators(fare: 200)),
-    );
+  Future<void> openStop(WidgetTester tester, String name) async {
     await tester.tap(find.byKey(const ValueKey('find-field')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('find-query')), '西町');
+    await tester.enterText(find.byKey(const ValueKey('find-query')), name);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('時刻表').first);
     await tester.pumpAndSettle();
-    expect(find.text('富山市: 運賃 200円（大人）'), findsOneWidget);
-    expect(find.textContaining('別のバス'), findsOneWidget, reason: 'only among the operators, without a fare');
-  });
+  }
 
-  testWidgets('with a change: each bus has its own fare, no total', (tester) async {
+  // Both feeds are of 富山市, as a publisher's are: the name says nothing
+  // about which bus costs what.
+  for (final (east, own) in [(200, false), (0, true), (null, true)]) {
+    testWidgets('a stop of two feeds, 200 yen and $east: ${own ? 'each bus its own' : 'said once'}', (tester) async {
+      await pumpApp(
+        tester,
+        api: FakeApi(),
+        now: toyama(8, 30),
+        language: 'ja',
+        areas: fakeAreas(_TwoFeeds(east: east)),
+      );
+      await openStop(tester, '富山駅前');
+      expect(find.byKey(const ValueKey('stop-fare')), own ? findsNothing : findsOneWidget);
+      Finder tile(String time) => find.ancestor(of: find.text(time), matching: find.byType(ListTile));
+      Finder fareIn(String time, Object text) =>
+          find.descendant(of: tile(time), matching: find.textContaining(text as Pattern));
+      // The west loop at 10:00, the east bus at 09:00.
+      expect(fareIn('10:00', '運賃 200円（大人）'), own ? findsOneWidget : findsNothing);
+      expect(fareIn('09:00', '運賃 無料'), own && east == 0 ? findsOneWidget : findsNothing);
+      expect(fareIn('09:00', '200円'), findsNothing);
+    });
+  }
+
+  for (final (east, second) in [(200, '運賃 200円（大人）'), (0, '運賃 無料'), (null, null)]) {
+    testWidgets('with a change, 200 yen and $east: each bus its own fare, no total', (tester) async {
+      await pumpApp(
+        tester,
+        api: FakeApi(),
+        now: toyama(10, 0),
+        language: 'ja',
+        areas: fakeAreas(_TwoFeeds(east: east)),
+      );
+      await _search(tester, to: '総合病院前', from: '西町');
+      Finder leg(int n) => find.byWidgetPredicate((w) => '${w.key}'.contains('transfer-leg$n')).first;
+      expect(find.descendant(of: leg(1), matching: find.text('運賃 200円（大人）')), findsOneWidget);
+      expect(
+        find.descendant(of: leg(2), matching: second == null ? _anyFare : find.text(second)),
+        second == null ? findsNothing : findsOneWidget,
+      );
+      expect(find.textContaining('400'), findsNothing);
+    });
+  }
+
+  testWidgets('a small phone with large text: nothing overflows', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpApp(
       tester,
       api: FakeApi(),
-      now: toyama(10, 0),
+      now: toyama(8, 30),
       language: 'ja',
-      areas: fakeAreas(FakeAreaSource(fare: 200, eastStarts: const [37800])),
+      areas: fakeAreas(_TwoFeeds(east: 0)),
     );
-    await _search(tester, to: '総合病院前', from: '西町');
-    final card = find.byWidgetPredicate((w) => '${w.key}'.contains('transfer-leg'));
-    expect(card, findsWidgets);
-    expect(find.descendant(of: card.at(0), matching: find.text('運賃 200円（大人）')), findsOneWidget);
-    expect(find.descendant(of: card.at(1), matching: find.text('運賃 200円（大人）')), findsOneWidget);
-    expect(find.textContaining('400'), findsNothing);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('find-field')), 100);
+    await openStop(tester, '富山駅前');
+    for (var i = 0; i < 20 && find.textContaining('運賃').evaluate().isEmpty; i++) {
+      await tester.drag(find.byType(ListView).last, const Offset(0, -100));
+      await tester.pumpAndSettle();
+    }
+    expect(find.textContaining('運賃'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 }
 
-/// Another operator, whose fare is not known, stops at 西町 too.
-class _TwoOperators extends FakeAreaSource {
-  _TwoOperators({super.fare});
+/// The east route belongs to another feed of the same publisher.
+class _TwoFeeds extends FakeAreaSource {
+  _TwoFeeds({required this.east}) : super(fare: 200, eastStarts: const [37800]);
+
+  final int? east;
 
   @override
   Future<String> fetchAreaFile(String url) async {
     final json = jsonDecode(await super.fetchAreaFile(url)) as Map<String, dynamic>;
-    final ops = (json['operators'] as List).cast<Map<String, dynamic>>();
-    ops.add({
-      ...ops.first,
-      'id': 'op-other',
-      'feedKey': '1700000000001-other',
-      'name': {'ja': '別のバス', 'en': 'Other Bus'},
-      'fare': null,
-    });
-    final stops = (json['stops'] as List).cast<Map<String, dynamic>>();
-    final nishicho = stops.firstWhere((s) => s['id'] == 'stop-nishicho');
-    stops.add({...nishicho, 'id': 'stop-other', 'ref': '1700000000001-other:1', 'op': 1, 'group': 9});
+    List<Map<String, dynamic>> list(String key) => (json[key] as List).cast();
+    list('operators').add({...list('operators').first, 'id': 'op-other', 'feedKey': '1700000000001-other', 'fare': east});
+    list('routes')[1]['op'] = 1;
+    // A pole of its own at 富山駅前.
+    final stops = list('stops');
+    stops.add({...stops[1], 'id': 'stop-other', 'ref': '1700000000001-other:1', 'op': 1, 'group': 9});
+    list('patterns')[1]['stops'] = [stops.length - 1, 5, 6];
     return jsonEncode(json);
   }
 }

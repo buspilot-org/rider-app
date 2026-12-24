@@ -35,16 +35,10 @@ String? fareText(BuildContext context, AreaOperator op) => switch (op.fare) {
   final yen => context.l10n.fareAdult(NumberFormat.decimalPattern(context.lang).format(yen)),
 };
 
-/// The fares at a stop of [operators]: one line when all cost the same, else
-/// one with the name for each operator whose fare is known.
-List<String> fareLines(BuildContext context, List<AreaOperator> operators) {
-  final fares = {for (final op in operators) op.fare};
-  if (fares.length == 1) return [?fareText(context, operators.first)];
-  return [
-    for (final op in operators)
-      if (fareText(context, op) case final fare?) '${op.name.resolve(context.lang)}: $fare',
-  ];
-}
+/// Whether every ride of [operators] costs the same, known or not: then a stop
+/// says the fare once, else each departure says its own. Not by operator name:
+/// one publisher can have several feeds with different fares.
+bool sameFare(Iterable<AreaOperator> operators) => {for (final op in operators) op.fare}.length <= 1;
 
 /// Minutes until [t], rounded up.
 int minutesUntil(DateTime t, DateTime now) => (t.difference(now).inSeconds / 60).ceil();

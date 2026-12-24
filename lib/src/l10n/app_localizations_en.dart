@@ -1206,7 +1206,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get fareFree => 'Free';
+  String get fareFree => 'Fare: free';
 
   @override
   String get rideLater => 'Later';

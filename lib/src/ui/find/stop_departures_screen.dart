@@ -62,6 +62,7 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     final now = AppScope.of(context).clock();
     final stop = widget.stop;
     final departures = departuresFrom(stop, now).take(20).toList();
+    final oneFare = sameFare(stop.operators);
     final theme = Theme.of(context);
     final today = serviceDateOf(stop.operator.location, now);
     final firstTomorrow = departures.indexWhere((d) => _isAfterToday(d, today));
@@ -83,11 +84,12 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
               ].join(' · '),
             ),
           ),
-          for (final fare in fareLines(context, stop.operators))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-              child: Text(fare, style: theme.textTheme.titleSmall),
-            ),
+          if (oneFare)
+            if (fareText(context, stop.operator) case final fare?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: Text(fare, key: const ValueKey('stop-fare'), style: theme.textTheme.titleSmall),
+              ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Row(
@@ -123,7 +125,7 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                 child: Text(l.rideTomorrow, style: theme.textTheme.labelLarge),
               ),
-            _DepartureTile(key: ValueKey('dep-${d.run.key}-${d.position}'), departure: d, now: now),
+            _DepartureTile(key: ValueKey('dep-${d.run.key}-${d.position}'), departure: d, now: now, showFare: !oneFare),
           ],
           OpenDataInfo.forArea(
             area: stop.area,
@@ -139,10 +141,13 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
 }
 
 class _DepartureTile extends StatelessWidget {
-  const _DepartureTile({super.key, required this.departure, required this.now});
+  const _DepartureTile({super.key, required this.departure, required this.now, required this.showFare});
 
   final Departure departure;
   final DateTime now;
+
+  /// The buses at this stop don't all cost the same.
+  final bool showFare;
 
   @override
   Widget build(BuildContext context) {
@@ -171,6 +176,7 @@ class _DepartureTile extends StatelessWidget {
         [
           if (next != null) l.rideNextStop(next.name.resolve(lang)),
           ?timetableCountdown(context, d.time, now),
+          if (showFare) ?fareText(context, op),
         ].join(' · '),
       ),
       trailing: IconButton(
