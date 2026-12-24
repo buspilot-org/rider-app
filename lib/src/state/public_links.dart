@@ -102,7 +102,7 @@ class PublicLinks {
     if (app.areas.refIndex.stops[target.id] == null) {
       await app.areas.want(target.operatorId);
       // Not downloaded (the sync does not throw): try again, not "ended".
-      if (app.areas.refIndex.stops[target.id] == null && app.areas.checkFailed) {
+      if (app.areas.refIndex.stops[target.id] == null && app.areas.incomplete) {
         throw const OfflineException('area file for a stop code');
       }
     }

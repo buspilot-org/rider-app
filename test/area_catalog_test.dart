@@ -243,7 +243,8 @@ void main() {
         token: ({bool force = false}) async => 'token',
         client: MockClient((req) async {
           requested.add(req.url.path);
-          expect(req.headers.containsKey('Authorization'), isFalse, reason: 'public');
+          final public = req.url.path.startsWith('/v1/public/');
+          expect(req.headers.containsKey('Authorization'), !public, reason: 'the token only to the signed-in address');
           if (req.url.path.endsWith('unknown')) return http.Response('{}', 404);
           return http.Response(
             jsonEncode({
@@ -265,7 +266,7 @@ void main() {
         }),
       );
       final shapes = await engine.routeShapes(ref);
-      expect(requested.single, '/v1/public/shapes/routes/1700000000000-toyamacity%3AA%252FB');
+      expect(requested.single, '/v1/live/shapes/routes/1700000000000-toyamacity%3AA%252FB');
       expect(shapes.single.directions, [0]);
       expect(shapes.single.line.last.lat, 36.7);
       expect(await engine.routeShapes('unknown'), isEmpty);

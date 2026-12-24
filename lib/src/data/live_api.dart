@@ -61,7 +61,8 @@ abstract class EngineLive {
   /// issued, a school's operator, or the engine not reachable).
   Future<String?> endedLinkOperator({required bool stop, required String code});
 
-  /// `GET /v1/public/shapes/routes/:route` (server#174): the shapes of an
+  /// `GET /v1/live/shapes/routes/:route` (server#217), or without a session
+  /// `/v1/public/shapes/routes/:route` (server#174): the shapes of an
   /// imported route (by ref) from its timetable, empty when the engine has
   /// none (404: an Office, hidden or unknown route).
   Future<List<RouteShape>> routeShapes(String routeRef);
@@ -258,21 +259,44 @@ class HttpEngineLive implements EngineLive {
     );
   }
 
+  /// Signed in, from the address for signed-in clients: it has the lines of
+  /// every imported route the rider may see, also those not for everyone
+  /// (rider-app#199). Without a session, or from an engine without that
+  /// address, the public one, without the token.
   @override
   Future<List<RouteShape>> routeShapes(String routeRef) => _routeShapes(routeRef, useKept: true);
 
   Future<List<RouteShape>> _routeShapes(String routeRef, {required bool useKept}) async {
-    // Public, without the device's token. The engine tags the answer
-    // (ETag), so a kept copy is checked with a 304 rather than loaded
-    // again, and shown when the network fails (rider-app#145).
-    final uri = _uri('/v1/public/shapes/routes/${Uri.encodeComponent(routeRef)}');
+    // The engine tags the answer (ETag), so a kept copy is checked with a 304
+    // rather than loaded again, and shown when the network fails
+    // (rider-app#145). Both addresses give the same body.
+    final path = '/shapes/routes/${Uri.encodeComponent(routeRef)}';
     final key = 'route-shapes:$routeRef';
     final kept = useKept ? await _files.read(key) : null;
-    final http.Response res;
+    final headers = {'Accept': 'application/json', 'If-None-Match': ?kept?.tag};
+    Future<http.Response> signedIn(String token) async {
+      // No redirects: they could lead the token elsewhere.
+      final request = http.Request('GET', _uri('/v1/live$path'))
+        ..followRedirects = false
+        ..headers.addAll({...headers, 'Authorization': 'Bearer $token'});
+      return http.Response.fromStream(await _client.send(request));
+    }
+
+    http.Response? res;
+    // Whether the engine told this rider that there is no line (404).
+    var asRider = false;
     try {
-      res = await _client
-          .get(uri, headers: {'Accept': 'application/json', 'If-None-Match': ?kept?.tag})
-          .timeout(_timeout);
+      if (await token() case final t?) {
+        res = await signedIn(t).timeout(_timeout);
+        if (res.statusCode == 401) {
+          final fresh = await token(force: true);
+          if (fresh != null) res = await signedIn(fresh).timeout(_timeout);
+        }
+        asRider = res.statusCode == 404;
+      }
+      if (res == null || res.statusCode == 401 || res.statusCode == 404) {
+        res = await _client.get(_uri('/v1/public$path'), headers: headers).timeout(_timeout);
+      }
     } on TimeoutException {
       if (kept != null) return _shapes(kept.bytes);
       throw const EngineUnavailable('timeout');
@@ -293,11 +317,13 @@ class HttpEngineLive implements EngineLive {
       }
     }
     if (res.statusCode == 404) {
+      // Not for everyone, and not signed in just now: the kept line stays.
+      if (kept != null && !asRider) return _shapes(kept.bytes);
       if (kept != null) await _files.remove(key);
       return const [];
     }
     if (res.statusCode != 200) {
-      if (kept != null && res.statusCode >= 500) return _shapes(kept.bytes);
+      if (kept != null && (res.statusCode >= 500 || res.statusCode == 429)) return _shapes(kept.bytes);
       throw _failure(res.statusCode, res.headers);
     }
     final shapes = _shapes(res.bodyBytes);
@@ -310,7 +336,7 @@ class HttpEngineLive implements EngineLive {
     return shapes;
   }
 
-  /// The shapes in an answer of `/v1/public/shapes/routes/…`.
+  /// The shapes in an answer of `…/shapes/routes/…`.
   static List<RouteShape> _shapes(List<int> body) {
     try {
       final json = jsonDecode(utf8.decode(body));

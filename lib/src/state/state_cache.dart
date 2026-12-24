@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../data/models.dart';
+import '../platform/app_folder.dart';
 
 /// The last catalog and trip instances, for a start without network.
 typedef CachedState = ({Json catalog, List<Json> instances, DateTime fetchedAt});
@@ -16,10 +16,11 @@ abstract class CacheFile {
   Future<void> delete();
 }
 
-/// `state_cache.json` in the app's support folder, written whole through a
+/// `state_cache.json` in the app's own folder (out of backups: it holds the
+/// timetables of followed imported routes, rider-app#199), written whole through a
 /// temporary file (a crash never leaves half a cache).
 class FileCacheFile implements CacheFile {
-  FileCacheFile([Future<Directory> Function()? root]) : _root = root ?? getApplicationSupportDirectory;
+  FileCacheFile([Future<Directory> Function()? root]) : _root = root ?? folderOutOfBackups;
 
   final Future<Directory> Function() _root;
 

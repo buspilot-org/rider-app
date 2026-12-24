@@ -177,7 +177,7 @@ flutter test integration_test -d <device> --dart-define-from-file=config/local.j
 
 | Folder | Content |
 |---|---|
-| `lib/src/area/` | Open timetables of whole areas (server#95 area files): download and cache by version, stop search (kanji, kana, romaji), departures and direct buses planned on the phone |
+| `lib/src/area/` | Timetables of whole areas (server#95 area files, public and signed-in): download and cache by version, stop search (kanji, kana, romaji), departures and direct buses planned on the phone |
 | `lib/src/data/` | Read models over the PostgREST JSON, the `BuspilotApi` interface and its Supabase implementation, next-arrival logic (`arrivals.dart`) |
 | `lib/src/state/` | `AppState` and the on-phone store (settings, offline cache) |
 | `lib/src/ui/` | Screens: language, join and QR scan, home, route and map, alert settings, news, calendar, settings |
@@ -315,6 +315,15 @@ of followed stops are kept too, and one that is neither chosen nor followed is
 removed. The catalogue is asked at start and on resume, at most every
 5 minutes, with `If-None-Match`; an area file is downloaded only when its
 version changed (it is immutable) and kept in the app's support directory.
+Operators under the ODPT Basic License are in a second set
+(`GET <engine>/v1/member/areas`, rider-app#199): we may show their timetables
+in the app, but not hand them out. The app asks for it with the anonymous
+device's access token, which never goes to a public address
+(`MemberAreaSource`), keeps these files apart and out of backups
+(`folderOutOfBackups`), and shows an area that is in both sets as one
+(`area_merge.dart`). Without a session, or while the engine is busy
+(`Retry-After`), it goes on with the public files and the copies on the phone.
+Don't export or share these files, also not in tests or screenshots.
 Search and planning run on the phone over these files, so neither what the
 rider types nor their position reaches a server; it can only tell which
 prefectures' files are downloaded. Every screen that shows this

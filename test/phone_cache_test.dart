@@ -253,7 +253,7 @@ void main() {
       });
       final engine = HttpEngineLive(
         baseUrl: 'https://engine.test',
-        token: ({bool force = false}) async => null,
+        token: ({bool force = false}) async => 'token',
         client: client,
         files: files,
       );

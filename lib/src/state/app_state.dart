@@ -322,8 +322,8 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _connect({required bool hasCache}) async {
-    // Public files, independent of the device: they load from the phone's
-    // copy even when the server is not reachable.
+    // Independent of the device: they load from the phone's copy even when
+    // the server is not reachable.
     unawaited(areas.start());
     // Too old a build should not sign in (and solve a captcha) for nothing.
     if (!version.answered && !version.reading) unawaited(version.check());
@@ -349,6 +349,8 @@ class AppState extends ChangeNotifier {
     try {
       final user = await api.ensureSignedIn();
       if (generation != _generation) return;
+      // The timetables only for signed-in clients (rider-app#199).
+      unawaited(areas.signedIn());
       // Not forced: at most twice a day, or for a new session or language
       // (rider-app#146).
       // A row this session wrote before is there already: nothing waits
