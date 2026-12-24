@@ -423,7 +423,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get privacyText =>
-      'Buspilotにアカウントは必要ありません。サーバーには、この端末について次の情報を保存します：匿名ID、言語、端末の種類（AndroidかiOSか）と最後にアプリを使った日時、プッシュトークン（通知を有効にした場合）、フォローしている停留所と便（曜日などの通知設定を含む）、参加したバスサービス、QRコードやリンクから追加した路線、匿名IDでサインインした記録（IPアドレスを含む）。送った通知の記録、フォローが終わったり変わったりしたことのお知らせ、フォローをやめた停留所は30日間、招待コードの入力に失敗した記録は1日だけ保存します。名前・メールアドレス・電話番号・位置情報は保存しません。\n\n時刻表からバスを探すときは、使う都道府県の時刻表を丸ごとこの端末に入れて、端末の中で探します。このダウンロードでは、ほとんどの場合、匿名IDを送りません。匿名IDを送るのは、このアプリの中だけで表示できるバス会社の時刻表の一覧を確認するとき、その時刻表をダウンロードするとき、地図に出す路線の線をダウンロードするときです。サーバーに分かるのは、どの都道府県の時刻表、どの路線の線をダウンロードしたかだけです。入力した文字もサーバーに送りません。都道府県を選んだり近くの停留所を探したりするために現在地を使うことを許可した場合も、現在地はこの端末の中だけで使い、送りません。\n\nBuspilotを90日間使わないと、これらはすべてサーバーから削除されます。アプリを開いたときや、到着・遅れ・運休のお知らせが届いたときは、使ったことになります。停留所をフォローしているか、バスサービスに参加していて、通知を有効にしている場合は、削除の約1週間前に一度お知らせします。\n\n下のボタンで、これらすべてをサーバーとこの端末からすぐに削除できます。これまでに表示した地図のデータも消えます。';
+      'Buspilotにアカウントは必要ありません。サーバーには、この端末について次の情報を保存します：匿名ID、言語、端末の種類（AndroidかiOSか）と最後にアプリを使った日時、プッシュトークン（通知を有効にした場合）、フォローしている停留所と便（曜日などの通知設定を含む）、参加したバスサービス、QRコード・リンク・検索から追加した路線、匿名IDでサインインした記録（IPアドレスを含む）。送った通知の記録、フォローが終わったり変わったりしたことのお知らせ、フォローをやめた停留所は30日間、招待コードの入力に失敗した記録は1日だけ保存します。名前・メールアドレス・電話番号・位置情報は保存しません。\n\n時刻表からバスを探すときは、使う都道府県の時刻表を丸ごとこの端末に入れて、端末の中で探します。このダウンロードでは、ほとんどの場合、匿名IDを送りません。匿名IDを送るのは、このアプリの中だけで表示できるバス会社の時刻表の一覧を確認するとき、その時刻表をダウンロードするとき、地図に出す路線の線をダウンロードするとき、現在地を表示できるバスを開いたときです。サーバーに分かるのは、どの都道府県の時刻表、どの路線の線をダウンロードしたか、どの路線のバスを開いたかだけです。入力した文字もサーバーに送りません。都道府県を選んだり近くの停留所を探したりするために現在地を使うことを許可した場合も、現在地はこの端末の中だけで使い、送りません。\n\nBuspilotを90日間使わないと、これらはすべてサーバーから削除されます。アプリを開いたときや、到着・遅れ・運休のお知らせが届いたときは、使ったことになります。停留所をフォローしているか、バスサービスに参加していて、通知を有効にしている場合は、削除の約1週間前に一度お知らせします。\n\n下のボタンで、これらすべてをサーバーとこの端末からすぐに削除できます。これまでに表示した地図のデータも消えます。';
 
   @override
   String get deleteData => 'データを削除';
@@ -847,7 +847,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get scanAgainButton => 'もう一度読み取る';
 
   @override
-  String get settingsPublicRoutes => 'QRコードから追加した路線';
+  String get settingsPublicRoutes => '追加した路線';
 
   @override
   String get removeRoute => '削除';
@@ -859,7 +859,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get removeRouteConfirmBody =>
-      '停留所と通知がこの端末から消えます。もう一度追加するには、QRコードを読み取ってください。';
+      '停留所と通知がこの端末から消えます。もう一度追加するには、QRコードを読み取ってください。検索で見つけた路線は、もう一度検索してください。';
 
   @override
   String get followMore => '詳しく設定';
@@ -1190,8 +1190,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dataTitle => '時刻表データ';
 
   @override
-  String get dataIntro =>
-      'バス事業者や自治体が公開している時刻表です。Buspilotでは時刻表として表示します。バスの現在地は含まれません。';
+  String get dataIntro => 'バス事業者や自治体の時刻表です。「時刻表のみ」とあるものには、バスの現在地は含まれません。';
 
   @override
   String dataValid(String from, String to) {
@@ -1301,6 +1300,41 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get findFollowWeekdays => '月〜金';
+
+  @override
+  String get timetableNoteRide => '時刻は予定の時刻です。バスが走り始めると、時刻どおりかどうかがここに表示されます。';
+
+  @override
+  String get timetableNoteTap =>
+      '時刻は予定の時刻です。現在地が分かるバスもあります。バスをタップすると、時刻どおりかどうかを見られます。';
+
+  @override
+  String get rideNoSignal => 'バスの現在地が今は届いていません。時刻は予定の時刻です。';
+
+  @override
+  String get rideTimesPlanned => '下の時刻は予定の時刻です。';
+
+  @override
+  String get rideMap => 'バスを地図で見る';
+
+  @override
+  String get foundRouteAdds => 'この路線がアプリに追加されます。設定からいつでも削除できます。';
+
+  @override
+  String get foundRouteEnded => 'この路線はBuspilotでは表示されなくなりました。';
+
+  @override
+  String get foundRouteLimit =>
+      '追加した路線がこの端末にたくさんあります。設定で不要な路線を削除してから、もう一度お試しください。';
+
+  @override
+  String get foundRouteWait => 'この1時間に多くの路線が追加されました。1時間後にもう一度お試しください。';
+
+  @override
+  String get findFollowLive => 'バスの実際の位置に合わせてお知らせします。バスが遅れているときは、お知らせも遅れて届きます。';
+
+  @override
+  String get dataOffice => '事業者がBuspilotに登録している時刻表です。バスの現在地も見られます。';
 
   @override
   String get findFollowTimetable => '時刻表だけのデータです。通知は予定の時刻をもとに届きます。遅れは分かりません。';

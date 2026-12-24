@@ -803,7 +803,7 @@ abstract class AppLocalizations {
   /// No description provided for @privacyText.
   ///
   /// In en, this message translates to:
-  /// **'Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes or links, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of the prefectures you use on this phone and searches here. Most of these downloads do not send the anonymous ID. Some bus companies\' timetables may only be shown in this app: the app sends the anonymous ID when it checks the list of these and when it downloads them. It also sends it when it loads the line of any route on the map. The server sees which prefecture\'s timetables or which route\'s line is downloaded. What you type is never sent to the server. If you let Buspilot use your position to choose the prefecture and find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.'**
+  /// **'Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes, links or search, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of the prefectures you use on this phone and searches here. Most of these downloads do not send the anonymous ID. Some bus companies\' timetables may only be shown in this app: the app sends the anonymous ID when it checks the list of these and when it downloads them. It also sends it when it loads the line of any route on the map, and when you open a bus whose position can be shown. The server sees which prefecture\'s timetables or which route\'s line is downloaded, and of which route you open a bus. What you type is never sent to the server. If you let Buspilot use your position to choose the prefecture and find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.'**
   String get privacyText;
 
   /// No description provided for @deleteData.
@@ -1505,7 +1505,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsPublicRoutes.
   ///
   /// In en, this message translates to:
-  /// **'Routes from QR codes'**
+  /// **'Routes you added'**
   String get settingsPublicRoutes;
 
   /// No description provided for @removeRoute.
@@ -1523,7 +1523,7 @@ abstract class AppLocalizations {
   /// No description provided for @removeRouteConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'Its stops and alerts disappear from this phone. To add it again, scan its QR code.'**
+  /// **'Its stops and alerts disappear from this phone. To add it again, scan its QR code. If you found it by searching, search for it again.'**
   String get removeRouteConfirmBody;
 
   /// No description provided for @followMore.
@@ -2033,7 +2033,7 @@ abstract class AppLocalizations {
   /// No description provided for @dataIntro.
   ///
   /// In en, this message translates to:
-  /// **'Timetables published by bus operators and towns. Buspilot shows them as timetables; live positions are not included.'**
+  /// **'Timetables of bus operators and towns. Where it says \"Timetable only\", live positions are not included.'**
   String get dataIntro;
 
   /// No description provided for @dataValid.
@@ -2191,6 +2191,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Monday to Friday'**
   String get findFollowWeekdays;
+
+  /// No description provided for @timetableNoteRide.
+  ///
+  /// In en, this message translates to:
+  /// **'Times are as planned. When the bus is on its way, you see here whether it is on time.'**
+  String get timetableNoteRide;
+
+  /// No description provided for @timetableNoteTap.
+  ///
+  /// In en, this message translates to:
+  /// **'Times are as planned. Some buses send their position: tap a bus to see whether it is on time.'**
+  String get timetableNoteTap;
+
+  /// No description provided for @rideNoSignal.
+  ///
+  /// In en, this message translates to:
+  /// **'The bus is not sending its position right now. Times are as planned.'**
+  String get rideNoSignal;
+
+  /// No description provided for @rideTimesPlanned.
+  ///
+  /// In en, this message translates to:
+  /// **'The times below are as planned.'**
+  String get rideTimesPlanned;
+
+  /// No description provided for @rideMap.
+  ///
+  /// In en, this message translates to:
+  /// **'See the bus on the map'**
+  String get rideMap;
+
+  /// No description provided for @foundRouteAdds.
+  ///
+  /// In en, this message translates to:
+  /// **'This adds the route to the app. You can remove it in Settings.'**
+  String get foundRouteAdds;
+
+  /// No description provided for @foundRouteEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'This route is not shown in Buspilot any more.'**
+  String get foundRouteEnded;
+
+  /// No description provided for @foundRouteLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone already has many routes added. Remove one you no longer need in Settings, then try again.'**
+  String get foundRouteLimit;
+
+  /// No description provided for @foundRouteWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Many routes were added in the last hour. Please try again in an hour.'**
+  String get foundRouteWait;
+
+  /// No description provided for @findFollowLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts go by where the bus really is. If it is late, the alert comes later too.'**
+  String get findFollowLive;
+
+  /// No description provided for @dataOffice.
+  ///
+  /// In en, this message translates to:
+  /// **'The operator enters this timetable in Buspilot. You can also see where its buses are.'**
+  String get dataOffice;
 
   /// No description provided for @findFollowTimetable.
   ///

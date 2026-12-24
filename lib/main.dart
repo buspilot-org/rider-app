@@ -70,6 +70,9 @@ Future<void> main() async {
             // Only for signed-in clients, and out of backups (rider-app#199).
             memberSource: MemberAreaSource(baseUrl: AppConfig.engineUrl, token: api.accessToken),
             memberCache: FileAreaCache(folderOutOfBackups, 'member-areas'),
+            // Operators working in Office who want to be found (server#113).
+            listedSource: HttpAreaSource.listed(baseUrl: AppConfig.engineUrl),
+            listedCache: FileAreaCache(null, 'listed-areas'),
           ),
     // Only with open timetables: the position sorts their stops.
     position: AppConfig.engineUrl.isEmpty ? const NoPositionSource() : DevicePositionSource(),

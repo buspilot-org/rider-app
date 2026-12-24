@@ -45,6 +45,13 @@ class LiveStreamOperator extends LiveStreamEvent {
   final Map<String, int> versions;
 }
 
+/// `event: search`: the version of the catalogue of operators listed in
+/// search (server#113), on connecting and when it changes.
+class LiveStreamSearch extends LiveStreamEvent {
+  const LiveStreamSearch(this.catalogue);
+  final String catalogue;
+}
+
 /// `event: me`: short hashes of what decides the viewer's own data
 /// (`access`, `trips`, `follows`), compared, never decoded.
 class LiveStreamMe extends LiveStreamEvent {
@@ -141,6 +148,9 @@ LiveStreamEvent? topicEvent(String name, Json json) {
     case 'operator' when json['v'] == 1 && topic != null && topic.startsWith('operator:'):
       final versions = parseCatalogVersions(json['versions']);
       return versions == null ? null : LiveStreamOperator(topic.substring('operator:'.length), versions);
+    case 'search' when json['v'] == 1:
+      final version = json['catalogue'];
+      return version is String && version.isNotEmpty ? LiveStreamSearch(version) : null;
     case 'me' when json['v'] == 1:
       return LiveStreamMe({
         for (final k in const ['access', 'trips', 'follows'])

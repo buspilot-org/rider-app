@@ -173,6 +173,14 @@ class AppState extends ChangeNotifier {
     // Access lost (not_found): the catalog changed. A trip is over: the
     // trips once more.
     onGone: (reason) => unawaited(reason == 'not_found' ? refresh() : refreshLive(trips: true)),
+    onWatched: (views) {
+      if (!isReady) return;
+      // One of them can be the device's all the same (a trip for its group).
+      final known = {for (final i in instances) i.id};
+      final own = [for (final v in views) if (known.contains(v['id'])) v];
+      own.isEmpty ? notifyListeners() : applyLive(own);
+    },
+    onSearch: areas.hasListed ? (version) => unawaited(areas.listedChanged(version)) : null,
     onOperator: (id, versions) {
       if (isReady) _updates.operatorVersions(id, versions, catalog);
     },
@@ -182,6 +190,9 @@ class AppState extends ChangeNotifier {
       if (fetchedAt case final at?) unawaited(store.writeCache(catalog.json, [for (final i in instances) i.json], at, now: clock(), force: true));
     },
   );
+
+  /// See [LiveStreams.routeViews].
+  List<Json> routeViews(String routeId) => _streams.routeViews(routeId);
 
   /// The catalog's changes as the topic stream tells them (rider-app#148).
   late final _updates = CatalogUpdates(

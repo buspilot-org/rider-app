@@ -10,6 +10,7 @@ import 'find_follow_screen.dart';
 import 'find_search_screen.dart';
 import 'find_widgets.dart';
 import 'open_data_info.dart';
+import 'ride_detail_screen.dart';
 
 /// Rebuilds every 30 seconds so countdowns stay right (the timetable itself
 /// is on the phone; nothing is fetched).
@@ -63,6 +64,7 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     final stop = widget.stop;
     final departures = departuresFrom(stop, now).take(20).toList();
     final oneFare = sameFare(stop.operators);
+    final office = stop.operators.any((o) => o.isOffice);
     final theme = Theme.of(context);
     final today = serviceDateOf(stop.operator.location, now);
     final firstTomorrow = departures.indexWhere((d) => _isAfterToday(d, today));
@@ -95,9 +97,9 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const TimetableBadge(),
+                TimetableBadge(office: office),
                 const SizedBox(width: 8),
-                Expanded(child: Text(l.timetableNote, style: theme.textTheme.bodySmall)),
+                Expanded(child: Text(office ? l.timetableNoteTap : l.timetableNote, style: theme.textTheme.bodySmall)),
               ],
             ),
           ),
@@ -159,7 +161,15 @@ class _DepartureTile extends StatelessWidget {
     final headsign = d.headsign;
     final next = d.nextStop;
     final reminder = reminderState(AppScope.of(context), d.run, d.position);
+    final last = d.run.pattern.stops.length - 1;
     return ListTile(
+      onTap: d.position >= last
+          ? null
+          : () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => RideDetailScreen(ride: Ride(d.run, d.position, last), toChosen: false),
+              ),
+            ),
       leading: SizedBox(
         width: 80,
         child: Text(areaTime(d.time, op), style: theme.textTheme.titleLarge, softWrap: false),

@@ -1,26 +1,87 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../area/area_trips.dart';
+import '../../area/ride_live.dart';
+import '../../data/live_api.dart' show LiveTarget;
 import '../../state/app_state.dart';
 import '../route_link.dart';
+import '../route_screen.dart';
 import '../widgets.dart';
 import 'find_follow_screen.dart';
 import 'find_widgets.dart';
+import 'found_route.dart';
 import 'open_data_info.dart';
+import 'ride_live_status.dart';
 import 'stop_departures_screen.dart';
 
 /// One bus from boarding to getting off: every stop in between with its
-/// time by the timetable.
+/// time by the timetable. For an operator that works with Buspilot
+/// (server#113) also whether the bus is on time, live while this is open.
 class RideDetailScreen extends StatefulWidget {
-  const RideDetailScreen({super.key, required this.ride});
+  const RideDetailScreen({super.key, required this.ride, this.toChosen = true});
 
   final Ride ride;
+
+  /// The rider chose where to get off; false for a bus from a stop's list,
+  /// shown to its last stop.
+  final bool toChosen;
 
   @override
   State<RideDetailScreen> createState() => _RideDetailScreenState();
 }
 
 class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
+  /// The live state of the bus's route, while this screen is on top.
+  LiveWatch? _watch;
+  bool _onTop = true;
+  bool _adding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final run = widget.ride.run;
+    if (run.operator.isOffice) _watch = AppScope.read(context).watch(LiveTarget.route(run.route.id));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final onTop = ModalRoute.of(context)?.isCurrent ?? true;
+    if (onTop == _onTop) return;
+    _onTop = onTop;
+    _watch?.covered(!onTop);
+  }
+
+  @override
+  void dispose() {
+    _watch?.cancel();
+    super.dispose();
+  }
+
+  /// The route's page with its map and this bus; a route the rider does not
+  /// have is added first (the button says so).
+  Future<void> _openMap() async {
+    final run = widget.ride.run;
+    setState(() => _adding = true);
+    final added = await addFoundRoute(context, run.route.id);
+    if (!mounted) return;
+    setState(() => _adding = false);
+    if (!added) return;
+    final route = AppScope.read(context).catalog.route(run.route.id);
+    final pattern = route?.patterns.where((p) => p.trips.any((t) => t.id == run.trip.id)).firstOrNull;
+    final from = widget.ride.from;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RouteScreen(
+          routeId: run.route.id,
+          patternId: pattern?.id,
+          highlightSequence: pattern == null || from >= pattern.stops.length ? null : pattern.stops[from].sequence,
+          tripKey: run.key,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -31,8 +92,9 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     final op = run.operator;
     final theme = Theme.of(context);
     final headsign = ride.headsign;
-    final countdown = timetableCountdown(context, ride.departure, now);
-    final reminder = reminderState(AppScope.of(context), run, ride.from);
+    final state = AppScope.of(context);
+    final reminder = reminderState(state, run, ride.from);
+    final live = op.isOffice ? RideLive.find(run, state.routeViews(run.route.id), now) : null;
     return Scaffold(
       appBar: AppBar(title: Text(l.rideDetailTitle)),
       body: ListView(
@@ -62,18 +124,9 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Row(
-              children: [
-                const TimetableBadge(),
-                const SizedBox(width: 8),
-                if (countdown != null) Flexible(child: Text(countdown)),
-              ],
-            ),
+            child: RideLiveStatus(ride: ride, live: live, now: now, toChosen: widget.toChosen),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Text(l.timetableNote, style: theme.textTheme.bodySmall),
-          ),
+          const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: FilledButton.tonalIcon(
@@ -87,12 +140,32 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
               label: Text(reminderLabel(context, reminder)),
             ),
           ),
+          if (op.isOffice)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('ride-map'),
+                    onPressed: _adding ? null : _openMap,
+                    icon: const Icon(Icons.map_outlined),
+                    label: Text(l.rideMap),
+                  ),
+                  if (state.catalog.route(run.route.id) == null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(l.foundRouteAdds, style: theme.textTheme.bodySmall),
+                    ),
+                ],
+              ),
+            ),
           for (var pos = ride.from; pos <= ride.to; pos++)
             _StopRow(
               key: ValueKey('detail-stop-$pos'),
               time: areaTime(pos == ride.to ? run.arrivalAt(pos) : run.departureAt(pos), op),
               name: run.stopAt(pos).name.resolve(lang),
-              label: pos == ride.from ? l.rideBoard : (pos == ride.to ? l.rideAlight : null),
+              label: pos == ride.from ? l.rideBoard : (pos == ride.to && widget.toChosen ? l.rideAlight : null),
               first: pos == ride.from,
               last: pos == ride.to,
             ),

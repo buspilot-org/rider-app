@@ -10,7 +10,7 @@ const maxViewTopics = 20;
 class TopicPlan {
   const TopicPlan(this.topics, this.targets);
 
-  /// `me` first, then routes and trips, then operators.
+  /// `me` first (then `search`), then routes and trips, then operators.
   final List<String> topics;
 
   /// The routes and trips among [topics]; the others are left to the
@@ -29,15 +29,17 @@ class TopicPlan {
 /// first, then what is followed, then the rest), up to [maxViews], then
 /// the operators, up to [max] topics in all. Duplicates count once; ids
 /// that are not uuids (imported routes, which have no live data) are left
-/// out.
+/// out. [search]: also hear when the operators listed in search change
+/// (server#113).
 TopicPlan planTopics({
   required List<LiveTarget> targets,
   required Iterable<String> operators,
   Set<String> skip = const {},
+  bool search = false,
   int maxViews = maxViewTopics,
   int max = maxTopics,
 }) {
-  final topics = <String>['me'];
+  final topics = <String>['me', if (search && !skip.contains('search')) 'search'];
   final chosen = <LiveTarget>{};
   final names = <String>{'me'};
   for (final t in targets) {

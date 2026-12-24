@@ -32,6 +32,8 @@ class LiveStreams {
     required this.onGone,
     this.onOperator,
     this.onMe,
+    this.onWatched,
+    this.onSearch,
     ChannelConnect? channels,
     Random? random,
   }) {
@@ -72,6 +74,14 @@ class LiveStreams {
   /// The hashes of the device's own access, trips and follows.
   final void Function(Map<String, String> hashes)? onMe;
 
+  /// Views of a route the device does not have (a bus found in search,
+  /// server#113) arrived, or it is not visible any more (empty). Only the
+  /// screen that watches it needs them.
+  final void Function(List<Json> views)? onWatched;
+
+  /// The version of the operators listed in search; null: not asked for.
+  final void Function(String catalogue)? onSearch;
+
   TopicFeed? _feed;
   RouteChannels? _channels;
 
@@ -97,6 +107,12 @@ class LiveStreams {
   /// Topics the engine dropped (`gone`): not asked for again until the app
   /// returns to the foreground.
   final Set<String> _gone = {};
+
+  /// The device's routes; null until [update] told them.
+  Set<String>? _known;
+
+  /// A screen watches route [id], which the device does not have.
+  bool _foreign(String id) => !(_known?.contains(id) ?? true);
 
   /// Started (signed in, data shown): the stream may open.
   bool _open = false;
@@ -145,6 +161,13 @@ class LiveStreams {
   }
 
   static const connectGrace = Duration(minutes: 1);
+
+  /// The trips of route [routeId] as the engine last told them, while its
+  /// topic delivers (the route is watched); else empty.
+  List<Json> routeViews(String routeId) => [
+    if (streaming(LiveTarget.route(routeId)))
+      for (final id in _streamListed[routeId] ?? const <String>{}) ?_streamViews[id]?.view,
+  ];
 
   /// The trips a route topic listed last (every trip of the route, as the
   /// engine shows them), by route id.
@@ -211,6 +234,7 @@ class LiveStreams {
   void update(Catalog catalog, List<TripInstance> instances) {
     if (engine == null) return;
     _followed = followedTargets(catalog, instances);
+    _known = {for (final r in catalog.routes) r.id};
     // Imported operators have no versions: their topic would be gone.
     _operators = CatalogUpdates.officeOperators(catalog.json);
     _replan();
@@ -261,6 +285,7 @@ class LiveStreams {
       ],
       operators: _operators,
       skip: _gone,
+      search: onSearch != null,
     );
     final changed = !plan.sameAs(_plan);
     _plan = plan;
@@ -269,7 +294,11 @@ class LiveStreams {
       for (final t in plan.targets)
         if (t.isRoute) t.id,
     ];
-    _streamListed.removeWhere((id, _) => !routes.contains(id));
+    _streamListed.removeWhere((id, trips) {
+      if (routes.contains(id)) return false;
+      if (_foreign(id)) trips.forEach(_streamViews.remove);
+      return true;
+    });
     _channels?.setRoutes(routes);
     final feed = _feed;
     if (feed == null) return;
@@ -323,6 +352,7 @@ class LiveStreams {
     }
     _screens.clear();
     _followed = const [];
+    _known = null;
     _operators = const [];
     _plan = TopicPlan.empty;
     _gone.clear();
@@ -346,12 +376,22 @@ class LiveStreams {
             // A partial message has only the trips that changed, and those
             // that left the view (server#224).
             _streamListed[routeId] = partial ? ({...?_streamListed[routeId], ...ids}..removeAll(removed)) : ids;
+            if (_foreign(routeId)) {
+              final now = clock();
+              for (final v in trips) {
+                if (v['id'] case final String id) _streamViews[id] = (view: v, at: now);
+              }
+              onWatched?.call(trips);
+              return;
+            }
           }
         }
         onData(trips);
       case LiveStreamOperator(:final operatorId, :final versions):
         _delivered.add('operator:${operatorId.toLowerCase()}');
         onOperator?.call(operatorId, versions);
+      case LiveStreamSearch(:final catalogue):
+        onSearch?.call(catalogue);
       case LiveStreamMe(:final hashes):
         onMe?.call(hashes);
       case LiveStreamGone(:final topic, :final reason):
@@ -363,8 +403,13 @@ class LiveStreams {
           _streamListed.remove(routeId);
           // Its 404 on the live poll must not read the catalog once more.
           _goneRoutes.add(routeId);
+          // Not one of the device's: nothing to read again.
+          if (_foreign(routeId)) {
+            onWatched?.call(const []);
+            return;
+          }
         }
-        onGone(reason);
+        if (topic != 'search') onGone(reason);
       case LiveStreamEnd(:final reason):
         onGone(reason);
       case LiveStreamRetry():

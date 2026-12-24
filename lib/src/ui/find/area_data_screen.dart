@@ -29,6 +29,7 @@ class AreaDataScreen extends StatelessWidget {
     final sources = <String, DataSource>{};
     for (final a in catalogue?.areas ?? const <AreaInfo>[]) {
       for (final (:op, :credit) in areas.operatorsOnPhone(a.id)) {
+        if (op.isOffice) continue;
         final source =
             op.attribution.provider ?? DataSource(name: credit.providerName, url: credit.providerUrl);
         sources[source.name.resolve(lang)] ??= source;
@@ -63,18 +64,26 @@ class AreaDataScreen extends StatelessWidget {
                   child: Text(l.dataValid(plainDate(a.validFrom!, lang), plainDate(a.validTo!, lang)), style: small),
                 ),
               for (final (:op, credit: _) in areas.operatorsOnPhone(a.id))
-                _OperatorTile(
-                  key: ValueKey('data-op-${op.id}'),
-                  name: op.name.resolve(lang),
-                  attribution: op.attribution,
-                  // The time zone is in the area file; Japan until it is loaded.
-                  location:
-                      [
-                        for (final o in areas.area(a.id)?.operators ?? const <AreaOperator>[])
-                          if (o.rowId == op.id || o.id == op.feedKey) o.location,
-                      ].firstOrNull ??
-                      tz.getLocation('Asia/Tokyo'),
-                ),
+                if (op.isOffice)
+                  // Its own timetable: no source or licence to name.
+                  ListTile(
+                    key: ValueKey('data-op-${op.id}'),
+                    title: Text(op.name.resolve(lang)),
+                    subtitle: Text(l.dataOffice),
+                  )
+                else
+                  _OperatorTile(
+                    key: ValueKey('data-op-${op.id}'),
+                    name: op.name.resolve(lang),
+                    attribution: op.attribution,
+                    // The time zone is in the area file; Japan until it is loaded.
+                    location:
+                        [
+                          for (final o in areas.area(a.id)?.operators ?? const <AreaOperator>[])
+                            if (o.rowId == op.id || o.id == op.feedKey) o.location,
+                        ].firstOrNull ??
+                        tz.getLocation('Asia/Tokyo'),
+                  ),
             ],
           for (final source in sources.values)
             Padding(

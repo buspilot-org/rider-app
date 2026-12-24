@@ -108,9 +108,13 @@ class AreaRouteChip extends StatelessWidget {
 /// for tight places; the screen reader still hears live or timetable. A
 /// tap opens the short note on what it means ([showSourceNote]).
 class SourceBadge extends StatelessWidget {
-  const SourceBadge({super.key, required this.live, this.compact = false, this.explain = true});
+  const SourceBadge({super.key, required this.live, this.compact = false, this.explain = true, this.office = false});
 
   final bool live;
+
+  /// A timetable time of an operator whose buses can be live (server#113):
+  /// the note says where to see that.
+  final bool office;
   final bool compact;
 
   /// A tap opens the note. False where the badge sits in a row that has a
@@ -130,7 +134,7 @@ class SourceBadge extends StatelessWidget {
       label: live ? l.liveAbout : l.timetableAbout,
       excludeSemantics: true,
       child: InkWell(
-        onTap: () => showSourceNote(context, live: live),
+        onTap: () => showSourceNote(context, live: live, office: office),
         borderRadius: BorderRadius.circular(compact ? 12 : 4),
         child: compact ? Padding(padding: const EdgeInsets.all(3), child: icon) : _box(context, icon, color),
       ),
@@ -169,7 +173,7 @@ class SourceBadge extends StatelessWidget {
 
 /// "時刻表": the time is the plan, not where the bus is ([SourceBadge]).
 class TimetableBadge extends SourceBadge {
-  const TimetableBadge({super.key, super.compact}) : super(live: false);
+  const TimetableBadge({super.key, super.compact, super.office}) : super(live: false);
 }
 
 /// The one short explanation of 時刻表 (D5): from a tap on the badge, and
@@ -177,7 +181,7 @@ class TimetableBadge extends SourceBadge {
 Future<void> showTimetableNote(BuildContext context) => showSourceNote(context, live: false);
 
 /// The short explanation of a [SourceBadge]: live or timetable.
-Future<void> showSourceNote(BuildContext context, {required bool live}) => showModalBottomSheet<void>(
+Future<void> showSourceNote(BuildContext context, {required bool live, bool office = false}) => showModalBottomSheet<void>(
   context: context,
   showDragHandle: true,
   builder: (context) {
@@ -199,7 +203,7 @@ Future<void> showSourceNote(BuildContext context, {required bool live}) => showM
               ],
             ),
             const SizedBox(height: 12),
-            Text(live ? l.liveNote : l.timetableNote, style: theme.textTheme.bodyLarge),
+            Text(live ? l.liveNote : (office ? l.timetableNoteTap : l.timetableNote), style: theme.textTheme.bodyLarge),
             const SizedBox(height: 16),
             Align(
               alignment: AlignmentDirectional.centerEnd,

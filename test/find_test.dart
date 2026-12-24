@@ -187,6 +187,7 @@ void main() {
     expect(find.text('Timetables for Apr 1, 2026 to Mar 31, 2027'), findsOneWidget);
     expect(find.textContaining('Licence: CC0 1.0'), findsOneWidget);
     expect(find.textContaining('As of Oct 4, 2026'), findsOneWidget);
-    expect(find.textContaining('Timetable only'), findsOneWidget);
+    // In the introduction, and at the operator.
+    expect(find.textContaining('Timetable only'), findsNWidgets(2));
   });
 }

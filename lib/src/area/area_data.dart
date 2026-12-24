@@ -200,12 +200,16 @@ class AreaOperator {
   final I18nText name;
   final String timeZone;
 
-  /// "import" (open data) or, later, "office".
+  /// "import" (open data) or "office" (server#113).
   final String source;
 
-  /// Buspilot shows live status for this operator. Always false in `v: 1`;
-  /// even then the app has no live data from area files, so it labels
-  /// every time "timetable".
+  /// An operator that works with Buspilot and wants to be found in search
+  /// (server#113): its ids are the database's, its buses can be live, and
+  /// there is no open-data source or licence to name.
+  bool get isOffice => source == 'office';
+
+  /// Buspilot shows live status for this operator. The area files hold only
+  /// the timetable, so a time from them is labelled "timetable" all the same.
   final bool realtime;
 
   /// Yen for one ride (adult, cash) when every ride of the operator costs the
