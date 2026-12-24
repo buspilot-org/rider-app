@@ -80,32 +80,64 @@ class SupabaseApi implements BuspilotApi {
   @override
   Future<String> ensureSignedIn() => _mapped(_signIn);
 
+  /// The sign-in on its way, kept until the server answered it.
   Future<String>? _signingIn;
+
+  /// Set while the sign-in waits for the captcha, which may need a person;
+  /// done when that is over (never with an error).
+  Completer<void>? _captcha;
 
   /// One anonymous sign-in at a time: start and a join right after the
   /// first start must not create two anonymous users. The captcha (when
   /// the project needs one) is inside, so every caller waits for the same.
-  /// Only the call to the server is limited in time, not the person.
-  Future<String> _signIn() {
+  ///
+  /// Each caller waits [_timeout] for the server, not counting the captcha.
+  /// The sign-in itself goes on: a retry on a slow link gets its answer
+  /// instead of a second user.
+  Future<String> _signIn() async {
     final user = client.auth.currentUser;
-    if (user != null) return Future.value(user.id);
-    return _signingIn ??= () async {
+    if (user != null) return user.id;
+    final signingIn = _signingIn ??= _newSignIn();
+    // It can fail while nobody listens (between the captcha and the wait).
+    signingIn.ignore();
+    while (true) {
+      await _captcha?.future;
       try {
-        return await signInWithCaptcha(_captchaToken, (token) async {
-          try {
-            final res = await client.auth.signInAnonymously(captchaToken: token).timeout(_timeout);
-            return res.user!.id;
-          } on AuthApiException catch (e) {
-            // Supabase Auth with captcha on: no token (a build without the
-            // site key), or one that expired or was used already.
-            if (e.code == ErrorCode.captchaFailed.code) throw CaptchaRejectedException(e);
-            rethrow;
-          }
-        });
-      } finally {
-        _signingIn = null;
+        return await signingIn.timeout(_timeout);
+      } on TimeoutException {
+        // The server refused the token, and the captcha is there again.
+        if (_captcha == null) rethrow;
       }
-    }();
+    }
+  }
+
+  Future<String> _newSignIn() async {
+    final source = _captchaToken;
+    Future<String?> token() async {
+      final waiting = _captcha = Completer<void>();
+      try {
+        return await source!();
+      } finally {
+        _captcha = null;
+        waiting.complete();
+      }
+    }
+
+    try {
+      return await signInWithCaptcha(source == null ? null : token, (token) async {
+        try {
+          final res = await client.auth.signInAnonymously(captchaToken: token);
+          return res.user!.id;
+        } on AuthApiException catch (e) {
+          // Supabase Auth with captcha on: no token (a build without the
+          // site key), or one that expired or was used already.
+          if (e.code == ErrorCode.captchaFailed.code) throw CaptchaRejectedException(e);
+          rethrow;
+        }
+      });
+    } finally {
+      _signingIn = null;
+    }
   }
 
   @override
@@ -153,7 +185,7 @@ class SupabaseApi implements BuspilotApi {
         } on AuthException {
           // The anonymous user is gone on the server (deleted, refresh
           // token revoked): start as a new one, which has no memberships.
-          await client.auth.signOut(scope: SignOutScope.local);
+          await client.auth.signOut(scope: SignOutScope.local).timeout(_timeout);
           await _signIn();
         }
       }
