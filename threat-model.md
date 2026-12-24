@@ -52,6 +52,10 @@
     MapLibre's tile cache; `P-DELETE-MY-DATA`, `D-DEVICE-DATA`, §1.5 "On
     the phone" and §1.16 changed to match. These claims hold from the
     commit that merges pull request #164 (closes #162) on.
+  - 2026-12-24, buspilot-org/rider-app#206: §1.5 (outbound network, on the
+    phone) and `D-DEVICE-DATA` name the signed-in area files and
+    the cached catalog where they are since buspilot-org/rider-app#199. No
+    property changed.
 - **Triage policy**: `strict`, by maintainer ruling (2026-12-16), as for the
   server and Office models. An **assumption** escalates and never
   closes. See §1.17.
@@ -71,7 +75,7 @@
   with **Push:** under "Code layout").
 - **Glossary**: a short plain-language glossary is at the end of this
   document (Appendix A).
-- **Confidence**: 136 documented / 68 maintainer / 0 inferred / 0 assumption.
+- **Confidence**: 137 documented / 68 maintainer / 0 inferred / 0 assumption.
   Counted as the plugin's validator counts, over §1.2 to §1.19: one count per
   parenthesised tag, by its first kind; the tags in this header and its
   legend are not counted.
@@ -365,7 +369,7 @@ modeled tree.
 
 - **Outbound network**: the Supabase project (Auth, Data API, RPCs) through
   `supabase_flutter`; the Engine (`/v1/live/…`, `/v1/live/stream`,
-  `/v1/public/…`) through `package:http`; the Centrifugo WebSocket the
+  `/v1/public/…`, `/v1/member/areas…`) through `package:http`; the Centrifugo WebSocket the
   Engine's token answer names, through `package:centrifuge`; the map style and the hosts it
   names, through MapLibre; Firebase (installations and messaging) on
   Android; Cloudflare Turnstile inside the captcha web view when the build
@@ -384,11 +388,16 @@ modeled tree.
   `lib/src/ui/widgets.dart` comment on `openExternalUri`: "Opens [uri] in
   the phone's app for it")*.
 - **On the phone**: shared preferences hold the settings, the push opt-in,
-  the last catalog and trips (as JSON) and the session; the support
-  directory holds the area files and their catalogue *(documented,
+  follow changes not sent yet and the session; the last catalog and trips
+  are one JSON file, `state_cache.json`. That file and the signed-in area
+  files lie in the support directory on Android and in the cache folder on
+  iOS; the public area files and their catalogue lie in the support
+  directory on both; logos, pictures and route lines already loaded lie in
+  the cache folder *(documented,
   `lib/src/state/local_store.dart` header: "Small on-device store: settings
   and the last known state for offline use"; `lib/src/area/area_service.dart`
-  comment on `FileAreaCache`)*. MapLibre keeps its own tile cache, which the
+  comment on `FileAreaCache`; `lib/src/platform/app_folder.dart` comment on
+  `folderOutOfBackups`)*. MapLibre keeps its own tile cache, which the
   app does not configure: tiles of the areas viewed (also around a followed
   stop) stay on the phone *(maintainer, 2026-12)* until "Delete my data"
   resets it (`P-DELETE-MY-DATA`) *(documented,
@@ -674,7 +683,7 @@ statement. A disclaimer on absence never closes a security-critical report.
 | ID | The project does not provide | Conditions / boundary | Tier | False friend? | Provenance |
 | --- | --- | --- | --- | --- | --- |
 | `D-CLIENT-CHECKS-ADVISORY` | access control in the app: which screens, buttons and routes a device sees, and the code checks before a request, help the rider; the server decides | `identity`, `links`, `catalog-live`, `follows-push`; server `P-TENANT-RLS`. Basis: stated | security-critical | yes: a hidden route looks like a refused one | *(documented, README "Data": "row-level security decides what the anonymous device sees")* |
-| `D-DEVICE-DATA` | protection of the phone's data from whoever holds the unlocked phone or its app data, and on iOS its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, follow changes not sent yet, and the settings are stored unencrypted in the app's shared preferences, the public area files lie in the app's support directory, the signed-in ones there on Android and in the cache folder on iOS, and MapLibre's tile cache keeps the tiles of areas viewed until "Delete my data" (`P-DELETE-MY-DATA`); iOS backups include them, except what is in the cache folder (the signed-in area files and the cached catalog) | `identity`, `catalog-live`, `areas-nearby`; the platform's app sandbox keeps other apps out; Android backups and transfers are excluded (`P-NO-BACKUP`). Basis: stated (the cache by the `lib/src/state/local_store.dart` header, iOS backups and the session storage by the maintainer). | security-critical | no | *(maintainer, 2026-12)* |
+| `D-DEVICE-DATA` | protection of the phone's data from whoever holds the unlocked phone or its app data, and on iOS its backup: the session (access and refresh token), follow changes not sent yet, and the settings are stored unencrypted in the app's shared preferences, the cached catalog with the device's memberships and follows is an unencrypted file in the support directory on Android and in the cache folder on iOS, the public area files lie in the app's support directory, the signed-in ones there on Android and in the cache folder on iOS, and MapLibre's tile cache keeps the tiles of areas viewed until "Delete my data" (`P-DELETE-MY-DATA`); iOS backups include them, except what is in the cache folder (the signed-in area files and the cached catalog) | `identity`, `catalog-live`, `areas-nearby`; the platform's app sandbox keeps other apps out; Android backups and transfers are excluded (`P-NO-BACKUP`). Basis: stated (the cache by the `lib/src/state/local_store.dart` header, iOS backups and the session storage by the maintainer). | security-critical | no | *(maintainer, 2026-12)* |
 | `D-PUBLIC-LINK-ADDS` | a confirmation before a public link adds a route: opening a public stop or route link, scanning one, or installing from a Play link that carries one adds the public route (for a stop, the first few public routes serving it) to the device without asking; on the first start such a link also skips the language screen and creates the anonymous account and its device row; the routes are listed in settings and can be removed there | `links`; only routes the server resolves as public (server `P-PUBLIC-ONLY-BY-VISIBILITY`). Basis: stated | correctness-only | no | *(documented, README "Public stop and route links": "adds the route, or every public route serving the stop, without an invite code")* |
 | `D-PUSH-VIA-PLATFORMS` | keeping push from Google and Apple: the route and stop names, times and IDs pass through FCM (and APNs, once iOS has push); the Firebase Installation ID identifies the app instance to Google | `follows-push`; server `D-PUSH-VIA-PLATFORMS`. Basis: stated (the message text by the server model, the installation ID by the maintainer) | correctness-only | no | *(maintainer, 2026-12)* |
 | `D-MAP-REQUESTS` | keeping the map hosts from learning where riders look: loading a map sends the phone's address, the map area and the language and theme to the style host and the tile hosts the style names; the alert settings screen of a followed stop shows a mini map centred on that stop at zoom 15.5, so the tile host gets the tiles around the followed stop with the phone's address each time it is opened; on "Stops near you" the map with every stop shows what the rider looks at: the area around them and their nearest stops once location is allowed (rider-app#180), else the prefecture on the phone or the last view, which the app remembers until "Delete my data" (rider-app#74), so the tile host gets those tiles too | `render`; the style host is the Buspilot website, which chooses the tile hosts. Basis: stated by the maintainer | correctness-only | no | *(maintainer, 2026-12)* |
