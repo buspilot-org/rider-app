@@ -108,6 +108,7 @@ void main() {
       Finder fareIn(String time, Object text) =>
           find.descendant(of: tile(time), matching: find.textContaining(text as Pattern));
       // The west loop at 10:00, the east bus at 09:00.
+      expect(tile('09:00'), findsOneWidget);
       expect(fareIn('10:00', '運賃 200円（大人）'), own ? findsOneWidget : findsNothing);
       expect(fareIn('09:00', '運賃 無料'), own && east == 0 ? findsOneWidget : findsNothing);
       expect(fareIn('09:00', '200円'), findsNothing);
