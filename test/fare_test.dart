@@ -1,0 +1,140 @@
+// The flat fare of an operator (rider-app#198): shown on the ride and at the
+// stop, never guessed and never added up.
+import 'dart:convert';
+
+import 'package:buspilot_rider/src/area/area_data.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fakes/fake_api.dart';
+import 'fakes/fake_areas.dart';
+import 'fakes/harness.dart';
+
+/// 2026-11-23 (Monday) hh:mm in Toyama.
+DateTime toyama(int h, int m) => DateTime.utc(2026, 11, 23, h - 9, m);
+
+final _anyFare = find.textContaining(RegExp('運賃|無料|円|Fare|Free|¥'));
+
+/// Searches [from] → [to] (typed in romaji).
+Future<void> _search(WidgetTester tester, {required String to, required String from}) async {
+  await tester.tap(find.byKey(const ValueKey('find-field')));
+  await tester.pumpAndSettle();
+  for (final name in [to, from]) {
+    await tester.enterText(find.byKey(const ValueKey('find-query')), name);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(name).last);
+    await tester.pumpAndSettle();
+  }
+}
+
+void main() {
+  setUpAll(initTimeZones);
+
+  test('fare: whole yen from 0, else unknown', () {
+    int? fare(Object? v) => AreaOperator.fromJson({'id': 'x', 'fare': v}).fare;
+    expect(fare(200), 200);
+    expect(fare(0), 0);
+    expect(fare(null), isNull);
+    expect(fare(-1), isNull);
+    expect(fare('200'), isNull);
+    expect(AreaOperator.fromJson({'id': 'x'}).fare, isNull);
+  });
+
+  for (final (lang, fare, noField, text) in [
+    ('ja', 200, false, '運賃 200円（大人）'),
+    ('en', 200, false, 'Fare: ¥200 (adult)'),
+    ('ja', 1200, false, '運賃 1,200円（大人）'),
+    ('ja', 0, false, '運賃 無料'),
+    ('en', 0, false, 'Free'),
+    ('ja', null, false, null),
+    ('en', null, false, null),
+    ('ja', null, true, null),
+    ('en', null, true, null),
+  ]) {
+    final what = noField ? 'missing' : '$fare';
+    testWidgets('fare $what in $lang: on the next bus, its details and at the stop', (tester) async {
+      await pumpApp(
+        tester,
+        api: FakeApi(),
+        now: toyama(10, 6),
+        language: lang,
+        areas: fakeAreas(FakeAreaSource(fare: fare, noFareField: noField)),
+      );
+      final ja = lang == 'ja';
+      void expectFare() => text == null ? expect(_anyFare, findsNothing) : expect(find.text(text), findsOneWidget);
+
+      await _search(tester, to: ja ? '総曲輪' : 'Sogawa', from: ja ? '西町' : 'Nishicho');
+      expectFare();
+      await tester.tap(find.text(ja ? '10:35 発' : '10:35 dep.'));
+      await tester.pumpAndSettle();
+      expectFare();
+      expect(find.byKey(const ValueKey('ride-fare')), text == null ? findsNothing : findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const ValueKey('find-query')), ja ? '西町' : 'Nishicho');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(ja ? '時刻表' : 'Timetable').first);
+      await tester.pumpAndSettle();
+      expectFare();
+    });
+  }
+
+  testWidgets('a stop of two operators: the known fares by name', (tester) async {
+    await pumpApp(
+      tester,
+      api: FakeApi(),
+      now: toyama(10, 6),
+      language: 'ja',
+      areas: fakeAreas(_TwoOperators(fare: 200)),
+    );
+    await tester.tap(find.byKey(const ValueKey('find-field')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('find-query')), '西町');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('時刻表').first);
+    await tester.pumpAndSettle();
+    expect(find.text('富山市: 運賃 200円（大人）'), findsOneWidget);
+    expect(find.textContaining('別のバス'), findsOneWidget, reason: 'only among the operators, without a fare');
+  });
+
+  testWidgets('with a change: each bus has its own fare, no total', (tester) async {
+    await pumpApp(
+      tester,
+      api: FakeApi(),
+      now: toyama(10, 0),
+      language: 'ja',
+      areas: fakeAreas(FakeAreaSource(fare: 200, eastStarts: const [37800])),
+    );
+    await _search(tester, to: '総合病院前', from: '西町');
+    final card = find.byWidgetPredicate((w) => '${w.key}'.contains('transfer-leg'));
+    expect(card, findsWidgets);
+    expect(find.descendant(of: card.at(0), matching: find.text('運賃 200円（大人）')), findsOneWidget);
+    expect(find.descendant(of: card.at(1), matching: find.text('運賃 200円（大人）')), findsOneWidget);
+    expect(find.textContaining('400'), findsNothing);
+  });
+}
+
+/// Another operator, whose fare is not known, stops at 西町 too.
+class _TwoOperators extends FakeAreaSource {
+  _TwoOperators({super.fare});
+
+  @override
+  Future<String> fetchAreaFile(String url) async {
+    final json = jsonDecode(await super.fetchAreaFile(url)) as Map<String, dynamic>;
+    final ops = (json['operators'] as List).cast<Map<String, dynamic>>();
+    ops.add({
+      ...ops.first,
+      'id': 'op-other',
+      'feedKey': '1700000000001-other',
+      'name': {'ja': '別のバス', 'en': 'Other Bus'},
+      'fare': null,
+    });
+    final stops = (json['stops'] as List).cast<Map<String, dynamic>>();
+    final nishicho = stops.firstWhere((s) => s['id'] == 'stop-nishicho');
+    stops.add({...nishicho, 'id': 'stop-other', 'ref': '1700000000001-other:1', 'op': 1, 'group': 9});
+    return jsonEncode(json);
+  }
+}

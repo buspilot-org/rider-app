@@ -36,8 +36,10 @@ const odptProvider = {
 /// 5 県庁前, 6 総合病院前.
 /// [eastStarts]: extra daily trips of the east route (seconds after
 /// midnight), so that 西町 → 総合病院前 works with one change at 富山駅前.
+/// [fare]: the operator's flat fare; [noFareField]: a file from before
+/// server#111, without the field.
 /// [odpt]: the operator's feed came from ODPT instead of gtfs-data.jp.
-Json areaFile({String version = 'v1', List<int> eastStarts = const [], bool odpt = false}) => {
+Json areaFile({String version = 'v1', List<int> eastStarts = const [], bool odpt = false, int? fare, bool noFareField = false}) => {
   'v': 1,
   'area': {
     'id': 'jp-16',
@@ -59,7 +61,7 @@ Json areaFile({String version = 'v1', List<int> eastStarts = const [], bool odpt
       'source': 'import',
       'realtime': false,
       'publisherHasRealtime': true,
-      'fare': null,
+      if (!noFareField) 'fare': fare,
       'attribution': {
         'publisherName': '富山市',
         'publisherUrl': 'https://www.city.toyama.lg.jp/',
@@ -216,10 +218,12 @@ Json catalogue({String version = 'v1'}) {
 /// Answers like the engine: the catalogue with an ETag (304 when it
 /// matches), area files by URL.
 class FakeAreaSource implements AreaSource {
-  FakeAreaSource({this.version = 'v1', this.eastStarts = const []});
+  FakeAreaSource({this.version = 'v1', this.eastStarts = const [], this.fare, this.noFareField = false});
 
   String version;
   final List<int> eastStarts;
+  final int? fare;
+  final bool noFareField;
   bool offline = false;
 
   /// URLs that answer 404 (a version the engine no longer keeps).
@@ -247,7 +251,7 @@ class FakeAreaSource implements AreaSource {
     if (offline) throw Exception('offline');
     if (gone.contains(url)) throw AreaFileGone(url);
     if (broken.contains(url)) return '{"v": 1, "area": 3}';
-    return jsonEncode(areaFile(version: version, eastStarts: eastStarts));
+    return jsonEncode(areaFile(version: version, eastStarts: eastStarts, fare: fare, noFareField: noFareField));
   }
 }
 

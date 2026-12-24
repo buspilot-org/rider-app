@@ -27,6 +27,25 @@ String areaDate(DateTime t, AreaOperator op, String lang) =>
 /// A calendar date (UTC midnight) as "2026年4月1日" / "Apr 1, 2026".
 String plainDate(DateTime day, String lang) => DateFormat.yMMMd(lang).format(day);
 
+/// 「運賃 200円（大人）」 / 「運賃 無料」 when every ride of [op] costs the same;
+/// null when the price is unknown or varies (then nothing is said about it).
+String? fareText(BuildContext context, AreaOperator op) => switch (op.fare) {
+  null => null,
+  0 => context.l10n.fareFree,
+  final yen => context.l10n.fareAdult(NumberFormat.decimalPattern(context.lang).format(yen)),
+};
+
+/// The fares at a stop of [operators]: one line when all cost the same, else
+/// one with the name for each operator whose fare is known.
+List<String> fareLines(BuildContext context, List<AreaOperator> operators) {
+  final fares = {for (final op in operators) op.fare};
+  if (fares.length == 1) return [?fareText(context, operators.first)];
+  return [
+    for (final op in operators)
+      if (fareText(context, op) case final fare?) '${op.name.resolve(context.lang)}: $fare',
+  ];
+}
+
 /// Minutes until [t], rounded up.
 int minutesUntil(DateTime t, DateTime now) => (t.difference(now).inSeconds / 60).ceil();
 

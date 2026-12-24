@@ -83,6 +83,11 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
               ].join(' · '),
             ),
           ),
+          for (final fare in fareLines(context, stop.operators))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Text(fare, style: theme.textTheme.titleSmall),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Row(

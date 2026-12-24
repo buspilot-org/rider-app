@@ -159,6 +159,7 @@ class AreaOperator {
     this.slug = '',
     this.source = 'import',
     this.rowId = '',
+    this.fare,
   });
 
   factory AreaOperator.fromJson(Json json) => AreaOperator(
@@ -169,6 +170,10 @@ class AreaOperator {
     timeZone: json['timeZone'] as String? ?? 'Asia/Tokyo',
     source: json['source'] as String? ?? 'import',
     realtime: json['realtime'] == true,
+    fare: switch (json['fare']) {
+      final int yen when yen >= 0 => yen,
+      _ => null,
+    },
     attribution: Attribution.fromJson(json['attribution']),
   );
 
@@ -188,6 +193,12 @@ class AreaOperator {
   /// even then the app has no live data from area files, so it labels
   /// every time "timetable".
   final bool realtime;
+
+  /// Yen for one ride (adult, cash) when every ride of the operator costs the
+  /// same (server#111); 0: free. Null: unknown or it varies, then the app says
+  /// nothing about the price. Whether a transfer costs again is not known:
+  /// never add fares up.
+  final int? fare;
   final Attribution attribution;
 
   tz.Location get location {

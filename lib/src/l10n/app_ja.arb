@@ -323,6 +323,8 @@
   "rideNextStop": "次は「{stop}」",
   "rideToward": "{headsign} 行き",
   "rideStopsBetween": "{count, plural, =0{途中の停留所なし} other{途中 {count}停留所}}・{minutes}分",
+  "fareAdult": "運賃 {yen}円（大人）",
+  "fareFree": "運賃 無料",
   "rideLater": "その後",
   "rideNoMoreToday": "今日はもうありません。",
   "rideTomorrow": "明日",
