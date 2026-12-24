@@ -387,7 +387,7 @@
       "**Build-time configuration**: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `ENGINE_URL`, `TURNSTILE_SITE_KEY` and the map style overrides are passed with `--dart-define-from-file` and compiled into the app.",
       "**Concurrency**: one anonymous sign-in at a time; one topic stream and at most one Centrifugo connection per app in the foreground; refreshes are queued.",
       "**Other apps**: links, phone numbers and mail addresses open in the phone's app for them (`url_launcher`, external application mode); the feedback mail is pre-filled with the app version and the OS version; the store page opens the Play Store app.",
-      "**Location**: one fix while the app is open, after the rider taps \"use my position\"; the background location permission is removed from the manifest.",
+      "**Location**: one fix at a time while the app is open: when the rider first looks for a bus and no prefecture is chosen yet, taps \"use my position\" or, once location is allowed, opens \"Stops near you\"; the background location permission is removed from the manifest.",
       "**Camera**: the QR scanner only."
     ],
     "does_not": [
