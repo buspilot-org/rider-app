@@ -121,8 +121,9 @@ host_side_effects:
   stance: conditional
   components:
   - areas-nearby
-  conditions: one fix while the app is open, after the rider taps "use my position"; the background location permission is
-    removed from the manifest
+  conditions: 'one fix at a time while the app is open: when the rider first looks for a bus and no prefecture is chosen yet,
+    taps "use my position" or, once location is allowed, opens "Stops near you"; the background location permission is removed
+    from the manifest'
   provenance:
     kind: documented
     source: 'AndroidManifest.xml comment: "Never in the background"'

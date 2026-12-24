@@ -2,10 +2,12 @@
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Location is optional and only while the app is open: asked when
-         the rider taps "use my position" on "stops near you" (once allowed,
-         read when that screen opens); it sorts stops and shows the rider on
-         the map, on the phone, and is never sent to Buspilot. Alerts are
-         computed on the server without it. Never in the background. -->
+         the rider first looks for a bus and no prefecture is chosen yet
+         (rider-app#144), or taps "use my position" on "stops near you" (once
+         allowed, read when that screen opens). It finds the prefecture whose
+         timetables to download, sorts stops and shows the rider on the map,
+         on the phone, and is never sent to Buspilot. Alerts are computed on
+         the server without it. Never in the background. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove"/>
