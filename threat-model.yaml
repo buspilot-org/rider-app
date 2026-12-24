@@ -1,7 +1,7 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-rider-app
-prose_version: threat-model.md@sha256:8ff072b7975281636d3313e863c9b4f7463f6e91103e3e8130cd90e8cc6e358b
+prose_version: threat-model.md@sha256:4cb255ae1157c12ca5f19d31eb3507db14e03f0584001b45beb19d333733cbb3
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -117,19 +117,21 @@ host_side_effects:
   - areas-nearby
   conditions: 'shared preferences hold the settings, the push opt-in, follow changes not sent yet and the session; the last
     catalog and trips are one JSON file, state_cache.json. That file and the signed-in area files lie in the support directory
-    on Android and in the cache folder on iOS; the public area files and their catalogue lie in the support directory on both.
-    MapLibre keeps its own tile cache, which the app does not configure: tiles of the areas viewed (also around a followed
-    stop) stay on the phone until "Delete my data" resets it (P-DELETE-MY-DATA)'
+    on Android and in the cache folder on iOS; the public area files and their catalogue lie in the support directory on both;
+    logos, pictures and route lines already loaded lie in the cache folder. MapLibre keeps its own tile cache, which the app
+    does not configure: tiles of the areas viewed (also around a followed stop) stay on the phone until "Delete my data" resets
+    it (P-DELETE-MY-DATA)'
   provenance:
     kind: documented
     source: 'lib/src/state/local_store.dart header: "Small on-device store: settings and the last known state for offline
-      use"; lib/src/area/area_service.dart comment on FileAreaCache'
+      use"; lib/src/area/area_service.dart comment on FileAreaCache; lib/src/platform/app_folder.dart comment on folderOutOfBackups'
 - effect: x-location
   stance: conditional
   components:
   - areas-nearby
-  conditions: one fix at a time while the app is open, only at the moments P-POSITION-STAYS-ON-PHONE names; the background
-    location permission is removed from the manifest
+  conditions: 'one fix at a time while the app is open: when the rider first looks for a bus and no prefecture is chosen yet,
+    taps "use my position" or, once location is allowed, opens "Stops near you"; the background location permission is removed
+    from the manifest'
   provenance:
     kind: documented
     source: 'AndroidManifest.xml comment: "Never in the background"'

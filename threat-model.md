@@ -53,7 +53,7 @@
     the phone" and §1.16 changed to match. These claims hold from the
     commit that merges pull request #164 (closes #162) on.
   - 2026-12-24, buspilot-org/rider-app#206: §1.5 (outbound network, on the
-    phone, location) and `D-DEVICE-DATA` name the signed-in area files and
+    phone) and `D-DEVICE-DATA` name the signed-in area files and
     the cached catalog where they are since buspilot-org/rider-app#199. No
     property changed.
 - **Triage policy**: `strict`, by maintainer ruling (2026-12-16), as for the
@@ -251,7 +251,7 @@ flowchart LR
   subgraph Phone["Rider's phone (app sandbox)"]
     APP[Rider app] --- SP[(shared preferences:\nsession, settings, cache)]
     APP --- AF[(support dir:\narea files)]
-    LOC[Location service] -. one fix, on tap .-> APP
+    LOC[Location service] -. one fix, app open .-> APP
   end
   LINK[Links, QR codes,\nPlay referrer] --> APP
   subgraph Supabase["Supabase project"]
@@ -297,8 +297,10 @@ it current", "Push", "Open timetables", "Release (Android)")*:
    `P-LINK-SCHEMES`).
 6. **App → map hosts.** The style and the tiles it names are loaded from
    hosts the style chooses (§1.12 `D-MAP-REQUESTS`).
-7. **Phone → app.** The position, only when the rider first looks for a bus or taps
-   "use my position", never leaves the phone (§1.11 `P-POSITION-STAYS-ON-PHONE`).
+7. **Phone → app.** The position, read only when the rider first looks for a
+   bus and no prefecture is chosen yet, taps "use my position" or, once
+   location is allowed, opens "Stops near you", never leaves the phone
+   (§1.11 `P-POSITION-STAYS-ON-PHONE`).
 8. **`main` → riders' phones.** A commit reaches riders when the maintainer
    builds it with the upload key and uploads it to Play, which re-signs it
    with Google's app signing key (§1.12 `D-RELEASE-BY-ONE`).
@@ -390,7 +392,8 @@ modeled tree.
   are one JSON file, `state_cache.json`. That file and the signed-in area
   files lie in the support directory on Android and in the cache folder on
   iOS; the public area files and their catalogue lie in the support
-  directory on both *(documented,
+  directory on both; logos, pictures and route lines already loaded lie in
+  the cache folder *(documented,
   `lib/src/state/local_store.dart` header: "Small on-device store: settings
   and the last known state for offline use"; `lib/src/area/area_service.dart`
   comment on `FileAreaCache`; `lib/src/platform/app_folder.dart` comment on
@@ -399,9 +402,11 @@ modeled tree.
   stop) stay on the phone *(maintainer, 2026-12)* until "Delete my data"
   resets it (`P-DELETE-MY-DATA`) *(documented,
   `lib/src/platform/map_tile_cache.dart` comment on `MapLibreTileCache`)*.
-- **Location**: one fix at a time while the app is open, only at the moments
-  `P-POSITION-STAYS-ON-PHONE` names; the background location permission is removed from the
-  manifest *(documented, `AndroidManifest.xml` comment: "Never in the
+- **Location**: one fix at a time while the app is open: when the rider
+  first looks for a bus and no prefecture is chosen yet, taps "use my
+  position" or, once location is allowed, opens "Stops near you"; the
+  background location permission is removed from the manifest
+  *(documented, `AndroidManifest.xml` comment: "Never in the
   background")*.
 - **Camera**: the QR scanner only *(documented, `ios/Runner/Info.plist`
   `NSCameraUsageDescription`: "Buspilot uses the camera only to scan QR
@@ -640,7 +645,7 @@ what voids it. The tier says whether a violation is a vulnerability
 (security-critical) or a bug (correctness-only). Symptoms outside the
 plugin's closed set use an `x-` value.
 
-- **`P-POSITION-STAYS-ON-PHONE`** — the app reads the phone's position only when the rider first looks for a bus and no prefecture is chosen yet (rider-app#144), when they tap "use my position" on "Stops near you" (the system asks the first time) or, once location is allowed, when they open "Stops near you" (rider-app#180), only while the app is open, one fix at a time, and uses it on the phone to sort stops and to find the prefecture whose timetables to download; it sends the position to no server, and no request for area files carries a position or a search text. Alerts are computed on the server without the position. The Android manifest removes the background location permission. Once location is allowed, the nearby map shows the area around them and their nearest stops (rider-app#180), so the tile host sees that map area; the position itself is in no request. Symptom: `x-location-disclosure`. Tier: security-critical. *(documented, README introduction: "the position is never sent"; `lib/src/platform/device_position.dart` header: "The position is used on the phone and never sent; nothing runs in the background."; `lib/src/area/area_service.dart` header; `lib/src/area/area_nearby.dart` header: "The nearby map then shows the area around it (rider-app#180), so the map's tile host sees which area is shown, as with any map.")*. Voided by: the map tiles of the area shown, around a followed stop or, once location is allowed, around the rider on "Stops near you" (`D-MAP-REQUESTS`). Search: `grep -rn 'LngLat\|latitude' lib/src/data lib/src/state` and check that no request body or URL carries the phone's position; the permission removal at `android/app/src/main/AndroidManifest.xml:10`.
+- **`P-POSITION-STAYS-ON-PHONE`** — the app reads the phone's position only when the rider first looks for a bus and no prefecture is chosen yet (rider-app#144), when they tap "use my position" on "Stops near you" (the system asks the first time) or, once location is allowed, when they open "Stops near you" (rider-app#180), only while the app is open, one fix at a time, and uses it on the phone to sort stops and to find the prefecture whose timetables to download; it sends the position to no server, and no request for area files carries a position or a search text. Alerts are computed on the server without the position. The Android manifest removes the background location permission. Once location is allowed, the nearby map shows the area around them and their nearest stops (rider-app#180), so the tile host sees that map area; the position itself is in no request. Symptom: `x-location-disclosure`. Tier: security-critical. *(documented, README introduction: "the position is never sent"; `lib/src/platform/device_position.dart` header: "The position is used on the phone and never sent; nothing runs in the background."; `lib/src/area/area_service.dart` header; `lib/src/area/area_nearby.dart` header: "The nearby map then shows the area around it (rider-app#180), so the map's tile host sees which area is shown, as with any map.")*. Voided by: the map tiles of the area shown, around a followed stop or, once location is allowed, around the rider on "Stops near you" (`D-MAP-REQUESTS`). Search: `grep -rn 'LngLat\|latitude' lib/src/data lib/src/state` and check that no request body or URL carries the phone's position; the permission removal at `android/app/src/main/AndroidManifest.xml:13`.
 - **`P-NO-PERSONAL-DATA-ASKED`** — the app asks for no name, email address or phone number and makes no account with one: the device is an anonymous Supabase account, and the device row holds only its language, platform, last use and, after opt-in, the push identifier. Symptom: `info-leak`. Tier: security-critical. *(documented, README introduction; `lib/src/data/supabase_api.dart` `touchDevice`)*. Voided by: nothing a rider can switch.
 - **`P-LINKS-STRICT`** — the app acts only on `https` links to `buspilot.org` (and `www.buspilot.org`; for invite links also `app.buspilot.org`) with the known paths, on bare invite codes of the known alphabet and length, and on public codes of exactly seven Crockford base32 characters; anything else (another host or scheme, a malformed escape; for public links also a port other than 443 or a fragment) is ignored without a request; invite links are not checked for a port, user info or a query, which the code ignores. The install referrer is read once, on the first start, and only a public link in it is used. Symptom: `x-link-handling`. Tier: security-critical. *(documented, `lib/src/data/invite_link.dart` comment: "Returns null for anything else (other URLs, empty text)"; `lib/src/data/public_link.dart` comment on `publicLinkFrom`: "or null for anything else (an invite link, another site, a malformed code)")*. Voided by: nothing a rider can switch. Search: the scheme and host checks at `lib/src/data/invite_link.dart:20` and `lib/src/data/public_link.dart:49`.
 - **`P-INVITE-NEEDS-CONFIRM`** — an opened invite link, an invite code in the Play referrer path or a QR code scanned from home only fills in the join screen; the rider joins by tapping Join, so opening a link never joins an operator by itself. A QR code scanned with the join screen's own scan button is redeemed at once, because the rider started the join there; any scanned text of 4 to 41 letters and digits counts as an invite code. Symptom: `x-unauthorized-membership`. Tier: security-critical. *(documented, `lib/src/ui/join_screen.dart` comment: "Shown for the user to confirm with Join: a link alone never joins an operator.")*; the immediate join from the join screen's own scan button is by design *(maintainer, 2026-12)*. Voided by: nothing.
@@ -653,7 +658,7 @@ plugin's closed set use an `x-` value.
 - **`P-LINK-SCHEMES`** — the app opens an operator's contact link only for `https`, `mailto` and `tel`, a data publisher's link only for `http` and `https`, and always in another app, never inside the app. Symptom: `x-link-handling`. Tier: correctness-only. *(documented, `lib/src/ui/widgets.dart` comment: "The server allows only https, mailto and tel; check again here."; `lib/src/ui/find/find_widgets.dart` comment on `openWebLink`: "only http(s) links from the data are followed")*. Voided by: nothing. Search: `lib/src/ui/widgets.dart:293`, `lib/src/ui/find/find_widgets.dart:209`.
 - **`P-CAPTCHA-PAGE-ONLY`** — the captcha web view loads only the app's own Turnstile page (as `https://buspilot.org/`), `about:`, `data:` and pages and frames on the host `challenges.cloudflare.com`; any other main-frame `http` or `https` navigation opens in the browser, everything else is refused. Symptom: `x-script-injection`. Tier: security-critical. *(documented, `lib/src/ui/captcha_view.dart` comment: "Only the captcha page and Cloudflare's challenge frames load here; links in the widget (privacy, terms) open in the browser.")*. Voided by: nothing a rider can switch. Search: `lib/src/ui/captcha_view.dart:100`.
 - **`P-TEXT-PLAIN`** — text that operator staff wrote (names, posts, link labels) and push titles and bodies are shown with Flutter text widgets; nothing is rendered as HTML or Markdown, and links in a post are not made clickable. Symptom: `x-script-injection`. Tier: correctness-only. *(maintainer, 2026-12)*. Voided by: nothing. Search: `grep -rn 'markdown\|Linkify\|flutter_html' lib` — 0 hits.
-- **`P-NO-BACKUP`** — on Android, no data of the app goes into a cloud backup or a device-to-device transfer: the manifest sets `android:allowBackup="false"` (cloud backup on every version, transfer up to Android 11), `android:dataExtractionRules` that exclude every storage domain from both (from Android 12 on, where some phones transfer an app's data despite `allowBackup`), and `android:fullBackupContent` that excludes every domain on Android 11 and older as a second guard. Transfer to an iPhone is not configured. The session, the cached catalog with the follows and memberships, the settings, the area files and MapLibre's tile cache therefore stay on the phone, and a new phone starts at the language screen with a new anonymous account. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `android/app/src/main/AndroidManifest.xml` comment on the application element: "No backups and no device-to-device transfer of the app's data"; `android/app/src/main/res/xml/data_extraction_rules.xml` and `backup_rules.xml` headers)*. On iOS the signed-in area files, the cached catalog with the timetables of followed routes and the kept route lines lie in the cache folder, which its backups leave out (rider-app#199, `lib/src/platform/app_folder.dart`). Voided by: iOS, whose backups include the rest of the app's data (`D-DEVICE-DATA`); a backup or transfer tool that ignores these settings (§1.9). Search: the attributes at `android/app/src/main/AndroidManifest.xml:24-26`; `aapt2 dump xmltree --file AndroidManifest.xml <apk>` shows them in the merged manifest of a built APK.
+- **`P-NO-BACKUP`** — on Android, no data of the app goes into a cloud backup or a device-to-device transfer: the manifest sets `android:allowBackup="false"` (cloud backup on every version, transfer up to Android 11), `android:dataExtractionRules` that exclude every storage domain from both (from Android 12 on, where some phones transfer an app's data despite `allowBackup`), and `android:fullBackupContent` that excludes every domain on Android 11 and older as a second guard. Transfer to an iPhone is not configured. The session, the cached catalog with the follows and memberships, the settings, the area files and MapLibre's tile cache therefore stay on the phone, and a new phone starts at the language screen with a new anonymous account. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `android/app/src/main/AndroidManifest.xml` comment on the application element: "No backups and no device-to-device transfer of the app's data"; `android/app/src/main/res/xml/data_extraction_rules.xml` and `backup_rules.xml` headers)*. On iOS the signed-in area files, the cached catalog with the timetables of followed routes and the kept route lines lie in the cache folder, which its backups leave out (rider-app#199, `lib/src/platform/app_folder.dart`). Voided by: iOS, whose backups include the rest of the app's data (`D-DEVICE-DATA`); a backup or transfer tool that ignores these settings (§1.9). Search: the attributes at `android/app/src/main/AndroidManifest.xml:27-29`; `aapt2 dump xmltree --file AndroidManifest.xml <apk>` shows them in the merged manifest of a built APK.
 - **`P-DELETE-MY-DATA`** — "Delete my data" asks once, then deletes the anonymous account on the server through `delete_my_device` (the device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token updates, unregisters from FCM, clears the app's store, deletes the area files (the public and the signed-in ones) and resets MapLibre's offline database, which holds the tile cache; afterwards the app starts again at the language screen. If the server call fails, nothing is cleared and the rider sees the error. Symptom: `x-data-retained`. Tier: security-critical. *(documented, `lib/src/data/supabase_api.dart` comment on `deleteMyData`: "Deletes the anonymous user; device, memberships, subscriptions and the alert log follow by cascade."; `lib/src/state/app_state.dart` comment on `eraseMyData`; `lib/src/platform/map_tile_cache.dart` comment on `MapLibreTileCache`)*. Each phone-side step runs on its own, so one that fails (the tile cache among them) is logged and the others still run. Voided by: a phone-side step that fails, which is only logged (`tryTo` in `eraseMyData`); data the platforms keep (Firebase; on iOS the phone's backups: `D-DEVICE-DATA`); the install-referrer flag, which is kept on purpose (`lib/src/state/local_store.dart` comment on `clear`). Search: the call at `lib/src/data/supabase_api.dart:570`; the phone-side steps end at `lib/src/state/app_state.dart:612`, the tile cache reset is at `lib/src/platform/map_tile_cache.dart:18`.
 - **`P-UPLOAD-KEY-CHECKED`** — the release script refuses a bundle that is not signed with the upload key whose SHA-256 the README publishes, and the upload script checks the signature again before it sends the bundle to Play. Symptom: `wrong-output`. Tier: correctness-only. *(documented, README "Build"; "Upload": "The script checks the upload-key signature again")*. Voided by: a build and upload by hand in Play Console.
 
@@ -770,7 +775,8 @@ Revise the model when any of these happens:
 - A new link or QR format, a new host for app links, or a link that does
   something without the rider's confirmation.
 - The position sent anywhere, used in the background, or used for
-  something other than sorting stops.
+  something other than finding the prefecture, sorting stops and showing
+  the rider on the map.
 - Rendering operator text as markup (Markdown in posts, clickable links).
 - A change to the release path: branch protection, a release workflow, a
   second person or CI with the upload key.
