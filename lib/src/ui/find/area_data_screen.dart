@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../area/area_data.dart';
+import '../../area/area_service.dart';
 import '../../state/app_state.dart';
 import '../widgets.dart';
 import 'area_choice.dart';
@@ -23,6 +24,16 @@ class AreaDataScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final small = theme.textTheme.bodySmall;
     final checked = areas.checkedAt;
+    // Every source of what is on the phone (an operator's own, server#213).
+    final processedBy = catalogue?.credit.processedBy.resolve(lang) ?? '';
+    final sources = <String, DataSource>{};
+    for (final a in catalogue?.areas ?? const <AreaInfo>[]) {
+      for (final (:op, :credit) in areas.operatorsOnPhone(a.id)) {
+        final source =
+            op.attribution.provider ?? DataSource(name: credit.providerName, url: credit.providerUrl);
+        sources[source.name.resolve(lang)] ??= source;
+      }
+    }
     return Scaffold(
       appBar: AppBar(title: Text(l.dataTitle)),
       body: ListView(
@@ -51,7 +62,7 @@ class AreaDataScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
                   child: Text(l.dataValid(plainDate(a.validFrom!, lang), plainDate(a.validTo!, lang)), style: small),
                 ),
-              for (final op in a.operators)
+              for (final (:op, credit: _) in areas.operatorsOnPhone(a.id))
                 _OperatorTile(
                   key: ValueKey('data-op-${op.id}'),
                   name: op.name.resolve(lang),
@@ -60,23 +71,17 @@ class AreaDataScreen extends StatelessWidget {
                   location:
                       [
                         for (final o in areas.area(a.id)?.operators ?? const <AreaOperator>[])
-                          if (o.id == op.id) o.location,
+                          if (o.rowId == op.id || o.id == op.feedKey) o.location,
                       ].firstOrNull ??
                       tz.getLocation('Asia/Tokyo'),
                 ),
             ],
-          if (catalogue != null)
+          for (final source in sources.values)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
               child: InkWell(
-                onTap: catalogue.credit.providerUrl == null ? null : () => openWebLink(catalogue.credit.providerUrl!),
-                child: Text(
-                  l.attributionSource(
-                    catalogue.credit.providerName.resolve(lang),
-                    catalogue.credit.processedBy.resolve(lang),
-                  ),
-                  style: small,
-                ),
+                onTap: source.url == null ? null : () => openWebLink(source.url!),
+                child: Text(l.attributionSource(source.name.resolve(lang), processedBy), style: small),
               ),
             ),
           if (checked != null)

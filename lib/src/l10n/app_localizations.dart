@@ -803,7 +803,7 @@ abstract class AppLocalizations {
   /// No description provided for @privacyText.
   ///
   /// In en, this message translates to:
-  /// **'Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes or links, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of the prefectures you use on this phone and searches here. These downloads do not send the anonymous ID; the server only sees which prefecture\'s timetables are downloaded. What you type is never sent to the server. If you let Buspilot use your position to choose the prefecture and find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.'**
+  /// **'Buspilot needs no account. For this phone, the server stores an anonymous ID, its language, the type of phone (Android or iOS) and when you last used the app, a push token (once notifications are on), the stops and buses you follow (with your alert settings, such as weekdays), the bus services you joined, the routes you added from QR codes or links, and records of the anonymous sign-in (including the IP address). It keeps records of the notifications sent, notices that a follow ended or changed, and the stops you stopped following for 30 days, and failed invite code attempts for 1 day. It never stores your name, email, phone number or location.\n\nTo look for a bus in the timetables, the app keeps the timetables of the prefectures you use on this phone and searches here. Most of these downloads do not send the anonymous ID. Some bus companies\' timetables may only be shown in this app: the app sends the anonymous ID when it checks the list of these and when it downloads them. It also sends it when it loads the line of any route on the map. The server sees which prefecture\'s timetables or which route\'s line is downloaded. What you type is never sent to the server. If you let Buspilot use your position to choose the prefecture and find stops near you, it is used on this phone only and never sent.\n\nIf you don\'t use Buspilot for 90 days, all of this is deleted from the server. Opening the app, or receiving an alert about an arrival, a delay or a cancellation, counts as use. If you follow a stop or have joined a bus service and notifications are on, you get one notification about a week before it is deleted.\n\nThe button below deletes all of it from the server and from this phone right away, together with the map data saved from the maps you looked at.'**
   String get privacyText;
 
   /// No description provided for @deleteData.
@@ -2033,7 +2033,7 @@ abstract class AppLocalizations {
   /// No description provided for @dataIntro.
   ///
   /// In en, this message translates to:
-  /// **'Open timetables published by bus operators and towns, through the GTFS data repository. Buspilot shows them as timetables; live positions are not included.'**
+  /// **'Timetables published by bus operators and towns. Buspilot shows them as timetables; live positions are not included.'**
   String get dataIntro;
 
   /// No description provided for @dataValid.
@@ -2509,6 +2509,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'There are no timetables near you yet. You can choose other prefectures from the list.'**
   String get areaNoneNear;
+
+  /// No description provided for @areaBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'The server is busy right now. The app tries again by itself in a little while.'**
+  String get areaBusy;
 
   /// No description provided for @areaFailed.
   ///

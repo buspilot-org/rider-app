@@ -310,7 +310,7 @@
     },
     {
       "entry_point": "area catalogue and files",
-      "parameter": "JSON from /v1/public/areas and the files it names",
+      "parameter": "JSON from /v1/public/areas and /v1/member/areas and the files they name",
       "attacker_controllable": "no",
       "component": "areas-nearby",
       "caller_must_enforce": "trusted for content; format version checked; file names restricted; no size limit (D-ENGINE-CONTENT)",
@@ -481,7 +481,7 @@
       "property": "P-POSITION-STAYS-ON-PHONE",
       "violation_symptom": "x-location-disclosure",
       "severity_tier": "security",
-      "conditions": "the app reads the phone's position only when the rider first looks for a bus and no prefecture is chosen yet (rider-app#144), when they tap \"use my position\" on \"Stops near you\" (the system asks the first time) or, once location is allowed, when they open \"Stops near you\" (rider-app#180), only while the app is open, one fix at a time, and uses it on the phone to sort stops and to find the prefecture whose timetables to download; it sends the position to no server, and no request for area files carries a position, a search text or a token. Alerts are computed on the server without the position. The Android manife",
+      "conditions": "the app reads the phone's position only when the rider first looks for a bus and no prefecture is chosen yet (rider-app#144), when they tap \"use my position\" on \"Stops near you\" (the system asks the first time) or, once location is allowed, when they open \"Stops near you\" (rider-app#180), only while the app is open, one fix at a time, and uses it on the phone to sort stops and to find the prefecture whose timetables to download; it sends the position to no server, and no request for area files carries a position or a search text. Alerts are computed on the server without the position. The Android manife",
       "provenance": "documented",
       "source": "README introduction: \"the position is never sent\"; lib/src/platform/device_position.dart header: \"The position is used on the phone and never sent; nothing runs in the background.\"; lib/src/area/area_service.dart header; lib/src/area/area_nearby.dart header: \"The nearby map then shows the area around it (rider-app#180), so the map's tile host sees which area is shown, as with any map.\""
     },
@@ -521,7 +521,7 @@
       "property": "P-TOKEN-ONLY-IN-HEADER",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "the anonymous account's access token goes only to the Supabase project and the Engine that the build names, and to the Engine only in the Authorization header, never in a URL, a QR code or a log; public Engine requests (area files, public lookups, shapes) carry no token",
+      "conditions": "the anonymous account's access token goes only to the Supabase project and the Engine that the build names, and to the Engine only in the Authorization header, never in a URL, a QR code or a log; public Engine requests (public area files, public lookups, shapes without a session) carry no token; the signed-in area files (rider-app#199) are asked for with it only at /v1/member/areas… on the Engine's own address",
       "provenance": "documented",
       "source": "lib/src/data/live_api.dart comment: \"Members send the Supabase access token of the anonymous device\"; server model R-CLIENT-TOKENS"
     },
@@ -529,7 +529,7 @@
       "property": "P-AREA-REQUESTS-ANONYMOUS",
       "violation_symptom": "x-location-disclosure",
       "severity_tier": "security",
-      "conditions": "the area catalogue and area files are fetched without the access token, the position or anything the rider typed; which prefectures' files are fetched follows from the prefecture the rider is in or picked and from the stops they follow (rider-app#144), so the server and whoever sees the address can tell these prefectures, nothing finer; search and trip planning run on the phone over the downloaded files; a stored file is written in full or not at all, under a name made only of letters, digits, _ and -",
+      "conditions": "the public area catalogue and area files are fetched without the access token, and no area request carries the position or anything the rider typed; the catalogue and files of operators under the ODPT Basic License (rider-app#199) need the access token; every signed-in app asks for that catalogue, and the server can tell for which prefectures the anonymous account loads such files; the lines of all imported routes are asked for with the token too, once signed in; which prefectures' files are fetched follows from the prefecture the rider is in or picked and from the stops they follow (rider-app#144), so the server and whoever sees the address can tell these prefectures, nothing finer; search and trip planning run on the phone over the downloaded files; a stored file is written in full or not at all, under a name made only of letters, digits, _ and -",
       "provenance": "documented",
       "source": "lib/src/area/area_service.dart header: \"No request carries anything about the rider: no position, no search, no token.\"; README \"Open timetables\": \"neither what the rider types nor their position reaches a server\""
     },
@@ -593,7 +593,7 @@
       "property": "P-DELETE-MY-DATA",
       "violation_symptom": "x-data-retained",
       "severity_tier": "security",
-      "conditions": "\"Delete my data\" asks once, then deletes the anonymous account on the server through delete_my_device (the device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token updates, unregisters from FCM, clears the app's store, deletes the area files and resets MapLibre's offline database, which holds the tile cache; afterwards the app starts ",
+      "conditions": "\"Delete my data\" asks once, then deletes the anonymous account on the server through delete_my_device (the device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token updates, unregisters from FCM, clears the app's store, deletes the area files (the public and the signed-in ones) and resets MapLibre's offline database, which holds the tile cache; afterwards the app starts ",
       "provenance": "documented",
       "source": "lib/src/data/supabase_api.dart comment on deleteMyData: \"Deletes the anonymous user; device, memberships, subscriptions and the alert log follow by cascade.\"; lib/src/state/app_state.dart comment on eraseMyData; lib/src/platform/map_tile_cache.dart comment on MapLibreTileCache"
     },
@@ -616,7 +616,7 @@
     },
     {
       "property": "D-DEVICE-DATA",
-      "reason": "protection of the phone's data from whoever holds the unlocked phone or its app data, and on iOS its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, follow changes not sent yet, and the settings are stored unencrypted in the app's shared preferences, the area files lie in the app's support directory, and MapLibre's tile cache keeps the tiles of areas viewed until \"",
+      "reason": "protection of the phone's data from whoever holds the unlocked phone or its app data, and on iOS its backup: the session (access and refresh token), the cached catalog with the device's memberships and follows, follow changes not sent yet, and the settings are stored unencrypted in the app's shared preferences, the public area files lie in the app's support directory, the signed-in ones there on Android and in the cache folder on iOS, and MapLibre's tile cache keeps the tiles of areas viewed until \"",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
@@ -651,7 +651,7 @@
     },
     {
       "property": "D-ENGINE-CONTENT",
-      "reason": "limits on what the Engine sends: the live API, the topic stream and the area files are trusted for content and checked for format version only; there is no size limit on an area file or a stream message beyond timeouts, and an area file URL in the catalogue is resolved against the Engine's address, so a catalogue entry with an absolute URL would be fetched from that host. catalog-live, areas-nearb",
+      "reason": "limits on what the Engine sends: the live API, the topic stream and the area files are trusted for content and checked for format version only; there is no size limit on an area file or a stream message beyond timeouts, and an area file URL in the catalogue is resolved against the Engine's address, so an entry of the public catalogue with an absolute URL would be fetched from that host, without a token (an entry of the signed-in catalogue only from the Engine itself). catalog-live, areas-nearb",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"

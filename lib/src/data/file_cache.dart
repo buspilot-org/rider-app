@@ -23,6 +23,10 @@ abstract interface class FileCache {
   Future<void> write(String key, CachedFile file);
   Future<void> remove(String key);
   Future<void> clear();
+
+  /// Raised by [clear]: what was asked for before it must not be written
+  /// after it.
+  int get generation;
 }
 
 /// In the app's cache directory (`answers/`), which the system may empty
@@ -42,6 +46,8 @@ class DiskFileCache implements FileCache {
   /// Raised by [clear]: a write that started before it is dropped, so
   /// "Delete my data" is not undone by an answer still on its way.
   int _generation = 0;
+  @override
+  int get generation => _generation;
 
   Future<Directory> _dir() async {
     final cached = _dirCache;
@@ -195,5 +201,11 @@ class MemoryFileCache implements FileCache {
   Future<void> remove(String key) async => files.remove(key);
 
   @override
-  Future<void> clear() async => files.clear();
+  Future<void> clear() async {
+    generation++;
+    files.clear();
+  }
+
+  @override
+  int generation = 0;
 }

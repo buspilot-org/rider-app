@@ -345,7 +345,7 @@ entry_points:
 - id: area catalogue and files
   component: areas-nearby
   parameters:
-  - name: JSON from /v1/public/areas and the files it names
+  - name: JSON from /v1/public/areas and /v1/member/areas and the files they name
     attacker_controllable: false
     control_kinds:
     - collaborator-implementation
@@ -775,7 +775,7 @@ contract_dimensions:
 - component: areas-nearby
   dimension: x-rider-location
   status: claimed
-  conditions: the position is used on the phone only; area requests carry no position, search or token
+  conditions: the position is used on the phone only; area requests carry no position and no search, those for the public files no token either
   property_id: P-POSITION-STAYS-ON-PHONE
   provenance:
     kind: documented
@@ -1340,7 +1340,7 @@ properties_claimed:
   - areas-nearby
   tier: security-critical
   conditions: the app reads the phone's position only when the rider first looks for a bus and no prefecture is chosen yet (rider-app#144), when they tap "use my position" on "Stops near you" (the system asks the first time) or, once location is allowed, when they open "Stops near you" (rider-app#180), only while the app is open, one fix at a time, and uses it on the phone to sort stops and to find the prefecture whose timetables to download; it sends the
-    position to no server, and no request for area files carries a position, a search text or a token. Alerts are computed
+    position to no server, and no request for area files carries a position or a search text. Alerts are computed
     on the server without the position. The Android manife
   violation_symptoms:
   - x-location-disclosure
@@ -1410,8 +1410,7 @@ properties_claimed:
   - catalog-live
   tier: security-critical
   conditions: the anonymous account's access token goes only to the Supabase project and the Engine that the build names,
-    and to the Engine only in the Authorization header, never in a URL, a QR code or a log; public Engine requests (area files,
-    public lookups, shapes) carry no token
+    and to the Engine only in the Authorization header, never in a URL, a QR code or a log; public Engine requests (public area files, public lookups, shapes without a session) carry no token; the signed-in area files (rider-app#199) are asked for with it only at /v1/member/areas… on the Engine's own address
   violation_symptoms:
   - info-leak
   provenance:
@@ -1423,7 +1422,7 @@ properties_claimed:
   components:
   - areas-nearby
   tier: security-critical
-  conditions: the area catalogue and area files are fetched without the access token, the position or anything the rider typed; which prefectures' files are fetched follows from the prefecture the rider is in or picked and from the stops they follow (rider-app#144), so the server and whoever sees the address can tell these prefectures, nothing finer;
+  conditions: the public area catalogue and area files are fetched without the access token, and no area request carries the position or anything the rider typed; the catalogue and files of operators under the ODPT Basic License (rider-app#199) need the access token; every signed-in app asks for that catalogue, and the server can tell for which prefectures the anonymous account loads such files; the lines of all imported routes are asked for with the token too, once signed in; which prefectures' files are fetched follows from the prefecture the rider is in or picked and from the stops they follow (rider-app#144), so the server and whoever sees the address can tell these prefectures, nothing finer;
     search and trip planning run on the phone over the downloaded files; a stored file is written in full or not at all, under
     a name made only of letters, digits, _ and -
   violation_symptoms:
@@ -1540,7 +1539,7 @@ properties_claimed:
   tier: security-critical
   conditions: '"Delete my data" asks once, then deletes the anonymous account on the server through delete_my_device (the
     device, memberships, follows and the alert log follow by cascade, server side), signs out on the phone, stops push token
-    updates, unregisters from FCM, clears the app''s store, deletes the area files and resets MapLibre''s offline database,
+    updates, unregisters from FCM, clears the app''s store, deletes the area files (the public and the signed-in ones) and resets MapLibre''s offline database,
     which holds the tile cache; afterwards the app starts '
   violation_symptoms:
   - x-data-retained
@@ -1582,7 +1581,7 @@ properties_disclaimed:
   - areas-nearby
   conditions: 'protection of the phone''s data from whoever holds the unlocked phone or its app data, and on iOS its backup:
     the session (access and refresh token), the cached catalog with the device''s memberships and follows, follow changes not sent yet, and the settings
-    are stored unencrypted in the app''s shared preferences, the area files lie in the app''s support directory, and MapLibre''s
+    are stored unencrypted in the app''s shared preferences, the public area files lie in the app''s support directory, the signed-in ones there on Android and in the cache folder on iOS, and MapLibre''s
     tile cache keeps the tiles of areas viewed until "'
   tier: security-critical
   false_friend: false
@@ -1648,8 +1647,7 @@ properties_disclaimed:
   - areas-nearby
   conditions: 'limits on what the Engine sends: the live API, the topic stream and the area files are trusted for content
     and checked for format version only; there is no size limit on an area file or a stream message beyond timeouts, and an
-    area file URL in the catalogue is resolved against the Engine''s address, so a catalogue entry with an absolute URL would
-    be fetched from that host. catalog-live, areas-nearb'
+    area file URL in the catalogue is resolved against the Engine''s address, so an entry of the public catalogue with an absolute URL would be fetched from that host, without a token (an entry of the signed-in catalogue only from the Engine itself). catalog-live, areas-nearb'
   tier: correctness-only
   false_friend: false
   provenance:

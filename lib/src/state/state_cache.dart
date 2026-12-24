@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../data/models.dart';
+import '../platform/app_folder.dart';
 
 /// The last catalog and trip instances, for a start without network.
 typedef CachedState = ({Json catalog, List<Json> instances, DateTime fetchedAt});
@@ -16,14 +17,44 @@ abstract class CacheFile {
   Future<void> delete();
 }
 
-/// `state_cache.json` in the app's support folder, written whole through a
+/// `state_cache.json` in the app's own folder (out of backups: it holds the
+/// timetables of followed imported routes, rider-app#199), written whole through a
 /// temporary file (a crash never leaves half a cache).
 class FileCacheFile implements CacheFile {
-  FileCacheFile([Future<Directory> Function()? root]) : _root = root ?? getApplicationSupportDirectory;
+  FileCacheFile([Future<Directory> Function()? root, Future<Directory> Function()? before])
+    : _root = root ?? folderOutOfBackups,
+      _before = before ?? root ?? getApplicationSupportDirectory;
 
   final Future<Directory> Function() _root;
 
-  Future<File> _file() async => File('${(await _root()).path}/state_cache.json');
+  /// Where the file was until rider-app#199: on iOS another folder, with
+  /// backups.
+  final Future<Directory> Function() _before;
+  Future<void>? _moved;
+
+  Future<File> _file() async {
+    final dir = (await _root()).path;
+    await (_moved ??= _moveFrom(dir));
+    return File('$dir/state_cache.json');
+  }
+
+  Future<void> _moveFrom(String dir) async {
+    try {
+      final before = (await _before()).path;
+      if (before == dir) return;
+      final old = File('$before/state_cache.json'), now = File('$dir/state_cache.json');
+      if (old.existsSync() && !now.existsSync()) {
+        await Directory(dir).create(recursive: true);
+        await old.copy('${now.path}.tmp');
+        await File('${now.path}.tmp').rename(now.path);
+      }
+      for (final f in [old, File('${old.path}.tmp')]) {
+        if (f.existsSync()) await f.delete();
+      }
+    } catch (e) {
+      debugPrint('State cache not moved: $e');
+    }
+  }
 
   @override
   Future<String?> read() async {
@@ -46,6 +77,9 @@ class FileCacheFile implements CacheFile {
     for (final g in [f, File('${f.path}.tmp')]) {
       if (g.existsSync()) await g.delete();
     }
+    // Still in the old folder when moving it failed.
+    final old = File('${(await _before()).path}/state_cache.json');
+    if (old.existsSync()) await old.delete();
   }
 }
 

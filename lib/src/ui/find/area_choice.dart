@@ -118,13 +118,15 @@ class _AreaSetupScreenState extends State<AreaSetupScreen> {
     }
     final missing = [
       for (final a in areas.catalogue?.areas ?? const <AreaInfo>[])
-        if (areas.chosen.contains(a.id) && areas.area(a.id) == null) a,
+        if (areas.chosen.contains(a.id) && !areas.isHere(a.id)) a,
     ];
     final failed = !_locating && !_retrying && !areas.syncing && areas.checkFailed && missing.isNotEmpty;
+    // A busy server: the app asks again by itself.
+    final busy = !failed && !_locating && !_retrying && !areas.syncing && areas.waiting && missing.isNotEmpty;
     // All here, or at least one and the rest failed: the search works.
     if (!_locating &&
         !areas.needsChoice &&
-        (missing.isEmpty || failed) &&
+        (missing.isEmpty || failed || busy) &&
         (ModalRoute.of(context)?.isCurrent ?? false)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _continue());
     }
@@ -135,6 +137,8 @@ class _AreaSetupScreenState extends State<AreaSetupScreen> {
         children: [
           if (failed)
             Text(l.areaFailed, key: const ValueKey('area-failed'), style: theme.textTheme.bodyLarge)
+          else if (busy)
+            Text(l.areaBusy, key: const ValueKey('area-busy'), style: theme.textTheme.bodyLarge)
           else ...[
             const LinearProgressIndicator(),
             const SizedBox(height: 16),
@@ -206,6 +210,12 @@ class AreaList extends StatelessWidget {
                 ),
               ],
             ),
+          )
+        // Ticked, not here, and the server is busy: it comes by itself.
+        else if (areas.waiting && !areas.syncing && areas.chosen.any((id) => !areas.isHere(id)))
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(l.areaBusy, key: const ValueKey('area-list-busy')),
           ),
       ],
     );
@@ -214,7 +224,7 @@ class AreaList extends StatelessWidget {
   Widget _tile(BuildContext context, Areas areas, AreaInfo a, {required bool followed}) {
     final l = context.l10n;
     final chosen = areas.chosen.contains(a.id);
-    final here = areas.area(a.id) != null;
+    final here = areas.isHere(a.id);
     return CheckboxListTile(
       key: ValueKey('area-${a.id}'),
       value: chosen || followed,

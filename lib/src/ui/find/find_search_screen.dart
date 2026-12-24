@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../area/area_places.dart';
 import '../../area/area_search.dart';
 import '../../state/app_state.dart';
 import '../widgets.dart';
@@ -26,7 +27,15 @@ class FindSearchScreen extends StatefulWidget {
 class _FindSearchScreenState extends State<FindSearchScreen> {
   final _controller = TextEditingController();
 
-  StopGroup? get _fixed => widget.from ?? widget.to;
+  /// The stop chosen before, as it is in the timetables on the phone now: they
+  /// may have changed since (an update, or the signed-in file came, #199).
+  StopGroup? get _fixed {
+    final chosen = widget.from ?? widget.to;
+    if (chosen == null) return null;
+    final areas = AppScope.read(context).areas.areas;
+    if (areas.any((a) => identical(a, chosen.area))) return chosen;
+    return placeOfStopId([for (final a in areas) if (a.id == chosen.area.id) a], chosen.first.id) ?? chosen;
+  }
 
   // The last search: the screen also redraws when areas sync in the
   // background, and the same query on the same index gives the same list.
@@ -51,16 +60,17 @@ class _FindSearchScreenState extends State<FindSearchScreen> {
 
   void _pick(StopGroup g) {
     final nav = Navigator.of(context);
+    final fixed = _fixed;
     if (widget.from != null) {
       nav.pushReplacement(
         MaterialPageRoute(
-          builder: (_) => RideResultsScreen(from: widget.from!, to: g),
+          builder: (_) => RideResultsScreen(from: fixed!, to: g),
         ),
       );
     } else if (widget.to != null) {
       nav.pushReplacement(
         MaterialPageRoute(
-          builder: (_) => RideResultsScreen(from: g, to: widget.to!),
+          builder: (_) => RideResultsScreen(from: g, to: fixed!),
         ),
       );
     } else {

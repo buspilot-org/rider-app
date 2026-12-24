@@ -11,11 +11,13 @@ import 'package:timezone/data/latest_10y.dart' as tzdata;
 import 'src/app.dart';
 import 'src/area/area_nearby.dart';
 import 'src/area/area_service.dart';
+import 'src/area/member_area_source.dart';
 import 'src/config.dart';
 import 'src/data/channel_client.dart';
 import 'src/data/file_cache.dart';
 import 'src/data/live_api.dart';
 import 'src/data/supabase_api.dart';
+import 'src/platform/app_folder.dart';
 import 'src/platform/app_info.dart';
 import 'src/platform/device_position.dart';
 import 'src/platform/install_referrer.dart';
@@ -62,7 +64,13 @@ Future<void> main() async {
     installReferrer: Platform.isAndroid ? const PlayInstallReferrer() : const NoInstallReferrer(),
     areas: AppConfig.engineUrl.isEmpty
         ? null
-        : Areas(source: HttpAreaSource(baseUrl: AppConfig.engineUrl), cache: FileAreaCache()),
+        : Areas(
+            source: HttpAreaSource(baseUrl: AppConfig.engineUrl),
+            cache: FileAreaCache(),
+            // Only for signed-in clients, and out of backups (rider-app#199).
+            memberSource: MemberAreaSource(baseUrl: AppConfig.engineUrl, token: api.accessToken),
+            memberCache: FileAreaCache(folderOutOfBackups, 'member-areas'),
+          ),
     // Only with open timetables: the position sorts their stops.
     position: AppConfig.engineUrl.isEmpty ? const NoPositionSource() : DevicePositionSource(),
     mapTiles: const MapLibreTileCache(),

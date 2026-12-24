@@ -107,6 +107,20 @@ class Attribution {
     );
   }
 
+  Attribution withProvider(DataSource provider) => Attribution(
+    publisherName: publisherName,
+    publisherUrl: publisherUrl,
+    feedName: feedName,
+    feedPageUrl: feedPageUrl,
+    licenceId: licenceId,
+    licenceUrl: licenceUrl,
+    asOf: asOf,
+    startsOn: startsOn,
+    endsOn: endsOn,
+    obtainedAt: obtainedAt,
+    provider: provider,
+  );
+
   final String publisherName;
   final String? publisherUrl;
   final String? feedName;
@@ -201,6 +215,19 @@ class AreaOperator {
   final int? fare;
   final Attribution attribution;
 
+  /// This operator with its data's source [provider] named.
+  AreaOperator withSource(DataSource provider) => AreaOperator(
+    id: id,
+    name: name,
+    timeZone: timeZone,
+    realtime: realtime,
+    attribution: attribution.withProvider(provider),
+    slug: slug,
+    source: source,
+    rowId: rowId,
+    fare: fare,
+  );
+
   tz.Location get location {
     try {
       return tz.getLocation(timeZone);
@@ -221,6 +248,10 @@ class AreaRoute {
     color: _nonEmpty(json['color']),
     textColor: _nonEmpty(json['textColor']),
   );
+
+  /// This route in a file where its operator is [op] (`area_merge.dart`).
+  AreaRoute movedTo(int op) =>
+      AreaRoute(id: id, op: op, name: name, shortName: shortName, color: color, textColor: textColor);
 
   final String id;
   final int op;
@@ -252,6 +283,10 @@ class AreaStop {
     platform: _nonEmpty(json['platform']),
     group: json['group'] as int,
   );
+
+  /// This stop in a file where its operator is [op] and its poles are [group].
+  AreaStop movedTo(int op, int group) =>
+      AreaStop(id: id, op: op, name: name, lon: lon, lat: lat, platform: platform, group: group);
 
   final String id;
   final int op;
@@ -285,6 +320,17 @@ class AreaPattern {
     headsigns: json['headsigns'] is List
         ? [for (final h in json['headsigns'] as List) h is Map ? AreaName.fromJson(h) : null]
         : null,
+  );
+
+  /// This pattern in a file where its route is [route] and its stops [stops].
+  AreaPattern movedTo(int route, List<int> stops) => AreaPattern(
+    route: route,
+    stops: stops,
+    times: times,
+    direction: direction,
+    noPickup: noPickup,
+    noDropOff: noDropOff,
+    headsigns: headsigns,
   );
 
   final int route;
@@ -370,6 +416,10 @@ class AreaTrip {
     headsign: json['headsign'] is Map ? AreaName.fromJson(json['headsign']) : null,
   );
 
+  /// This trip in a file with its pattern and calendar at other places.
+  AreaTrip movedTo(int pattern, int calendar) =>
+      AreaTrip(id: id, pattern: pattern, calendar: calendar, start: start, headsign: headsign);
+
   final String id;
   final int pattern;
   final int calendar;
@@ -392,6 +442,7 @@ class AreaData {
     required this.patterns,
     required this.calendars,
     required this.trips,
+    List<NameKeys>? stopKeys,
   }) {
     for (var i = 0; i < stops.length; i++) {
       (groups[stops[i].group] ??= []).add(i);
@@ -405,9 +456,13 @@ class AreaData {
     for (var t = 0; t < trips.length; t++) {
       (tripsOf[trips[t].pattern] ??= []).add(t);
     }
+    if (stopKeys != null) {
+      this.stopKeys = stopKeys;
+      return;
+    }
     // Poles of one name usually share it: work each name out once.
     final keys = <(String, String?, String?), NameKeys>{};
-    stopKeys = [for (final s in stops) keys[(s.name.ja, s.name.reading, s.name.en)] ??= NameKeys(s.name)];
+    this.stopKeys = [for (final s in stops) keys[(s.name.ja, s.name.reading, s.name.en)] ??= NameKeys(s.name)];
   }
 
   /// Parses an area file. Throws [FormatException] when it is not one this

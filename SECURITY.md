@@ -30,7 +30,8 @@ release it must do (§1.13).
   account; the access token is sent only in a request header; push is used
   only after the rider agreed; operator images load only from the
   deployment's own host; on Android the app's data is left out of backups
-  and of transfers to a new phone; "Delete my data" deletes the device on
+  and of transfers to a new phone, and so are, on every phone, timetables we
+  may show but not hand out; "Delete my data" deletes the device on
   the server, signs the phone out and clears the app's store, the area
   files and the map tile cache.
 - A report about a limit listed in §1.12 (for example, what the map hosts

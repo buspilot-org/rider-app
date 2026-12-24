@@ -59,8 +59,10 @@ class PublicLinks {
     if (routeIds.isEmpty) return _endedLink(link, operatorId: target.operatorId);
     // An imported route is shown from its area file (rider-app#127): on a
     // first start it may still be on its way.
-    if (isImportedId(target.operatorId) && app.areas.refIndex.routes[routeIds.first] == null) {
-      await app.areas.want(target.operatorId);
+    bool here() => app.areas.refIndex.routes[routeIds.first] != null;
+    if (isImportedId(target.operatorId) && !here()) {
+      // Nothing is added yet when it did not arrive.
+      await _fetchArea(target.operatorId, here);
     }
     PublicJoinStatus? problem;
     var changed = false;
@@ -99,14 +101,22 @@ class PublicLinks {
   Future<List<String>> _routesFromAreas(PublicTarget target) async {
     if (target.kind != 'stop' || !isImportedId(target.operatorId)) return const [];
     // On a first start the stop's area file may still be on its way.
-    if (app.areas.refIndex.stops[target.id] == null) {
-      await app.areas.want(target.operatorId);
-      // Not downloaded (the sync does not throw): try again, not "ended".
-      if (app.areas.refIndex.stops[target.id] == null && app.areas.checkFailed) {
-        throw const OfflineException('area file for a stop code');
-      }
+    bool here() => app.areas.refIndex.stops[target.id] != null;
+    if (!here()) {
+      await _fetchArea(target.operatorId, here);
     }
     return app.areas.refIndex.routesAt(target.id).toList()..sort();
+  }
+
+  /// Downloads the area file of [operator] until [here]. Throws when it did
+  /// not arrive (the sync does not): try again, not "ended".
+  Future<void> _fetchArea(String operator, bool Function() here) async {
+    // Some files need a session, which may be gone (rider-app#199).
+    await signingIn(app.api.ensureSignedIn);
+    await app.areas.want(operator, found: here);
+    if (here() || !app.areas.incompleteFor(operator)) return;
+    if (app.areas.refused) throw StateError('area file for a public code: refused');
+    throw const OfflineException('area file for a public code');
   }
 
   /// Where [target] is in the catalog: the route, or for a stop the first
