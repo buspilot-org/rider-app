@@ -1,7 +1,7 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-rider-app
-prose_version: threat-model.md@sha256:e2b7887f62c835d4b4cef5d7312a0109131666345118f19213ae2b0206e10fc5
+prose_version: threat-model.md@sha256:8ff072b7975281636d3313e863c9b4f7463f6e91103e3e8130cd90e8cc6e358b
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -89,9 +89,14 @@ host_side_effects:
   - catalog-live
   - areas-nearby
   - render
-  conditions: the Supabase project (Auth, Data API, RPCs) through supabase_flutter; the Engine (/v1/live/…, /v1/live/stream,
-    /v1/public/…) through package:http; the map style and the hosts it names, through MapLibre; Firebase (installations and
-    messaging) on Android; Cloudflare Turnstile inside the captcha web vi
+  conditions: 'the Supabase project (Auth, Data API, RPCs) through supabase_flutter; the Engine (/v1/live/…, /v1/live/stream,
+    /v1/public/…, /v1/member/areas…) through package:http; the Centrifugo WebSocket the Engine''s token answer names, through
+    package:centrifuge; the map style and the hosts it names, through MapLibre; Firebase (installations and messaging) on
+    Android; Cloudflare Turnstile inside the captcha web view when the build has a site key; on Android, Google''s bundled
+    ML Kit barcode model inside mobile_scanner, which Google documents as sending usage metrics; nothing else: no analytics,
+    no crash reporting, no advertising identifier. Search: grep -rn ''http.Client\|_client.get\|_client.send\|WebSocket\|createClient''
+    lib — the Engine and area clients, and the Centrifugo client in lib/src/data/channel_client.dart; grep -rn ''analytics\|crashlytics\|sentry''
+    lib pubspec.yaml — 0 hits'
   provenance:
     kind: maintainer
     date: 2026-12
@@ -110,9 +115,11 @@ host_side_effects:
   - identity
   - catalog-live
   - areas-nearby
-  conditions: 'shared preferences hold the settings, the push opt-in, the last catalog and trips (as JSON) and the session;
-    the support directory holds the area files and their catalogue . MapLibre keeps its own tile cache, which the app does
-    not configure: tiles of the areas viewed (also around a followed stop) s'
+  conditions: 'shared preferences hold the settings, the push opt-in, follow changes not sent yet and the session; the last
+    catalog and trips are one JSON file, state_cache.json. That file and the signed-in area files lie in the support directory
+    on Android and in the cache folder on iOS; the public area files and their catalogue lie in the support directory on both.
+    MapLibre keeps its own tile cache, which the app does not configure: tiles of the areas viewed (also around a followed
+    stop) stay on the phone until "Delete my data" resets it (P-DELETE-MY-DATA)'
   provenance:
     kind: documented
     source: 'lib/src/state/local_store.dart header: "Small on-device store: settings and the last known state for offline
@@ -121,8 +128,8 @@ host_side_effects:
   stance: conditional
   components:
   - areas-nearby
-  conditions: one fix while the app is open, after the rider taps "use my position"; the background location permission is
-    removed from the manifest
+  conditions: one fix at a time while the app is open, only at the moments P-POSITION-STAYS-ON-PHONE names; the background
+    location permission is removed from the manifest
   provenance:
     kind: documented
     source: 'AndroidManifest.xml comment: "Never in the background"'
@@ -145,7 +152,7 @@ host_side_effects:
   - areas-nearby
   - render
   conditions: 'the app writes error messages with debugPrint, which also prints in release builds to the system log; it does
-    not log tokens, codes, links or positions on purpose . Search: grep -rn ''debugPrint('' lib — 39 calls, each a fixed text
+    not log tokens, codes, links or positions on purpose. Search: grep -rn ''debugPrint('' lib — 39 calls, each a fixed text
     with an exception message'
   provenance:
     kind: maintainer
@@ -1623,13 +1630,14 @@ properties_disclaimed:
   - catalog-live
   - areas-nearby
   conditions: 'protection of the phone''s data from whoever holds the unlocked phone or its app data, and on iOS its backup:
-    the session (access and refresh token), the cached catalog with the device''s memberships and follows, follow changes
-    not sent yet, and the settings are stored unencrypted in the app''s shared preferences, the public area files lie in the
-    app''s support directory, the signed-in ones there on Android and in the cache folder on iOS, and MapLibre''s tile cache
-    keeps the tiles of areas viewed until "Delete my data" (P-DELETE-MY-DATA); iOS backups include them, except what is in
-    the cache folder (the signed-in area files and the cached catalog). identity, catalog-live, areas-nearby; the platform''s
-    app sandbox keeps other apps out; Android backups and transfers are excluded (P-NO-BACKUP). Basis: stated (the cache by
-    the lib/src/state/local_store.dart header, iOS backups and the session storage by the maintainer).'
+    the session (access and refresh token), follow changes not sent yet, and the settings are stored unencrypted in the app''s
+    shared preferences, the cached catalog with the device''s memberships and follows is an unencrypted file in the support
+    directory on Android and in the cache folder on iOS, the public area files lie in the app''s support directory, the signed-in
+    ones there on Android and in the cache folder on iOS, and MapLibre''s tile cache keeps the tiles of areas viewed until
+    "Delete my data" (P-DELETE-MY-DATA); iOS backups include them, except what is in the cache folder (the signed-in area
+    files and the cached catalog). identity, catalog-live, areas-nearby; the platform''s app sandbox keeps other apps out;
+    Android backups and transfers are excluded (P-NO-BACKUP). Basis: stated (the cache by the lib/src/state/local_store.dart
+    header, iOS backups and the session storage by the maintainer).'
   tier: security-critical
   false_friend: false
   provenance:
