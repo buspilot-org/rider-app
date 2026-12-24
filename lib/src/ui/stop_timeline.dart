@@ -122,12 +122,17 @@ class RouteStatusLine extends StatelessWidget {
         } else if (progress.atStop) {
           headline = l.statusBusAtStop(stops[progress.from].name);
         } else if (progress.from >= stops.length - 1) {
-          headline = l.statusLeftLast(stops[progress.from].name);
+          final last = visits[progress.from]!;
+          headline = last.anyOrder && leftHow(last) == LeftHow.passedBy
+              ? l.statusPassed(stops[progress.from].name)
+              : l.statusLeftLast(stops[progress.from].name);
         } else if (visits[progress.from + 1]?.orderOpen ?? false) {
           // In any order: between two stops only once the next one is known.
           final next = nextStopIndex(visits);
           headline = next < 0
-              ? l.statusLeft(stops[progress.from].name)
+              ? (leftHow(visits[progress.from]!) == LeftHow.passedBy
+                    ? l.statusPassed(stops[progress.from].name)
+                    : l.statusLeft(stops[progress.from].name))
               : l.statusBetween(stops[progress.from].name, stops[next].name);
         } else {
           headline = l.statusBetween(stops[progress.from].name, stops[progress.from + 1].name);
@@ -250,6 +255,7 @@ class StopTimelineRow extends StatelessWidget {
     required this.now,
     required this.onOpen,
     this.loop = false,
+    this.destination = true,
     this.estimate = false,
   });
 
@@ -277,6 +283,10 @@ class StopTimelineRow extends StatelessWidget {
   /// The route is a loop (the first and last stop are the same stop): the
   /// first and last row get the "start and end" symbol.
   final bool loop;
+
+  /// The last row is where the trip ends; false while that is not known
+  /// (stops in any order, server#120).
+  final bool destination;
 
   /// [travelled] is where the bus should be by the timetable, not where it
   /// is (rider-app#80): the bus is a hollow ring and the travelled line
@@ -333,10 +343,10 @@ class StopTimelineRow extends StatelessWidget {
     // rail and a tag next to the name (brand README, "Stop list").
     final end = isFirst
         ? (loop ? _End.loop : _End.start)
-        : isLast && !offLine
+        : isLast && destination
         ? (loop ? _End.loop : _End.destination)
         : null;
-    final endTag = isFirst ? l.routeStart : (isLast && !offLine ? l.routeDestination : null);
+    final endTag = isFirst ? l.routeStart : (isLast && destination ? l.routeDestination : null);
 
     // The bus in this row: -1 at the top edge, 0 at the stop, 1 at the
     // bottom edge.
@@ -349,6 +359,7 @@ class StopTimelineRow extends StatelessWidget {
     final semantics = [
       stop.name,
       ?endTag,
+      if (visit?.orderOpen ?? false) l.anyOrderHeader,
       if (stop.followed) stop.paused ? l.stopFollowedPaused : l.stopFollowed,
       ?label,
       ?late,
@@ -730,9 +741,12 @@ class AnyOrderHeader extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(0, 12, 16, 12),
-              child: Text(
-                context.l10n.anyOrderHeader,
-                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  context.l10n.anyOrderHeader,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
               ),
             ),
           ),

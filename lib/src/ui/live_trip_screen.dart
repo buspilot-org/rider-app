@@ -77,7 +77,10 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
     // Open stops in any order stand below the line, which ends before them.
     final undecided = rows.indexWhere((r) => r.visit?.orderOpen ?? false);
     final lastOnLine = rows.lastIndexWhere((r) => !(r.visit?.orderOpen ?? false) && !(r.visit?.leftOut ?? false));
-    final loop = lastOnLine == rows.length - 1 && isLoopRoute([for (final s in stops) s.stopId]);
+    // Where the trip ends: with stops in any order only once it is known.
+    final ordered = trip.anyOrderStops.isEmpty;
+    bool endsAt(int i) => ordered || (rows[i].visit?.terminal ?? false);
+    final loop = rows.isNotEmpty && endsAt(rows.length - 1) && isLoopRoute([for (final s in stops) s.stopId]);
     final nextIndex = nextStopIndex([for (final r in rows) r.visit]);
     final travelled = travelledPosition(rows, now);
     final busStale = (trip.live?.stale ?? false) || trip.offRouteSince != null;
@@ -121,6 +124,7 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
                 isFirst: i == 0,
                 isLast: undecided < 0 && i == lastOnLine,
                 loop: loop,
+                destination: endsAt(i),
                 highlighted: stops[i].sequence == widget.highlightSequence,
                 travelled: travelled,
                 busStale: busStale,

@@ -1518,7 +1518,12 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get anyOrderHeader => 'ここから先は順番が決まっていません';
+  String statusPassed(String stop) {
+    return '$stopを通過しました';
+  }
+
+  @override
+  String get anyOrderHeader => '順番は決まっていません';
 
   @override
   String get anyOrderOpen => '最後の停留所を回る順番はまだ決まっていません';

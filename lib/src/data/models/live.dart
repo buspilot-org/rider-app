@@ -22,8 +22,9 @@ class StopEvent {
   /// The bus has come to the stop, or passed it.
   bool get reached => state == StopState.arrived || state == StopState.departed || state == StopState.passed;
 
-  /// The engine's mark of a stop in any order ([PlannedStop.anyOrder]).
-  bool get anyOrder => json['any_order'] == true;
+  /// Whether the engine serves the stop in any order (server#120); null when
+  /// the event is Supabase's, which does not say.
+  bool? get anyOrder => json['any_order'] as bool?;
 }
 
 /// A planned stop of a live trip (`trip_instance_stop`).
@@ -88,16 +89,14 @@ class TripInstance {
 
   /// The last planned stops the bus serves in any order (server#120): the
   /// marked ones at the end, at least two, never the first stop. Marks
-  /// anywhere else count for nothing, as in the engine.
+  /// anywhere else count for nothing, as in the engine. The engine's word
+  /// counts before the plan's: it hears of a change first.
   List<PlannedStop> get anyOrderStops {
     final stops = plannedStops;
     if (stops.length < 3) return const [];
-    final marked = {
-      for (final e in events)
-        if (e.anyOrder) e.sequence,
-    };
+    final engine = {for (final e in events) e.sequence: e.anyOrder};
     var from = stops.length;
-    while (from > 1 && (stops[from - 1].anyOrder || marked.contains(stops[from - 1].sequence))) {
+    while (from > 1 && (engine[stops[from - 1].sequence] ?? stops[from - 1].anyOrder)) {
       from--;
     }
     return stops.length - from >= 2 ? stops.sublist(from) : const [];

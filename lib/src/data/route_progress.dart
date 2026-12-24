@@ -149,6 +149,9 @@ enum LeftHow { departed, passedBy, arrived, unknown }
 
 LeftHow leftHow(Visit visit) => visit.timetableOnly
     ? LeftHow.unknown
+    // The last open stop in any order, driven past: no arrival (server#120).
+    : visit.anyOrder && visit.event?.state == StopState.passed && visit.event!.arrivedAt == null
+    ? LeftHow.passedBy
     : visit.terminal
     ? LeftHow.arrived
     : switch (visit.event?.state) {

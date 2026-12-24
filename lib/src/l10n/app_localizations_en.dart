@@ -1586,7 +1586,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get anyOrderHeader => 'From here, in any order';
+  String statusPassed(String stop) {
+    return 'Passed $stop';
+  }
+
+  @override
+  String get anyOrderHeader => 'In any order';
 
   @override
   String get anyOrderOpen => 'The order of the last stops is still open';

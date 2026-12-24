@@ -224,7 +224,11 @@ class StopCard extends StatelessWidget {
                         // to them (rider-app#174).
                         if (!state.liveFresh && status != null && liveStatuses.contains(status))
                           if (state.updatedAt case final at?) l.asOf(formatLocalTime(at)),
-                        if (visit != null && status == null && !timetableOnly && visit.kind != VisitKind.scheduled)
+                        if (visit != null &&
+                            status == null &&
+                            !timetableOnly &&
+                            !visit.leftOut &&
+                            visit.kind != VisitKind.scheduled)
                           phaseText(context, visit.tripPhase),
                         if (visit case Visit(:final trip?, :final instance))
                           l.tripAt(formatTime(scheduledStart(trip, instance, op, now, day: visit.serviceDay), op)),
@@ -352,7 +356,7 @@ class _Arrival extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(visit.orderOpen ? l.anyOrderOpen : l.arrivalNoTimeYet, style: theme.textTheme.titleLarge),
+          Text(visit.orderOpen ? l.anyOrderOpen : l.arrivalNoTimeYet, style: theme.textTheme.titleMedium),
           const SizedBox(height: 2),
           Text(stopName, style: lineStyle),
           if (visit.scheduled case final planned?) Text(l.anyOrderPlanned(formatTime(planned, op)), style: lineStyle),

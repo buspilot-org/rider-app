@@ -95,6 +95,9 @@ void main() {
       expect(TripInstance(on).anyOrderStops, hasLength(2));
       final off = overlayLiveTrip(on, view(false), receivedAt: kobe(10, 1));
       expect(TripInstance(off).anyOrderStops, isEmpty);
+      // Also before the planned stops are read again.
+      final planned = overlayLiveTrip(_trip(const []), view(false), receivedAt: kobe(10, 1));
+      expect(TripInstance(planned).anyOrderStops, isEmpty);
     });
 
     test('kept in the copy on the phone', () {
@@ -163,7 +166,11 @@ void main() {
     });
 
     test('all served: ends at the one served last', () {
-      final t = _t([_left1, event(2, 'departed', arrived: kobe(10, 40), departed: kobe(10, 41)), _left3], status: 'completed');
+      final t = _t([
+        _left1,
+        event(2, 'departed', arrived: kobe(10, 40), departed: kobe(10, 41)),
+        _left3,
+      ], status: 'completed');
       final v = _visits(t, kobe(10, 50));
       expect([for (final x in v) leftHow(x!)], [LeftHow.departed, LeftHow.departed, LeftHow.arrived]);
       expect(v.last!.event!.sequence, 2);
@@ -175,6 +182,32 @@ void main() {
       expect(v.leftOut, isTrue);
       expect(v.terminal, isFalse);
       expect(liveVisitAt(t, 3, kobe(11, 30))!.terminal, isTrue);
+    });
+
+    test('at one of them, the other still open and last', () {
+      final t = _t([_left1, event(2, 'upcoming', eta: kobe(10, 30)), event(3, 'arrived', arrived: kobe(10, 15))]);
+      final v = _visits(t, kobe(10, 16));
+      expect(nextLiveStop(t, kobe(10, 16))!.stop.sequence, 3);
+      expect(busProgress(v, kobe(10, 16))!.atStop, isTrue);
+      expect(v[1]!.terminal, isFalse);
+      expect(nextStopIndex(v), 2);
+    });
+
+    test('both served at the same time: a fixed order, one end', () {
+      Json at(int seq) => event(seq, 'departed', arrived: kobe(10, 15), departed: kobe(10, 17));
+      final t = _t([_left1, at(3), at(2)]);
+      expect([for (final s in stopsAsServed(t)) s.sequence], [1, 2, 3]);
+      expect([for (final v in _visits(t, kobe(10, 20))) v!.terminal], [false, false, true]);
+    });
+
+    test('no planned times, no events', () {
+      final json = _trip(const []);
+      for (final s in json['trip_instance_stop'] as List) {
+        (s as Map)['planned_arrival'] = null;
+      }
+      final t = TripInstance(json);
+      expect(liveVisitAt(t, 2, kobe(10, 5))!.awaitsOrder, isTrue);
+      expect(nextLiveStop(t, kobe(10, 5))!.stop.sequence, 1);
     });
 
     test('without the mark as before', () {
@@ -235,6 +268,41 @@ void main() {
       expect(_row(tester, 3).isLast, isTrue);
     });
 
+    testWidgets('the last open one driven past: passed, not arrived', (tester) async {
+      final past = {...event(2, 'passed'), 'passed_at': kobe(10, 30).toIso8601String()};
+      await _open(tester, _trip([_left1, past, _left3]), kobe(10, 31));
+      expect(find.text('Passed Sannomiya'), findsOneWidget);
+      expect(_in(2, 'Passed'), findsOneWidget);
+      expect(find.textContaining('Arrived'), findsNothing);
+    });
+
+    testWidgets('finished with none served, or cancelled: no destination', (tester) async {
+      await _open(tester, _trip([_left1], status: 'completed'), kobe(11, 0));
+      expect(find.text('Destination'), findsNothing);
+      expect(find.byType(AnyOrderHeader), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await _open(tester, _trip(const [], status: 'cancelled'), kobe(9, 0));
+      expect(find.text('Destination'), findsNothing);
+      expect(find.byType(AnyOrderHeader), findsNothing);
+    });
+
+    testWidgets('read out: the open order with each stop', (tester) async {
+      await _open(tester, _trip([_left1]), kobe(10, 5));
+      expect(find.bySemanticsLabel(RegExp('^Sannomiya, In any order, Planned 10:20')), findsOneWidget);
+    });
+
+    testWidgets('a loop: start and end only once the end is known', (tester) async {
+      final open = _trip([_left1]);
+      (open['trip_instance_stop'] as List).last['stop_id'] = 's1';
+      await _open(tester, open, kobe(10, 5));
+      expect(_row(tester, 1).loop, isFalse);
+      await tester.pumpWidget(const SizedBox());
+      final served2 = _trip([_left1, event(2, 'departed', arrived: kobe(10, 15), departed: kobe(10, 17))]);
+      (served2['trip_instance_stop'] as List).last['stop_id'] = 's1';
+      await _open(tester, served2, kobe(10, 20));
+      expect(_row(tester, 1).loop, isTrue);
+    });
+
     testWidgets('without the mark: no group, the destination', (tester) async {
       await _open(tester, _trip([_left1], anyOrder: const {}), kobe(10, 5));
       expect(find.byType(AnyOrderHeader), findsNothing);
@@ -246,7 +314,7 @@ void main() {
       await _open(tester, _trip([_left1]), kobe(10, 5), lang: 'ja');
       expect(find.text('新神戸駅を出発しました'), findsOneWidget);
       expect(find.text('最後の停留所を回る順番はまだ決まっていません'), findsOneWidget);
-      expect(find.text('ここから先は順番が決まっていません'), findsOneWidget);
+      expect(find.text('順番は決まっていません'), findsOneWidget);
       expect(_in(2, '予定 10:20'), findsOneWidget);
     });
   });
@@ -279,6 +347,40 @@ void main() {
       await _open(tester, _trip(const [], status: 'planned'), kobe(9, 0), follow: 3, screen: false);
       expect(find.text('Planned 10:45'), findsOneWidget);
       expect(find.textContaining('Arrives at School'), findsNothing);
+    });
+
+    testWidgets('card: finished, the stop left out', (tester) async {
+      await _open(tester, _trip([_left1, _left3], status: 'completed'), kobe(11, 0), follow: 2, screen: false);
+      final card = find.byKey(const ValueKey('live-1:2'));
+      expect(find.text('Finished · Planned 10:20'), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Finished')), findsNothing);
+    });
+
+    testWidgets('card: a trip that never started, long after', (tester) async {
+      await _open(tester, _trip(const [], status: 'planned'), kobe(12, 0), follow: 2, screen: false);
+      expect(find.text('Not started · Planned 10:20'), findsOneWidget);
+    });
+
+    testWidgets('team card, in Japanese', (tester) async {
+      final trip = {
+        ..._trip([_left1]),
+        'trip_instance_audience': [
+          {'audience_id': 'a1'},
+        ],
+      };
+      final api = FakeApi(joined: true)..liveTrips = [trip];
+      api.subscriptions.add({
+        ..._follow(2),
+        'id': 'team',
+        'trip_instance_id': null,
+        'stop_sequence': null,
+        'audience_id': 'a1',
+        'stop_id': 's3',
+      });
+      await pumpApp(tester, api: api, now: kobe(10, 5), language: 'ja');
+      final card = find.byKey(const ValueKey('team:team'));
+      expect(find.descendant(of: card, matching: find.text('最後の停留所を回る順番はまだ決まっていません')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('予定 10:20')), findsOneWidget);
     });
 
     testWidgets('trip in the list: no next stop while open', (tester) async {

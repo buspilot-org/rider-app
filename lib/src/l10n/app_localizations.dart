@@ -2546,10 +2546,16 @@ abstract class AppLocalizations {
   /// **'Left {stop}'**
   String statusLeft(String stop);
 
+  /// No description provided for @statusPassed.
+  ///
+  /// In en, this message translates to:
+  /// **'Passed {stop}'**
+  String statusPassed(String stop);
+
   /// No description provided for @anyOrderHeader.
   ///
   /// In en, this message translates to:
-  /// **'From here, in any order'**
+  /// **'In any order'**
   String get anyOrderHeader;
 
   /// No description provided for @anyOrderOpen.

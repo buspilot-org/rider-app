@@ -162,8 +162,11 @@ String visitText(BuildContext context, Visit? visit, Operator? op, DateTime now)
     // In any order (server#120): the planned time only as the plan.
     final planned = visit.scheduled;
     return [
-      if (visit.noTime) visit.orderOpen ? l.anyOrderOpen : l.arrivalNoTimeYet,
-      if (planned != null) l.anyOrderPlanned(formatTime(planned, op)) else if (visit.leftOut) phaseText(context, visit.tripPhase),
+      if (visit.leftOut)
+        phaseText(context, visit.tripPhase)
+      else
+        visit.orderOpen ? l.anyOrderOpen : l.arrivalNoTimeYet,
+      if (planned != null) l.anyOrderPlanned(formatTime(planned, op)),
     ].join(' · ');
   }
   final time = visit.time ?? visit.scheduled;
