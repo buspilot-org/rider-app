@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:buspilot_rider/src/area/area_catalog.dart';
 import 'package:buspilot_rider/src/area/area_data.dart';
@@ -152,7 +153,7 @@ void main() {
       expect(cache.files.keys, ['jp-16@v1']);
       expect(memberCache.files.keys, ['jp-16@m1']);
       expect(memberCache.kept, isNull);
-      expect(cache.files.values.single, isNot(contains(memberOp)));
+      expect(utf8.decode(cache.files.values.single), isNot(contains(memberOp)));
 
       // Search: 富山駅前 is one stop of both operators.
       final eki = areas.index.search('富山駅前').single;
@@ -884,7 +885,7 @@ class _LatePublic implements AreaSource {
       moved ? (body: jsonEncode(next), etag: null) : await _http.fetchCatalogue(etag: etag);
 
   @override
-  Future<String> fetchAreaFile(String url) => _http.fetchAreaFile(url);
+  Future<Uint8List> fetchAreaFile(String url) => _http.fetchAreaFile(url);
 }
 
 /// Two seconds of frames: [WidgetTester.pumpAndSettle] would never end while

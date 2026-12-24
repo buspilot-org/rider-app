@@ -1,6 +1,7 @@
 // The flat fare of an operator (rider-app#198): shown on the ride and at the
 // stop, never guessed and never added up.
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:buspilot_rider/src/area/area_data.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -166,8 +167,8 @@ class _TwoFeeds extends FakeAreaSource {
   final int? east;
 
   @override
-  Future<String> fetchAreaFile(String url) async {
-    final json = jsonDecode(await super.fetchAreaFile(url)) as Map<String, dynamic>;
+  Future<Uint8List> fetchAreaFile(String url) async {
+    final json = jsonDecode(utf8.decode(await super.fetchAreaFile(url))) as Map<String, dynamic>;
     List<Map<String, dynamic>> list(String key) => (json[key] as List).cast();
     list('operators').add({...list('operators').first, 'id': 'op-other', 'feedKey': '1700000000001-other', 'fare': east});
     list('routes')[1]['op'] = 1;
@@ -175,6 +176,6 @@ class _TwoFeeds extends FakeAreaSource {
     final stops = list('stops');
     stops.add({...stops[1], 'id': 'stop-other', 'ref': '1700000000001-other:1', 'op': 1, 'group': 9});
     list('patterns')[1]['stops'] = [stops.length - 1, 5, 6];
-    return jsonEncode(json);
+    return utf8.encode(jsonEncode(json));
   }
 }

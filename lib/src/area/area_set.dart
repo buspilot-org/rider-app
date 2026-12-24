@@ -99,9 +99,9 @@ class AreaSet {
     for (final a in stored?.areas ?? const <AreaInfo>[]) {
       if (!wanted(a)) continue;
       try {
-        final text = await cache.readFile(a.id, a.version);
-        if (text != null) {
-          final data = await _parse(text, a.version);
+        final bytes = await cache.readFile(a.id, a.version);
+        if (bytes != null) {
+          final data = await _parse(bytes, a.version);
           if (gen != _generation) return;
           loaded[data.id] = data;
         }
@@ -165,16 +165,16 @@ class AreaSet {
       for (final a in [...wantedFirst, ...fresh.areas.where((a) => !wantedFirst.contains(a))]) {
         if (loaded[a.id]?.version == a.version || !(keeps(a) || _looksEverywhere(this))) continue;
         try {
-          var text = await cache.readFile(a.id, a.version);
+          var bytes = await cache.readFile(a.id, a.version);
           final AreaData data;
-          if (text == null) {
-            text = await source.fetchAreaFile(a.url);
+          if (bytes == null) {
+            bytes = await source.fetchAreaFile(a.url);
             // Parsed before it is stored: a broken download is never kept.
-            data = await _parse(text, a.version);
+            data = await _parse(bytes, a.version);
             if (gen != _generation) return;
-            await cache.writeFile(a.id, a.version, text);
+            await cache.writeFile(a.id, a.version, bytes);
           } else {
-            data = await _parse(text, a.version);
+            data = await _parse(bytes, a.version);
           }
           if (gen != _generation) return await _clearedMeanwhile();
           loaded[data.id] = data;

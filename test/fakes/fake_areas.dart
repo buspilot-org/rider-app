@@ -3,6 +3,7 @@
 // weekday route, and an area source that answers like the engine.
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:buspilot_rider/src/area/area_service.dart';
 import 'package:buspilot_rider/src/data/models.dart';
@@ -246,12 +247,14 @@ class FakeAreaSource implements AreaSource {
   }
 
   @override
-  Future<String> fetchAreaFile(String url) async {
+  Future<Uint8List> fetchAreaFile(String url) async {
     fileRequests.add(url);
     if (offline) throw Exception('offline');
     if (gone.contains(url)) throw AreaFileGone(url);
-    if (broken.contains(url)) return '{"v": 1, "area": 3}';
-    return jsonEncode(areaFile(version: version, eastStarts: eastStarts, fare: fare, noFareField: noFareField));
+    if (broken.contains(url)) return utf8.encode('{"v": 1, "area": 3}');
+    return utf8.encode(
+      jsonEncode(areaFile(version: version, eastStarts: eastStarts, fare: fare, noFareField: noFareField)),
+    );
   }
 }
 

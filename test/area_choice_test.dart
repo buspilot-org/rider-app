@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:buspilot_rider/src/area/area_catalog.dart';
 import 'package:buspilot_rider/src/area/area_nearby.dart';
@@ -68,16 +69,18 @@ class _Source implements AreaSource {
   }
 
   @override
-  Future<String> fetchAreaFile(String url) async {
+  Future<Uint8List> fetchAreaFile(String url) async {
     final id = url.split('/')[4];
     files.add(id);
     await gate?.future;
     if (offline || failing.contains(id)) throw Exception('offline');
     final text = jsonEncode(areaFile());
-    return text
-        .replaceAll('"jp-16"', '"$id"')
-        .replaceAll(toyamaOp, key(id))
-        .replaceAll('"$toyamaOpRow"', '"${row(id)}"');
+    return utf8.encode(
+      text
+          .replaceAll('"jp-16"', '"$id"')
+          .replaceAll(toyamaOp, key(id))
+          .replaceAll('"$toyamaOpRow"', '"${row(id)}"'),
+    );
   }
 }
 

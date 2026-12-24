@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:buspilot_rider/src/area/area_data.dart';
 import 'package:buspilot_rider/src/area/area_search.dart';
@@ -506,6 +508,44 @@ void main() {
       expect(areas2.areas, isEmpty);
       expect(cache2.catalogue?.etag, isNull);
       expect(areas2.checkedAt, isNull);
+    });
+
+    group('as bytes (rider-app#209)', () {
+      late Directory dir;
+      setUp(() => dir = Directory.systemTemp.createTempSync('area_bytes'));
+      tearDown(() => dir.deleteSync(recursive: true));
+      const kept = '{"chosen":["jp-16"],"operators":null}';
+
+      test('a file stored as text by an older version still loads, in the background step too', () async {
+        final cache = FileAreaCache(() async => dir);
+        await cache.writeKept(kept);
+        await cache.writeCatalogue(jsonEncode(catalogue()), null);
+        File('${dir.path}/areas/jp-16@v1.json').writeAsStringSync(jsonEncode(areaFile()));
+        final source = FakeAreaSource()..offline = true;
+        final areas = Areas(source: source, cache: cache);
+        await areas.start();
+        expect(areas.areas.single.stops[2].name.ja, '西町');
+        expect(source.fileRequests, isEmpty);
+      });
+
+      test('a download is stored as it came, readable as text', () async {
+        final cache = FileAreaCache(() async => dir);
+        await cache.writeKept(kept);
+        await Areas(source: FakeAreaSource(), cache: cache).start();
+        expect(File('${dir.path}/areas/jp-16@v1.json').readAsStringSync(), jsonEncode(areaFile()));
+      });
+
+      test('a leading byte order mark is skipped, as before', () async {
+        final bytes = utf8.encode('\u{FEFF}${jsonEncode(areaFile())}');
+        expect((await parseInIsolate(bytes, 'v1')).stops[2].name.ja, '西町');
+      });
+
+      test('bytes that are not UTF-8, or cut off, are refused', () async {
+        final whole = utf8.encode(jsonEncode(areaFile()));
+        final bad = Uint8List.fromList(whole)..[whole.indexOf(0xE5)] = 0xFF;
+        await expectLater(parseInIsolate(bad, 'v1'), throwsFormatException);
+        await expectLater(parseInIsolate(whole.sublist(0, whole.length ~/ 2), 'v1'), throwsFormatException);
+      });
     });
 
     test('an update cut off half-way: the phone still starts offline with the previous area', () async {
