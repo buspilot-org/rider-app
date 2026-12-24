@@ -91,7 +91,12 @@ AnyPublicLink? publicLinkFrom(String raw) {
   final uri = Uri.tryParse(raw.trim());
   if (uri == null || uri.scheme != 'https' || !_hosts.contains(uri.host) || uri.hasFragment) return null;
   if (uri.hasPort && uri.port != 443) return null;
-  final segments = uri.pathSegments;
+  final List<String> segments;
+  try {
+    segments = uri.pathSegments;
+  } on FormatException {
+    return null; // A malformed %-escape.
+  }
   // A trailing slash leaves an empty last segment.
   final parts = segments.length > 2 && segments.last.isEmpty ? segments.sublist(0, segments.length - 1) : segments;
   if (parts.length < 2 || parts.length > 3) return null;

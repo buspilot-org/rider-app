@@ -70,6 +70,7 @@ void main() {
         'https://buspilot.org/s/demo', // a name alone
         'https://buspilot.org/s/demo/hotel/x',
         'https://buspilot.org/s/demo/a_b',
+        'https://buspilot.org/s/demo/%E0%A4', // a malformed escape
         'https://buspilot.org/s/-demo/hotel',
         'https://buspilot.org/s/demo//',
         'https://buspilot.org/s/demo/${'x' * 64}',

@@ -644,7 +644,7 @@
     },
     {
       "property": "D-IDS-IN-URLS",
-      "reason": "secrecy of the IDs in request URLs: the topic stream's query lists the route, trip and operator IDs on screen and followed, the channel token request lists the same route IDs, and the catalog versions request lists operator IDs; public requests carry public codes, area IDs and imported route refs; platform logs in front of the Engine may keep them. catalog-live, links, areas-nearby; route and trip IDs, not stops; server P-LOGS-NO-POSITIONS covers request paths, not query strings, and R-PLATFORM-LOGS. Basis: stated by the maintainer",
+      "reason": "secrecy of the IDs in request URLs: the topic stream's query lists the route, trip and operator IDs on screen and followed, the channel token request lists the same route IDs, and the catalog versions request lists operator IDs; public requests carry public codes, the words of readable links, area IDs and imported route refs; platform logs in front of the Engine may keep them. catalog-live, links, areas-nearby; route and trip IDs, not stops; server P-LOGS-NO-POSITIONS covers request paths, not query strings, and R-PLATFORM-LOGS. Basis: stated by the maintainer",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"

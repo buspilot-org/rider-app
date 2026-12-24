@@ -1,7 +1,7 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-rider-app
-prose_version: threat-model.md@sha256:55f03ea14cd5391fbf219fe59e8acbdc0faa451751668257601e57fedb5d3686
+prose_version: threat-model.md@sha256:538a445cbfa13dd0b30ca30386f735263306746fc106a1fdeae43ca857822889
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -1692,7 +1692,7 @@ properties_disclaimed:
   - areas-nearby
   conditions: 'secrecy of the IDs in request URLs: the topic stream''s query lists the route, trip and operator IDs on screen
     and followed, the channel token request lists the same route IDs, and the catalog versions request lists operator IDs;
-    public requests carry public codes, area IDs and imported route refs; platform logs in front of the Engine may keep them.
+    public requests carry public codes, the words of readable links, area IDs and imported route refs; platform logs in front of the Engine may keep them.
     catalog-live, links, areas-nearby; route and trip IDs, not stops; server P-LOGS-NO-POSITIONS covers request paths, not
     query strings, and R-PLATFORM-LOGS. Basis: stated by the maintainer'
   tier: correctness-only
