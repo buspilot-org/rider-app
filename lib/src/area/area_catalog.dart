@@ -13,7 +13,7 @@ import '../data/live_api.dart' show RouteShape;
 import '../data/models.dart' show Json, formatDate;
 import 'area_data.dart';
 
-/// Where each imported operator, route, stop and trip is in [areas], by id.
+/// Where each imported operator, route and stop is in [areas], by id.
 class AreaIndex {
   AreaIndex(this.areas) {
     for (final a in areas) {
@@ -25,9 +25,6 @@ class AreaIndex {
       }
       for (final (i, s) in a.stops.indexed) {
         stops[s.id] = (area: a, index: i);
-      }
-      for (final (i, t) in a.trips.indexed) {
-        trips[t.id] = (area: a, index: i);
       }
     }
   }
@@ -43,7 +40,6 @@ class AreaIndex {
   };
   final routes = <String, ({AreaData area, int index})>{};
   final stops = <String, ({AreaData area, int index})>{};
-  final trips = <String, ({AreaData area, int index})>{};
 
   AreaStop? stop(String id) {
     final at = stops[id];
@@ -63,14 +59,18 @@ class AreaIndex {
   }
 
   /// The ref of the route of trip [tripId].
-  String? routeOfTrip(String tripId) {
-    final at = trips[tripId];
-    if (at == null) return null;
-    return at
-        .area
-        .routes[at.area.patterns[at.area.trips[at.index].pattern].route]
-        .id;
-  }
+  ///
+  /// Looked for when asked, for the few trips a rider follows: a large city
+  /// has hundreds of thousands, and this is built on the UI thread.
+  String? routeOfTrip(String tripId) => _routeOfTrip.putIfAbsent(tripId, () {
+    for (final a in areas.reversed) {
+      for (final t in a.trips) {
+        if (t.id == tripId) return a.routes[a.patterns[t.pattern].route].id;
+      }
+    }
+    return null;
+  });
+  final _routeOfTrip = <String, String?>{};
 }
 
 /// The imported operators (row ids and feed keys) whose timetables [raw]
