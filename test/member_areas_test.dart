@@ -4,10 +4,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:buspilot_rider/src/area/area_catalog.dart';
+import 'package:buspilot_rider/src/area/area_data.dart';
 import 'package:buspilot_rider/src/area/area_merge.dart';
 import 'package:buspilot_rider/src/area/area_nearby.dart';
 import 'package:buspilot_rider/src/area/area_service.dart';
-import 'package:buspilot_rider/src/area/area_data.dart';
 import 'package:buspilot_rider/src/area/area_transfers.dart';
 import 'package:buspilot_rider/src/area/area_trips.dart';
 import 'package:buspilot_rider/src/area/member_area_source.dart';
@@ -66,6 +67,56 @@ void main() {
       }
       expect(m.groups.length, a.groups.length + b.groups.length);
       expect(m.stopKeys, [...a.stopKeys, ...b.stopKeys]);
+    });
+
+    test('the lookups are those of a file with the same rows', () {
+      for (final (dropA, dropB) in [(<int>{}, <int>{}), ({0}, <int>{}), (<int>{}, {0})]) {
+        final m = mergeAreas(pub(), mem(), dropA: dropA, dropB: dropB);
+        final plain = AreaData(
+          id: m.id,
+          name: m.name,
+          version: m.version,
+          credit: m.credit,
+          operators: m.operators,
+          routes: m.routes,
+          stops: m.stops,
+          patterns: m.patterns.toList(),
+          calendars: m.calendars,
+          trips: m.trips.toList(),
+        );
+        expect(m.trips, isNotEmpty);
+        expect(m.visits, plain.visits);
+        expect(m.tripsOf, plain.tripsOf);
+        expect(m.groups, plain.groups);
+        expect(m.visits[m.stops.length], isNull);
+        expect(m.tripsOf[-1], isNull);
+        final index = AreaIndex([m]);
+        for (final t in m.trips) {
+          expect(index.routeOfTrip(t.id), m.routeOf(m.patterns[t.pattern]).id);
+        }
+        expect(index.routeOfTrip('unknown'), isNull);
+      }
+    });
+
+    test('a row is moved once and kept, and a trip is found by its id', () {
+      final m = mergeAreas(pub(), mem());
+      expect(m.indexOfTrip(m.trips.last.id), m.trips.length - 1);
+      expect(m.indexOfTrip(m.trips.first.id), 0);
+      expect(m.trips.last, same(m.trips.last));
+      expect(m.patterns.last, same(m.patterns.last));
+      expect(m.visits[m.stops.length - 1], same(m.visits[m.stops.length - 1]));
+      expect(m.tripsOf[m.patterns.length - 1], same(m.tripsOf[m.patterns.length - 1]));
+    });
+
+    test('a trip id in two areas: the later area counts', () {
+      final a = pub(), other = areaFile();
+      for (final r in other['routes'] as List) {
+        (r as Map)['ref'] = 'other-${r['ref']}';
+      }
+      final b = AreaData.fromJson(other, version: 'v2');
+      final trip = a.trips.first.id;
+      expect(AreaIndex([a, b]).routeOfTrip(trip), startsWith('other-'));
+      expect(AreaIndex([b, a]).routeOfTrip(trip), isNot(startsWith('other-')));
     });
 
     test('an operator left out goes with all its rows', () {

@@ -734,7 +734,7 @@ class Areas extends ChangeNotifier {
     return _index ??= StopIndex(now);
   }
 
-  /// Where each imported operator, route, stop and trip is, by id
+  /// Where each imported operator, route and stop is, by id
   /// (rider-app#127); built once per set of area files.
   AreaIndex get refIndex {
     final now = areas;

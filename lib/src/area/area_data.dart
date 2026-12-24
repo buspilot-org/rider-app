@@ -443,10 +443,10 @@ class AreaData {
     required this.calendars,
     required this.trips,
     List<NameKeys>? stopKeys,
-  }) {
-    for (var i = 0; i < stops.length; i++) {
-      (groups[stops[i].group] ??= []).add(i);
-    }
+  }) : visits = {},
+       tripsOf = {},
+       _tripFiles = [trips] {
+    _groupStops();
     for (var p = 0; p < patterns.length; p++) {
       final s = patterns[p].stops;
       for (var pos = 0; pos < s.length; pos++) {
@@ -463,6 +463,48 @@ class AreaData {
     // Poles of one name usually share it: work each name out once.
     final keys = <(String, String?, String?), NameKeys>{};
     this.stopKeys = [for (final s in stops) keys[(s.name.ja, s.name.reading, s.name.en)] ??= NameKeys(s.name)];
+  }
+
+  /// Two files as one (`area_merge.dart`), with the lookups at hand.
+  AreaData.joined({
+    required this.id,
+    required this.name,
+    required this.version,
+    required this.credit,
+    required this.operators,
+    required this.routes,
+    required this.stops,
+    required this.patterns,
+    required this.calendars,
+    required this.trips,
+    required this.stopKeys,
+    required this.visits,
+    required this.tripsOf,
+    required this._tripFiles,
+  }) {
+    _groupStops();
+  }
+
+  /// The [trips] of each file, one after the other.
+  final List<List<AreaTrip>> _tripFiles;
+
+  /// Where the trip with [id] is in [trips], the last one if there are
+  /// several; -1 when there is none. Looks in the files as they are, so
+  /// that no trip of a joined area is moved for it.
+  int indexOfTrip(String id) {
+    var start = trips.length;
+    for (final file in _tripFiles.reversed) {
+      start -= file.length;
+      final i = file.lastIndexWhere((t) => t.id == id);
+      if (i >= 0) return start + i;
+    }
+    return -1;
+  }
+
+  void _groupStops() {
+    for (var i = 0; i < stops.length; i++) {
+      (groups[stops[i].group] ??= []).add(i);
+    }
   }
 
   /// Parses an area file. Throws [FormatException] when it is not one this
@@ -506,10 +548,10 @@ class AreaData {
   final Map<int, List<int>> groups = {};
 
   /// Stop → where patterns visit it.
-  final Map<int, List<({int pattern, int position})>> visits = {};
+  final Map<int, List<({int pattern, int position})>> visits;
 
   /// Pattern → its trips (indexes).
-  final Map<int, List<int>> tripsOf = {};
+  final Map<int, List<int>> tripsOf;
 
   /// Search keys of each stop's name, by stop index. Made with the file,
   /// so in the background when it is parsed in an isolate
