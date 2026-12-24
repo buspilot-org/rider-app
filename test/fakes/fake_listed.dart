@@ -150,7 +150,10 @@ String at(int s) => DateTime.utc(2026, 11, 22, 15).add(Duration(seconds: s)).toI
 const _offsets = [0, 300, 540, 900, 1260, 1500];
 
 /// The engine's view of the listed 07:30 bus (or the one at [start]).
+/// [tripId]: null for an engine that does not name the timetable's trip.
 Json listedView({
+  String? tripId,
+  bool offRoute = false,
   String id = 'live-a',
   int start = 27000,
   String status = 'active',
@@ -159,7 +162,8 @@ Json listedView({
   int lateS = 0,
   int passed = 0,
 }) => {
-  ...tripView(id, status: status, stale: stale, delayS: lateS),
+  ...tripView(id, status: status, stale: stale, delayS: lateS, offRoute: offRoute),
+  'tripId': tripId,
   'routeId': routeId,
   'scheduledStart': at(start),
   'scheduledEnd': at(start + 1500),

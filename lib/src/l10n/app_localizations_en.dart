@@ -869,7 +869,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get publicLimitReached =>
-      'This phone already has many routes added from QR codes. Remove one you no longer need in Settings, then scan again.';
+      'This phone already has many routes added. Remove one you no longer need in Settings, then scan again.';
 
   @override
   String get publicRateLimited =>
@@ -1370,7 +1370,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rideNoSignal =>
-      'The bus is not sending its position right now. Times are as planned.';
+      'We can\'t tell right now when the bus comes. Times are as planned.';
 
   @override
   String get rideTimesPlanned => 'The times below are as planned.';
@@ -1400,6 +1400,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get dataOffice =>
       'The operator enters this timetable in Buspilot. You can also see where its buses are.';
+
+  @override
+  String get rideNoConnection =>
+      'Whether the bus is on time can\'t be loaded right now. Times are as planned.';
+
+  @override
+  String get rideNoNews =>
+      'Nothing has come from this bus yet. Times are as planned.';
 
   @override
   String get findFollowTimetable =>

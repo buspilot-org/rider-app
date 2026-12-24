@@ -13,24 +13,17 @@ import 'find_widgets.dart';
 /// timetable. [live]: the bus as the engine sees it, null when it does not
 /// (yet).
 class RideLiveStatus extends StatelessWidget {
-  const RideLiveStatus({super.key, required this.ride, required this.live, required this.now, this.toChosen = true});
+  const RideLiveStatus({super.key, required this.ride, required this.live, required this.now, this.connected = true, this.toChosen = true});
 
   final Ride ride;
   final RideLive? live;
   final DateTime now;
 
+  /// False: the live state could not be loaded, so nothing is known.
+  final bool connected;
+
   /// The rider chose where to get off: say when the bus is there.
   final bool toChosen;
-
-  /// Whether [live] has times from the bus itself for this ride.
-  static bool isLive(RideLive? live, Ride ride, DateTime now) {
-    if (live == null) return false;
-    final v = live.visitAt(ride.from, now);
-    return switch (v.kind) {
-      VisitKind.onTheWay || VisitKind.delayed || VisitKind.atStop => live.knows(v),
-      _ => false,
-    };
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +48,16 @@ class RideLiveStatus extends StatelessWidget {
     );
 
     final List<Widget> lines;
-    if (live == null || visit == null || visit.kind == VisitKind.scheduled) {
+    if (live != null && live.cancelled) {
+      lines = [
+        row(
+          Icon(Icons.cancel_outlined, color: theme.colorScheme.error),
+          l.statusCancelled,
+          color: theme.colorScheme.error,
+          key: const ValueKey('ride-cancelled'),
+        ),
+      ];
+    } else if (live == null || visit == null || visit.kind == VisitKind.scheduled || live.trip.status == TripStatus.planned) {
       final countdown = timetableCountdown(context, ride.departure, now);
       lines = [
         Row(
@@ -65,18 +67,20 @@ class RideLiveStatus extends StatelessWidget {
             if (countdown != null) Flexible(child: Text(countdown)),
           ],
         ),
-        note(office ? l.timetableNoteRide : l.timetableNote),
-      ];
-    } else if (visit.kind == VisitKind.cancelled) {
-      lines = [
-        row(
-          Icon(Icons.cancel_outlined, color: theme.colorScheme.error),
-          l.statusCancelled,
-          color: theme.colorScheme.error,
-          key: const ValueKey('ride-cancelled'),
+        note(
+          !office
+              ? l.timetableNote
+              : !connected
+              ? l.rideNoConnection
+              // Should have left, and nothing came from it.
+              : live != null && now.isAfter(ride.departure)
+              ? l.rideNoNews
+              : l.timetableNoteRide,
         ),
       ];
-    } else if (visit.kind == VisitKind.passed) {
+    } else if (live.left(visit)) {
+      final alight = live.visitAt(ride.to, now);
+      final coming = toChosen && live.trip.status != TripStatus.completed && live.knows(alight) && alight.time != null;
       lines = [
         row(
           null,
@@ -85,9 +89,15 @@ class RideLiveStatus extends StatelessWidget {
               : l.statusLeft(ride.fromStop.name.resolve(lang)),
           key: const ValueKey('ride-left'),
         ),
+        // For a rider who is on it.
+        if (coming) ...[
+          const SizedBox(height: 8),
+          Text(_expected(context, alight, ride.to), style: theme.textTheme.bodyLarge),
+        ],
+        if (live.trip.status != TripStatus.completed) note(l.rideTimesPlanned),
       ];
     } else if (!live.knows(visit)) {
-      // On its way, but it sends no position now: the plan is all there is.
+      // On its way, but where is not known (no position, off its route).
       lines = [row(TimetableBadge(office: office), l.statusUnknown, color: b.unknownText), note(l.rideNoSignal)];
     } else {
       final late = visit.kind == VisitKind.delayed;

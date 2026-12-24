@@ -77,9 +77,14 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
     final l = context.l10n;
     // An operator that works with Buspilot: its route has to be the rider's
     // before one of its stops can be followed (server#113).
-    if (_run.operator.isOffice && !await addFoundRoute(context, _run.route.id)) {
-      if (mounted) setState(() => _busy = false);
-      return;
+    if (_run.operator.isOffice) {
+      final added = await addFoundRoute(context, _run.route.id);
+      // Went back meanwhile: no alert the rider does not know of.
+      if (!mounted) return;
+      if (!added) {
+        setState(() => _busy = false);
+        return;
+      }
     }
     try {
       final isNew = await state.follows.save(_build());

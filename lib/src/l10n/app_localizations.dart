@@ -1463,7 +1463,7 @@ abstract class AppLocalizations {
   /// No description provided for @publicLimitReached.
   ///
   /// In en, this message translates to:
-  /// **'This phone already has many routes added from QR codes. Remove one you no longer need in Settings, then scan again.'**
+  /// **'This phone already has many routes added. Remove one you no longer need in Settings, then scan again.'**
   String get publicLimitReached;
 
   /// No description provided for @publicRateLimited.
@@ -2207,7 +2207,7 @@ abstract class AppLocalizations {
   /// No description provided for @rideNoSignal.
   ///
   /// In en, this message translates to:
-  /// **'The bus is not sending its position right now. Times are as planned.'**
+  /// **'We can\'t tell right now when the bus comes. Times are as planned.'**
   String get rideNoSignal;
 
   /// No description provided for @rideTimesPlanned.
@@ -2257,6 +2257,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The operator enters this timetable in Buspilot. You can also see where its buses are.'**
   String get dataOffice;
+
+  /// No description provided for @rideNoConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Whether the bus is on time can\'t be loaded right now. Times are as planned.'**
+  String get rideNoConnection;
+
+  /// No description provided for @rideNoNews.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has come from this bus yet. Times are as planned.'**
+  String get rideNoNews;
 
   /// No description provided for @findFollowTimetable.
   ///

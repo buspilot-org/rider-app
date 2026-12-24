@@ -194,6 +194,23 @@ class AppState extends ChangeNotifier {
   /// See [LiveStreams.routeViews].
   List<Json> routeViews(String routeId) => _streams.routeViews(routeId);
 
+  /// Whether the live state of route [routeId] arrives now.
+  bool watching(String routeId) => _streams.streaming(LiveTarget.route(routeId));
+
+  /// The route is not public any more.
+  bool routeGone(String routeId) => _streams.gone(LiveTarget.route(routeId));
+
+  /// All trips of route [routeId] around today as the engine has them now;
+  /// null when it cannot be asked.
+  Future<List<Json>?> routeDay(String routeId) async {
+    try {
+      return (await _streams.engine?.route(routeId))?.trips;
+    } catch (e) {
+      debugPrint('Route of a found bus not read: $e');
+      return null;
+    }
+  }
+
   /// The catalog's changes as the topic stream tells them (rider-app#148).
   late final _updates = CatalogUpdates(
     api: api,

@@ -129,7 +129,7 @@ class StopCard extends StatelessWidget {
     final progress = visit == null || timetableOnly ? null : tripProgress(visit, op, now);
     final offRoute = visit?.instance?.offRouteSince;
     // Where an open timetable comes from: behind a small ⓘ (rider-app#134).
-    final openData = timetableOnly ? _openDataOf(state.areas.areas, operatorId) : const <OpenDataEntry>[];
+    final openData = timetableOnly ? _openDataOf(state.areas.importedAreas, operatorId) : const <OpenDataEntry>[];
 
     return Card(
       clipBehavior: Clip.antiAlias,

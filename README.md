@@ -326,13 +326,16 @@ device's access token, which never goes to a public address
 Don't export or share these files, also not in tests or screenshots.
 A third set has the public routes of operators who work with Buspilot and
 switched on "listed in search" (`GET <engine>/v1/public/listed-areas`,
-server#113; an engine without it answers 404 and nothing changes). Only search
+server#113; an engine without it answers 404, and refuses the topic `search`,
+which the app then leaves out). Only search
 uses it: the rider's own routes still come from the database. The topic stream
 tells on the topic `search` when it changed, so an operator or route that was
-taken off is gone from open apps within seconds. Its operators have no licence
+taken off is gone from open apps within seconds (when the download fails, it is
+tried again a few times, and with the next connection). Its operators have no licence
 note, and their buses can be live: the page of a bus (`RideDetailScreen`)
-watches its route's topic while it is open and finds its trip by day, times and
-stops (`ride_live.dart`); without exactly one match it shows the timetable.
+watches its route's topic while it is open and finds its trip by `tripId`
+and day (`ride_live.dart`). It also reads the whole route once, as the topic can
+leave out buses that are not due soon and one of them may be cancelled.
 "See the bus on the map" and "Notify me for this bus" first add the public
 route (`join_public_route`), as its QR code would; the screens say so.
 Search and planning run on the phone over these files, so neither what the

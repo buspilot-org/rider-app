@@ -18,10 +18,10 @@ class RideLive {
   /// engine tells no stops (long before the bus leaves).
   final List<int> _sequences;
 
-  /// The trip of [views] (a route's trip views) that is [run]. The views do
-  /// not name the trip of the timetable, so it is found by its day, its times
-  /// and its stops. Null when none fits, or more than one: better no live
-  /// state than another bus's.
+  /// The trip of [views] (a route's trip views) that is [run]: by the
+  /// timetable's trip id and the day; from an engine that does not name the
+  /// trip by its day, times and stops. Null when none fits, or more than one:
+  /// better no live state than another bus's.
   static RideLive? find(TripRun run, List<Json> views, DateTime now) {
     RideLive? found;
     for (final v in views) {
@@ -46,20 +46,27 @@ class RideLive {
 
   static List<int>? _fits(TripRun run, Json v) {
     if (v['kind'] != 'scheduled' || v['serviceDate'] != formatDate(run.serviceDate)) return null;
-    bool at(Object? time, DateTime expected) => tryParseTime(time)?.isAtSameMomentAs(expected) ?? false;
     final last = run.pattern.stops.length - 1;
-    if (!at(v['scheduledStart'], run.midnight.add(Duration(seconds: run.trip.start)))) return null;
-    if (v['scheduledEnd'] != null && !at(v['scheduledEnd'], run.arrivalAt(last))) return null;
     final stops = [
       for (final s in v['stops'] as List? ?? const [])
         if (s is Map && s['sequence'] is num) s,
     ]..sort((a, b) => (a['sequence'] as num).compareTo(b['sequence'] as num));
-    if (stops.isEmpty) return const [];
-    if (stops.length != last + 1) return null;
-    for (final (i, s) in stops.indexed) {
-      if (s['stop'] case {'id': final String id} when id != run.stopAt(i).id) return null;
-    }
-    return [for (final s in stops) (s['sequence'] as num).toInt()];
+    final same =
+        stops.length == last + 1 &&
+        stops.indexed.every((e) => switch (e.$2['stop']) {
+          {'id': final String id} => id == run.stopAt(e.$1).id,
+          _ => true,
+        });
+    final sequences = [
+      if (same)
+        for (final s in stops) (s['sequence'] as num).toInt(),
+    ];
+    // Its stops may just have been changed: then only its status counts.
+    if (v['tripId'] case final String id) return id == run.trip.id ? sequences : null;
+    bool at(Object? time, DateTime expected) => tryParseTime(time)?.isAtSameMomentAs(expected) ?? false;
+    if (!at(v['scheduledStart'], run.midnight.add(Duration(seconds: run.trip.start)))) return null;
+    if (v['scheduledEnd'] != null && !at(v['scheduledEnd'], run.arrivalAt(last))) return null;
+    return stops.isEmpty || same ? sequences : null;
   }
 
   /// The bus at [position] of the pattern.
@@ -73,9 +80,18 @@ class RideLive {
     terminal: position == run.pattern.stops.length - 1,
   );
 
+  bool get cancelled => trip.status == TripStatus.cancelled;
+
+  /// The bus has left [visit]'s stop: told by the engine, not assumed from
+  /// the time.
+  bool left(Visit visit) =>
+      trip.status == TripStatus.completed ||
+      visit.kind == VisitKind.passed && const {StopState.departed, StopState.passed}.contains(visit.event?.state);
+
   /// The engine knows where the bus is now, and when it comes to [visit]'s
   /// stop.
   bool knows(Visit visit) =>
+      visit.kind != VisitKind.passed &&
       !(trip.live?.stale ?? true) &&
       trip.offRouteSince == null &&
       (visit.kind == VisitKind.atStop || visit.event?.eta != null);

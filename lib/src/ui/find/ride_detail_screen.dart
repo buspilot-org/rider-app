@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'dart:async';
+
 import '../../area/area_trips.dart';
 import '../../area/ride_live.dart';
 import '../../data/live_api.dart' show LiveTarget;
+import '../../data/models.dart' show Json;
 import '../../state/app_state.dart';
 import '../route_link.dart';
 import '../route_screen.dart';
@@ -36,11 +39,59 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
   bool _onTop = true;
   bool _adding = false;
 
+  /// Every trip of the route when this opened. The stream's messages can
+  /// leave out the buses that are not due soon; a cancelled one must not
+  /// look planned.
+  List<Json> _day = const [];
+
+  /// The bus as last seen, for a short break of the connection.
+  RideLive? _last;
+
+  /// No live state for [_grace]: nothing is known any more.
+  Timer? _lost;
+  bool _connected = true;
+  static const _grace = Duration(seconds: 10);
+
+  /// The bus in the live state there is now.
+  RideLive? _live(AppState state, DateTime now) {
+    final run = widget.ride.run;
+    if (!run.operator.isOffice) return null;
+    if (state.routeGone(run.route.id)) {
+      _lost?.cancel();
+      _connected = false;
+      _day = const [];
+      return _last = null;
+    }
+    if (state.watching(run.route.id)) {
+      _lost?.cancel();
+      _lost = null;
+      _connected = true;
+      final live = RideLive.find(run, state.routeViews(run.route.id), now);
+      if (live != null) return _last = live;
+      final day = RideLive.find(run, _day, now);
+      return _last = (day?.cancelled ?? false) ? day : null;
+    }
+    if (_connected) {
+      _lost ??= Timer(_grace, () {
+        if (mounted) setState(() => _connected = false);
+      });
+    }
+    final before = _last ?? RideLive.find(run, _day, now);
+    return _connected || (before?.cancelled ?? false) ? before : null;
+  }
+
+  Future<void> _loadDay() async {
+    final trips = await AppScope.read(context).routeDay(widget.ride.run.route.id);
+    if (mounted && trips != null) setState(() => _day = trips);
+  }
+
   @override
   void initState() {
     super.initState();
     final run = widget.ride.run;
-    if (run.operator.isOffice) _watch = AppScope.read(context).watch(LiveTarget.route(run.route.id));
+    if (!run.operator.isOffice) return;
+    _watch = AppScope.read(context).watch(LiveTarget.route(run.route.id));
+    unawaited(_loadDay());
   }
 
   @override
@@ -55,6 +106,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
   @override
   void dispose() {
     _watch?.cancel();
+    _lost?.cancel();
     super.dispose();
   }
 
@@ -66,7 +118,8 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     final added = await addFoundRoute(context, run.route.id);
     if (!mounted) return;
     setState(() => _adding = false);
-    if (!added) return;
+    // The rider went on to another page meanwhile: stay there.
+    if (!added || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     final route = AppScope.read(context).catalog.route(run.route.id);
     final pattern = route?.patterns.where((p) => p.trips.any((t) => t.id == run.trip.id)).firstOrNull;
     final from = widget.ride.from;
@@ -94,7 +147,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     final headsign = ride.headsign;
     final state = AppScope.of(context);
     final reminder = reminderState(state, run, ride.from);
-    final live = op.isOffice ? RideLive.find(run, state.routeViews(run.route.id), now) : null;
+    final live = _live(state, now);
     return Scaffold(
       appBar: AppBar(title: Text(l.rideDetailTitle)),
       body: ListView(
@@ -124,7 +177,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: RideLiveStatus(ride: ride, live: live, now: now, toChosen: widget.toChosen),
+            child: RideLiveStatus(ride: ride, live: live, now: now, connected: _connected, toChosen: widget.toChosen),
           ),
           const SizedBox(height: 8),
           Padding(

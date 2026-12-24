@@ -277,6 +277,11 @@ class AreaSet {
     _retryIn(wait);
   }
 
+  /// After a failed check that matters: again by itself, a few times.
+  void retrySoon() {
+    if (_retry == null) _wait(null);
+  }
+
   void _retryIn(Duration wait) {
     _retry = Timer(wait, () {
       _retry = null;

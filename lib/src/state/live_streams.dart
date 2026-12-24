@@ -39,7 +39,7 @@ class LiveStreams {
   }) {
     final engine = this.engine;
     if (engine != null) {
-      _feed = TopicFeed(engine: engine, onEvent: _onEvent, clock: clock, onConnection: _delivered.clear, random: random);
+      _feed = TopicFeed(engine: engine, onEvent: _onEvent, onRefused: _onRefused, clock: clock, onConnection: _delivered.clear, random: random);
       if (channels != null) {
         _channels = RouteChannels(
           engine: engine,
@@ -114,6 +114,16 @@ class LiveStreams {
   /// A screen watches route [id], which the device does not have.
   bool _foreign(String id) => !(_known?.contains(id) ?? true);
 
+  /// The engine refused the topic list: one that does not know `search` yet
+  /// refuses it all. Without it until the next return to the foreground.
+  bool _noSearch = false;
+
+  void _onRefused() {
+    if (_noSearch || !_plan.topics.contains('search')) return;
+    _noSearch = true;
+    _replan();
+  }
+
   /// Started (signed in, data shown): the stream may open.
   bool _open = false;
 
@@ -143,6 +153,9 @@ class LiveStreams {
     if (target.isRoute && _onChannels) return _channels!.delivered(target.id);
     return connected && _delivered.contains(target.topic);
   }
+
+  /// The engine said that [target] is not visible (any more).
+  bool gone(LiveTarget target) => _gone.contains(target.topic);
 
   /// Catalog changes reach the app through the stream: every operator
   /// topic of the connection told its versions (the engine sends none while
@@ -285,7 +298,7 @@ class LiveStreams {
       ],
       operators: _operators,
       skip: _gone,
-      search: onSearch != null,
+      search: onSearch != null && !_noSearch,
     );
     final changed = !plan.sameAs(_plan);
     _plan = plan;
@@ -328,6 +341,7 @@ class LiveStreams {
   void resume() {
     if (!_open) return;
     _gone.clear();
+    _noSearch = false;
     _channels?.start();
     _replan(force: true);
     _feed?.start();
@@ -375,12 +389,14 @@ class LiveStreams {
             };
             // A partial message has only the trips that changed, and those
             // that left the view (server#224).
+            final before = _streamListed[routeId] ?? const <String>{};
             _streamListed[routeId] = partial ? ({...?_streamListed[routeId], ...ids}..removeAll(removed)) : ids;
             if (_foreign(routeId)) {
               final now = clock();
               for (final v in trips) {
                 if (v['id'] case final String id) _streamViews[id] = (view: v, at: now);
               }
+              before.difference(_streamListed[routeId]!).forEach(_streamViews.remove);
               onWatched?.call(trips);
               return;
             }
@@ -400,11 +416,12 @@ class LiveStreams {
         _gone.add(topic);
         final routeId = _routeOf(topic);
         if (routeId != null) {
-          _streamListed.remove(routeId);
+          final before = _streamListed.remove(routeId);
           // Its 404 on the live poll must not read the catalog once more.
           _goneRoutes.add(routeId);
           // Not one of the device's: nothing to read again.
           if (_foreign(routeId)) {
+            before?.forEach(_streamViews.remove);
             onWatched?.call(const []);
             return;
           }

@@ -197,6 +197,14 @@ class HttpAreaSource implements AreaSource {
 
   Uri _uri(String path) => Uri.parse(baseUrl).resolve(path);
 
+  /// The listed files answer 503 while the engine does not know what is
+  /// listed: ask again when it says, as something may have been taken off.
+  static void _busy(http.Response r) {
+    if (r.statusCode != 429 && r.statusCode != 503) return;
+    final seconds = int.tryParse(r.headers['retry-after'] ?? '');
+    throw AreaBusy(seconds == null || seconds < 0 ? null : Duration(seconds: seconds));
+  }
+
   @override
   Future<CatalogueAnswer> fetchCatalogue({String? etag}) async {
     final r = await _client
@@ -204,6 +212,7 @@ class HttpAreaSource implements AreaSource {
         .timeout(const Duration(seconds: 20));
     if (r.statusCode == 304) return (body: null, etag: etag);
     if (r.statusCode == 404 && optional) return (body: jsonEncode({'v': 1, 'areas': const <Object>[]}), etag: null);
+    if (optional) _busy(r);
     if (r.statusCode != 200) throw HttpException('area catalogue: ${r.statusCode}');
     return (body: utf8.decode(r.bodyBytes), etag: r.headers['etag']);
   }
@@ -511,7 +520,7 @@ class Areas extends ChangeNotifier {
   bool get refused => _imported.any((s) => s.refused) && !(_public?.checkFailed ?? false);
 
   /// A busy server asked to wait, and a check comes by itself.
-  bool get waiting => _sets.any((s) => s.waiting);
+  bool get waiting => _imported.any((s) => s.waiting);
 
   bool get syncing => _sets.any((s) => s.syncing);
 
@@ -527,7 +536,7 @@ class Areas extends ChangeNotifier {
 
   /// The areas without the operators listed in search: what the catalog is
   /// built from. A change in Office does not touch it.
-  List<AreaData> get _importedAreas {
+  List<AreaData> get importedAreas {
     areas; // brings it up to date
     return _importedBefore;
   }
@@ -686,7 +695,7 @@ class Areas extends ChangeNotifier {
   /// operators), as `id@version`: another one means building it again; an
   /// area chosen only for search does not.
   String get followedKey => [
-    for (final a in _importedAreas)
+    for (final a in importedAreas)
       if (_operators == null ||
           a.operators.any((o) => _operators!.contains(o.id) || _operators!.contains(o.rowId)))
         '${a.id}@${a.version}',
@@ -830,7 +839,7 @@ class Areas extends ChangeNotifier {
   /// Where each imported operator, route and stop is, by id
   /// (rider-app#127); built once per set of area files.
   AreaIndex get refIndex {
-    final now = _importedAreas;
+    final now = importedAreas;
     return _refIndex ??= AreaIndex(now);
   }
 
@@ -888,6 +897,10 @@ class Areas extends ChangeNotifier {
   /// downloads areas whose version changed.
   Future<void> sync({bool force = false}) => Future.wait([for (final s in _sets) s.sync(force: force)]);
 
+  /// A check of the listed operators comes by itself (for tests).
+  @visibleForTesting
+  bool get listedRetry => _listed?.waiting ?? false;
+
   /// Whether this build searches operators listed by Office: then it wants to
   /// hear when that changes ([listedChanged]).
   bool get hasListed => _listed != null;
@@ -901,6 +914,8 @@ class Areas extends ChangeNotifier {
     // A check on its way may have read the old one: once more after it.
     s.keptChanged();
     await s.sync(force: true);
+    // Something may have been taken off: not only at the next ordinary check.
+    if (s.checkFailed) s.retrySoon();
   }
 
   /// The device is signed in now: the files that need it, if they were asked

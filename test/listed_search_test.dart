@@ -1,5 +1,6 @@
 // Public routes of operators who want to be found in search (server#113):
 // their files next to the open data, and the bus's live state on its page.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:buspilot_rider/src/area/area_service.dart';
@@ -89,6 +90,31 @@ void main() {
       expect(a.incomplete, isFalse);
     });
 
+    test('taken off, but the download fails: tried again soon by itself', () async {
+      final listed = FakeListedSource();
+      final a = await loaded(listed);
+      listed
+        ..change('l2', null)
+        ..offline = true;
+      await a.listedChanged('l2');
+      expect(_ops(a), contains(opId));
+      listed.offline = false;
+      expect(a.waiting, isFalse, reason: 'the open data waits for nothing');
+      expect(a.listedRetry, isTrue);
+      a.dispose();
+    });
+
+    test('a busy server says when to ask again', () async {
+      final source = HttpAreaSource.listed(
+        baseUrl: 'https://engine.test',
+        client: MockClient((r) async => http.Response('{}', 503, headers: {'retry-after': '5'})),
+      );
+      await expectLater(
+        source.fetchCatalogue(),
+        throwsA(isA<AreaBusy>().having((e) => e.retryAfter, 'retryAfter', const Duration(seconds: 5))),
+      );
+    });
+
     test('only for areas the rider searches in', () async {
       final listed = FakeListedSource();
       await loaded(listed, chosen: const []);
@@ -147,6 +173,14 @@ void main() {
       expect(find([other]), isNull, reason: 'another pattern at the same time');
     });
 
+    test('by its id when the engine names it, whatever else is alike', () {
+      final cancelled = listedView(id: 'c', tripId: trip0730, status: 'cancelled', stops: false);
+      final other = listedView(id: 'o', tripId: 'other', status: 'planned', stops: false);
+      expect(RideLive.find(ride.run, [other, cancelled], now)?.trip.id, 'c');
+      expect(RideLive.find(ride.run, [other], now), isNull);
+      expect(RideLive.find(ride.run, [cancelled..['serviceDate'] = '2026-11-24'], now), isNull);
+    });
+
     test('two that fit: none, never the wrong one', () {
       expect(RideLive.find(ride.run, [listedView(), listedView(id: 'live-b')], now), isNull);
     });
@@ -163,15 +197,21 @@ void main() {
       listed = FakeListedSource();
     });
 
-    Future<void> open(WidgetTester tester, {DateTime? now, String language = 'en'}) =>
-        pumpApp(
+    var later = false;
+
+    /// [minutesLater]: how far the clock is moved by [later].
+    Future<void> open(WidgetTester tester, {DateTime? now, String language = 'en', int minutesLater = 0}) {
+        later = false;
+        final start = now ?? DateTime.parse(at(26400));
+        return pumpApp(
           tester,
           api: api,
           engine: engine,
-          now: now ?? DateTime.parse(at(26400)),
+          clockSource: () => later ? start.add(Duration(minutes: minutesLater)) : start,
           language: language,
           areas: areasWithListed(listed),
         );
+    }
 
     Future<void> type(WidgetTester tester, String q) async {
       await tester.enterText(find.byKey(const ValueKey('find-query')), q);
@@ -214,7 +254,7 @@ void main() {
       expect(find.textContaining('07:45'), findsOneWidget);
       await send(tester, [listedView(stale: true)]);
       expect(find.byKey(const ValueKey('ride-live')), findsNothing);
-      expect(find.textContaining('not sending its position'), findsOneWidget);
+      expect(find.textContaining('can\'t tell right now'), findsOneWidget);
       await send(tester, [listedView(passed: 1)]);
       expect(find.byKey(const ValueKey('ride-left')), findsOneWidget);
       await send(tester, [listedView(status: 'cancelled')]);
@@ -238,6 +278,77 @@ void main() {
       expect(api.calls.where((c) => c == 'catalog'), hasLength(catalogs), reason: 'not one of the rider\'s routes');
     });
 
+    testWidgets('its time is over and nothing came from it: never said to have left', (tester) async {
+      await open(tester, now: DateTime.parse(at(26400)), minutesLater: 27);
+      await toRide(tester);
+      later = true;
+      await send(tester, [listedView(tripId: trip0730, status: 'planned')]);
+      expect(find.byKey(const ValueKey('ride-left')), findsNothing);
+      expect(find.textContaining('Nothing has come from this bus yet'), findsOneWidget);
+      await send(tester, [listedView(tripId: trip0730, lateS: 1200)]);
+      expect(find.textContaining('20 min late'), findsWidgets);
+    });
+
+    testWidgets('left the stop: a rider on it still sees when it arrives', (tester) async {
+      await open(tester);
+      await toRide(tester);
+      await send(tester, [listedView(tripId: trip0730, passed: 1, lateS: 360)]);
+      expect(find.byKey(const ValueKey('ride-left')), findsOneWidget);
+      expect(find.textContaining('07:45'), findsOneWidget);
+      expect(find.text('The times below are as planned.'), findsOneWidget);
+    });
+
+    testWidgets('the connection breaks: says so after a moment, but a cancelled bus stays cancelled', (tester) async {
+      for (final status in ['active', 'cancelled']) {
+        await open(tester);
+        await toRide(tester);
+        await send(tester, [listedView(tripId: trip0730, lateS: 360, status: status)]);
+        engine.error = Exception('offline');
+        engine.streams.last.addError(Exception('offline'));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 31));
+        await tester.pump(const Duration(seconds: 11));
+        expect(find.textContaining("can't be loaded right now"), status == 'active' ? findsOneWidget : findsNothing);
+        expect(find.byKey(const ValueKey('ride-live')), findsNothing);
+        expect(find.byKey(const ValueKey('ride-cancelled')), status == 'active' ? findsNothing : findsOneWidget);
+        engine.error = null;
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a cancelled bus the topic leaves out: known from the whole route', (tester) async {
+      engine.routes[routeId] = [listedView(tripId: trip0730, status: 'cancelled', stops: false)];
+      await open(tester);
+      await toRide(tester);
+      await send(tester, const []);
+      expect(find.byKey(const ValueKey('ride-cancelled')), findsOneWidget);
+    });
+
+    testWidgets('an engine that does not know the topic: the stream goes on without it', (tester) async {
+      await open(tester);
+      await toRide(tester);
+      expect(engine.topicLists.last, contains('search'));
+      engine.streams.last.addError(const EngineUnavailable('unknown topic', status: 400));
+      await tester.pumpAndSettle();
+      expect(engine.topicLists.last, ['me', 'route:$routeId']);
+    });
+
+    testWidgets('went back while the route was being added: no alert', (tester) async {
+      await open(tester);
+      await toRide(tester);
+      await tester.tap(find.byKey(const ValueKey('ride-follow')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('find-follow-save')), 200);
+      final gate = api.joinGate = Completer<void>();
+      await tester.tap(find.byKey(const ValueKey('find-follow-save')));
+      await tester.pump();
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(api.calls.where((c) => c.startsWith('saveSubscription')), isEmpty);
+    });
+
     testWidgets('a bus of the open data has no live connection and no map button', (tester) async {
       await open(tester, now: DateTime.parse(at(36360)));
       await toRide(tester, dep: '10:35 dep.', from: 'Nishicho', to: 'Sogawa');
@@ -257,6 +368,7 @@ void main() {
       expect(screen.routeId, routeId);
       expect(screen.patternId, patternId);
       expect(screen.highlightSequence, 1);
+      expect(screen.tripKey, isNotNull);
       await tester.tap(find.byType(BackButton).last);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ride-map')), findsOneWidget);

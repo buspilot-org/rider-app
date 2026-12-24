@@ -826,7 +826,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get publicLimitReached =>
-      'QRコードから追加した路線がこの端末にたくさんあります。設定で不要な路線を削除してから、もう一度読み取ってください。';
+      '追加した路線がこの端末にたくさんあります。設定で不要な路線を削除してから、もう一度読み取ってください。';
 
   @override
   String get publicRateLimited => 'この1時間に多くの路線が追加されました。1時間後にもう一度読み取ってください。';
@@ -1309,7 +1309,7 @@ class AppLocalizationsJa extends AppLocalizations {
       '時刻は予定の時刻です。現在地が分かるバスもあります。バスをタップすると、時刻どおりかどうかを見られます。';
 
   @override
-  String get rideNoSignal => 'バスの現在地が今は届いていません。時刻は予定の時刻です。';
+  String get rideNoSignal => 'バスがいつ来るか、今は分かりません。時刻は予定の時刻です。';
 
   @override
   String get rideTimesPlanned => '下の時刻は予定の時刻です。';
@@ -1335,6 +1335,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get dataOffice => '事業者がBuspilotに登録している時刻表です。バスの現在地も見られます。';
+
+  @override
+  String get rideNoConnection => '時刻どおりかどうかを、今は確認できません。時刻は予定の時刻です。';
+
+  @override
+  String get rideNoNews => 'このバスの運行状況はまだ届いていません。時刻は予定の時刻です。';
 
   @override
   String get findFollowTimetable => '時刻表だけのデータです。通知は予定の時刻をもとに届きます。遅れは分かりません。';
