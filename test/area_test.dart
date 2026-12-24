@@ -528,11 +528,31 @@ void main() {
         expect(source.fileRequests, isEmpty);
       });
 
-      test('a download is stored as it came, readable as text', () async {
+      test('a download is stored byte for byte', () async {
+        // With a byte order mark: turning it into text and back would lose it.
+        final sent = utf8.encode('\u{FEFF}${jsonEncode(areaFile())}');
         final cache = FileAreaCache(() async => dir);
         await cache.writeKept(kept);
-        await Areas(source: FakeAreaSource(), cache: cache).start();
-        expect(File('${dir.path}/areas/jp-16@v1.json').readAsStringSync(), jsonEncode(areaFile()));
+        final areas = Areas(source: _Bytes(sent), cache: cache);
+        await areas.start();
+        expect(areas.areas, hasLength(1));
+        expect(File('${dir.path}/areas/jp-16@v1.json').readAsBytesSync(), sent);
+      });
+
+      test('a file damaged on the phone is dropped and downloaded again', () async {
+        final cache = FileAreaCache(() async => dir);
+        await cache.writeKept(kept);
+        await cache.writeCatalogue(jsonEncode(catalogue()), null);
+        final file = File('${dir.path}/areas/jp-16@v1.json')..writeAsBytesSync([0x7B, 0xFF, 0x7D]);
+        final source = FakeAreaSource();
+        final areas = Areas(source: source, cache: cache);
+        await areas.start();
+        expect(areas.areas, isEmpty);
+        expect(areas.checkFailed, isTrue);
+        expect(file.existsSync(), isFalse);
+        await areas.sync(force: true);
+        expect(areas.areas.single.version, 'v1');
+        expect(source.fileRequests, hasLength(1));
       });
 
       test('a leading byte order mark is skipped, as before', () async {
@@ -604,4 +624,13 @@ void main() {
       expect(parseDate('2026-04-01'), c.areas.single.validFrom);
     });
   });
+}
+
+/// Answers with these bytes for every area file.
+class _Bytes extends FakeAreaSource {
+  _Bytes(this.bytes);
+  final Uint8List bytes;
+
+  @override
+  Future<Uint8List> fetchAreaFile(String url) async => bytes;
 }
