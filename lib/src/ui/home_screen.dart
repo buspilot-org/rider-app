@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../area/area_places.dart';
+import '../data/any_order.dart';
 import '../data/arrivals.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
@@ -134,8 +135,8 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
     }
     // Soonest first; stops without a bus today last.
     cards.sort((a, b) {
-      final ta = a.next.next?.time;
-      final tb = b.next.next?.time;
+      final ta = _sortTime(a.next.next);
+      final tb = _sortTime(b.next.next);
       if (ta == null && tb == null) return 0;
       if (ta == null) return 1;
       if (tb == null) return -1;
@@ -392,6 +393,10 @@ StopCard? _teamCard(BuildContext context, AppState state, Subscription sub, Date
   );
 }
 
+/// The time a card is sorted by: without an arrival time, a stop in any
+/// order stands where it is in the plan.
+DateTime? _sortTime(Visit? v) => v?.time ?? (v != null && v.noTime ? v.scheduled : null);
+
 /// When a visit is due, for sorting; untimed visits last.
 DateTime _at(Visit v) => v.scheduled ?? v.time ?? DateTime.utc(9999);
 
@@ -533,7 +538,11 @@ class _LiveTripTile extends StatelessWidget {
     final next = nextLiveStop(trip, now);
     final first = trip.plannedStops.isEmpty ? null : liveVisitAt(trip, trip.plannedStops.first.sequence, now);
     final status = next == null
-        ? (first == null ? '' : phaseText(context, first.tripPhase))
+        ? (nextStopUndecided(trip, now)
+              ? context.l10n.anyOrderOpen
+              : first == null
+              ? ''
+              : phaseText(context, first.tripPhase))
         : '${context.l10n.liveTripNextStop(next.stop.stopName.resolve(context.lang))} · '
               '${visitText(context, next.visit, op, now)}';
     return ListTile(

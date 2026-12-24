@@ -38,6 +38,9 @@ StopStatus? stopStatus(Visit? visit, DateTime now) {
     // A trip on the timetable only (no live tracking): nothing to say yet.
     VisitKind.scheduled => visit.instance == null ? null : StopStatus.notStarted,
     VisitKind.onTheWay || VisitKind.delayed when offRoute => StopStatus.unknown,
+    // In any order, no time yet: neither on time nor late; the card says that
+    // the bus is on its way.
+    VisitKind.onTheWay || VisitKind.delayed when visit.noTime => null,
     VisitKind.onTheWay || VisitKind.delayed when soon => visit.origin ? StopStatus.departing : StopStatus.arriving,
     VisitKind.delayed => StopStatus.delayed,
     VisitKind.onTheWay => StopStatus.onTime,
@@ -221,7 +224,11 @@ class StopCard extends StatelessWidget {
                         // to them (rider-app#174).
                         if (!state.liveFresh && status != null && liveStatuses.contains(status))
                           if (state.updatedAt case final at?) l.asOf(formatLocalTime(at)),
-                        if (visit != null && status == null && !timetableOnly && visit.kind != VisitKind.scheduled)
+                        if (visit != null &&
+                            status == null &&
+                            !timetableOnly &&
+                            !visit.leftOut &&
+                            visit.kind != VisitKind.scheduled)
                           phaseText(context, visit.tripPhase),
                         if (visit case Visit(:final trip?, :final instance))
                           l.tripAt(formatTime(scheduledStart(trip, instance, op, now, day: visit.serviceDay), op)),
@@ -340,6 +347,26 @@ class _Arrival extends StatelessWidget {
             Text(l.etaDepartDue, style: theme.textTheme.titleLarge?.copyWith(color: etaColor)),
           const SizedBox(height: 6),
           Text(waiting ? l.etaDepartsAt(stopName, formatTime(leaves, op)) : stopName, style: lineStyle),
+        ],
+      );
+    }
+    if (visit != null && visit.noTime) {
+      // One of the last stops in any order (server#120): calm words where the
+      // time would be, the planned time only as the plan.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(visit.orderOpen ? l.anyOrderOpen : l.arrivalNoTimeYet, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 2),
+          Text(stopName, style: lineStyle),
+          if (visit.scheduled case final planned?) Text(l.anyOrderPlanned(formatTime(planned, op)), style: lineStyle),
+          if (visit.orderOpen) ...[
+            const SizedBox(height: 4),
+            Text(
+              l.anyOrderHint,
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ],
         ],
       );
     }

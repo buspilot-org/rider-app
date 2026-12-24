@@ -30,6 +30,10 @@ class BusProgress {
 /// an ETA that slips must not look like the bus is there.
 const _maxShare = 0.9;
 
+/// Where the bus is drawn after the last stop it reached while the order of
+/// the next ones is open: still next to that stop, on its way to none.
+const _undecidedShare = 0.4;
+
 /// The bus along [visits] (one per stop, in route order, of one trip) at
 /// [now]; null when the trip is not on its way or has not reached its first
 /// stop yet. A timetable-only trip gets its estimate ([timetableProgress]).
@@ -47,7 +51,9 @@ BusProgress? busProgress(List<Visit?> visits, DateTime now) {
   }
   final start = visits[reached]!.time;
   final next = visits[reached + 1];
-  final end = next?.time ?? next?.scheduled;
+  // Several stops may come next: the bus has left the last one, no more.
+  if (next?.orderOpen ?? false) return BusProgress(reached + _undecidedShare, atStop: false);
+  final end = next?.time ?? (next?.noTime ?? false ? null : next?.scheduled);
   var share = 0.5;
   if (start != null && end != null && end.isAfter(start)) {
     share = now.difference(start).inMilliseconds / end.difference(start).inMilliseconds;
@@ -100,8 +106,27 @@ BusProgress? timetableProgress(List<Visit?> visits, DateTime now) {
 
 /// The index of the next stop the bus has not reached (or is approaching),
 /// after the last one it reached (a stop without an event behind the bus
-/// is not "next"); -1 when none (finished, cancelled).
+/// is not "next"); -1 when none (finished, cancelled). Of several open stops
+/// in any order (server#120) it is the one the engine gives an arrival time
+/// for, and -1 while there is none.
 int nextStopIndex(List<Visit?> visits) {
+  final group = visits.indexWhere((v) => v?.anyOrder ?? false);
+  if (group < 0) return _nextInOrder(visits);
+  if (!visits.any((v) => v != null && v.anyOrder && (v.event?.reached ?? false))) {
+    final before = _nextInOrder(visits.sublist(0, group));
+    if (before >= 0) return before;
+  }
+  var next = -1;
+  for (var i = group; i < visits.length; i++) {
+    final v = visits[i]!;
+    if (v.kind == VisitKind.passed || v.kind == VisitKind.atStop || v.kind == VisitKind.cancelled) continue;
+    if (!v.orderOpen) return i;
+    if (v.time != null && (next < 0 || v.time!.isBefore(visits[next]!.time!))) next = i;
+  }
+  return next;
+}
+
+int _nextInOrder(List<Visit?> visits) {
   var start = 0;
   for (var i = 0; i < visits.length; i++) {
     final kind = visits[i]?.kind;
@@ -124,6 +149,9 @@ enum LeftHow { departed, passedBy, arrived, unknown }
 
 LeftHow leftHow(Visit visit) => visit.timetableOnly
     ? LeftHow.unknown
+    // The last open stop in any order, driven past: no arrival (server#120).
+    : visit.anyOrder && visit.event?.state == StopState.passed && visit.event!.arrivedAt == null
+    ? LeftHow.passedBy
     : visit.terminal
     ? LeftHow.arrived
     : switch (visit.event?.state) {

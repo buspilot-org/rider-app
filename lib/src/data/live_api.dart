@@ -503,6 +503,7 @@ Json overlayLiveTrip(Json instance, Json view, {required DateTime receivedAt}) {
             'arrived_at': s['arrivedAt'],
             'departed_at': s['departedAt'],
             'passed_at': s['passedAt'],
+            'any_order': s['anyOrder'] == true,
           },
     ];
   }

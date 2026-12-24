@@ -424,5 +424,12 @@
   "areaContinue": "バスを探す",
   "areaMore": "ほかの都道府県の停留所も探す",
   "areaSize": "{mb}MB",
-  "listSeparator": "・"
+  "listSeparator": "・",
+  "statusLeft": "{stop}を出発しました",
+  "statusPassed": "{stop}を通過しました",
+  "anyOrderHeader": "順番は決まっていません",
+  "anyOrderOpen": "最後の停留所を回る順番はまだ決まっていません",
+  "anyOrderHint": "バスがこの停留所に向かい始めると、到着予定の時刻が表示されます。",
+  "anyOrderPlanned": "予定 {time}",
+  "arrivalNoTimeYet": "到着時刻はまだ分かりません"
 }

@@ -18,6 +18,13 @@ class StopEvent {
   DateTime? get departedAt => _t('departed_at');
   DateTime? get passedAt => _t('passed_at');
   DateTime? get updatedAt => _t('updated_at');
+
+  /// The bus has come to the stop, or passed it.
+  bool get reached => state == StopState.arrived || state == StopState.departed || state == StopState.passed;
+
+  /// Whether the engine serves the stop in any order (server#120); null when
+  /// the event is Supabase's, which does not say.
+  bool? get anyOrder => json['any_order'] as bool?;
 }
 
 /// A planned stop of a live trip (`trip_instance_stop`).
@@ -29,6 +36,10 @@ class PlannedStop {
   DateTime? get plannedArrival => tryParseTime(json['planned_arrival']);
   DateTime? get plannedDeparture => tryParseTime(json['planned_departure']);
   I18nText get stopName => I18nText.fromJson((json['stop'] as Map?)?['name']);
+
+  /// Staff left the order of this stop open (server#120); it counts only as
+  /// one of [TripInstance.anyOrderStops]. False on an older server.
+  bool get anyOrder => json['any_order'] == true;
 
   /// The planned time at the stop: arrival, else departure.
   DateTime? get planned => plannedArrival ?? plannedDeparture;
@@ -75,6 +86,21 @@ class TripInstance {
     for (final s in (json['trip_instance_stop'] as List? ?? const []))
       PlannedStop((s as Map).cast<String, dynamic>()),
   ]..sort((a, b) => a.sequence.compareTo(b.sequence));
+
+  /// The last planned stops the bus serves in any order (server#120): the
+  /// marked ones at the end, at least two, never the first stop. Marks
+  /// anywhere else count for nothing, as in the engine. The engine's word
+  /// counts before the plan's: it hears of a change first.
+  List<PlannedStop> get anyOrderStops {
+    final stops = plannedStops;
+    if (stops.length < 3) return const [];
+    final engine = {for (final e in events) e.sequence: e.anyOrder};
+    var from = stops.length;
+    while (from > 1 && (engine[stops[from - 1].sequence] ?? stops[from - 1].anyOrder)) {
+      from--;
+    }
+    return stops.length - from >= 2 ? stops.sublist(from) : const [];
+  }
 
   /// The rider's own audiences this trip is for (server#127: riders read
   /// only those); empty on an older server.

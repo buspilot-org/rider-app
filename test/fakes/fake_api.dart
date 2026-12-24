@@ -255,7 +255,8 @@ Json _demoCatalog({
 };
 
 /// A live trip with its own planned stops (no pattern): a tour of the demo
-/// operator, stops s1 → s3 → s5.
+/// operator, stops s1 → s3 → s5; those in [anyOrder] marked as in any order
+/// (server#120), a server without the column otherwise.
 Json liveTrip({
   String id = 'live-1',
   String status = 'planned',
@@ -264,6 +265,7 @@ Json liveTrip({
   List<Json> events = const [],
   String? routeId,
   List<String> audienceIds = const [],
+  Set<int> anyOrder = const {},
 }) => {
   'id': id,
   'operator_id': opId,
@@ -280,7 +282,7 @@ Json liveTrip({
     _planned(1, 's1', '2026-11-23T01:00:00Z', 'Shin-Kobe Station', '新神戸駅'),
     _planned(2, 's3', '2026-11-23T01:20:00Z', 'Sannomiya', '三宮'),
     _planned(3, 's5', '2026-11-23T01:45:00Z', 'School', '学校'),
-  ],
+  ].map((s) => {...s, if (anyOrder.contains(s['stop_sequence'])) 'any_order': true}).toList(),
   'stop_event': events,
   'trip_instance_audience': [
     for (final a in audienceIds) {'audience_id': a},
