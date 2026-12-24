@@ -1,7 +1,7 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-rider-app
-prose_version: threat-model.md@sha256:2597ef9e5187b9075b195f07782f3d3dae7c49d17b288e52f3fc96ea99ba60e5
+prose_version: threat-model.md@sha256:55f03ea14cd5391fbf219fe59e8acbdc0faa451751668257601e57fedb5d3686
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -1408,8 +1408,8 @@ properties_claimed:
   - links
   tier: security-critical
   conditions: the app acts only on https links to buspilot.org (and www.buspilot.org; for invite links also app.buspilot.org)
-    with the known paths, on bare invite codes of the known alphabet and length, and on public codes of exactly seven Crockford
-    base32 characters; anything else (another host or scheme, a malformed escape; for public links also a port other than
+    with the known paths, on bare invite codes of the known alphabet and length, on public codes of exactly seven Crockford
+    base32 characters, and on readable links of two words of at most 63 letters, digits and hyphens, which the Engine turns into a code (server#71); anything else (another host or scheme, a malformed escape; for public links also a port other than
     443 or a fragment) is ignored without a request; invite links are not checked for a port, user info or a query, which
     the code ignores. The install referrer is read once, on the first start, and only a public link in it is used.
   violation_symptoms:

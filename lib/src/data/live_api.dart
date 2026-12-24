@@ -61,6 +61,17 @@ abstract class EngineLive {
   /// issued, a school's operator, or the engine not reachable).
   Future<String?> endedLinkOperator({required bool stop, required String code});
 
+  /// `GET /v1/public/links/stops/<name>/<slug>` (or `routes`, server#71):
+  /// the code a readable link leads to, or without one the operator id the
+  /// `404` names while the name works and the operator has a public route.
+  /// Throws [EngineUnavailable], also for `429` (too many links that lead
+  /// nowhere).
+  Future<({String? code, String? operatorId})> readableLink({
+    required bool stop,
+    required String name,
+    required String slug,
+  });
+
   /// `GET /v1/live/shapes/routes/:route` (server#217), or without a session
   /// `/v1/public/shapes/routes/:route` (server#174): the shapes of an
   /// imported route (by ref) from its timetable, empty when the engine has
@@ -378,6 +389,48 @@ class HttpEngineLive implements EngineLive {
     } catch (_) {
       // Only for the contact line; without it the notice still shows.
       return null;
+    }
+  }
+
+  @override
+  Future<({String? code, String? operatorId})> readableLink({
+    required bool stop,
+    required String name,
+    required String slug,
+  }) async {
+    // Public, without the device's token.
+    final uri = _uri(
+      '/v1/public/links/${stop ? 'stops' : 'routes'}/${Uri.encodeComponent(name)}/${Uri.encodeComponent(slug)}',
+    );
+    final http.Response res;
+    try {
+      res = await _client.get(uri, headers: {'Accept': 'application/json'}).timeout(_timeout);
+    } on TimeoutException {
+      throw const EngineUnavailable('timeout');
+    } on SocketException catch (e) {
+      throw EngineUnavailable('network: ${e.message}');
+    } on http.ClientException catch (e) {
+      throw EngineUnavailable('network: ${e.message}');
+    }
+    if (res.statusCode != 200 && res.statusCode != 404) throw _failure(res.statusCode, res.headers);
+    try {
+      final json = jsonDecode(utf8.decode(res.bodyBytes));
+      if (json is! Map) throw const FormatException('format');
+      if (res.statusCode == 404) {
+        // The engine's own 404, not one of a proxy in between.
+        if (json['error'] != 'not found') throw const FormatException('format');
+        final operator = json['operator'];
+        final id = operator is Map ? operator['id'] : null;
+        return (
+          code: null,
+          operatorId: id is String && id.isNotEmpty ? id : null,
+        );
+      }
+      final code = json['code'];
+      if (json['v'] != 1 || code is! String || code.isEmpty) throw const FormatException('format');
+      return (code: code, operatorId: null);
+    } on FormatException {
+      throw const EngineUnavailable('unexpected response');
     }
   }
 

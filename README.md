@@ -138,6 +138,19 @@ the app (App Links / Universal Links, same files as above). The app then:
 A code that is unknown, revoked or no longer public shows a calm notice;
 when the engine's public `404` names the operator (`GET
 /v1/public/stops/c/<code>`), its contact links from Supabase are shown too.
+An operator can also switch on readable links with a name it chose
+(server#71), for websites and emails; printed sheets keep the short code:
+
+```text
+https://buspilot.org/s/<name>/<stop>
+https://buspilot.org/r/<name>/<route>
+```
+
+The app asks the engine for the code first (`GET
+/v1/public/links/stops/<name>/<stop>`), then goes on as above. A link that
+leads nowhere shows the same calm notice; without an answer from the engine
+(no network, too many tries) the app offers to try again.
+
 Routes added this way are listed in settings ("Routes from QR codes") and can
 be removed there (`public_route_member`, with the stops followed on them).
 

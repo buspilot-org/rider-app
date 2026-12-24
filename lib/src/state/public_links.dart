@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../area/area_catalog.dart';
 import '../data/api.dart';
+import '../data/live_api.dart' show EngineUnavailable;
 import '../data/models.dart';
 import '../data/public_link.dart';
 import '../platform/install_referrer.dart';
@@ -29,7 +30,18 @@ class PublicLinks {
   /// invite code, and says where to go. Throws [OfflineException] without
   /// network and other errors when the server did not answer usefully, so
   /// the caller can offer to try again.
-  Future<PublicOpenResult> open(PublicLink link) async {
+  ///
+  /// A readable link (server#71) is turned into its code first.
+  Future<PublicOpenResult> open(AnyPublicLink any) async {
+    final PublicLink link;
+    switch (any) {
+      case PublicLink():
+        link = any;
+      case ReadableLink():
+        final found = await _readable(any);
+        if (found.code == null) return _ended(found.operatorId);
+        link = PublicLink(any.kind, found.code!);
+    }
     final api = app.api;
     final resolved = await api.resolvePublicCode(link.code);
     final kind = link.kind == PublicLinkKind.stop ? 'stop' : 'route';
@@ -44,6 +56,29 @@ class PublicLinks {
       return await _open(link, resolved);
     } finally {
       if (feed != null) app.areas.release(feed);
+    }
+  }
+
+  /// The code of a readable link, or the operator to ask. Throws when the
+  /// engine did not answer usefully: the link may well be fine.
+  Future<({String? code, String? operatorId})> _readable(
+    ReadableLink link,
+  ) async {
+    final engine = app.engine;
+    if (engine == null) throw StateError('readable link: no engine address');
+    try {
+      return await engine.readableLink(
+        stop: link.kind == PublicLinkKind.stop,
+        name: link.name,
+        slug: link.slug,
+      );
+    } on EngineUnavailable catch (e) {
+      // No answer at all: probably no network.
+      if (e.status == null &&
+          (e.reason == 'timeout' || e.reason.startsWith('network'))) {
+        throw OfflineException('readable link: ${e.reason}');
+      }
+      rethrow;
     }
   }
 
@@ -169,10 +204,13 @@ class PublicLinks {
   /// "Not shown here any more", with the operator's contact where the
   /// server names the operator (the public page's 404 does while the
   /// operator has a public route; a school's never).
-  Future<PublicOpenResult> _endedLink(PublicLink link, {String? operatorId}) async {
+  Future<PublicOpenResult> _endedLink(PublicLink link, {String? operatorId}) async => _ended(
+    operatorId ?? await app.engine?.endedLinkOperator(stop: link.kind == PublicLinkKind.stop, code: link.code),
+  );
+
+  Future<PublicOpenResult> _ended(String? id) async {
     Operator? contact;
     try {
-      final id = operatorId ?? await app.engine?.endedLinkOperator(stop: link.kind == PublicLinkKind.stop, code: link.code);
       // An imported operator (feed key) is in the area files, not the
       // database; it has no contact links.
       final json = id == null

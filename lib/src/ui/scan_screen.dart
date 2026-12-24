@@ -19,7 +19,7 @@ class ScannedInvite extends Scanned {
 /// A public stop or route link, printed in a lobby or at a stop.
 class ScannedPublic extends Scanned {
   const ScannedPublic(this.link);
-  final PublicLink link;
+  final AnyPublicLink link;
 }
 
 /// [raw] as a Buspilot code, or null.

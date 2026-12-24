@@ -15,7 +15,7 @@ import 'widgets.dart';
 class PublicLinkScreen extends StatefulWidget {
   const PublicLinkScreen({super.key, required this.link});
 
-  final PublicLink link;
+  final AnyPublicLink link;
 
   @override
   State<PublicLinkScreen> createState() => _PublicLinkScreenState();
