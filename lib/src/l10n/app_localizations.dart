@@ -1907,7 +1907,7 @@ abstract class AppLocalizations {
   /// No description provided for @timetableNote.
   ///
   /// In en, this message translates to:
-  /// **'There is no live information, so you see the planned times. The bus on the map is an estimate from the timetable; delays are not known.'**
+  /// **'No expected times have come in, so you see the planned times. A bus shown as a ring on the map is an estimate from the timetable; delays are not known.'**
   String get timetableNote;
 
   /// No description provided for @rideDepart.

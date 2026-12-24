@@ -380,9 +380,10 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         : null;
     // Not on data that may only be missing (offline, or the server did not
     // answer): a live operator's trips must not be explained as timetable.
-    if (timetableOnly && !state.offline && !state.serverError) _maybeShowTimetableNote(state);
+    if (timetableOnly && onMap == null && !state.offline && !state.serverError) _maybeShowTimetableNote(state);
     final active = instance?.status == TripStatus.active;
-    final travelled = travelledPosition(rows, now);
+    // No guess in the list next to the real bus on the map.
+    final travelled = timetableOnly && onMap != null ? -1.0 : travelledPosition(rows, now);
     // A timetable-only trip: where its bus should be by the timetable
     // (rider-app#80), on the map and in the list, hollow and dashed (also
     // once it is over: nothing is known to be travelled).

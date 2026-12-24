@@ -316,7 +316,7 @@
   "timetableBadge": "時刻表",
   "timetableIn": "時刻表では あと{minutes}分",
   "timetableNow": "時刻表では まもなく",
-  "timetableNote": "運行情報が届いていないため、予定の時刻を表示しています。バスの位置は時刻表から計算した目安で、遅れは分かりません。",
+  "timetableNote": "到着時刻の予想が届いていないため、予定の時刻を表示しています。地図に輪の形で出るバスは、時刻表から計算した位置の目安です。遅れは分かりません。",
   "rideDepart": "{time} 発",
   "rideArrive": "{time} 着 {stop}",
   "rideFrom": "{stop} から乗る",

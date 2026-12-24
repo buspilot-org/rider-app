@@ -291,6 +291,22 @@ void main() {
       expect(p.estimate, isFalse);
     });
 
+    test('late, and nobody says by how much: stops ahead are not gone by the clock', () {
+      final now = toyama(10, 41);
+      final v = visits(run(late: null, passed: 1), now);
+      expect([for (final x in v) x.kind], [VisitKind.passed, for (var i = 0; i < 4; i++) VisitKind.scheduled]);
+      expect(v[1].timetableOnly, isTrue);
+      expect(v[1].overdue(now), isTrue);
+      expect(nextStopIndex(v), 1);
+      expect(busProgress(v, now)!.position, lessThan(1));
+    });
+
+    test('an expected time long past counts for nothing', () {
+      final v = visits(run(passed: 1), toyama(10, 40));
+      expect(v[1].kind, VisitKind.scheduled);
+      expect(v[1].timetableOnly, isTrue);
+    });
+
     test('a stop left out: said so, and never the next one', () {
       final now = toyama(10, 36);
       final v = visits(run(passed: 2, skipped: {2}), now);
@@ -489,6 +505,65 @@ void main() {
       expect(gone.first.visit, isNull);
     });
 
+    test('a bus after midnight belongs to the day before', () {
+      final area = _area();
+      final stop = StopGroup.named(area, '西町');
+      final now = toyama(0, 5);
+      final d = departuresFrom(stop, now).first;
+      expect(d.run.key, '${toyamaRef('trip-west-4')}@2026-11-22');
+      final arrival = {
+        ...arrivalOf(run(), 1),
+        'tripInstanceId': d.run.key,
+        'tripId': d.run.trip.id,
+        'scheduledArrival': _iso(toyama(0, 15)),
+        'scheduledDeparture': _iso(toyama(0, 15)),
+        'eta': _iso(toyama(0, 21)),
+      };
+      final live = liveDeparturesFrom(stop, now, {nishicho: [arrival]}).first;
+      expect(live.time, toyama(0, 21));
+      expect(live.delay, const Duration(minutes: 6));
+      // Another pass of the same bus (a loop) is not this one.
+      final other = {...arrival, 'scheduledDeparture': _iso(toyama(0, 40))};
+      expect(liveDeparturesFrom(stop, now, {nishicho: [other]}).first.visit, isNull);
+    });
+
+    test('a planned wait at the stop makes up for a late arrival', () {
+      final stop = StopGroup.named(_area(), 'グランドプラザ前');
+      final d = liveDeparturesFrom(stop, toyama(10, 30), {
+        toyamaRef('stop-grand'): [arrivalOf(run(late: 200), 2)],
+      }).first;
+      // Planned 10:37 to 10:38, there at 10:40:20.
+      expect(d.time, toyama(10, 40, 20));
+      expect(d.delay, const Duration(minutes: 2, seconds: 20));
+      expect(d.late, isFalse);
+    });
+
+    testWidgets('the first answer is empty: asked again soon, then seldom', (tester) async {
+      final app = await _pump(tester, follow: false);
+      int asked() => app.engine.calls.where((c) => c == 'stop:$nishicho').length;
+      app.engine.stops[nishicho] = [];
+      await _open(tester, StopDeparturesScreen(stop: StopGroup.named(app.state.areas.areas.single, '西町')));
+      expect(asked(), 1);
+      expect(find.byType(TimetableBadge), findsOneWidget);
+      app.engine.stops[nishicho] = [arrivalOf(run(status: 'planned', late: 420), 1)];
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pump();
+      expect(asked(), 2);
+      expect(find.byKey(const ValueKey('stop-live')), findsOneWidget);
+      app.engine.stops.clear();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(seconds: 30));
+      }
+      final before = asked();
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pump(const Duration(seconds: 30));
+      expect(asked(), before);
+      app.at(toyama(10, 31));
+      await tester.pump(const Duration(seconds: 30));
+      expect(asked(), before + 1);
+      await _close(tester);
+    });
+
     test('nobody is asked where no publisher has live data', () {
       final area = AreaData.fromJson(areaFile(), version: 'v1');
       expect(livePoles(StopGroup.named(area, '西町'), toyama(10, 37)), isEmpty);
@@ -558,6 +633,10 @@ void main() {
 
       await _tell(tester, app, [run(skipped: {3})]);
       expect(find.byKey(const ValueKey('ride-alight-skipped')), findsOneWidget);
+      // Also when the publisher tells no times.
+      await _tell(tester, app, [run(late: null, skipped: {3})]);
+      expect(find.byKey(const ValueKey('ride-alight-skipped')), findsOneWidget);
+      expect(find.textContaining('No expected times'), findsNothing);
       await _tell(tester, app, [run(skipped: {1})]);
       expect(find.text('This bus does not stop at Nishicho'), findsOneWidget);
 

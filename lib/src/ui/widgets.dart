@@ -213,7 +213,7 @@ String visitText(BuildContext context, Visit? visit, Operator? op, DateTime now)
       // Without live data never "arriving". Timetable only: "soon by the
       // timetable" from 3 min before until it counts as gone; a planned
       // trip waiting for its bus: just its time once that is past.
-      if (visit.kind == VisitKind.scheduled && visit.timetableOnly && minutes <= soonWithinMinutes) {
+      if (visit.kind == VisitKind.scheduled && visit.timetableOnly && minutes <= soonWithinMinutes && !visit.overdue(now)) {
         return origin ? l.arrivalDepartsNowTimetable(t) : l.arrivalDueTimetable(t);
       }
       if (minutes <= 0 && visit.kind == VisitKind.scheduled) {

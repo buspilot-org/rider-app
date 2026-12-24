@@ -55,6 +55,17 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
   final Map<String, ({List<Json> arrivals, DateTime at})> _live = {};
   ForegroundTicker? _liveTicker;
   bool _asking = false;
+  bool _onTop = true;
+
+  /// Answers in a row without any bus. The engine reads a publisher only once
+  /// somebody looks, so the first one is often empty: asked again soon. Later
+  /// ones mean that there is nothing now: asked less often.
+  int _empty = 0;
+  DateTime? _askedAt;
+  Timer? _again;
+  static const _againAfter = Duration(seconds: 8);
+  static const _quietAfter = 4;
+  static const _quietEvery = Duration(minutes: 2);
 
   /// How long an answer counts when the next ones fail; then the timetable.
   static const _liveMaxAge = Duration(minutes: 1);
@@ -62,30 +73,45 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
   Future<void> _askLive() async {
     if (_asking || !mounted) return;
     final state = AppScope.read(context);
-    final poles = livePoles(widget.stop, state.clock());
+    final now = state.clock(), last = _askedAt;
+    if (_empty >= _quietAfter && last != null && now.difference(last).abs() < _quietEvery) return;
+    final poles = livePoles(widget.stop, now);
     if (poles.isEmpty) return;
     _asking = true;
+    _askedAt = now;
+    var any = false;
     try {
       await Future.wait([
         for (final id in poles)
           state.stopArrivals(id).then((arrivals) {
+            any = any || (arrivals?.isNotEmpty ?? false);
             if (arrivals != null) _live[id] = (arrivals: arrivals, at: state.clock());
           }),
       ]);
     } finally {
       _asking = false;
     }
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    _empty = any ? 0 : _empty + 1;
+    if (_empty == 1) {
+      _again = Timer(_againAfter, () {
+        final app = WidgetsBinding.instance.lifecycleState;
+        if (_onTop && (app == null || app == AppLifecycleState.resumed)) unawaited(_askLive());
+      });
+    }
+    setState(() {});
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _liveTicker?.current = ModalRoute.of(context)?.isCurrent ?? true;
+    _onTop = ModalRoute.of(context)?.isCurrent ?? true;
+    _liveTicker?.current = _onTop;
   }
 
   @override
   void dispose() {
+    _again?.cancel();
     _liveTicker?.dispose();
     super.dispose();
   }
@@ -223,9 +249,8 @@ class _DepartureTile extends StatelessWidget {
     final l = context.l10n;
     final lang = context.lang;
     final d = expected.departure;
-    final visit = expected.visit;
     final off = expected.cancelled || expected.skipped;
-    final late = visit?.kind == VisitKind.delayed;
+    final late = expected.late;
     final op = d.run.operator;
     final theme = Theme.of(context);
     final headsign = d.headsign;
@@ -270,7 +295,7 @@ class _DepartureTile extends StatelessWidget {
               ),
             if (late)
               TextSpan(
-                text: '${l.delayedBy(visit!.delay.inMinutes)} · ',
+                text: '${l.delayedBy(expected.delay.inMinutes)} · ',
                 style: TextStyle(color: context.brand.delayedText, fontWeight: FontWeight.w700),
               ),
             TextSpan(

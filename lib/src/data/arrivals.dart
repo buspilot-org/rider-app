@@ -129,9 +129,13 @@ class Visit {
     return i.fromPublisher &&
         (kind == VisitKind.scheduled || kind == VisitKind.passed) &&
         i.status != TripStatus.completed &&
-        event?.eta == null &&
         !(event?.reached ?? false);
   }
+
+  /// The bus is on its way and still to come, but only its planned time is
+  /// known, and that is over (server#47): late, by how much nobody says.
+  bool overdue(DateTime now) =>
+      timetableOnly && instance != null && kind == VisitKind.scheduled && time != null && time!.isBefore(now);
 
   /// The scheduled time the bus leaves the stop: the departure, else the
   /// arrival.
@@ -163,6 +167,10 @@ const soonWithinMinutes = 3;
 
 /// Late by at least this much counts as "delayed".
 const delayThreshold = Duration(minutes: 3);
+
+/// A publisher's expected time further past than this counts for nothing: the
+/// engine shows a due bus for 3 minutes (server#47).
+const _publisherEtaMaxAge = Duration(minutes: 4);
 
 /// A planned trip (a trip instance, no live data yet) counts as passed this
 /// long after its time: its bus may still start late.
@@ -412,7 +420,15 @@ Visit _visit(
       return v(VisitKind.passed, event?.departedAt ?? event?.passedAt ?? event?.arrivedAt);
     }
     var eta = event?.eta;
-    if (eta == null) return scheduled == null ? v(VisitKind.scheduled, null) : byTimetable(scheduled);
+    // The engine keeps no time this long past: nothing new came from it.
+    if (eta != null && now.difference(eta) > _publisherEtaMaxAge) eta = null;
+    if (eta == null) {
+      if (scheduled == null) return v(VisitKind.scheduled, null);
+      final planned = byTimetable(scheduled);
+      // On its way and still to come here: late, not gone by the clock.
+      final ahead = instance.status == TripStatus.active && event != null;
+      return ahead && planned.kind == VisitKind.passed ? v(VisitKind.scheduled, planned.time) : planned;
+    }
     final base = origin ? (departure ?? scheduled) : scheduled;
     // An early bus waits for its departure at the first stop.
     if (origin && base != null && eta.isBefore(base)) eta = base;

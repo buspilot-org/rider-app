@@ -1161,7 +1161,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get timetableNote =>
-      'There is no live information, so you see the planned times. The bus on the map is an estimate from the timetable; delays are not known.';
+      'No expected times have come in, so you see the planned times. A bus shown as a ring on the map is an estimate from the timetable; delays are not known.';
 
   @override
   String rideDepart(String time) {

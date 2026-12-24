@@ -393,7 +393,7 @@ class _Arrival extends StatelessWidget {
     // At the trip's first stop the bus departs.
     final line = visit.origin ? l.etaDepartsAt(stopName, t) : l.etaArrivesAt(stopName, t);
     if (timetableOnly) {
-      final countdown = timetableCountdown(context, time, now);
+      final countdown = visit.overdue(now) ? null : timetableCountdown(context, time, now);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

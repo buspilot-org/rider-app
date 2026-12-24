@@ -109,6 +109,7 @@ class RideLive {
   /// stop.
   bool knows(Visit visit) =>
       visit.kind != VisitKind.passed &&
+      !visit.timetableOnly &&
       !(trip.live?.stale ?? true) &&
       trip.offRouteSince == null &&
       (visit.kind == VisitKind.atStop || visit.event?.eta != null);

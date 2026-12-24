@@ -2,7 +2,7 @@
 // company publishes them (server#47): the timetable on the phone, with the
 // engine's arrivals at the stop's poles laid over it.
 
-import '../data/arrivals.dart' show Visit, VisitKind, visitOfLiveTrip;
+import '../data/arrivals.dart' show Visit, VisitKind, delayThreshold, visitOfLiveTrip;
 import '../data/models.dart';
 import '../data/publisher_trip.dart';
 import 'area_search.dart';
@@ -28,6 +28,11 @@ class LiveDeparture {
 
   /// The time is what the publisher expects, not the plan.
   bool get live => const {VisitKind.onTheWay, VisitKind.delayed, VisitKind.atStop}.contains(visit?.kind);
+
+  /// How late it leaves: a planned wait at the stop can make up for a late
+  /// arrival.
+  Duration get delay => time.difference(departure.time);
+  bool get late => live && delay >= delayThreshold;
 
   /// When the bus is expected to leave the stop, else its planned departure.
   DateTime get time {

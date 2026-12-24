@@ -17,6 +17,7 @@ import 'widgets.dart';
 String nextStopLabel(AppLocalizations l, Visit visit, DateTime time, String t, DateTime now) {
   final origin = visit.origin;
   final minutes = minutesUntil(time, now);
+  if (visit.overdue(now)) return l.stopNextTimetable(t);
   if (visit.timetableOnly) {
     if (minutes <= soonWithinMinutes) return origin ? l.stopNextDepartNowTimetable(t) : l.stopNextNowTimetable(t);
     return origin ? l.stopNextDepartInTimetable(minutes, t) : l.stopNextInTimetable(minutes, t);
@@ -94,6 +95,8 @@ class RouteStatusLine extends StatelessWidget {
           headline = l.statusTimetableOver(formatTime(end, operator));
         } else if (start != null && start.isAfter(now)) {
           headline = l.statusBeforeStart(formatTime(start, operator));
+        } else if (first.tracked?.live?.vehicle != null) {
+          // The map shows where the bus is: no guess next to it.
         } else if (timetableProgress(visits, now) case final p?) {
           // Where the bus should be (rider-app#80), as the hollow dot.
           headline = p.atStop
@@ -181,7 +184,14 @@ class RouteStatusLine extends StatelessWidget {
           // At the trip's first stop the bus departs. "Soon" from 3 min
           // (D2); a live ETA already past still means the bus is about to
           // come.
-          detail = minutes <= soonWithinMinutes || approaching
+          detail = v.timetableOnly
+              // Only planned for this stop: said so, and nothing once it is over.
+              ? (v.overdue(now)
+                    ? null
+                    : minutes <= soonWithinMinutes
+                    ? (v.origin ? l.statusTimetableDepartSoon(name) : l.statusTimetableDue(name))
+                    : l.statusTimetableEtaTo(name, minutes))
+              : minutes <= soonWithinMinutes || approaching
               ? (v.origin ? l.statusEtaDepartSoon(name) : l.statusEtaDue(name))
               : (v.origin ? l.statusEtaDepartIn(name, minutes) : l.statusEtaTo(name, minutes));
         }

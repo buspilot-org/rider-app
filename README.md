@@ -287,7 +287,7 @@ server#47), the routes the rider follows and the one on screen are on the
 stream too (by ref, `route:<feed key>:<GTFS id>`), and their runs are kept
 apart (`PublisherRuns`): never in the phone's cache, matched to the timetable
 by `tripId`, day and the place of each stop, and gone when the engine no longer
-lists them, or a minute after the last word from it. Then the timetable's times
+lists them, or a minute after the connection to it is lost. Then the timetable's times
 show again, marked as timetable.
 Supabase (`trip_instance` with `stop_event`, only trips that are not planned)
 is read for live state only where the engine does not answer, at most once a

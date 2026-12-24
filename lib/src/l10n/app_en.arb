@@ -423,7 +423,7 @@
   "timetableIn": "{minutes} min by the timetable",
   "@timetableIn": {"placeholders": {"minutes": {"type": "int"}}},
   "timetableNow": "Now by the timetable",
-  "timetableNote": "There is no live information, so you see the planned times. The bus on the map is an estimate from the timetable; delays are not known.",
+  "timetableNote": "No expected times have come in, so you see the planned times. A bus shown as a ring on the map is an estimate from the timetable; delays are not known.",
   "rideDepart": "{time} dep.",
   "@rideDepart": {"placeholders": {"time": {"type": "String"}}},
   "rideArrive": "{time} arr. {stop}",

@@ -8,8 +8,8 @@ import '../data/publisher_trip.dart';
 /// They are not trips of the database: they have no row there, are never
 /// asked again by trip, and never reach the phone's copy of the last state.
 /// A run the engine no longer lists (the publisher's data is too old) is
-/// gone, and the timetable's times count again; so do they when nothing
-/// confirmed a route's runs for [maxAge] (no connection).
+/// gone, and the timetable's times count again; so do they when the
+/// connection has been lost for [maxAge].
 class PublisherRuns {
   final Map<String, _RouteRuns> _routes = {};
   int _version = 0;

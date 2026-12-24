@@ -82,7 +82,9 @@ class RideLiveStatus extends StatelessWidget {
         visit.kind == VisitKind.scheduled ||
         (live.trip.status == TripStatus.planned && !live.trip.fromPublisher)) {
       // Overdue and not started: "now" would be a guess.
-      final countdown = office && now.isAfter(ride.departure) ? null : timetableCountdown(context, ride.departure, now);
+      final noAlight = toChosen && live?.visitAt(ride.to, now).kind == VisitKind.skipped;
+      final countdown = (office && now.isAfter(ride.departure)) || (visit?.overdue(now) ?? false)
+          ? null : timetableCountdown(context, ride.departure, now);
       lines = [
         Row(
           children: [
@@ -91,7 +93,8 @@ class RideLiveStatus extends StatelessWidget {
             if (countdown != null) Flexible(child: Text(countdown)),
           ],
         ),
-        note(
+        // Something is known of this bus: not "no live information".
+        if (noAlight) noStop() else note(
           !office
               ? l.timetableNote
               : !connected
