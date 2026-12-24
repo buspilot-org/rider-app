@@ -293,8 +293,10 @@ it current", "Push", "Open timetables", "Release (Android)")*:
    `P-LINK-SCHEMES`).
 6. **App → map hosts.** The style and the tiles it names are loaded from
    hosts the style chooses (§1.12 `D-MAP-REQUESTS`).
-7. **Phone → app.** The position, only when the rider first looks for a bus or taps
-   "use my position", never leaves the phone (§1.11 `P-POSITION-STAYS-ON-PHONE`).
+7. **Phone → app.** The position, read only when the rider first looks for a
+   bus and no prefecture is chosen yet, taps "use my position" or, once
+   location is allowed, opens "Stops near you", never leaves the phone
+   (§1.11 `P-POSITION-STAYS-ON-PHONE`).
 8. **`main` → riders' phones.** A commit reaches riders when the maintainer
    builds it with the upload key and uploads it to Play, which re-signs it
    with Google's app signing key (§1.12 `D-RELEASE-BY-ONE`).
@@ -764,7 +766,8 @@ Revise the model when any of these happens:
 - A new link or QR format, a new host for app links, or a link that does
   something without the rider's confirmation.
 - The position sent anywhere, used in the background, or used for
-  something other than sorting stops.
+  something other than finding the prefecture, sorting stops and showing
+  the rider on the map.
 - Rendering operator text as markup (Markdown in posts, clickable links).
 - A change to the release path: branch protection, a release workflow, a
   second person or CI with the upload key.
