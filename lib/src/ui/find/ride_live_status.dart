@@ -58,7 +58,8 @@ class RideLiveStatus extends StatelessWidget {
         ),
       ];
     } else if (live == null || visit == null || visit.kind == VisitKind.scheduled || live.trip.status == TripStatus.planned) {
-      final countdown = timetableCountdown(context, ride.departure, now);
+      // Overdue and not started: "now" would be a guess.
+      final countdown = office && now.isAfter(ride.departure) ? null : timetableCountdown(context, ride.departure, now);
       lines = [
         Row(
           children: [

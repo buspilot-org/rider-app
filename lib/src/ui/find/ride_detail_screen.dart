@@ -44,8 +44,16 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
   /// look planned.
   List<Json> _day = const [];
 
+  /// When [_day] was asked for; null: ask (again).
+  DateTime? _dayAt;
+  static const _dayMaxAge = Duration(minutes: 5);
+
   /// The bus as last seen, for a short break of the connection.
   RideLive? _last;
+  DateTime? _lastAt;
+
+  /// Older than this (back from the background) it says nothing any more.
+  static const _lastMaxAge = Duration(minutes: 1);
 
   /// No live state for [_grace]: nothing is known any more.
   Timer? _lost;
@@ -65,9 +73,12 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     if (state.watching(run.route.id)) {
       _lost?.cancel();
       _lost = null;
+      if (!_connected) _dayAt = null;
       _connected = true;
+      _lastAt = now;
       final live = RideLive.find(run, state.routeViews(run.route.id), now);
       if (live != null) return _last = live;
+      if (_dayAt == null || now.difference(_dayAt!) > _dayMaxAge) unawaited(_loadDay(now));
       final day = RideLive.find(run, _day, now);
       return _last = (day?.cancelled ?? false) ? day : null;
     }
@@ -77,12 +88,16 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
       });
     }
     final before = _last ?? RideLive.find(run, _day, now);
-    return _connected || (before?.cancelled ?? false) ? before : null;
+    final at = _last == null ? _dayAt : _lastAt;
+    return _connected && at != null && now.difference(at) <= _lastMaxAge || (before?.cancelled ?? false) ? before : null;
   }
 
-  Future<void> _loadDay() async {
+  Future<void> _loadDay(DateTime now) async {
+    _dayAt = now;
     final trips = await AppScope.read(context).routeDay(widget.ride.run.route.id);
-    if (mounted && trips != null) setState(() => _day = trips);
+    if (!mounted) return;
+    // Not answered: again with the next look at the clock.
+    trips == null ? _dayAt = null : setState(() => _day = trips);
   }
 
   @override
@@ -91,7 +106,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     final run = widget.ride.run;
     if (!run.operator.isOffice) return;
     _watch = AppScope.read(context).watch(LiveTarget.route(run.route.id));
-    unawaited(_loadDay());
+    unawaited(_loadDay(AppScope.read(context).clock()));
   }
 
   @override

@@ -90,17 +90,24 @@ void main() {
       expect(a.incomplete, isFalse);
     });
 
-    test('taken off, but the download fails: tried again soon by itself', () async {
+    testWidgets('taken off, but the download fails twice: tried again by itself until it is gone', (tester) async {
       final listed = FakeListedSource();
-      final a = await loaded(listed);
+      final a = (await tester.runAsync(() => loaded(listed)))!;
       listed
         ..change('l2', null)
         ..offline = true;
       await a.listedChanged('l2');
       expect(_ops(a), contains(opId));
-      listed.offline = false;
       expect(a.waiting, isFalse, reason: 'the open data waits for nothing');
-      expect(a.listedRetry, isTrue);
+      await tester.pump(const Duration(seconds: 31));
+      expect(_ops(a), contains(opId));
+      listed.offline = false;
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pump();
+      expect(_ops(a), [toyamaOp]);
+      final asked = listed.catalogueRequests;
+      await tester.pump(const Duration(minutes: 5));
+      expect(listed.catalogueRequests, asked, reason: 'done');
       a.dispose();
     });
 
@@ -285,6 +292,7 @@ void main() {
       await send(tester, [listedView(tripId: trip0730, status: 'planned')]);
       expect(find.byKey(const ValueKey('ride-left')), findsNothing);
       expect(find.textContaining('Nothing has come from this bus yet'), findsOneWidget);
+      expect(find.textContaining('by the timetable'), findsNothing);
       await send(tester, [listedView(tripId: trip0730, lateS: 1200)]);
       expect(find.textContaining('20 min late'), findsWidgets);
     });
@@ -306,14 +314,58 @@ void main() {
         engine.error = Exception('offline');
         engine.streams.last.addError(Exception('offline'));
         await tester.pump(const Duration(seconds: 1));
+        expect(find.byKey(ValueKey(status == 'active' ? 'ride-live' : 'ride-cancelled')), findsOneWidget);
         await tester.pump(const Duration(seconds: 31));
         await tester.pump(const Duration(seconds: 11));
         expect(find.textContaining("can't be loaded right now"), status == 'active' ? findsOneWidget : findsNothing);
         expect(find.byKey(const ValueKey('ride-live')), findsNothing);
         expect(find.byKey(const ValueKey('ride-cancelled')), status == 'active' ? findsNothing : findsOneWidget);
         engine.error = null;
+        // The next connection, so no timer is left.
+        await tester.pump(const Duration(minutes: 4));
         await tester.pumpWidget(const SizedBox());
       }
+    });
+
+    testWidgets('back in the app long after, without a connection: nothing old is called live', (tester) async {
+      await open(tester, minutesLater: 90);
+      await toRide(tester);
+      await send(tester, [listedView(tripId: trip0730, lateS: 1200)]);
+      expect(find.byKey(const ValueKey('ride-live')), findsOneWidget);
+      engine.error = Exception('offline');
+      engine.streams.last.addError(Exception('offline'));
+      later = true;
+      await tester.pump(const Duration(seconds: 31));
+      expect(find.byKey(const ValueKey('ride-live')), findsNothing);
+      engine.error = null;
+      await tester.pump(const Duration(minutes: 4));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('back from another page after a while: not taken for a bus without news', (tester) async {
+      await open(tester);
+      await toRide(tester);
+      await send(tester, [listedView(tripId: trip0730, lateS: 360)]);
+      await tester.tap(find.byKey(const ValueKey('ride-follow')));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 61));
+      expect(engine.topicLists.last, isNot(contains('route:$routeId')));
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(engine.topicLists.last, contains('route:$routeId'));
+      expect(find.byKey(const ValueKey('ride-live')), findsOneWidget);
+    });
+
+    testWidgets('cancelled while the page is open, and not in the topic: seen within minutes', (tester) async {
+      await open(tester, minutesLater: 6);
+      await toRide(tester);
+      await send(tester, const []);
+      expect(find.byKey(const ValueKey('ride-cancelled')), findsNothing);
+      engine.routes[routeId] = [listedView(tripId: trip0730, status: 'cancelled', stops: false)];
+      later = true;
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ride-cancelled')), findsOneWidget);
     });
 
     testWidgets('a cancelled bus the topic leaves out: known from the whole route', (tester) async {
@@ -368,7 +420,7 @@ void main() {
       expect(screen.routeId, routeId);
       expect(screen.patternId, patternId);
       expect(screen.highlightSequence, 1);
-      expect(screen.tripKey, isNotNull);
+      expect(screen.tripKey, '$trip0730@2026-11-23');
       await tester.tap(find.byType(BackButton).last);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ride-map')), findsOneWidget);

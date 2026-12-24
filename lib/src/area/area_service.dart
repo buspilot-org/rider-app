@@ -221,6 +221,7 @@ class HttpAreaSource implements AreaSource {
   Future<Uint8List> fetchAreaFile(String url) async {
     final r = await _client.get(_uri(url)).timeout(const Duration(seconds: 60));
     if (r.statusCode == 404) throw AreaFileGone(url);
+    if (optional) _busy(r);
     if (r.statusCode != 200) throw HttpException('area file: ${r.statusCode}');
     return r.bodyBytes;
   }
@@ -896,10 +897,6 @@ class Areas extends ChangeNotifier {
   /// Checks the catalogues (at most every [minInterval] unless [force]) and
   /// downloads areas whose version changed.
   Future<void> sync({bool force = false}) => Future.wait([for (final s in _sets) s.sync(force: force)]);
-
-  /// A check of the listed operators comes by itself (for tests).
-  @visibleForTesting
-  bool get listedRetry => _listed?.waiting ?? false;
 
   /// Whether this build searches operators listed by Office: then it wants to
   /// hear when that changes ([listedChanged]).

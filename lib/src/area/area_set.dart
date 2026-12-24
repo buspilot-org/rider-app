@@ -252,7 +252,10 @@ class AreaSet {
       if (gen == _generation) {
         if (busy != null) {
           _wait(busy.retryAfter);
+        } else if (_pressing && checkFailed) {
+          _wait(null);
         } else {
+          _pressing = false;
           _retries = 0;
           _notBefore = null;
         }
@@ -277,8 +280,12 @@ class AreaSet {
     _retryIn(wait);
   }
 
+  /// A failed check is tried again by itself until one succeeds.
+  bool _pressing = false;
+
   /// After a failed check that matters: again by itself, a few times.
   void retrySoon() {
+    _pressing = true;
     if (_retry == null) _wait(null);
   }
 
@@ -309,6 +316,7 @@ class AreaSet {
     _retries = 0;
     _running = null;
     _keptChanged = false;
+    _pressing = false;
     syncing = false;
     checkFailed = false;
     unauthorized = false;

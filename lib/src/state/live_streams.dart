@@ -303,6 +303,8 @@ class LiveStreams {
     final changed = !plan.sameAs(_plan);
     _plan = plan;
     if (!changed && !force) return;
+    // Asked for again later, a topic counts once it delivers again.
+    _delivered.removeWhere((t) => (t.startsWith('route:') || t.startsWith('trip:')) && !plan.topics.contains(t));
     final routes = [
       for (final t in plan.targets)
         if (t.isRoute) t.id,
