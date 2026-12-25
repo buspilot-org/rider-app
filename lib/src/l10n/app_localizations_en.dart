@@ -1600,6 +1600,46 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get patternsTitle => 'Choose where the bus goes';
+
+  @override
+  String patternsOther(int count) {
+    return 'Other ways this route runs ($count)';
+  }
+
+  @override
+  String patternVia(String stop) {
+    return 'Via $stop';
+  }
+
+  @override
+  String patternNotVia(String stop) {
+    return 'Does not stop at $stop';
+  }
+
+  @override
+  String patternOrder(String first, String then) {
+    return '$first first, then $then';
+  }
+
+  @override
+  String patternTimes(String stop, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count times',
+      two: 'twice',
+      one: 'once',
+    );
+    return 'Stops at $stop $_temp0';
+  }
+
+  @override
+  String patternNumber(int number) {
+    return 'No. $number';
+  }
+
+  @override
   String get tripsToday => 'Today\'s trips';
 
   @override

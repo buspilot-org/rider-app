@@ -2549,6 +2549,48 @@ abstract class AppLocalizations {
   /// **'in {minutes} min'**
   String tripStartsIn(int minutes);
 
+  /// No description provided for @patternsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose where the bus goes'**
+  String get patternsTitle;
+
+  /// Under the shown way of a route (first → last stop); opens the list of the others (rider-app#231).
+  ///
+  /// In en, this message translates to:
+  /// **'Other ways this route runs ({count})'**
+  String patternsOther(int count);
+
+  /// No description provided for @patternVia.
+  ///
+  /// In en, this message translates to:
+  /// **'Via {stop}'**
+  String patternVia(String stop);
+
+  /// No description provided for @patternNotVia.
+  ///
+  /// In en, this message translates to:
+  /// **'Does not stop at {stop}'**
+  String patternNotVia(String stop);
+
+  /// Same stops in another order, e.g. a loop the other way round.
+  ///
+  /// In en, this message translates to:
+  /// **'{first} first, then {then}'**
+  String patternOrder(String first, String then);
+
+  /// No description provided for @patternTimes.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops at {stop} {count, plural, =1{once} =2{twice} other{{count} times}}'**
+  String patternTimes(String stop, int count);
+
+  /// Last resort when no stop tells two ways of a route apart.
+  ///
+  /// In en, this message translates to:
+  /// **'No. {number}'**
+  String patternNumber(int number);
+
   /// No description provided for @tripsToday.
   ///
   /// In en, this message translates to:

@@ -361,5 +361,6 @@ void main() {
     expect(screen.routeId, toyamaRef('route-west'));
     expect(screen.patternId, '${toyamaRef('route-west')}~0');
     expect(screen.highlightSequence, 2);
+    expect(screen.tripId, toyamaRef('trip-west-1'), reason: 'the page opens on the bus of the alert');
   });
 }
