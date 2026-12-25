@@ -6,10 +6,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' show Tristate;
 
+import 'package:buspilot_rider/src/data/arrivals.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/data/pattern_choices.dart';
 import 'package:buspilot_rider/src/ui/pattern_picker.dart';
 import 'package:buspilot_rider/src/ui/route_screen.dart';
+import 'package:buspilot_rider/src/ui/stop_timeline.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -120,6 +123,18 @@ Future<void> _openWest(
         .state<NavigatorState>(find.byType(Navigator).first)
         .push(MaterialPageRoute<void>(builder: (_) => screen ?? RouteScreen(routeId: west))),
   );
+  await tester.pumpAndSettle();
+}
+
+/// The list of trips, opened from the page of tomorrow's 10:00 bus.
+Future<void> _showTripsLater(WidgetTester tester) async {
+  final west = toyamaRef('route-west');
+  await _openWest(
+    tester,
+    now: DateTime.utc(2026, 11, 23, 2, 15),
+    screen: RouteScreen(routeId: west, patternId: '$west~0', tripKey: '${toyamaRef('trip-west-0')}@2026-11-24'),
+  );
+  await tester.tap(find.byKey(const Key('other-trips')));
   await tester.pumpAndSettle();
 }
 
@@ -316,6 +331,89 @@ void main() {
       expect(find.textContaining(trip), findsOneWidget);
     });
   }
+
+  // Tomorrow (the 24th) seen from 11:15 and from 21:00, when today's buses
+  // of this way are over.
+  for (final (language, line, other) in [
+    ('en', 'Not started · tomorrow 10:00 trip', 'tomorrow 10:00'),
+    ('ja', '運行前 · 明日 10:00の便', '明日 10:00'),
+  ]) {
+    for (final hour in [11, 21]) {
+      testWidgets('opened for a bus of tomorrow at $hour:15, $language: that bus, with its day (rider-app#238)', (tester) async {
+        final west = toyamaRef('route-west');
+        await _openWest(
+          tester,
+          language: language,
+          now: DateTime.utc(2026, 11, 23, hour - 9, 15),
+          screen: RouteScreen(
+            routeId: west,
+            patternId: '$west~0',
+            highlightSequence: 2,
+            tripKey: '${toyamaRef('trip-west-0')}@2026-11-24',
+          ),
+        );
+        expect(find.text(line), findsOneWidget);
+        // Nothing is gone yet, and no bus of today beside it.
+        final rows = tester.widgetList<StopTimelineRow>(find.byType(StopTimelineRow)).toList();
+        expect(rows, isNotEmpty);
+        for (final r in rows) {
+          expect(r.stop.visit?.kind, VisitKind.scheduled);
+          expect(r.stop.visit?.serviceDay, DateTime.utc(2026, 11, 24));
+          expect(r.travelled, lessThan(0));
+        }
+        // Only this one bus of tomorrow is added to the list of today's.
+        await tester.tap(find.byKey(const Key('other-trips')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(language == 'en' ? 'tomorrow' : '明日').evaluate().length, 2);
+        expect(find.textContaining(other), findsNWidgets(2));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('from the page of a bus of tomorrow: the route opens on it (rider-app#238)', (tester) async {
+    final api = FakeApi();
+    await api.createSubscription(
+      Subscription(id: 'f1', operatorId: toyamaOp, stopId: toyamaRef('stop-nishicho'), routeIds: [toyamaRef('route-west')]),
+    );
+    await pumpApp(tester, api: api, now: DateTime.utc(2026, 11, 23, 12), areas: fakeAreas(_Source()));
+    await tester.tap(find.byKey(const ValueKey('find-field')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('find-query')), 'nishi');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Timetable'));
+    await tester.pumpAndSettle();
+    // The 10:30 bus of tomorrow, at 西町 at 10:35.
+    final bell = find.byKey(ValueKey('dep-follow-${toyamaRef('trip-west-1')}@2026-11-24-1'));
+    await tester.scrollUntilVisible(bell, 200);
+    await tester.ensureVisible(bell);
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getCenter(find.ancestor(of: bell, matching: find.byType(ListTile))));
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('route-link-${toyamaRef('route-west')}')));
+    await tester.pumpAndSettle();
+    expect(find.text('Not started · tomorrow 10:30 trip'), findsOneWidget);
+  });
+
+  testWidgets('a bus of tomorrow in the list of trips, large text on a small phone: day and time whole (rider-app#238)', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(640, 1280);
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _showTripsLater(tester);
+    final name = find.text('明日 10:00');
+    await tester.scrollUntilVisible(name, 100, scrollable: find.byType(Scrollable).last);
+    await tester.pumpAndSettle();
+    final text = tester.renderObject<RenderParagraph>(find.descendant(of: name, matching: find.byType(RichText)));
+    expect(text.didExceedMaxLines, isFalse);
+    // Not one line that is cut at the side.
+    expect(text.softWrap || text.getMaxIntrinsicWidth(double.infinity) <= text.size.width, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('the short list keeps the stop the page was opened for (rider-app#237)', (tester) async {
     final west = toyamaRef('route-west');

@@ -258,11 +258,14 @@ class _TripRow extends StatelessWidget {
             child: Row(
               children: [
                 ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 64, maxWidth: 160),
+                  constraints: BoxConstraints(
+                    minWidth: 64,
+                    maxWidth: math.max(160, MediaQuery.textScalerOf(context).scale(110)),
+                  ),
                   child: Text(
                     trip.name,
-                    maxLines: 1,
-                    softWrap: false,
+                    // A day goes above its time where they do not fit.
+                    maxLines: 2,
                     overflow: TextOverflow.fade,
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: over ? muted : null,
