@@ -491,6 +491,19 @@ Visit _visit(
   return v(VisitKind.scheduled, eta);
 }
 
+/// [visitsAt] of several [patterns] with the same stops, by time.
+List<Visit> visitsOfPatterns({
+  required Catalog catalog,
+  required BusRoute route,
+  required Iterable<TripPattern> patterns,
+  required int sequence,
+  required List<TripInstance> instances,
+  required DateTime now,
+}) => [
+  for (final p in patterns)
+    ...visitsAt(catalog: catalog, route: route, pattern: p, sequence: sequence, instances: instances, now: now),
+]..sort(_byTime);
+
 /// The visit to show on the home card.
 NextArrival nextArrival({
   required Catalog catalog,
@@ -499,9 +512,33 @@ NextArrival nextArrival({
   required int sequence,
   required List<TripInstance> instances,
   required DateTime now,
+}) => nextArrivalOfPatterns(
+  catalog: catalog,
+  route: route,
+  patterns: [pattern],
+  sequence: sequence,
+  instances: instances,
+  now: now,
+);
+
+/// [nextArrival] of several [patterns] with the same stops.
+NextArrival nextArrivalOfPatterns({
+  required Catalog catalog,
+  required BusRoute route,
+  required Iterable<TripPattern> patterns,
+  required int sequence,
+  required List<TripInstance> instances,
+  required DateTime now,
 }) => _pickNext(
   _withoutDoneTail(
-    visitsAt(catalog: catalog, route: route, pattern: pattern, sequence: sequence, instances: instances, now: now),
+    visitsOfPatterns(
+      catalog: catalog,
+      route: route,
+      patterns: patterns,
+      sequence: sequence,
+      instances: instances,
+      now: now,
+    ),
     serviceDay(locationOf(catalog.operator(route.operatorId)), now),
     now,
   ),
@@ -689,29 +726,33 @@ DateTime scheduledStart(Trip trip, TripInstance? instance, Operator? op, DateTim
   return atOffset(loc, date, trip.startTime);
 }
 
-/// The first timetable trip of [pattern] on a later service day than
+/// The first timetable trip of any of [patterns] on a later service day than
 /// [now]'s (up to [maxDays] ahead), at its first stop: service days from
 /// the server (`service_days`: calendars, exceptions, national holidays),
-/// else the calendar's own rules. Null when none runs (or the pattern has no
+/// else the calendar's own rules. Null when none runs (or the patterns have no
 /// timetable). Live trips are not known in advance.
 DateTime? nextTripAfterToday({
   required Catalog catalog,
   required BusRoute route,
-  required TripPattern pattern,
+  required Iterable<TripPattern> patterns,
   required DateTime now,
   int maxDays = 60,
 }) {
   final loc = locationOf(catalog.operator(route.operatorId));
   final today = serviceDay(loc, now);
-  final first = pattern.stops.isEmpty ? null : pattern.stops.first;
-  if (first == null || pattern.trips.isEmpty) return null;
+  final trips = [
+    for (final p in patterns)
+      if (p.stops.firstOrNull case final first?)
+        for (final t in p.trips) (calendarId: t.calendarId, leaves: t.startTime + first.departureOffset),
+  ];
+  if (trips.isEmpty) return null;
   for (var n = 1; n <= maxDays; n++) {
     final day = DateTime.utc(today.year, today.month, today.day + n);
     DateTime? best;
-    for (final trip in pattern.trips) {
+    for (final trip in trips) {
       final calendar = catalog.calendar(trip.calendarId);
       if (calendar == null || !catalog.runsOn(calendar, day)) continue;
-      final t = atOffset(loc, day, trip.startTime + first.departureOffset);
+      final t = atOffset(loc, day, trip.leaves);
       if (best == null || t.isBefore(best)) best = t;
     }
     if (best != null) return best;

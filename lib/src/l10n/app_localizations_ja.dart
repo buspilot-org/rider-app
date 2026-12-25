@@ -1497,6 +1497,39 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get patternsTitle => '行き先・通る停留所を選ぶ';
+
+  @override
+  String patternsOther(int count) {
+    return 'ほかの行き先・通り方（$count）';
+  }
+
+  @override
+  String patternVia(String stop) {
+    return '$stop 経由';
+  }
+
+  @override
+  String patternNotVia(String stop) {
+    return '$stopには停まりません';
+  }
+
+  @override
+  String patternOrder(String first, String then) {
+    return '$first → $then の順';
+  }
+
+  @override
+  String patternAgain(String stop) {
+    return '$stopに停まる回数が多い便';
+  }
+
+  @override
+  String patternNumber(int number) {
+    return 'その$number';
+  }
+
+  @override
   String get tripsToday => '今日の便';
 
   @override

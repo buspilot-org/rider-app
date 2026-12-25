@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -9,11 +10,13 @@ import '../data/arrivals.dart';
 import '../data/ewkb.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
+import '../data/pattern_choices.dart';
 import '../data/route_progress.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
 import 'find/find_widgets.dart' show showTimetableNote;
 import 'home_screen.dart';
+import 'pattern_picker.dart';
 import 'route_map.dart';
 import 'route_trips.dart';
 import 'stop_timeline.dart';
@@ -108,6 +111,17 @@ class RouteScreen extends StatefulWidget {
 
 class _RouteScreenState extends State<RouteScreen> with Polling {
   String? _patternId;
+
+  /// The route's patterns as choices, worked out again only for new data or
+  /// another language: the page builds often, and a route can have dozens.
+  (Catalog, String, List<PatternChoice>)? _choices;
+
+  List<PatternChoice> _choicesOf(Catalog catalog, BusRoute route, String lang) {
+    if (_choices case (final c, final l, final choices) when identical(c, catalog) && l == lang) return choices;
+    final choices = patternChoices(route.patterns, lang);
+    _choices = (catalog, lang, choices);
+    return choices;
+  }
 
   /// The chosen trip of the day (trip id or, for live trips, instance id).
   String? _tripKey;
@@ -209,29 +223,26 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
       return Scaffold(appBar: AppBar(), body: Center(child: Text(l.routeGone)));
     }
     final op = catalog.operator(route.operatorId);
-    final patterns = route.patterns;
-    if (patterns.isEmpty) {
+    final choices = _choicesOf(catalog, route, context.lang);
+    if (choices.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: Text(route.name.resolve(context.lang))),
         body: ListTile(leading: const Icon(Icons.event_busy), title: Text(l.arrivalNoBusToday)),
       );
     }
-    final pattern = patterns.firstWhere(
-      (p) => p.id == _patternId,
-      orElse: () => patterns.first,
-    );
+    final choice = choices.firstWhere((c) => c.has(_patternId), orElse: () => choices.first);
+    // The patterns of a choice have the same stop numbers.
+    final sequences = [for (final s in choice.patterns.first.stops) s.sequence];
     final now = state.clock();
-    final stops = pattern.stops;
-    final loop = isLoopRoute([for (final s in stops) s.stopId]);
 
     // Trips of the day, from the visits at the first stop.
-    final tripVisits = stops.isEmpty
+    final tripVisits = sequences.isEmpty
         ? const <Visit>[]
-        : visitsAt(
+        : visitsOfPatterns(
             catalog: catalog,
             route: route,
-            pattern: pattern,
-            sequence: stops.first.sequence,
+            patterns: choice.patterns,
+            sequence: sequences.first,
             instances: state.instances,
             now: now,
           );
@@ -247,14 +258,14 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
 
     // Trips that are over: the bus is done at the last stop (or stands
     // there: it has arrived, even if the driver has not ended the trip).
-    final doneKeys = stops.isEmpty
+    final doneKeys = sequences.isEmpty
         ? const <String?>{}
         : {
-            for (final v in visitsAt(
+            for (final v in visitsOfPatterns(
               catalog: catalog,
               route: route,
-              pattern: pattern,
-              sequence: stops.last.sequence,
+              patterns: choice.patterns,
+              sequence: sequences.last,
               instances: state.instances,
               now: now,
             ))
@@ -277,6 +288,21 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         : known(fromAlert)
         ? fromAlert
         : (current == null ? null : _keyOf(current));
+    // The shown trip's own pattern: its times, and the poles it stops at.
+    final pattern =
+        tripVisits.where((v) => _keyOf(v) == selectedKey).firstOrNull?.position?.pattern ??
+        choice.patterns.firstWhere((p) => p.id == _patternId, orElse: () => choice.patterns.first);
+    final stops = pattern.stops;
+    final stopIds = [for (final s in stops) s.stopId];
+    final loop = isLoopRoute(stopIds);
+    // The map loads and frames itself anew for another pattern: the same one
+    // for all trips along the same line and poles.
+    final mapPattern = choice.patterns.firstWhere(
+      (p) =>
+          p.shapeId == pattern.shapeId &&
+          p.direction == pattern.direction &&
+          listEquals([for (final s in p.stops) s.stopId], stopIds),
+    );
     // Each trip of the day: where it stands and its live or timetable mark
     // (rider-app#87, #88).
     // A live bus that has not sent a position for a while, or data that may
@@ -357,7 +383,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     // for a short while after it ended, as 「運行終了」.
     final nothingLeft = tripVisits.every((v) => doneKeys.contains(_keyOf(v)) || v.kind == VisitKind.cancelled);
     final nextDay = nothingLeft && _tripKey == null && fromAlert == null
-        ? nextTripAfterToday(catalog: catalog, route: route, pattern: pattern, now: now)
+        ? nextTripAfterToday(catalog: catalog, route: route, patterns: choice.patterns, now: now)
         : null;
     final lastVisit = tripVisits.isEmpty ? null : visitFor(stops.last.sequence);
     final lastEnd = lastVisit?.time ?? lastVisit?.scheduled;
@@ -420,7 +446,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final map = RouteMap(
       key: _mapKey,
       route: route,
-      pattern: pattern,
+      pattern: mapPattern,
       // Fresh data: a map without geometry tries again (a map permission
       // given meanwhile shows without a restart, #17).
       dataVersion: state.fetchedAt,
@@ -502,8 +528,10 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final mapStack = Stack(children: [Positioned.fill(child: map), mapControls]);
 
     // From a stop's QR code: that stop's next bus, as on home.
-    final linkSeq = widget.showStopFirst && pattern.id == widget.patternId ? widget.highlightSequence : null;
-    final linkStop = linkSeq == null ? null : pattern.stopAt(linkSeq);
+    final linkSeq = widget.showStopFirst ? widget.highlightSequence : null;
+    final linkStop = linkSeq == null
+        ? null
+        : choice.patterns.where((p) => p.id == widget.patternId).firstOrNull?.stopAt(linkSeq);
     void openAlerts() => Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => AlertSettingsScreen(stopId: linkStop!.stopId, routeId: route.id, linkRoute: false),
@@ -519,10 +547,11 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             operatorId: route.operatorId,
             route: null,
             stopName: linkStop.stopName.resolve(context.lang),
-            next: nextArrival(
+            next: nextArrivalOfPatterns(
               catalog: catalog,
               route: route,
-              pattern: pattern,
+              // Only buses that stop at the scanned pole.
+              patterns: choice.patterns.where((p) => p.stopAt(linkSeq!)?.stopId == linkStop.stopId),
               sequence: linkSeq!,
               instances: state.instances,
               now: now,
@@ -539,20 +568,15 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         children: [
           // "As of" only when the data is old (offline, not updated).
           const UpdatedLine(onlyWhenOld: true),
-          if (patterns.length > 1)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: SegmentedButton<String>(
-                segments: [
-                  for (final p in patterns) ButtonSegment(value: p.id, label: Text(p.name)),
-                ],
-                selected: {pattern.id},
-                onSelectionChanged: (s) => setState(() {
-                  _patternId = s.first;
-                  _tripKey = null;
-                  _expandedGaps.clear();
-                }),
-              ),
+          if (choices.length > 1)
+            PatternPicker(
+              choices: choices,
+              selected: choice,
+              onSelected: (c) => setState(() {
+                _patternId = c.patterns.first.id;
+                _tripKey = null;
+                _expandedGaps.clear();
+              }),
             ),
           if (tripVisits.isEmpty)
             ListTile(

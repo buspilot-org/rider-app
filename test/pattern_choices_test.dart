@@ -1,0 +1,293 @@
+// Patterns of one route with the same first and last stop (rider-app#231):
+// joined when they serve the same stops, else told apart by a stop, on a
+// narrow phone and with a screen reader too.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' show Tristate;
+
+import 'package:buspilot_rider/src/data/models.dart';
+import 'package:buspilot_rider/src/data/pattern_choices.dart';
+import 'package:buspilot_rider/src/ui/pattern_picker.dart';
+import 'package:buspilot_rider/src/ui/route_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fakes/fake_api.dart';
+import 'fakes/fake_areas.dart';
+import 'fakes/harness.dart';
+
+/// A pattern as the area files give it: a letter per stop, named in both
+/// languages ("A駅", "A St."); [poles] replaces the stop ids.
+TripPattern _pattern(String id, String stops, {String? name, String? poles}) => TripPattern({
+  'id': id,
+  'name': name ?? '${stops[0]}駅 → ${stops[stops.length - 1]}駅',
+  'pattern_stop': [
+    for (var i = 0; i < stops.length; i++)
+      {
+        'stop_sequence': i + 1,
+        'stop_id': (poles ?? stops)[i],
+        'arrival_offset': i * 60,
+        'stop': {
+          'name': {'ja': '${stops[i]}駅', 'en': '${stops[i]} St.'},
+        },
+      },
+  ],
+});
+
+List<String> _traits(PatternChoice c) => [
+  for (final t in c.traits) '${t.kind.name} ${t.stop}${t.then == null ? '' : ' > ${t.then}'}',
+];
+
+/// The test area file, its west loop with three more patterns.
+class _Source extends FakeAreaSource {
+  _Source({this.onlySameStops = false});
+
+  /// Only the pattern that differs in driving times.
+  final bool onlySameStops;
+
+  @override
+  Future<Uint8List> fetchAreaFile(String url) async {
+    final file = (jsonDecode(utf8.decode(await super.fetchAreaFile(url))) as Map).cast<String, dynamic>();
+    void add(String id, List<int> stops, int start, {int step = 300}) {
+      (file['patterns'] as List).add({
+        'route': 0,
+        'direction': 0,
+        'stops': stops,
+        'times': [for (var i = 0; i < stops.length; i++) ...[i * step, i * step]],
+      });
+      (file['trips'] as List).add({
+        'id': id,
+        'ref': toyamaRef(id),
+        'gtfsId': id,
+        'pattern': (file['patterns'] as List).length - 1,
+        'calendar': 0,
+        'start': start,
+      });
+    }
+
+    // 10:45, slower than the others.
+    add('slow', [0, 2, 3, 4, 1], 38700, step: 360);
+    if (!onlySameStops) {
+      // 10:20, without 総曲輪; 10:40, the loop the other way round.
+      add('short', [0, 2, 3, 1], 37200);
+      add('back', [0, 4, 3, 2, 1], 38400);
+    }
+    return utf8.encode(jsonEncode(file));
+  }
+}
+
+/// 2026-11-23 (Monday) 10:32 in Toyama: the 10:30 bus is on its way.
+final _now = DateTime.utc(2026, 11, 23, 1, 32);
+
+Future<void> _openWest(WidgetTester tester, {String language = 'ja', bool onlySameStops = false}) async {
+  final api = FakeApi();
+  final west = toyamaRef('route-west');
+  await api.createSubscription(
+    Subscription(id: 'f1', operatorId: toyamaOp, stopId: toyamaRef('stop-nishicho'), routeIds: [west]),
+  );
+  await pumpApp(
+    tester,
+    api: api,
+    now: _now,
+    language: language,
+    areas: fakeAreas(_Source(onlySameStops: onlySameStops)),
+  );
+  unawaited(
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(MaterialPageRoute<void>(builder: (_) => RouteScreen(routeId: west))),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pumpPicker(
+  WidgetTester tester,
+  List<PatternChoice> choices, {
+  required ValueChanged<PatternChoice> onSelected,
+  double width = 320,
+  double textScale = 1,
+}) async {
+  tester.view.physicalSize = Size(width, 640);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final api = FakeApi();
+  await pumpApp(tester, api: api, language: 'en');
+  unawaited(
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+              child: Scaffold(
+                body: ListView(
+                  children: [PatternPicker(choices: choices, selected: choices.first, onSelected: onSelected)],
+                ),
+              ),
+            ),
+          ),
+        ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(initTimeZones);
+
+  group('choices', () {
+    test('the same stops are one choice with all patterns', () {
+      final c = patternChoices([_pattern('1', 'ABC'), _pattern('2', 'ABC'), _pattern('3', 'ABC')], 'ja');
+      expect(c.single.patterns.map((p) => p.id), ['1', '2', '3']);
+      expect(c.single.name, 'A駅 → C駅');
+      expect(c.single.traits, isEmpty);
+      expect(c.single.has('3'), isTrue);
+    });
+
+    test('the same stops at another pole are one choice too', () {
+      expect(patternChoices([_pattern('1', 'ABC'), _pattern('2', 'ABC', poles: 'AbC')], 'ja'), hasLength(1));
+    });
+
+    test("an operator's own names keep patterns with the same stops apart", () {
+      final c = patternChoices([_pattern('1', 'ABC', name: 'Weekday'), _pattern('2', 'ABC', name: 'Weekend')], 'en');
+      expect(c.map((x) => x.name), ['Weekday', 'Weekend']);
+      expect(c.expand((x) => x.traits), isEmpty);
+    });
+
+    test('other ends need nothing more', () {
+      final c = patternChoices([_pattern('1', 'ABC'), _pattern('2', 'CBA')], 'en');
+      expect(c.map((x) => x.name), ['A St. → C St.', 'C St. → A St.']);
+      expect(c.expand((x) => x.traits), isEmpty);
+    });
+
+    test('a stop only one serves, and the lack of it', () {
+      final c = patternChoices([_pattern('1', 'ABC'), _pattern('2', 'ABXC')], 'ja');
+      expect(_traits(c[0]), ['notVia X駅']);
+      expect(_traits(c[1]), ['via X駅']);
+    });
+
+    test('of a stretch of stops the one in the middle', () {
+      final c = patternChoices([_pattern('1', 'AC'), _pattern('2', 'AXYZC')], 'ja');
+      expect(_traits(c[1]), ['via Y駅']);
+    });
+
+    test('two stops where one is not enough', () {
+      final c = patternChoices([
+        _pattern('1', 'AC'),
+        _pattern('2', 'AXC'),
+        _pattern('3', 'AYC'),
+        _pattern('4', 'AXYC'),
+      ], 'ja');
+      expect(_traits(c[3]).toSet(), {'via X駅', 'via Y駅'});
+      expect({for (final x in c) _traits(x).join()}, hasLength(4));
+    });
+
+    test('a loop the other way round: which stop comes first', () {
+      final c = patternChoices([_pattern('1', 'ABCA'), _pattern('2', 'ACBA')], 'ja');
+      expect(_traits(c[0]), ['order B駅 > C駅']);
+      expect(_traits(c[1]), ['order C駅 > B駅']);
+    });
+
+    test('a stop served more often; the other gets a number', () {
+      final c = patternChoices([_pattern('1', 'ABCD'), _pattern('2', 'ABCBD')], 'ja');
+      expect(_traits(c[1]), ['again B駅']);
+      expect(c[1].number, isNull);
+      expect(c[0].traits, isEmpty);
+      expect(c[0].number, 1);
+    });
+  });
+
+  testWidgets('same stops: no choice to make, and the buses of all patterns', (tester) async {
+    await _openWest(tester, onlySameStops: true);
+    expect(find.byType(PatternPicker), findsNothing);
+    await tester.tap(find.byKey(const Key('other-trips')));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const Key('trips-sheet'));
+    for (final time in ['10:30', '10:45', '11:00']) {
+      expect(find.descendant(of: sheet, matching: find.text(time)), findsOneWidget, reason: time);
+    }
+    // The times of the picked bus are its own pattern's: 6 minutes a stop.
+    await tester.tap(find.descendant(of: sheet, matching: find.text('10:45')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('10:51'), findsWidgets);
+    expect(find.textContaining('10:50'), findsNothing);
+  });
+
+  testWidgets('another way: said in words, picked from the list', (tester) async {
+    await _openWest(tester);
+    expect(find.byType(SegmentedButton<int>), findsNothing);
+    await tester.tap(find.byKey(const Key('pattern-shown')));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const Key('patterns-sheet'));
+    expect(find.descendant(of: sheet, matching: find.text('富山駅前 → 富山駅前')), findsNWidgets(3));
+    expect(find.descendant(of: sheet, matching: find.text('総曲輪には停まりません')), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.text('総曲輪 → 西町 の順')), findsOneWidget);
+    await tester.tap(find.text('総曲輪には停まりません'));
+    await tester.pumpAndSettle();
+    // Its own bus, the one of 10:20, and its stops.
+    expect(sheet, findsNothing);
+    expect(find.textContaining('10:20'), findsWidgets);
+    expect(find.text('総曲輪'), findsNothing);
+  });
+
+  testWidgets('in English with English stop names', (tester) async {
+    await _openWest(tester, language: 'en');
+    expect(find.text('Toyama Station → Toyama Station'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pattern-shown')));
+    await tester.pumpAndSettle();
+    expect(find.text('Does not stop at Sogawa'), findsOneWidget);
+  });
+
+  group('the picker', () {
+    testWidgets('two short names stay buttons', (tester) async {
+      final choices = patternChoices([_pattern('1', 'AB', name: 'Out'), _pattern('2', 'BA', name: 'Back')], 'en');
+      PatternChoice? picked;
+      await _pumpPicker(tester, choices, onSelected: (c) => picked = c);
+      expect(find.byType(SegmentedButton<int>), findsOneWidget);
+      await tester.tap(find.text('Back'));
+      expect(picked, same(choices[1]));
+      // Not with large text on a narrow phone.
+      await _pumpPicker(tester, choices, onSelected: (_) {}, textScale: 3);
+      expect(find.byKey(const Key('pattern-shown')), findsOneWidget);
+    });
+
+    testWidgets('many choices on a narrow phone with large text', (tester) async {
+      final choices = patternChoices([
+        for (var i = 0; i < 24; i++) _pattern('$i', 'A${String.fromCharCode(66 + i)}Z'),
+      ], 'en');
+      PatternChoice? picked;
+      await _pumpPicker(tester, choices, onSelected: (c) => picked = c, textScale: 2);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const Key('pattern-shown')));
+      await tester.pumpAndSettle();
+      final last = find.text('Via Y St.');
+      await tester.scrollUntilVisible(
+        last,
+        300,
+        scrollable: find.descendant(of: find.byKey(const Key('patterns-sheet')), matching: find.byType(Scrollable)),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(last);
+      await tester.pumpAndSettle();
+      expect(picked!.has('23'), isTrue);
+    });
+
+    testWidgets('a screen reader hears each choice once, with its difference and whether it is shown', (tester) async {
+      final handle = tester.ensureSemantics();
+      final choices = patternChoices([_pattern('1', 'ABC'), _pattern('2', 'ABXC')], 'en');
+      await _pumpPicker(tester, choices, onSelected: (_) {});
+      final shown = tester.getSemantics(find.text('A St. → C St.')).getSemanticsData();
+      expect(shown.label, 'A St. → C St.\nDoes not stop at X St.\nOther ways this route runs (1)');
+      expect(shown.flagsCollection.isButton, isTrue);
+      await tester.tap(find.byKey(const Key('pattern-shown')));
+      await tester.pumpAndSettle();
+      final a = tester.getSemantics(find.text('Does not stop at X St.').last).getSemanticsData();
+      final b = tester.getSemantics(find.text('Via X St.')).getSemanticsData();
+      expect(a.label, 'A St. → C St.\nDoes not stop at X St.');
+      expect(b.label, 'A St. → C St.\nVia X St.');
+      expect(a.flagsCollection.isSelected, Tristate.isTrue);
+      expect(b.flagsCollection.isSelected, isNot(Tristate.isTrue));
+      handle.dispose();
+    });
+  });
+}
