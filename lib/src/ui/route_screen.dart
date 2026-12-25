@@ -186,10 +186,11 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   static String? _keyOf(Visit v) => tripKeyOf(v);
 
   /// Leaves on a later date though its service day is today (after 24:00),
-  /// and not in the coming night: the time alone would read as tonight's.
+  /// and not in the coming night: seen in the small hours, the time alone
+  /// would read as this night's.
   static bool _nextNight(DateTime leaves, DateTime now, Operator? op) {
     final loc = locationOf(op);
-    return serviceDay(loc, leaves).isAfter(serviceDay(loc, now)) && leaves.difference(now) > const Duration(hours: 12);
+    return serviceDay(loc, leaves).isAfter(serviceDay(loc, now)) && leaves.difference(now) > const Duration(hours: 18);
   }
 
   static bool _isLater(Visit v, LaterTrip? later) => later != null && v.serviceDay == later.day;

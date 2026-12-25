@@ -76,6 +76,7 @@ void main() {
     for (final (now, line) in [
       (_kobe(23, 23, 50), 'Not started · Wed 00:30 trip'),
       (_kobe(24, 0, 10), 'Not started · tomorrow 00:30 trip'),
+      (_kobe(24, 8, 0), 'Not started · 00:30 trip'),
       (_kobe(24, 21, 0), 'Not started · 00:30 trip'),
     ]) {
       await _open(tester, now: now, tripKey: '$_trip0030@2026-11-24', api: api());
