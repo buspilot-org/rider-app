@@ -85,10 +85,18 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
       return _last = null;
     }
     final today = serviceDay(run.operator.location, now);
+    final later = RideLive.fromRows(run, _laterTrips.rows, now);
     if (run.serviceDate.isAfter(today)) {
       if (_onTop) unawaited(_laterTrips.look(state, run.route.id, run.serviceDate));
-      final later = RideLive.fromRows(run, _laterTrips.rows, now);
-      if (later?.cancelled ?? false) return later;
+      if (later != null) return later;
+    } else if (later != null && (_dayFrom?.isBefore(run.midnight) ?? true)) {
+      // Its day has begun while this is open: still cancelled until the
+      // engine tells of the new day.
+      final live = RideLive.find(run, state.routeViews(run.route.id), now);
+      if (live == null) {
+        if (_dayAt?.isBefore(run.midnight) ?? true) unawaited(_loadDay(now));
+        return later;
+      }
     }
     if (state.watching(run.route.id)) {
       _lost?.cancel();

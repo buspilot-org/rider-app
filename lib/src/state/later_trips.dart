@@ -3,7 +3,7 @@ import 'dart:async';
 import '../data/models.dart';
 import 'app_state.dart';
 
-/// The trips of a route on a later day that will not run as planned
+/// The trips of a route on a later day that are cancelled already
 /// (rider-app#240). The app's own trips and the engine's live state are
 /// those of today, so a page open for a bus of tomorrow reads them itself:
 /// when it opens, then every [maxAge]. Mostly there are none.
@@ -32,12 +32,14 @@ class LaterTrips {
     if (!now && next != null && at.isBefore(next) && next.difference(at) <= maxAge) return;
     _next = at.add(maxAge);
     final round = ++_round;
-    final read = await state.tripStatesOn(routeId, formatDate(day));
+    final all = await state.tripStatesOn(routeId, formatDate(day));
     if (_closed || round != _round) return;
-    if (read == null) {
+    if (all == null) {
       _next = at.add(_retryAfter);
       return;
     }
+    // One that runs already (just after midnight) needs live data, not this.
+    final read = [for (final t in all) if (t['status'] == 'cancelled') t];
     if (rows.isEmpty && read.isEmpty) return;
     rows = read;
     _changed();

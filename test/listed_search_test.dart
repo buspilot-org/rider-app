@@ -393,6 +393,41 @@ void main() {
       expect(find.byKey(const ValueKey('ride-cancelled')), findsNothing);
     });
 
+    for (final offline in [false, true]) {
+      testWidgets('cancelled for tomorrow, and midnight comes${offline ? ' without a connection' : ''}: stays cancelled (#240)', (
+        tester,
+      ) async {
+        api.instances = [instance(id: 'ti-t', tripId: trip0730, serviceDate: '2026-11-24', status: 'cancelled')];
+        engine.routes[routeId] = [];
+        // 23:57, then 00:01.
+        await open(tester, now: DateTime.parse(at(86220)), minutesLater: 4);
+        await toRide(tester, dep: '07:30');
+        await send(tester, []);
+        expect(find.byKey(const ValueKey('ride-cancelled')), findsOneWidget);
+        final cancelled = listedView(tripId: trip0730, status: 'cancelled', stops: false)..['serviceDate'] = '2026-11-24';
+        engine.routes[routeId] = [cancelled];
+        if (offline) {
+          engine.error = Exception('offline');
+          engine.streams.last.addError(Exception('offline'));
+        }
+        later = true;
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(seconds: 31));
+          expect(find.byKey(const ValueKey('ride-cancelled')), findsOneWidget, reason: 'look $i');
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('ride-cancelled')), findsOneWidget, reason: 'look $i');
+        }
+        if (offline) {
+          engine.error = null;
+          await tester.pump(const Duration(minutes: 4));
+          return;
+        }
+        // The engine's word for the new day counts: it runs after all.
+        await send(tester, [cancelled..['status'] = 'planned']);
+        expect(find.byKey(const ValueKey('ride-cancelled')), findsNothing);
+      });
+    }
+
     testWidgets('finished and no longer in the topic: says it has ended (#221)', (tester) async {
       await open(tester, minutesLater: 180);
       await toRide(tester);

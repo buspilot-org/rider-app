@@ -58,6 +58,13 @@ void main() {
     expect(_line(tester), 'Not started · tomorrow 07:30 trip');
   });
 
+  testWidgets('a bus of tomorrow that runs already is not called live from an old read', (tester) async {
+    final api = FakeApi(joined: true, instances: [_cancelled('24')..['status'] = 'active']);
+    await _open(tester, now: _kobe(23, 23, 55), tripKey: '$trip0730@2026-11-24', api: api);
+    expect(find.byKey(const Key('route-live')), findsNothing);
+    expect(_line(tester), 'Not started · tomorrow 07:30 trip');
+  });
+
   testWidgets('midnight while the page is open: stays cancelled, without the day', (tester) async {
     var now = _kobe(23, 23, 59);
     final api = FakeApi(joined: true, instances: [_cancelled('24')]);
