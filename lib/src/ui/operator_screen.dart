@@ -93,13 +93,13 @@ class _OperatorScreenState extends State<OperatorScreen> {
               ListTile(
                 key: ValueKey('operator-route-${r.id}'),
                 // The name once (rider-app#86), as on home.
-                title: sameText(routeChipLabel(r, lang), r.name.resolve(lang))
+                title: badgeSaysName(r, lang)
                     ? Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: RouteBadge(route: r),
                       )
                     : Text(r.name.resolve(lang)),
-                trailing: sameText(routeChipLabel(r, lang), r.name.resolve(lang)) ? null : RouteBadge(route: r),
+                trailing: badgeSaysName(r, lang) ? null : BadgeBeside(child: RouteBadge(route: r)),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RouteScreen(routeId: r.id))),
               ),
           ],

@@ -257,7 +257,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
       for (final r in routes) {
         // The name once (rider-app#86): where the chip already says it, the
         // chip is the title.
-        final chipOnly = sameText(routeChipLabel(r, context.lang), r.name.resolve(context.lang));
+        final chipOnly = badgeSaysName(r, context.lang);
         tiles.add(
           ListTile(
             leading: OperatorAvatar(operator: op),
@@ -265,7 +265,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
                 ? Align(alignment: AlignmentDirectional.centerStart, child: RouteBadge(route: r))
                 : Text(r.name.resolve(context.lang)),
             subtitle: Text(op.name.resolve(context.lang)),
-            trailing: chipOnly ? null : RouteBadge(route: r),
+            trailing: chipOnly ? null : BadgeBeside(child: RouteBadge(route: r)),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => RouteScreen(routeId: r.id)),
             ),
@@ -571,7 +571,9 @@ class _LiveTripTile extends StatelessWidget {
       isThreeLine: status.isNotEmpty,
       // The tile opens the trip's stops; the chip its route with the map
       // (#102).
-      trailing: route == null ? null : RouteLink(route: route, patternId: trip.patternId, tripInstanceId: trip.id),
+      trailing: route == null
+          ? null
+          : BadgeBeside(child: RouteLink(route: route, patternId: trip.patternId, tripInstanceId: trip.id)),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => LiveTripScreen(tripInstanceId: trip.id)),
       ),

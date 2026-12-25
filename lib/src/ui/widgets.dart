@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -126,12 +128,18 @@ String routeChipLabel(BusRoute route, String lang) {
   return short == null || short.isEmpty ? route.name.resolve(lang) : short;
 }
 
+/// Whether the chip of [route] already says its name, so that the name isn't
+/// written beside it (rider-app#86).
+bool badgeSaysName(BusRoute route, String lang) => sameText(routeChipLabel(route, lang), route.name.resolve(lang));
+
 /// Short route name on the route colour. A long name fades out rather than
-/// ending in "…" mid-word (rider-app#86).
+/// ending in "…" mid-word (rider-app#86); with [whole] it goes on in further
+/// lines.
 class RouteBadge extends StatelessWidget {
-  const RouteBadge({super.key, required this.route});
+  const RouteBadge({super.key, required this.route, this.whole = false});
 
   final BusRoute route;
+  final bool whole;
 
   @override
   Widget build(BuildContext context) {
@@ -145,13 +153,28 @@ class RouteBadge extends StatelessWidget {
       ),
       child: Text(
         label,
-        maxLines: 1,
-        softWrap: false,
+        maxLines: whole ? null : 1,
+        softWrap: whole,
         overflow: TextOverflow.fade,
         style: Theme.of(context).textTheme.labelLarge?.copyWith(color: colors.foreground),
       ),
     );
   }
+}
+
+/// A route's badge ([RouteBadge] or a link around it) next to other text: at
+/// most about a third of the screen, since the badge of a route without a
+/// short name asks for the whole line (rider-app#235).
+class BadgeBeside extends StatelessWidget {
+  const BadgeBeside({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: math.min(148, MediaQuery.sizeOf(context).width * 0.3)),
+    child: child,
+  );
 }
 
 /// The text for a visit, e.g. "07:42 · in 4 min", "Passed 07:38".
