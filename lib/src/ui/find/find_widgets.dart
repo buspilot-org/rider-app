@@ -80,7 +80,10 @@ class StopNameText extends StatelessWidget {
 }
 
 /// The route's name on its chip: the short name, else the name.
-String areaRouteChipLabel(AreaRoute route, String lang) => route.shortName ?? route.name.resolve(lang);
+String areaRouteChipLabel(AreaRoute route, String lang) {
+  final short = route.shortName?.trim();
+  return short == null || short.isEmpty ? route.name.resolve(lang) : short;
+}
 
 /// The route's short name (or name) on its colour.
 class AreaRouteChip extends StatelessWidget {

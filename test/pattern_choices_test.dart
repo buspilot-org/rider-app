@@ -42,7 +42,10 @@ List<String> _traits(PatternChoice c) => [
 
 /// The test area file, its west loop with three more patterns.
 class _Source extends FakeAreaSource {
-  _Source({this.onlySameStops = false, this.otherPole = false, this.slowStart = 38700, super.realtime});
+  _Source({this.onlySameStops = false, this.otherPole = false, this.slowStart = 38700, this.far = false, super.realtime});
+
+  /// One more way, 10:31, of six stops.
+  final bool far;
 
   /// Only the pattern that differs in driving times.
   final bool onlySameStops;
@@ -80,6 +83,7 @@ class _Source extends FakeAreaSource {
       add('short', [0, 2, 3, 1], 37200);
       add('back', [0, 4, 3, 2, 1], 38400);
     }
+    if (far) add('far', [0, 5, 6, 3, 4, 1], 37860);
     return utf8.encode(jsonEncode(file));
   }
 }
@@ -93,6 +97,7 @@ Future<void> _openWest(
   bool onlySameStops = false,
   bool otherPole = false,
   int slowStart = 38700,
+  bool far = false,
   RouteScreen? screen,
   DateTime? now,
   FakeEngine? engine,
@@ -108,7 +113,7 @@ Future<void> _openWest(
     now: now ?? _now,
     engine: engine,
     language: language,
-    areas: fakeAreas(_Source(onlySameStops: onlySameStops, otherPole: otherPole, slowStart: slowStart, realtime: engine != null)),
+    areas: fakeAreas(_Source(onlySameStops: onlySameStops, otherPole: otherPole, slowStart: slowStart, far: far, realtime: engine != null)),
   );
   unawaited(
     tester
@@ -281,30 +286,54 @@ void main() {
     expect(find.text('総曲輪'), findsNothing);
   });
 
-  testWidgets('from the page of a bus: the route opens on that bus, at the stop to get on (rider-app#237)', (tester) async {
-    final api = FakeApi();
-    await api.createSubscription(
-      Subscription(id: 'f1', operatorId: toyamaOp, stopId: toyamaRef('stop-nishicho'), routeIds: [toyamaRef('route-west')]),
-    );
-    await pumpApp(tester, api: api, now: _now, areas: fakeAreas(_Source()));
-    await tester.tap(find.byKey(const ValueKey('find-field')));
-    await tester.pumpAndSettle();
-    // Where to, then where from.
-    for (final (query, name) in [('nishicho', 'Nishicho'), ('sogawa', 'Sogawa')]) {
-      await tester.enterText(find.byKey(const ValueKey('find-query')), query);
+  // Where to, where from, the bus: the loop the other way round; and the
+  // usual loop at 11:00, while the 10:30 bus is on its way.
+  for (final (rides, dep, trip) in [
+    ([('nishicho', 'Nishicho'), ('sogawa', 'Sogawa')], '10:45 dep.', '10:40 trip'),
+    ([('sogawa', 'Sogawa'), ('nishicho', 'Nishicho')], '11:05', '11:00 trip'),
+  ]) {
+    testWidgets('from the page of a bus: the route opens on that bus, the $trip (rider-app#237)', (tester) async {
+      final api = FakeApi();
+      await api.createSubscription(
+        Subscription(id: 'f1', operatorId: toyamaOp, stopId: toyamaRef('stop-nishicho'), routeIds: [toyamaRef('route-west')]),
+      );
+      await pumpApp(tester, api: api, now: _now, areas: fakeAreas(_Source()));
+      await tester.tap(find.byKey(const ValueKey('find-field')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(name));
+      for (final (query, name) in rides) {
+        await tester.enterText(find.byKey(const ValueKey('find-query')), query);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(name));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text(dep));
       await tester.pumpAndSettle();
+      await tester.tap(find.text(dep));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('route-link-${toyamaRef('route-west')}')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<RouteScreen>(find.byType(RouteScreen)).highlightSequence, 2);
+      expect(find.textContaining(trip), findsOneWidget);
+    });
+  }
+
+  testWidgets('the short list keeps the stop the page was opened for (rider-app#237)', (tester) async {
+    final west = toyamaRef('route-west');
+    for (final (sequence, hidden) in [(null, findsOneWidget), (5, findsNothing)]) {
+      await _openWest(
+        tester,
+        language: 'en',
+        far: true,
+        screen: RouteScreen(
+          key: ValueKey(sequence),
+          routeId: west,
+          patternId: '$west~4',
+          highlightSequence: sequence,
+          tripId: toyamaRef('far'),
+        ),
+      );
+      expect(find.text('… 2 more stops …'), hidden);
     }
-    // The loop the other way round, not the 10:30 bus that is on its way.
-    await tester.tap(find.text('10:45 dep.'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(ValueKey('route-link-${toyamaRef('route-west')}')));
-    await tester.pumpAndSettle();
-    final screen = tester.widget<RouteScreen>(find.byType(RouteScreen));
-    expect(screen.highlightSequence, 2, reason: 'Sogawa on this way');
-    expect(find.textContaining('10:40'), findsWidgets);
-    expect(find.textContaining('10:30 trip'), findsNothing);
   });
 
   testWidgets("a bus company's notice stays above the choice, whichever way is picked (server#91)", (tester) async {
