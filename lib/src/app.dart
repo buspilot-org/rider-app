@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'data/invite_link.dart';
 import 'data/models.dart' show Catalog, isImportedId, parsePostCategory;
 import 'data/public_link.dart';
+import 'data/route_editions.dart';
 import 'l10n/app_localizations.dart';
 import 'push/push_alert.dart';
 import 'state/app_state.dart';
@@ -200,7 +201,7 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
         );
       }
       if (alert.patternId == null && alert.stopId != null && isImportedId(alert.stopId!)) {
-        return _importedAlertScreen(catalog, alert);
+        return _importedAlertScreen(catalog, alert, state.clock());
       }
       if (alert.tripInstanceId case final tripId?) {
         if (state.liveTrip(tripId) == null) return null;
@@ -222,13 +223,11 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
 
   /// An imported route's alert (by refs): the pattern of its trip, else
   /// the first that stops there, at the stop; without a route, the first
-  /// route of the catalog that stops there.
-  static Widget? _importedAlertScreen(Catalog catalog, PushAlert alert) {
+  /// route of the catalog that stops there (its timetable of today).
+  static Widget? _importedAlertScreen(Catalog catalog, PushAlert alert, DateTime now) {
     final route = alert.routeId != null
         ? catalog.route(alert.routeId!)
-        : catalog.routes
-              .where((r) => r.patterns.any((p) => p.stops.any((s) => s.stopId == alert.stopId)))
-              .firstOrNull;
+        : catalog.eachLineOnce(catalog.routesAt(alert.stopId!), now).firstOrNull;
     if (route == null) return null;
     final patterns = route.patterns;
     final withTrip = patterns.where((p) => p.trips.any((t) => t.id == alert.tripId));

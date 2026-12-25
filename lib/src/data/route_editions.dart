@@ -7,6 +7,10 @@ import 'models.dart';
 /// The most routes the server takes in one follow (`limit:routes_per_follow`).
 const maxRoutesPerFollow = 50;
 
+/// Whether the edition whose last service day is [last] has no bus any more:
+/// yesterday's last buses can run after midnight (the server's rule too).
+bool editionIsOver(DateTime last, DateTime today) => last.isBefore(previousDay(today));
+
 extension RouteEditions on Catalog {
   DateTime _today(BusRoute r, DateTime now) => serviceDay(locationOf(operator(r.operatorId)), now);
 
@@ -22,6 +26,8 @@ extension RouteEditions on Catalog {
   /// The edition of the line of [routeId] that runs today: before the first
   /// one starts or between two the next, after the last one the last.
   /// [routeId] itself where it is the only one, or the catalog lacks it.
+  /// It changes at midnight: what the rider looks up then is the new day's
+  /// timetable, though yesterday's last bus may still be on its way.
   String editionToday(String routeId, DateTime now) {
     final r = route(routeId);
     if (r == null || r.editions.isEmpty) return routeId;
@@ -47,14 +53,16 @@ extension RouteEditions on Catalog {
     return first.lastDay!.isBefore(_today(a, now)) ? second : first;
   }
 
-  /// What a follow of the lines of [routeIds] covers: all their editions
-  /// that are not over, so it goes on when the next one starts.
-  List<String> routesToFollow(Iterable<String> routeIds, DateTime now) {
+  /// What a follow of the lines of [routeIds] at [stopId] covers: all their
+  /// editions that stop there and are not over, so it goes on when the next
+  /// one starts.
+  List<String> routesToFollow(Iterable<String> routeIds, String stopId, DateTime now) {
+    final here = {for (final r in routesAt(stopId)) r.id};
     final all = <String>{
       for (final id in routeIds) ...[
         id,
         for (final e in route(id)?.editions ?? const <RouteEdition>[])
-          if (!e.last.isBefore(_today(route(id)!, now))) e.routeId,
+          if (here.contains(e.routeId) && !editionIsOver(e.last, _today(route(id)!, now))) e.routeId,
       ],
     };
     // With very many lines only today's; the server adds the next ones.

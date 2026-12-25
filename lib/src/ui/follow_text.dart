@@ -113,10 +113,10 @@ String followNoticeText(BuildContext context, FollowNotice n, Catalog catalog) {
       : (n.stopId == null ? null : catalog.stopName(n.stopId!)?.resolve(lang)) ?? l.noticeSomeStop;
   var names = n.routeNames.map((r) => r.resolve(lang)).where((r) => r.isNotEmpty).toSet().toList();
   if (names.isEmpty) {
-    names = [
+    names = {
       for (final id in n.routeIds)
         if (catalog.route(id) case final r?) r.name.resolve(lang),
-    ];
+    }.toList();
   }
   final routes = names.join(lang == 'ja' ? '、' : ', ');
   // The departure: its time at the stop, else (it skips the stop now) when

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../area/area_trips.dart';
 import '../../data/arrivals.dart';
 import '../../data/models.dart';
+import '../../data/route_editions.dart';
 import '../../state/app_state.dart';
 import '../alert_settings_screen.dart';
 import '../follow_paused_note.dart';
@@ -59,15 +60,16 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
   /// Whether the bus runs on any day Monday to Friday at all.
   bool get _runsOnWeekdays => _run.area.calendars[_run.trip.calendar].weekdays & mondayToFriday != 0;
 
-  /// The route with the later timetable editions of its line, so the follow
-  /// goes on when the next one starts (#233).
+  /// The route with the timetable editions of its line that stop here and are
+  /// not over, so the follow goes on when the next one starts (#233).
   List<String> get _routes {
     final state = AppScope.read(context);
     final today = serviceDay(_run.operator.location, state.clock());
+    final here = state.areas.refIndex.routesAt(_stopId);
     return {
       _run.route.id,
       for (final e in state.areas.refIndex.editionsOf(_run.route.id))
-        if (!e.last.isBefore(today)) e.routeId,
+        if (here.contains(e.routeId) && !editionIsOver(e.last, today)) e.routeId,
     }.toList();
   }
 

@@ -11,6 +11,7 @@ import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/data/public_link.dart';
 import 'package:buspilot_rider/src/data/route_editions.dart';
 import 'package:buspilot_rider/src/ui/alert_settings_screen.dart';
+import 'package:buspilot_rider/src/ui/calendar_screen.dart';
 import 'package:buspilot_rider/src/ui/route_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,15 +20,16 @@ import 'fakes/fake_api.dart';
 import 'fakes/fake_areas.dart';
 import 'fakes/harness.dart';
 
-typedef _R = ({String id, String name, List<int> stops, String from, String to, int weekdays});
+typedef _R = ({String id, String name, List<int> stops, String from, String to, int weekdays, List<int>? also});
 
-_R _route(String id, String from, String to, {String name = 'C9-5', List<int> stops = const [1, 5, 6], int weekdays = 127}) =>
-    (id: id, name: name, stops: stops, from: from, to: to, weekdays: weekdays);
+_R _route(String id, String from, String to, {String name = 'C9-5', List<int> stops = const [1, 5, 6], int weekdays = 127, List<int>? also}) =>
+    (id: id, name: name, stops: stops, from: from, to: to, weekdays: weekdays, also: also);
 
 final _dec = _route('L1_20261202', '2026-12-02', '2026-12-28');
 final _jan = _route('L1_20261229', '2026-12-29', '2027-04-01');
 
-/// The test area with [routes] only, one trip a day at 9:00 each.
+/// The test area with [routes] only, one trip a day at 9:00 each; those with
+/// `also` have a second pattern of these stops, with a trip `u-` at 10:00.
 Json _file(List<_R> routes) => {
   ...areaFile(),
   'routes': [
@@ -40,6 +42,9 @@ Json _file(List<_R> routes) => {
         'stops': r.stops,
         'times': [for (var s = 0; s < r.stops.length; s++) ...[s * 300, s * 300]],
       },
+    for (final (i, r) in routes.indexed)
+      if (r.also case final stops?)
+        {'route': i, 'stops': stops, 'times': [for (var s = 0; s < stops.length; s++) ...[s * 300, s * 300]]},
   ],
   'calendars': [
     for (final r in routes) {'op': 0, 'weekdays': r.weekdays, 'start': r.from, 'end': r.to},
@@ -47,6 +52,11 @@ Json _file(List<_R> routes) => {
   'trips': [
     for (final (i, r) in routes.indexed)
       {'id': 't-${r.id}', 'ref': toyamaRef('t-${r.id}'), 'gtfsId': 't-${r.id}', 'pattern': i, 'calendar': i, 'start': 32400},
+    for (final (n, (i, r)) in routes.indexed.where((x) => x.$2.also != null).indexed)
+      {
+        'id': 'u-${r.id}', 'ref': toyamaRef('u-${r.id}'), 'gtfsId': 'u-${r.id}',
+        'pattern': routes.length + n, 'calendar': i, 'start': 36000,
+      },
   ],
 };
 
@@ -150,9 +160,31 @@ void main() {
 
     test('a follow covers the editions that are not over', () {
       final c = catalog([_dec, _jan], joined: [_dec.id]);
-      List<String> follow(String day) => [for (final r in c.routesToFollow([toyamaRef(_jan.id)], _noon(day))) toyamaRow(r)];
+      List<String> follow(String day) => [
+        for (final r in c.routesToFollow([toyamaRef(_jan.id)], toyamaRef('stop-kencho'), _noon(day))) toyamaRow(r),
+      ];
       expect(follow('2026-12-20').toSet(), {_dec.id, _jan.id});
-      expect(follow('2026-12-29'), [_jan.id]);
+      expect(follow('2026-12-29').toSet(), {_dec.id, _jan.id}, reason: 'its last buses run after midnight');
+      expect(follow('2026-12-30'), [_jan.id]);
+    });
+
+    test('but not an edition that does not stop there', () {
+      // Only until 28 December one way goes by the stop.
+      final dec = _route(_dec.id, _dec.from, _dec.to, stops: const [5, 6], also: const [1, 5, 6]);
+      final jan = _route(_jan.id, _jan.from, _jan.to, stops: const [5, 6]);
+      final c = catalog([dec, jan], joined: [dec.id]);
+      expect(c.editionsOf(toyamaRef(dec.id)), hasLength(2));
+      expect(c.routesToFollow([toyamaRef(dec.id)], toyamaRef('stop-eki-2'), _noon('2026-12-20')), [toyamaRef(dec.id)]);
+    });
+
+    test('three editions in a row', () {
+      final year = _route('L1_20261229', '2026-12-29', '2027-01-03');
+      final next = _route('L1_20270104', '2027-01-04', '2027-04-01');
+      final c = catalog([_dec, year, next], joined: [year.id]);
+      expect(c.routes, hasLength(3));
+      for (final (day, id) in [('2026-12-28', _dec.id), ('2027-01-03', year.id), ('2027-01-04', next.id)]) {
+        expect([for (final r in c.eachLineOnce(c.routes, _noon(day))) toyamaRow(r.id)], [id]);
+      }
     });
   });
 
@@ -209,5 +241,55 @@ void main() {
     expect(opened!.routeId, toyamaRef(_jan.id));
     await state.follows.leavePublicRoute(state.catalog.route(toyamaRef(_jan.id))!);
     expect(api.publicRefs, isEmpty);
+  });
+
+  /// Opens the alert settings of the followed stop, unfolded.
+  Future<void> openSettings(WidgetTester tester, AlertSettingsScreen screen) async {
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<void>(builder: (_) => screen));
+    await tester.pumpAndSettle();
+    if (find.byKey(const Key('buses-route')).evaluate().isEmpty) {
+      await tester.ensureVisible(find.byKey(const Key('follow-more')));
+      await tester.tap(find.byKey(const Key('follow-more')));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  testWidgets('saving a follow of an edition that is over goes on with the one of today', (tester) async {
+    final api = FakeApi();
+    await api.createSubscription(_follow([_dec.id]));
+    final state = await pumpApp(tester, api: api, now: _noon('2026-12-30'), areas: fakeAreas(_Source([_dec, _jan])));
+    await openSettings(tester, AlertSettingsScreen(subscription: state.catalog.subscriptions.single));
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(state.catalog.subscriptions.single.routeIds, [toyamaRef(_jan.id)]);
+  });
+
+  testWidgets('one bus: the departures of the edition the rider came from', (tester) async {
+    await pumpApp(tester, now: _noon('2026-12-20'), areas: fakeAreas(_Source([_dec, _jan])),
+        api: FakeApi()..publicRefs.add(toyamaRef(_dec.id)));
+    await openSettings(tester, AlertSettingsScreen(stopId: toyamaRef('stop-kencho'), routeId: toyamaRef(_jan.id)));
+    await tester.ensureVisible(find.byKey(const Key('buses-one')));
+    await tester.tap(find.byKey(const Key('buses-one')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('departure-${toyamaRef('t-${_jan.id}')}')), findsOneWidget);
+    expect(find.byKey(Key('departure-${toyamaRef('t-${_dec.id}')}')), findsNothing);
+  });
+
+  testWidgets('the calendar shows the days of the next edition too', (tester) async {
+    await pumpApp(tester, now: _noon('2026-12-20'), areas: fakeAreas(_Source([_dec, _jan])),
+        api: FakeApi()..publicRefs.add(toyamaRef(_dec.id)));
+    tester.state<NavigatorState>(find.byType(Navigator).first)
+        .push(MaterialPageRoute<void>(builder: (_) => const CalendarScreen()));
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButton<String>), findsNothing, reason: 'one line');
+    expect(find.bySemanticsLabel(RegExp(r'Dec 28.*: Bus runs')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'Dec 31.*: Bus runs')), findsOneWidget);
+  });
+
+  testWidgets('adding the next edition of a line joins it, so the line stays', (tester) async {
+    final api = FakeApi()..publicRefs.add(toyamaRef(_dec.id));
+    final state = await pumpApp(tester, api: api, now: _noon('2026-12-20'), areas: fakeAreas(_Source([_dec, _jan])));
+    await tester.runAsync(() => state.links.add(toyamaRef(_jan.id)));
+    expect(api.publicRefs, {toyamaRef(_dec.id), toyamaRef(_jan.id)});
   });
 }

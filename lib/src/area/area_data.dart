@@ -253,7 +253,15 @@ class AreaOperator {
 }
 
 class AreaRoute {
-  const AreaRoute({required this.id, required this.op, required this.name, this.shortName, this.color, this.textColor});
+  const AreaRoute({
+    required this.id,
+    required this.op,
+    required this.name,
+    this.shortName,
+    this.color,
+    this.textColor,
+    this.type,
+  });
 
   factory AreaRoute.fromJson(Json json) => AreaRoute(
     id: _idOf(json, 'ref'),
@@ -262,11 +270,12 @@ class AreaRoute {
     shortName: _nonEmpty(json['shortName']),
     color: _nonEmpty(json['color']),
     textColor: _nonEmpty(json['textColor']),
+    type: (json['type'] as num?)?.toInt(),
   );
 
   /// This route in a file where its operator is [op] (`area_merge.dart`).
   AreaRoute movedTo(int op) =>
-      AreaRoute(id: id, op: op, name: name, shortName: shortName, color: color, textColor: textColor);
+      AreaRoute(id: id, op: op, name: name, shortName: shortName, color: color, textColor: textColor, type: type);
 
   final String id;
   final int op;
@@ -276,6 +285,9 @@ class AreaRoute {
   /// Hex without '#', both or neither (checked by the import).
   final String? color;
   final String? textColor;
+
+  /// The GTFS route type (3: bus).
+  final int? type;
 }
 
 class AreaStop {

@@ -18,9 +18,12 @@ const maxEditionGapDays = 31;
 String undatedId(String id) =>
     id.replaceAll(RegExp(r'(?<!\d)20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d)'), '*');
 
+typedef _Name = (int op, String? ja, String? en, String? shortName, int? type);
+
 class _Route {
   _Route(this.id, this.first, this.last, this.ways);
   final String id;
+  late final undated = undatedId(id);
   final DateTime first;
   final DateTime last;
 
@@ -34,7 +37,7 @@ class _Route {
 }
 
 /// Finds the editions of the routes of [area], with the rule of the server
-/// (`gtfs/src/editions.ts`): the same operator, name and short name, a list
+/// (`gtfs/src/editions.ts`): the same operator, name, short name and type, a list
 /// of stops in common, and days that follow each other. The next edition
 /// must be the only one that fits, and the route its only previous one;
 /// where several fit, only ids equal apart from the date count. Worked out
@@ -44,10 +47,10 @@ class AreaEditions {
 
   final AreaData area;
 
-  static (int, String?, String?, String?) _nameOf(AreaRoute r) => (r.op, r.name.ja, r.name.en, r.shortName);
+  static _Name _nameOf(AreaRoute r) => (r.op, r.name.ja, r.name.en, r.shortName, r.type);
 
   late final _sameName = () {
-    final out = <(int, String?, String?, String?), List<int>>{};
+    final out = <_Name, List<int>>{};
     for (final (i, r) in area.routes.indexed) {
       (out[_nameOf(r)] ??= []).add(i);
     }
@@ -63,7 +66,7 @@ class AreaEditions {
   }();
 
   final _days = <int, ({DateTime first, DateTime last})?>{};
-  final _found = <(int, String?, String?, String?), Map<String, List<Edition>>>{};
+  final _found = <_Name, Map<String, List<Edition>>>{};
 
   /// The editions of the line of route [index], in order; empty when the
   /// route is the only one.
@@ -98,7 +101,7 @@ class AreaEditions {
 
   static List<_Route> _closest(_Route r, Iterable<_Route> among) {
     final all = among.toList();
-    final same = all.where((x) => undatedId(x.id) == undatedId(r.id)).toList();
+    final same = all.where((x) => x.undated == r.undated).toList();
     return same.isEmpty ? all : same;
   }
 
