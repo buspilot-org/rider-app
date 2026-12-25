@@ -4,9 +4,11 @@ import 'dart:async';
 
 import '../../area/area_trips.dart';
 import '../../area/ride_live.dart';
+import '../../data/arrivals.dart' show serviceDay;
 import '../../data/live_api.dart' show LiveTarget;
 import '../../data/models.dart' show BusRoute, Json;
 import '../../state/app_state.dart';
+import '../../state/later_trips.dart';
 import '../publisher_notices.dart';
 import '../route_link.dart';
 import '../widgets.dart';
@@ -51,6 +53,10 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
   DateTime? _dayFrom;
   static const _dayMaxAge = Duration(minutes: 5);
 
+  /// A bus of a later day may be cancelled already (#240): neither the stream
+  /// nor [_day] has it before its day.
+  late final _laterTrips = LaterTrips(() => setState(() {}));
+
   /// The bus as last seen, for a short break of the connection.
   RideLive? _last;
   DateTime? _lastAt;
@@ -77,6 +83,20 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
       _connected = false;
       _day = const [];
       return _last = null;
+    }
+    final today = serviceDay(run.operator.location, now);
+    final later = RideLive.fromRows(run, _laterTrips.rows, now);
+    if (run.serviceDate.isAfter(today)) {
+      if (_onTop) unawaited(_laterTrips.look(state, run.route.id, run.serviceDate));
+      if (later != null) return later;
+    } else if (later != null && (_dayFrom?.isBefore(run.midnight) ?? true)) {
+      // Its day has begun while this is open: still cancelled until the
+      // engine tells of the new day.
+      final live = RideLive.find(run, state.routeViews(run.route.id), now);
+      if (live == null) {
+        if (_dayAt?.isBefore(run.midnight) ?? true) unawaited(_loadDay(now));
+        return later;
+      }
     }
     if (state.watching(run.route.id)) {
       _lost?.cancel();
@@ -146,6 +166,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
   void dispose() {
     _watch?.cancel();
     _lost?.cancel();
+    _laterTrips.close();
     super.dispose();
   }
 

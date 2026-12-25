@@ -47,6 +47,13 @@ class RideLive {
     return found;
   }
 
+  /// [run] among trip rows of the database, which name the trip but not its
+  /// stops: only its status counts.
+  static RideLive? fromRows(TripRun run, List<Json> rows, DateTime now) => find(run, [
+    for (final r in rows)
+      {'id': r['id'], 'kind': r['kind'], 'tripId': r['trip_id'], 'serviceDate': r['service_date'], 'status': r['status']},
+  ], now);
+
   /// A run of an imported trip: named by the trip, with the publisher's own
   /// sequence numbers. With other stops than here only a cancellation counts.
   static RideLive? _findPublished(TripRun run, List<Json> views, DateTime now) {
