@@ -301,6 +301,12 @@
   "noticeTripSkipsNoTime": "フォローしていた便は「{stop}」に止まらなくなりました。通知を止めました。",
   "noticeNoAccess": "「{stop}」の路線は、この端末では表示できなくなりました。通知を止めました。",
   "followTripGone": "この便は時刻表からなくなりました。ほかの便を選んでください。",
+  "followNoBusThatDay": "この日に来る便はありません。",
+  "followNoTimetableYet": "この日の時刻表はまだありません。",
+  "followDepartureNight": "深夜便",
+  "followDepartureNext": "次は{date}",
+  "followDepartureSomeDays": "決まった日だけ",
+  "followDepartureFrom": "{date}から",
   "noticeSomeStop": "フォローしていた停留所",
 
   "findQuestion": "どこへ行きますか？",
