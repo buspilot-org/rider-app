@@ -138,7 +138,10 @@ class DepartureChoice {
     for (final group in byTime.values) {
       if (group.length < 2) continue;
       if (day == null) add(group, (d) => _daysOf(context, _calendars[d.trip.calendarId]));
-      add(group, (d) => d.secondsAtStop >= 24 * 3600 ? l.followDepartureNight : '');
+      // 24:05 on weekdays comes in the nights to Tuesday until Saturday.
+      for (final d in group) {
+        if (d.secondsAtStop >= 24 * 3600) notes[d.trip.id] = [?notes[d.trip.id], l.followDepartureNight].join(' ');
+      }
       add(group, (d) => d.trip.headsign.resolve(context.lang));
       if (day == null) {
         add(group, (d) {

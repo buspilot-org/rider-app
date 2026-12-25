@@ -211,6 +211,21 @@ void main() {
     }
   });
 
+  testWidgets('kept too when looking at other buses in between', (tester) async {
+    await open(tester, [_weekdays, _weekends], [_bus('wd9', 9, 0), _bus('we10', 10, 1)], follow: _saved('wd9'));
+    await pickDate(tester, '26');
+    await tapOn(tester, find.byKey(const Key('buses-any')));
+    await tapOn(tester, find.byKey(const Key('buses-one')));
+    await everyDay(tester);
+    expect(selected(tester, 'wd9'), isTrue);
+  });
+
+  testWidgets('a night bus on other days: said beside the days', (tester) async {
+    await open(tester, [_weekdays, _weekends], [_bus('night', 24, 0), _bus('early', 0, 1)]);
+    expect(label(tester, 'night'), '00:05 Weekdays night after');
+    expect(label(tester, 'early'), '00:05 Weekends');
+  });
+
   testWidgets('a bus tapped on the chosen date is the new choice', (tester) async {
     await open(tester, [_weekdays, _weekends], [_bus('wd9', 9, 0), _bus('we9', 9, 1), _bus('we10', 10, 1)],
         follow: _saved('wd9'));
@@ -243,7 +258,7 @@ void main() {
     expect(label(tester, 'wd'), '09:05 Weekdays');
     expect(label(tester, 'we30s'), '09:05 Weekends');
     expect(label(tester, 'early'), '00:05');
-    expect(label(tester, 'night'), '00:05 after midnight');
+    expect(label(tester, 'night'), '00:05 night after');
   });
 
   testWidgets('a saved bus whose timetable is over: said, and not saved again', (tester) async {

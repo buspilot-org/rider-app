@@ -1062,7 +1062,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get followNoTimetableYet => 'この日の時刻表はまだありません。';
 
   @override
-  String get followDepartureNight => '深夜';
+  String get followDepartureNight => '深夜便';
 
   @override
   String followDepartureNext(String date) {

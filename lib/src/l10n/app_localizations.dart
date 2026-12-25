@@ -1832,7 +1832,7 @@ abstract class AppLocalizations {
   /// No description provided for @followDepartureNight.
   ///
   /// In en, this message translates to:
-  /// **'after midnight'**
+  /// **'night after'**
   String get followDepartureNight;
 
   /// No description provided for @followDepartureNext.

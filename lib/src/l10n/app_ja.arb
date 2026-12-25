@@ -303,7 +303,7 @@
   "followTripGone": "この便は時刻表からなくなりました。ほかの便を選んでください。",
   "followNoBusThatDay": "この日に来る便はありません。",
   "followNoTimetableYet": "この日の時刻表はまだありません。",
-  "followDepartureNight": "深夜",
+  "followDepartureNight": "深夜便",
   "followDepartureNext": "次は{date}",
   "followDepartureSomeDays": "決まった日だけ",
   "followDepartureFrom": "{date}から",

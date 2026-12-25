@@ -81,8 +81,8 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   String? _tripId;
 
   /// The bus the rider chose, while [_tripId] stands in for it: another one
-  /// on the chosen date, or none (#246).
-  Departure? _picked;
+  /// on the chosen date or in today's timetable edition, or none (#246).
+  ({Departure bus, int? weekdays})? _picked;
 
   /// The route the rider came from, unless it is a timetable edition that is
   /// over (#233): not always the edition listed ([_routeId]).
@@ -222,13 +222,21 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     String listed(String id) =>
         routesHere.where((r) => catalog.lineOf(r.id) == catalog.lineOf(id)).firstOrNull?.id ?? id;
     final given = widget.routeId ?? _existing?.routeIds.firstOrNull;
-    final from = catalog.route(widget.routeId ?? '');
-    final fromIsOver = from?.lastDay != null && editionIsOver(from!.lastDay!, serviceDay(locationOf(catalog.operator(from.operatorId)), state.clock()));
-    _cameFrom = fromIsOver ? null : widget.routeId;
+    bool isOver(BusRoute? r) =>
+        r?.lastDay != null &&
+        editionIsOver(r!.lastDay!, serviceDay(locationOf(catalog.operator(r.operatorId)), state.clock()));
+    _cameFrom = isOver(catalog.route(widget.routeId ?? '')) ? null : widget.routeId;
     final followed = {for (final id in _existing?.routeIds ?? const <String>[]) listed(id)};
+    // One followed bus: its own edition, but the one listed when that is over.
+    final tripRoute = _existing?.tripId == null ? null : catalog.routeOfTrip(_existing!.tripId!);
+    final tripRouteIsOver = isOver(tripRoute);
     _routeId =
-        (given == null || _existing?.tripId != null ? given : listed(given)) ??
-        (_existing?.tripId == null ? null : catalog.routeOfTrip(_existing!.tripId!)?.id) ??
+        (tripRouteIsOver
+            ? listed(tripRoute!.id)
+            : given == null || _existing?.tripId != null
+            ? given
+            : listed(given)) ??
+        tripRoute?.id ??
         routesHere.firstOrNull?.id;
     _draft =
         _existing ??
@@ -262,6 +270,10 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       _date = e.schedule.date;
       // Open the details when the follow is not the simple default.
       _expanded = _buses != _Buses.thisRoute || _days != FollowDays.serviceDays;
+    }
+    if (tripRouteIsOver && stopId != null) {
+      _pick(catalog, departuresAt(catalog, stopId, routeIds: [tripRoute!.id]));
+      _standIn(catalog);
     }
     if (_someRoutes.isEmpty && _routeId != null) _someRoutes.add(_routeId!);
     final muted = _draft.mutedUntil;
@@ -414,25 +426,36 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     final catalog = AppScope.read(context).catalog;
     final before = _stopId == null ? null : _choice(catalog).all;
     setState(() {
+      if (before != null) _pick(catalog, before);
       _days = days;
       _date = date ?? _date;
-      final chosen = _picked ??= before?.where((d) => d.trip.id == _tripId).firstOrNull;
-      if (chosen == null) return;
-      final now = _choice(catalog);
-      if (now.offers(chosen.trip.id)) {
-        _tripId = chosen.trip.id;
-        return;
-      }
-      // Another timetable edition, or not on the chosen day: the bus at the
-      // same time on the same days (on that day), if it is the only one;
-      // else choose again.
-      final weekdays = catalog.calendar(chosen.trip.calendarId)?.weekdays;
-      final same = now.offered.where((d) {
-        if (d.secondsAtStop != chosen.secondsAtStop) return false;
-        return _onlyDay != null || catalog.calendar(d.trip.calendarId)?.weekdays == weekdays;
-      }).toList();
-      _tripId = same.length == 1 ? same.single.trip.id : null;
+      if (before != null) _standIn(catalog);
     });
+  }
+
+  /// Remembers [_tripId], one of [departures], as the bus the rider chose.
+  void _pick(Catalog catalog, List<Departure> departures) {
+    final bus = departures.where((d) => d.trip.id == _tripId).firstOrNull;
+    if (bus == null) return;
+    _picked ??= (bus: bus, weekdays: catalog.calendar(bus.trip.calendarId)?.weekdays);
+  }
+
+  /// The bus the rider chose or, where it is not offered (another timetable
+  /// edition, not on the chosen day), the one at the same time on the same
+  /// days (on that day), if it is the only one; else choose again.
+  void _standIn(Catalog catalog) {
+    final picked = _picked;
+    if (picked == null) return;
+    final now = _choice(catalog);
+    if (now.offers(picked.bus.trip.id)) {
+      _tripId = picked.bus.trip.id;
+      return;
+    }
+    final same = now.offered.where((d) {
+      if (d.secondsAtStop != picked.bus.secondsAtStop) return false;
+      return _onlyDay != null || catalog.calendar(d.trip.calendarId)?.weekdays == picked.weekdays;
+    }).toList();
+    _tripId = same.length == 1 ? same.single.trip.id : null;
   }
 
   /// The one date the follow is for, if one is chosen.
@@ -771,7 +794,6 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               _buses = v;
               if (v == _Buses.oneBus && _tripId == null) {
                 _tripId = _nextDeparture(choice);
-                _picked = null;
               }
             }),
             child: Column(

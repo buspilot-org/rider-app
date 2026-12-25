@@ -358,6 +358,23 @@ void main() {
     }
   });
 
+  testWidgets('one followed bus of an edition that is over: the same bus today (#246)', (tester) async {
+    final api = FakeApi();
+    await api.createSubscription(Subscription(
+      id: 'follow-1',
+      operatorId: toyamaOp,
+      stopId: toyamaRef('stop-kencho'),
+      tripId: toyamaRef('t-${_dec.id}'),
+    ));
+    final state = await pumpApp(tester, api: api, now: _noon('2026-12-30'), areas: fakeAreas(_Source([_dec, _jan])));
+    await openSettings(tester, AlertSettingsScreen(subscription: state.catalog.subscriptions.single));
+    final chip = find.byKey(Key('departure-${toyamaRef('t-${_jan.id}')}'));
+    expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(state.catalog.subscriptions.single.tripId, toyamaRef('t-${_jan.id}'));
+  });
+
   testWidgets('the calendar shows the days of the next edition too', (tester) async {
     await pumpApp(tester, now: _noon('2026-12-20'), areas: fakeAreas(_Source([_dec, _jan])),
         api: FakeApi()..publicRefs.add(toyamaRef(_dec.id)));
