@@ -434,10 +434,10 @@ void main() {
       later = true;
       engine.error = Exception('offline');
       engine.streams.last.addError(Exception('offline'));
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 31));
+      expect(find.byKey(const ValueKey('ride-live')), findsNothing);
       expect(find.textContaining('By the timetable'), findsNothing);
       expect(find.text('The times below are as planned.'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 31));
       await tester.pump(const Duration(seconds: 11));
       expect(find.textContaining("can't be loaded right now"), findsOneWidget);
       engine.error = null;
@@ -445,9 +445,23 @@ void main() {
     });
 
     testWidgets('cancelled, then the engine drops it: still cancelled, unless it runs after all', (tester) async {
+      // Planned when the page opened: that list is older than the news.
+      engine.routes[routeId] = [listedView(tripId: trip0730, status: 'planned', stops: false)];
       await open(tester, minutesLater: 6);
       await toRide(tester);
       await send(tester, [listedView(tripId: trip0730, status: 'cancelled')]);
+      await send(tester, []);
+      expect(find.byKey(const ValueKey('ride-cancelled')), findsOneWidget);
+      later = true;
+      await send(tester, []);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ride-cancelled')), findsNothing);
+    });
+
+    testWidgets('cancelled by the route list alone, and it runs after all', (tester) async {
+      engine.routes[routeId] = [listedView(tripId: trip0730, status: 'cancelled', stops: false)];
+      await open(tester, minutesLater: 6);
+      await toRide(tester);
       await send(tester, []);
       expect(find.byKey(const ValueKey('ride-cancelled')), findsOneWidget);
       later = true;

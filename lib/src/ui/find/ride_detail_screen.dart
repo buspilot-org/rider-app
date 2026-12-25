@@ -46,11 +46,17 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
 
   /// When [_day] was asked for; null: ask (again).
   DateTime? _dayAt;
+
+  /// When the answer in [_day] was asked for.
+  DateTime? _dayFrom;
   static const _dayMaxAge = Duration(minutes: 5);
 
   /// The bus as last seen, for a short break of the connection.
   RideLive? _last;
   DateTime? _lastAt;
+
+  /// When the stream last had the bus.
+  DateTime? _seenAt;
 
   /// Older than this (back from the background) it says nothing any more.
   static const _lastMaxAge = Duration(minutes: 1);
@@ -79,14 +85,18 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
       _connected = true;
       _lastAt = now;
       final live = RideLive.find(run, state.routeViews(run.route.id), now);
-      if (live != null) return _last = live;
+      if (live != null) {
+        _seenAt = now;
+        return _last = live;
+      }
       if (_dayAt == null || now.difference(_dayAt!) > _dayMaxAge) unawaited(_loadDay(now));
       final day = RideLive.find(run, _day, now);
       if (day?.over ?? false) return _last = day;
-      // Finished stays finished, also when [_day] is from before that; a
-      // cancelled bus may run after all, so there [_day] has the last word.
+      // Finished stays finished. A cancelled bus may run after all: [_day]
+      // says so if it is newer than what the stream said.
+      final newer = day != null && (_seenAt == null || _dayFrom!.isAfter(_seenAt!));
       final last = _last;
-      return _last = last != null && (last.finished || last.cancelled && day == null) ? last : null;
+      return _last = last != null && (last.finished || last.cancelled && !newer) ? last : null;
     }
     if (_connected) {
       _lost ??= Timer(_grace, () {
@@ -103,7 +113,14 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     final trips = await AppScope.read(context).routeDay(widget.ride.run.route.id);
     if (!mounted) return;
     // Not answered: again with the next look at the clock.
-    trips == null ? _dayAt = null : setState(() => _day = trips);
+    if (trips == null) {
+      _dayAt = null;
+      return;
+    }
+    setState(() {
+      _day = trips;
+      _dayFrom = now;
+    });
   }
 
   @override
