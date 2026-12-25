@@ -471,6 +471,16 @@ void main() {
       expect(find.byKey(const ValueKey('ride-cancelled')), findsNothing);
     });
 
+    testWidgets('cancelled in an old route list, but it ran: ended, not cancelled', (tester) async {
+      engine.routes[routeId] = [listedView(tripId: trip0730, status: 'cancelled', stops: false)];
+      await open(tester);
+      await toRide(tester);
+      await send(tester, [listedView(tripId: trip0730, status: 'completed')]);
+      await send(tester, []);
+      expect(find.text('This trip has ended'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ride-cancelled')), findsNothing);
+    });
+
     testWidgets('an engine that does not know the topic: the stream goes on without it', (tester) async {
       await open(tester);
       await toRide(tester);

@@ -91,10 +91,10 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
       }
       if (_dayAt == null || now.difference(_dayAt!) > _dayMaxAge) unawaited(_loadDay(now));
       final day = RideLive.find(run, _day, now);
-      if (day?.over ?? false) return _last = day;
-      // Finished stays finished. A cancelled bus may run after all: [_day]
-      // says so if it is newer than what the stream said.
+      // Does [_day] know more than the stream last said?
       final newer = day != null && (_seenAt == null || _dayFrom!.isAfter(_seenAt!));
+      if (newer && day.over) return _last = day;
+      // Finished stays finished; a cancelled bus may run after all.
       final last = _last;
       return _last = last != null && (last.finished || last.cancelled && !newer) ? last : null;
     }
