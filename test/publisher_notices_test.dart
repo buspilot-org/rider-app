@@ -133,6 +133,9 @@ void main() {
         ...parseNotices([notice(body: const {'ja': '新しい'}, routeIds: const ['b'])]),
       ]);
       expect(joined.first.body.resolve('ja'), '新しい');
+      // The one that ends first comes first, then by id, whoever answered first.
+      final sorted = joinNotices(parseNotices([notice(id: 'a', endsAt: toyama(22, 0)), notice(id: 'c'), notice(id: 'b')]));
+      expect([for (final n in sorted) n.id], ['b', 'c', 'a']);
       expect(joined.map((n) => n.id), ['n1', 'n2']);
       expect(joined.first.routeIds, {'a', 'b'});
     });
