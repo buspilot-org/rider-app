@@ -20,6 +20,9 @@ version: 1.2.0+26
 
 environment:
   sdk: ^3.14.0
+  # 3.50.0 to 3.50.2 can read a painted picture back before it is finished on
+  # Android (flutter/flutter#196980): scrambled or missing map markers (#225).
+  flutter: '>=3.50.3'
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
