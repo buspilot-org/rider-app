@@ -376,6 +376,23 @@ void main() {
       expect(find.byKey(const ValueKey('ride-cancelled')), findsOneWidget);
     });
 
+    testWidgets('a bus of tomorrow, cancelled already: says so, though the engine has only today (#240)', (tester) async {
+      api.instances = [instance(id: 'ti-t', tripId: trip0730, serviceDate: '2026-11-24', status: 'cancelled')];
+      // 21:00: today's buses are over.
+      await open(tester, now: DateTime.parse(at(75600)), minutesLater: 6);
+      await toRide(tester, dep: '07:30');
+      expect(find.byKey(const ValueKey('ride-cancelled')), findsOneWidget);
+      final asked = api.stateCalls;
+      await tester.pump(const Duration(seconds: 31));
+      expect(api.stateCalls, asked, reason: 'not with every look at the clock');
+      // It runs after all: seen within minutes.
+      api.instances = [];
+      later = true;
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ride-cancelled')), findsNothing);
+    });
+
     testWidgets('finished and no longer in the topic: says it has ended (#221)', (tester) async {
       await open(tester, minutesLater: 180);
       await toRide(tester);

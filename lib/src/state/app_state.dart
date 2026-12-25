@@ -222,6 +222,18 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// The trips of route [routeId] on [serviceDate] that are cancelled (or
+  /// running, or over) by the database, also those of a later day; null when
+  /// it cannot be asked.
+  Future<List<Json>?> tripStatesOn(String routeId, String serviceDate) async {
+    try {
+      return await live.fetchTripStates(routeIds: [routeId], serviceDates: [serviceDate]);
+    } catch (e) {
+      debugPrint('Trips of a later day not read: $e');
+      return null;
+    }
+  }
+
   /// The catalog's changes as the topic stream tells them (rider-app#148).
   late final _updates = CatalogUpdates(
     api: api,
