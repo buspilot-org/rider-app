@@ -219,6 +219,12 @@ carries an id made by the app, so sending it again makes no second one; that
 needs a server with `p_id` and `p_replaces` (server#358). Home says which
 follow has no alerts yet, and when a change was refused.
 
+**Paused follows (server#260):** while an operator's live times and alerts are
+paused, the server sets `subscription.live_paused_at`. The card of the followed
+stop then says so under the timetable's times, and stops saying so when the
+server clears it; both reach an open app through the `me` topic. The one push
+about it is a `follow_notice`. Reading follows needs a server with that column.
+
 Stop locations come only from the `stop_location` view: at map
 level all stops, for arrival-times-only audiences the first two followed stops
 per operator (the mini map), else none.

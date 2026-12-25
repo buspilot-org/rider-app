@@ -284,6 +284,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Not changed yet. It takes effect once you open the app where there is signal.';
 
   @override
+  String followPaused(String operator) {
+    return 'Live times and alerts are paused for now. They come back by themselves. To check whether your bus runs, please ask $operator.';
+  }
+
+  @override
+  String get followPausedNoName =>
+      'Live times and alerts are paused for now. They come back by themselves. To check whether your bus runs, please ask the operator.';
+
+  @override
   String get followStoppedWaiting =>
       'Stopped following. An alert may still arrive until you open the app where there is signal.';
 

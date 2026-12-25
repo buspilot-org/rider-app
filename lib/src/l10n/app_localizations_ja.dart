@@ -274,6 +274,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get followWaitingChange => '変更はまだ反映されていません。電波のあるところでアプリを開くと、反映されます。';
 
   @override
+  String followPaused(String operator) {
+    return 'バスの現在地と到着のお知らせは、いまお休みしています。再開すると自動で元に戻ります。バスの運行については$operatorにご確認ください。';
+  }
+
+  @override
+  String get followPausedNoName =>
+      'バスの現在地と到着のお知らせは、いまお休みしています。再開すると自動で元に戻ります。バスの運行については運行会社にご確認ください。';
+
+  @override
   String get followStoppedWaiting =>
       'フォローをやめました。電波のあるところでアプリを開くまでは、通知が届くことがあります。';
 

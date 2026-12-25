@@ -46,6 +46,58 @@ String _summary(WidgetTester tester) => tester.widget<Text>(find.byKey(const Val
 void main() {
   setUpAll(initTimeZones);
 
+  group('a paused follow (server#260)', () {
+    const en =
+        'Live times and alerts are paused for now. They come back by themselves. '
+        'To check whether your bus runs, please ask Kitano Demo International School.';
+    final note = find.byKey(const ValueKey('follow-paused'));
+
+    Json paused() => {
+      ...Subscription(id: 'f1', operatorId: opId, stopId: 's4', routeIds: [routeId]).toJson(),
+      'live_paused_at': '2026-11-22T10:00:00Z',
+    };
+
+    test('is kept in the cache and through changed settings, and never sent', () {
+      final s = Subscription.fromJson(paused());
+      expect(s.livePausedAt, DateTime.utc(2026, 11, 22, 10));
+      expect(Subscription.fromJson(s.toJson()).livePausedAt, s.livePausedAt);
+      expect(s.copyWith(triggerValue: 10).livePausedAt, s.livePausedAt);
+      expect(s.settingsJson().containsKey('live_paused_at'), isFalse);
+    });
+
+    testWidgets('says so on its card, beside the follow; gone once the server clears it', (tester) async {
+      final api = FakeApi(joined: true);
+      api.subscriptions.add(paused());
+      final state = await pumpApp(tester, api: api);
+      expect(tester.widget<Text>(note).data, en);
+      expect(_summary(tester), 'Morning route A · Every day · 5 min before');
+
+      api.subscriptions.single['live_paused_at'] = null;
+      await tester.runAsync(state.refresh);
+      await tester.pumpAndSettle();
+      expect(note, findsNothing);
+    });
+
+    testWidgets('in Japanese', (tester) async {
+      final api = FakeApi(joined: true);
+      api.subscriptions.add(paused());
+      await pumpApp(tester, api: api, language: 'ja');
+      expect(tester.widget<Text>(note).data, startsWith('バスの現在地と到着のお知らせは、いまお休みしています。'));
+    });
+
+    testWidgets('not while a live trip comes to the stop', (tester) async {
+      final api = FakeApi(joined: true, instances: [
+        instance(id: 'i1', tripId: trip0810, serviceDate: '2026-11-23', status: 'active', events: [
+          event(4, 'upcoming', eta: kobe(8, 25)),
+        ]),
+      ]);
+      api.subscriptions.add(paused());
+      await pumpApp(tester, api: api, now: kobe(8, 15));
+      expect(_summary(tester), isNotEmpty);
+      expect(note, findsNothing);
+    });
+  });
+
   group('the follow screen', () {
     testWidgets('one tap: this route, every day it runs, 5 min before; details stay folded', (tester) async {
       final api = FakeApi(joined: true);
@@ -356,6 +408,9 @@ void main() {
     test('a pushed note is read as one', () {
       final a = PushAlert.fromData({'v': '1', 'type': 'follow_notice', 'notice_id': 'n1'}, title: 't', body: 'b');
       expect(a?.kind, AlertKind.followNotice);
+      // Paused live times (server#260) come the same way, without a notice.
+      final p = PushAlert.fromData({'v': '1', 'type': 'follow_notice', 'kind': 'paused'}, title: 't', body: 'b');
+      expect(p?.kind, AlertKind.followNotice);
     });
   });
 

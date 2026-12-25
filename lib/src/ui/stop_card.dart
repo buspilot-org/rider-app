@@ -218,6 +218,20 @@ class StopCard extends StatelessWidget {
                   ),
                 ),
               ],
+              // Paused by the operator (server#260): the times above are the
+              // timetable's. A live trip that runs all the same speaks for
+              // itself.
+              if (subscription.livePausedAt != null && visit?.instance == null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  switch (op?.name.resolve(context.lang) ?? '') {
+                    '' => l.followPausedNoName,
+                    final name => l.followPaused(name),
+                  },
+                  key: const ValueKey('follow-paused'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: context.brand.unknownText),
+                ),
+              ],
               const SizedBox(height: 4),
               Row(
                 children: [
