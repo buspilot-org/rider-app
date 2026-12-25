@@ -101,17 +101,18 @@ void main() {
       final next = _route('L1_20270104', '2027-01-04', '2027-04-01');
       expect(_editions([next, _dec, year], year.id), [_dec.id, year.id, next.id]);
       // Weekdays until Friday the 25th, though its calendar ends on Sunday.
-      final weekdays = _route('A', '2026-12-01', '2026-12-27', weekdays: 31);
-      expect(_editions([weekdays, _route('B', '2026-12-26', '2027-03-31')], 'A'), ['A', 'B']);
+      final weekdays = _route('L1_20261201', '2026-12-01', '2026-12-27', weekdays: 31);
+      final daily = _route('L1_20261226', '2026-12-26', '2027-03-31');
+      expect(_editions([weekdays, daily], weekdays.id), [weekdays.id, daily.id]);
     });
 
     test('not another name, other stops, the same days, or much later', () {
       for (final other in [
-        _route('X', '2026-12-29', '2027-04-01', name: 'C9-4'),
-        _route('X', '2026-12-29', '2027-04-01', stops: [1, 6]),
-        _route('X', '2026-12-29', '2027-04-01', stops: [6, 5, 1]),
-        _route('X', '2026-12-28', '2027-04-01'),
-        _route('X', '2027-02-01', '2027-04-01'),
+        _route(_jan.id, '2026-12-29', '2027-04-01', name: 'C9-4'),
+        _route(_jan.id, '2026-12-29', '2027-04-01', stops: [1, 6]),
+        _route(_jan.id, '2026-12-29', '2027-04-01', stops: [6, 5, 1]),
+        _route(_jan.id, '2026-12-28', '2027-04-01'),
+        _route(_jan.id, '2027-02-01', '2027-04-01'),
       ]) {
         expect(_editions([_dec, other], _dec.id), isEmpty, reason: '$other');
       }
@@ -122,10 +123,48 @@ void main() {
       final jan2 = _route('L2_20261229', '2026-12-29', '2027-04-01');
       expect(_editions([_dec, dec2, _jan, jan2], dec2.id), [dec2.id, jan2.id]);
       expect(_editions([_dec, dec2, _jan, jan2], _jan.id), [_dec.id, _jan.id]);
-      final x = _route('X', '2026-12-29', '2027-04-01');
-      final y = _route('Y', '2026-12-29', '2027-04-01');
-      expect(_editions([_dec, x, y], _dec.id), isEmpty);
+      final jan3 = _route('L1_20270104', '2027-01-04', '2027-04-01');
+      expect(_editions([_dec, _jan, jan3], _dec.id), isEmpty, reason: 'two run at the same time');
+      final dec3 = _route('L1_20261209', '2026-12-09', '2026-12-28');
+      for (final r in [_dec, dec3, _jan]) {
+        expect(_editions([_dec, dec3, _jan], r.id), isEmpty, reason: 'two could go on in ${_jan.id}: ${r.id}');
+      }
       expect(undatedId('a_120261229'), 'a_120261229');
+    });
+
+    test('only ids equal apart from the date (#244)', () {
+      for (final (a, b) in [('A', 'B'), (_dec.id, 'B'), ('A', _jan.id), (_dec.id, 'L2_20261229'), ('A_1', 'A_2')]) {
+        final routes = [_route(a, _dec.from, _dec.to), _route(b, _jan.from, _jan.to)];
+        expect(_editions(routes, a), isEmpty, reason: '$a, $b');
+        expect(_editions(routes, b), isEmpty, reason: '$a, $b');
+      }
+      // The only one that fits, next to a route of another id.
+      expect(_editions([_dec, _route('B', _jan.from, _jan.to), _jan], _dec.id), [_dec.id, _jan.id]);
+    });
+
+    test('a stable id that pauses for a holiday timetable is no edition (#244)', () {
+      // A comes back on 4 January, which is not in the file yet.
+      final before = _route('A', '2026-12-02', '2026-12-28');
+      final holiday = _route('A-holiday', '2026-12-29', '2027-01-03');
+      for (final r in [before, holiday]) {
+        expect(_editions([before, holiday], r.id), isEmpty, reason: r.id);
+      }
+      final c = Catalog(
+        withAreaTimetables({'public_routes': [toyamaRef(before.id)]}, _index([before, holiday])),
+      );
+      expect([for (final r in c.routes) toyamaRow(r.id)], [before.id]);
+      expect(
+        c.routesToFollow([toyamaRef(before.id)], toyamaRef('stop-kencho'), _noon('2026-12-20')),
+        [toyamaRef(before.id)],
+      );
+    });
+
+    test('the date in an encoded id (#244)', () {
+      final dec = _route(Uri.encodeComponent('平日20261202'), _dec.from, _dec.to);
+      final jan = _route(Uri.encodeComponent('平日20261229'), _jan.from, _jan.to);
+      expect(dec.id, endsWith('%A520261202'));
+      expect(_editions([dec, jan], dec.id), [dec.id, jan.id]);
+      expect(undatedId('100%_20261202'), '100%_*', reason: 'not encoded');
     });
   });
 

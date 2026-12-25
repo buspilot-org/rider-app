@@ -13,10 +13,22 @@ typedef Edition = ({String routeId, DateTime first, DateTime last});
 /// (server#498).
 const maxEditionGapDays = 31;
 
-/// [id] without the dates in it (YYYYMMDD): tells parallel routes of one
-/// name apart.
+/// [id] without the dates in it (YYYYMMDD): the same for each edition of a
+/// line, and another one for a parallel route of its name. A ref has the
+/// publisher's id encoded (`平日20261202` as `…%A520261202`), so it is decoded
+/// first: a digit of the code would hide the date.
 String undatedId(String id) =>
-    id.replaceAll(RegExp(r'(?<!\d)20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d)'), '*');
+    _decoded(id).replaceAll(RegExp(r'(?<!\d)20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d)'), '*');
+
+String _decoded(String id) {
+  try {
+    return Uri.decodeComponent(id);
+  } on ArgumentError {
+    return id; // Not encoded.
+  } on FormatException {
+    return id;
+  }
+}
 
 typedef _Name = (int op, String? ja, String? en, String? shortName, int? type);
 
@@ -32,16 +44,18 @@ class _Route {
 
   bool isBefore(_Route next) {
     final days = next.first.difference(last).inDays;
-    return days > 0 && days <= maxEditionGapDays && ways.any(next.ways.contains);
+    return days > 0 && days <= maxEditionGapDays && undated == next.undated && ways.any(next.ways.contains);
   }
 }
 
-/// Finds the editions of the routes of [area], with the rule of the server
-/// (`gtfs/src/editions.ts`): the same operator, name, short name and type, a list
-/// of stops in common, and days that follow each other. The next edition
-/// must be the only one that fits, and the route its only previous one;
-/// where several fit, only ids equal apart from the date count. Worked out
-/// for the names asked for, once.
+/// Finds the editions of the routes of [area], with the rule the server has
+/// for routes that are in one file (`next` in `gtfs/src/editions.ts`): an id
+/// equal apart from the date in it, the same operator, name, short name and
+/// type, a list of stops in common, and days that follow each other. A route
+/// whose id has no date is never an edition: it can pause for a route of
+/// another id and come back (server#504, #244). The next edition must be the
+/// only one that fits, and the route its only previous one. Worked out for
+/// the names asked for, once.
 class AreaEditions {
   AreaEditions(this.area);
 
@@ -81,8 +95,8 @@ class AreaEditions {
     final routes = [for (final i in indexes) ?_route(i)];
     final next = <_Route, _Route>{};
     for (final r in routes) {
-      final n = _firstAlone(r, routes.where(r.isBefore));
-      if (n != null && _lastAlone(n, routes.where((x) => x.isBefore(n))) == r) next[r] = n;
+      final n = _firstAlone(routes.where(r.isBefore));
+      if (n != null && _lastAlone(routes.where((x) => x.isBefore(n))) == r) next[r] = n;
     }
     final later = next.values.toSet();
     final out = <String, List<Edition>>{};
@@ -99,21 +113,15 @@ class AreaEditions {
     return out;
   }
 
-  static List<_Route> _closest(_Route r, Iterable<_Route> among) {
-    final all = among.toList();
-    final same = all.where((x) => x.undated == r.undated).toList();
-    return same.isEmpty ? all : same;
-  }
-
   /// The first to start, unless another one runs at the same time.
-  static _Route? _firstAlone(_Route r, Iterable<_Route> among) {
-    final l = _closest(r, among)..sort((a, b) => a.first.compareTo(b.first));
+  static _Route? _firstAlone(Iterable<_Route> among) {
+    final l = among.toList()..sort((a, b) => a.first.compareTo(b.first));
     return l.isEmpty || l.length > 1 && !l[1].first.isAfter(l[0].last) ? null : l[0];
   }
 
   /// The last to end, unless another one runs at the same time.
-  static _Route? _lastAlone(_Route r, Iterable<_Route> among) {
-    final l = _closest(r, among)..sort((a, b) => b.last.compareTo(a.last));
+  static _Route? _lastAlone(Iterable<_Route> among) {
+    final l = among.toList()..sort((a, b) => b.last.compareTo(a.last));
     return l.isEmpty || l.length > 1 && !l[1].last.isBefore(l[0].first) ? null : l[0];
   }
 
