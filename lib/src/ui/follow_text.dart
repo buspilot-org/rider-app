@@ -40,10 +40,11 @@ String followBusesText(BuildContext context, Subscription s, Catalog catalog) {
     case FollowScope.anyRoute:
       return l.followSumAny;
     case FollowScope.routes:
-      return [
+      // Editions of one line have one name (#233).
+      return {
         for (final id in s.routeIds)
           if (catalog.route(id) case final r?) r.name.resolve(lang),
-      ].join(lang == 'ja' ? '、' : ', ');
+      }.join(lang == 'ja' ? '、' : ', ');
     case FollowScope.trip:
       final stopId = s.stopId!;
       for (final d in departuresAt(catalog, stopId)) {
@@ -110,12 +111,12 @@ String followNoticeText(BuildContext context, FollowNotice n, Catalog catalog) {
   final stop = n.stopName.resolve(lang).isNotEmpty
       ? n.stopName.resolve(lang)
       : (n.stopId == null ? null : catalog.stopName(n.stopId!)?.resolve(lang)) ?? l.noticeSomeStop;
-  var names = n.routeNames.map((r) => r.resolve(lang)).where((r) => r.isNotEmpty).toList();
+  var names = n.routeNames.map((r) => r.resolve(lang)).where((r) => r.isNotEmpty).toSet().toList();
   if (names.isEmpty) {
-    names = [
+    names = {
       for (final id in n.routeIds)
         if (catalog.route(id) case final r?) r.name.resolve(lang),
-    ];
+    }.toList();
   }
   final routes = names.join(lang == 'ja' ? '、' : ', ');
   // The departure: its time at the stop, else (it skips the stop now) when

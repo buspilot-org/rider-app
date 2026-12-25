@@ -132,7 +132,27 @@ class BusRoute {
     for (final p in (json['trip_pattern'] as List? ?? const []))
       TripPattern((p as Map).cast<String, dynamic>()),
   ];
+
+  /// The timetable editions of this line in order, itself included, where
+  /// the publisher gives each edition a route of its own (rider-app#233);
+  /// else empty.
+  late final List<RouteEdition> editions = [
+    for (final e in (json['editions'] as List? ?? const []))
+      if (e is Map)
+        (
+          routeId: e['route_id'] as String,
+          first: parseDate(e['first'] as String),
+          last: parseDate(e['last'] as String),
+        ),
+  ];
+
+  /// The first and last day this edition runs; null without [editions].
+  DateTime? get firstDay => editions.where((e) => e.routeId == id).firstOrNull?.first;
+  DateTime? get lastDay => editions.where((e) => e.routeId == id).firstOrNull?.last;
 }
+
+/// One timetable edition of a line: a route and the days it runs from and to.
+typedef RouteEdition = ({String routeId, DateTime first, DateTime last});
 
 class Membership {
   Membership(this.json);

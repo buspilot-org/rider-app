@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/arrivals.dart';
 import '../data/models.dart';
+import '../data/route_editions.dart';
 import '../state/app_state.dart';
 import 'widgets.dart';
 
@@ -37,12 +38,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final state = AppScope.of(context);
     final l = context.l10n;
     final catalog = state.catalog;
-    final routes = catalog.routes;
+    final routes = catalog.eachLineOnce(catalog.routes, state.clock());
     if (routes.isEmpty) {
       return Scaffold(appBar: AppBar(title: Text(l.calendarTitle)));
     }
-    final route = routes.firstWhere((r) => r.id == _routeId, orElse: () => routes.first);
-    final calendars = catalog.calendarsOfRoute(route);
+    final route = routes.firstWhere(
+      (r) => _routeId != null && catalog.lineOf(r.id) == catalog.lineOf(_routeId!),
+      orElse: () => routes.first,
+    );
+    // Of all timetable editions of the line: the next one's days too (#233).
+    final calendars = [
+      for (final id in catalog.editionsOf(route.id))
+        if (catalog.route(id) case final r?) ...catalog.calendarsOfRoute(r),
+    ];
     final op = catalog.operator(route.operatorId);
     final today = serviceDay(locationOf(op), state.clock());
     bool runs(DateTime d) => calendars.any((c) => catalog.runsOn(c, d));

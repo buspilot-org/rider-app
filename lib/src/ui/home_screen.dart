@@ -6,6 +6,7 @@ import '../area/area_places.dart';
 import '../data/any_order.dart';
 import '../data/arrivals.dart';
 import '../data/models.dart';
+import '../data/route_editions.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
 import 'calendar_screen.dart';
@@ -230,7 +231,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
               ],
               if (catalog.routes.isNotEmpty) ...[
                 _Header(l.routesHeader),
-                ..._routeTiles(context, catalog),
+                ..._routeTiles(context, catalog, now),
               ],
             ],
           ],
@@ -246,10 +247,11 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
     );
   }
 
-  List<Widget> _routeTiles(BuildContext context, Catalog catalog) {
+  /// Each line once, with the timetable edition that runs today (#233).
+  List<Widget> _routeTiles(BuildContext context, Catalog catalog, DateTime now) {
     final tiles = <Widget>[];
     for (final op in catalog.operators) {
-      final routes = catalog.routes.where((r) => r.operatorId == op.id).toList();
+      final routes = catalog.eachLineOnce(catalog.routes.where((r) => r.operatorId == op.id), now);
       if (routes.isEmpty) continue;
       tiles.add(OperatorCover(key: ValueKey('cover-${op.id}'), operator: op));
       for (final r in routes) {

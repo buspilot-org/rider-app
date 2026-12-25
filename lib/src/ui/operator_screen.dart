@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/route_editions.dart';
 import '../state/app_state.dart';
 import 'news_screen.dart';
 import 'route_screen.dart';
@@ -56,7 +57,7 @@ class _OperatorScreenState extends State<OperatorScreen> {
     final live = catalog.operator(widget.operatorId);
     if (live != null && catalog.memberOperatorIds.contains(widget.operatorId)) {
       _op = live;
-      _routes = catalog.routes.where((r) => r.operatorId == live.id).toList();
+      _routes = catalog.eachLineOnce(catalog.routes.where((r) => r.operatorId == live.id), state.clock());
       _posts = state.news.shownPosts.where((p) => p.operatorId == live.id).toList();
     } else {
       _close();

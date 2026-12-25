@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../config.dart';
 import '../data/models.dart';
+import '../data/route_editions.dart';
 import '../platform/app_info.dart';
 import '../state/app_state.dart';
 import 'find/area_data_screen.dart';
@@ -42,10 +43,10 @@ class SettingsScreen extends StatelessWidget {
     final catalog = state.catalog;
     final members = catalog.memberOperatorIds;
     // Added from a QR code; a joined operator's routes are on its page.
-    final publicRoutes = [
+    final publicRoutes = catalog.eachLineOnce([
       for (final r in catalog.routes)
-        if (catalog.publicRouteIds.contains(r.id) && !members.contains(r.operatorId)) r,
-    ];
+        if (catalog.editionsOf(r.id).any(catalog.publicRouteIds.contains) && !members.contains(r.operatorId)) r,
+    ], state.clock());
     final joined = catalog.operators.where((o) => members.contains(o.id)).toList();
     final theme = Theme.of(context);
 
