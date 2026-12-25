@@ -56,7 +56,7 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   String? _pendingCode;
 
   /// A public stop or route link (printed QR code), opened once ready.
-  PublicLink? _pendingPublic;
+  AnyPublicLink? _pendingPublic;
 
   /// The first start was finished for a public link (no language screen).
   bool _quickStarted = false;

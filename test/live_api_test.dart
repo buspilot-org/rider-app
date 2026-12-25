@@ -137,6 +137,43 @@ void main() {
       );
     });
 
+    test('readable link: the code, a 404 with or without the operator, anything else is no answer', () async {
+      final seen = <http.BaseRequest>[];
+      final answers = [
+        http.Response(jsonEncode({'v': 1, 'kind': 'stop', 'code': '5f11dww'}), 200),
+        http.Response(
+          jsonEncode({
+            'error': 'not found',
+            'operator': {'id': 'op1', 'slug': 'x', 'name': <String, String>{}},
+          }),
+          404,
+        ),
+        http.Response(jsonEncode({'error': 'not found'}), 404),
+        http.Response('<html>', 404),
+        http.Response(jsonEncode({'error': 'too many requests'}), 429, headers: {'retry-after': '9'}),
+        http.Response(jsonEncode({'v': 2, 'code': '5f11dww'}), 200),
+      ];
+      final client = MockClient((req) async {
+        seen.add(req);
+        return answers[seen.length - 1];
+      });
+      final engine = HttpEngineLive(
+        baseUrl: 'http://engine.test',
+        token: ({bool force = false}) async => 'tok',
+        client: client,
+      );
+      Future<({String? code, String? operatorId})> ask() =>
+          engine.readableLink(stop: true, name: 'hotel-sakura', slug: 'lobby');
+      expect(await ask(), (code: '5f11dww', operatorId: null));
+      expect(seen.first.url.toString(), 'http://engine.test/v1/public/links/stops/hotel-sakura/lobby');
+      expect(seen.first.headers.containsKey('Authorization'), isFalse);
+      expect(await ask(), (code: null, operatorId: 'op1'));
+      expect(await ask(), (code: null, operatorId: null));
+      await expectLater(ask(), throwsA(isA<EngineUnavailable>()));
+      await expectLater(ask(), throwsA(isA<EngineUnavailable>().having((e) => e.status, 'status', 429)));
+      await expectLater(ask(), throwsA(isA<EngineUnavailable>()));
+    });
+
     test('cancelling while connecting closes the response (no stream left open)', () async {
       final sent = Completer<void>();
       final respond = Completer<http.StreamedResponse>();

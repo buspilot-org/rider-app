@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:buspilot_rider/src/app.dart';
 import 'package:buspilot_rider/src/data/api.dart';
+import 'package:buspilot_rider/src/data/live_api.dart';
 import 'package:buspilot_rider/src/data/public_link.dart';
 import 'package:buspilot_rider/src/platform/install_referrer.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
@@ -66,13 +67,41 @@ void main() {
         'https://buspilot.org/s/5f11dw', // 6 characters
         'https://buspilot.org/s/5f11dwww',
         'https://buspilot.org/s/5f11dwo', // o, i, l, u are not used
-        'https://buspilot.org/s/demo/hotel', // the dropped readable path
+        'https://buspilot.org/s/demo', // a name alone
+        'https://buspilot.org/s/demo/hotel/x',
+        'https://buspilot.org/s/demo/a_b',
+        'https://buspilot.org/s/demo/%E0%A4', // a malformed escape
+        'https://buspilot.org/s/-demo/hotel',
+        'https://buspilot.org/s/demo//',
+        'https://buspilot.org/s/demo/${'x' * 64}',
+        'https://buspilot.org/s/5f11dww/live', // the web page's live times
         'https://buspilot.org/x/5f11dww',
         'https://buspilot.org/join#code=DEMO-KOBE-2026',
         'DEMO-KOBE-2026',
       ]) {
         expect(publicLinkFrom(raw), isNull, reason: raw);
       }
+    });
+
+    test('readable links with a name the operator chose (server#71)', () {
+      const lobby = ReadableLink(PublicLinkKind.stop, 'hotel-sakura', 'lobby');
+      expect(
+        publicLinkFrom('https://buspilot.org/s/hotel-sakura/lobby'),
+        lobby,
+      );
+      expect(
+        publicLinkFrom(
+          'https://www.buspilot.org/s/Hotel-Sakura/LOBBY/?lang=en',
+        ),
+        lobby,
+      );
+      expect(
+        publicLinkFrom('https://buspilot.org/r/hotel-sakura/live'),
+        const ReadableLink(PublicLinkKind.route, 'hotel-sakura', 'live'),
+      );
+      expect(lobby.uri.toString(), 'https://buspilot.org/s/hotel-sakura/lobby');
+      expect(publicLinkFromReferrer(referrerFor(lobby.uri.toString())), lobby);
+      expect(scannedFrom(lobby.uri.toString()), isA<ScannedPublic>());
     });
 
     test('the install referrer the website sends', () {
@@ -304,6 +333,54 @@ void main() {
       await tester.tap(find.text('Back to home'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('public-ended')), findsNothing);
+      await links.close();
+    });
+
+    testWidgets('a readable link opens the stop its code names', (tester) async {
+      final api = FakeApi();
+      final engine = FakeEngine()..readable['s/hotel-sakura/lobby'] = '5f11dww';
+      final links = StreamController<Uri>();
+      await pumpApp(tester, api: api, engine: engine, links: links.stream);
+      links.add(Uri.parse('https://buspilot.org/s/hotel-sakura/lobby'));
+      await tester.pumpAndSettle();
+      expect(engine.calls, contains('readable:s/hotel-sakura/lobby'));
+      expect(api.calls, containsAllInOrder(['resolve:5f11dww', 'joinPublic:$routeId']));
+      expect(find.byKey(const Key('link-stop')), findsOneWidget);
+      await links.close();
+    });
+
+    testWidgets('a readable link that leads nowhere: the calm notice, with the operator to ask', (tester) async {
+      final api = FakeApi();
+      final engine = FakeEngine()..readableOperators['hotel-sakura'] = opId;
+      final links = StreamController<Uri>();
+      await pumpApp(tester, api: api, engine: engine, links: links.stream);
+      links.add(Uri.parse('https://buspilot.org/r/hotel-sakura/gone'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('public-ended')), findsOneWidget);
+      expect(find.text('School office'), findsOneWidget);
+      expect(api.calls.where((c) => c.startsWith('resolve')), isEmpty);
+      await links.close();
+    });
+
+    testWidgets('a readable link without network, or too many tries: try again', (tester) async {
+      final api = FakeApi();
+      final engine = FakeEngine()
+        ..readable['s/hotel-sakura/lobby'] = '5f11dww'
+        ..error = const EngineUnavailable('network: down');
+      final links = StreamController<Uri>();
+      await pumpApp(tester, api: api, engine: engine, links: links.stream);
+      links.add(Uri.parse('https://buspilot.org/s/hotel-sakura/lobby'));
+      await tester.pumpAndSettle();
+      expect(find.text('No connection. Try again when you are online.'), findsOneWidget);
+      engine.error = const EngineUnavailable('HTTP 429', status: 429);
+      await tester.tap(find.byKey(const Key('public-retry')));
+      await tester.pumpAndSettle();
+      expect(find.text('The bus times could not be opened. Please try again.'), findsOneWidget);
+      expect(find.byKey(const Key('public-ended')), findsNothing, reason: 'the link may be fine');
+      engine.error = null;
+      await tester.tap(find.byKey(const Key('public-retry')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('link-stop')), findsOneWidget);
       await links.close();
     });
 

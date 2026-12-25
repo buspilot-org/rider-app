@@ -43,6 +43,27 @@ class FakeEngine implements EngineLive {
     return endedLinks[code];
   }
 
+  /// `s/<name>/<slug>` → the code; [readableOperators] by name for the
+  /// `404`. Unknown: neither.
+  final Map<String, String> readable = {};
+  final Map<String, String> readableOperators = {};
+
+  @override
+  Future<({String? code, String? operatorId})> readableLink({
+    required bool stop,
+    required String name,
+    required String slug,
+  }) async {
+    final path = '${stop ? 's' : 'r'}/$name/$slug';
+    calls.add('readable:$path');
+    if (error != null) throw error!;
+    final code = readable[path];
+    return (
+      code: code,
+      operatorId: code == null ? readableOperators[name] : null,
+    );
+  }
+
   /// Route ref → its shapes; a missing route answers 404 (none).
   final Map<String, List<RouteShape>> shapes = {};
 

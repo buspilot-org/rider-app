@@ -497,7 +497,7 @@
       "property": "P-LINKS-STRICT",
       "violation_symptom": "x-link-handling",
       "severity_tier": "security",
-      "conditions": "the app acts only on https links to buspilot.org (and www.buspilot.org; for invite links also app.buspilot.org) with the known paths, on bare invite codes of the known alphabet and length, and on public codes of exactly seven Crockford base32 characters; anything else (another host or scheme, a malformed escape; for public links also a port other than 443 or a fragment) is ignored without a request; invite links are not checked for a port, user info or a query, which the code ignores. The install referrer is read once, on the first start, and only a public link in it is used.",
+      "conditions": "the app acts only on https links to buspilot.org (and www.buspilot.org; for invite links also app.buspilot.org) with the known paths, on bare invite codes of the known alphabet and length, on public codes of exactly seven Crockford base32 characters, and on readable links of two words of at most 63 letters, digits and hyphens, which the Engine turns into a code (server#71); anything else (another host or scheme, a malformed escape; for public links also a port other than 443 or a fragment) is ignored without a request; invite links are not checked for a port, user info or a query, which the code ignores. The install referrer is read once, on the first start, and only a public link in it is used.",
       "provenance": "documented",
       "source": "lib/src/data/invite_link.dart comment: \"Returns null for anything else (other URLs, empty text)\"; lib/src/data/public_link.dart comment on publicLinkFrom: \"or null for anything else (an invite link, another site, a malformed code)\""
     },
@@ -644,7 +644,7 @@
     },
     {
       "property": "D-IDS-IN-URLS",
-      "reason": "secrecy of the IDs in request URLs: the topic stream's query lists the route, trip and operator IDs on screen and followed, the channel token request lists the same route IDs, and the catalog versions request lists operator IDs; public requests carry public codes, area IDs and imported route refs; platform logs in front of the Engine may keep them. catalog-live, links, areas-nearby; route and trip IDs, not stops; server P-LOGS-NO-POSITIONS covers request paths, not query strings, and R-PLATFORM-LOGS. Basis: stated by the maintainer",
+      "reason": "secrecy of the IDs in request URLs: the topic stream's query lists the route, trip and operator IDs on screen and followed, the channel token request lists the same route IDs, and the catalog versions request lists operator IDs; public requests carry public codes, the words of readable links, area IDs and imported route refs; platform logs in front of the Engine may keep them. catalog-live, links, areas-nearby; route and trip IDs, not stops; server P-LOGS-NO-POSITIONS covers request paths, not query strings, and R-PLATFORM-LOGS. Basis: stated by the maintainer",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
