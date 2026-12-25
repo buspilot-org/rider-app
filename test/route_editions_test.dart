@@ -125,6 +125,10 @@ void main() {
       expect(_editions([_dec, dec2, _jan, jan2], _jan.id), [_dec.id, _jan.id]);
       final jan3 = _route('L1_20270104', '2027-01-04', '2027-04-01');
       expect(_editions([_dec, _jan, jan3], _dec.id), isEmpty, reason: 'two run at the same time');
+      final dec3 = _route('L1_20261209', '2026-12-09', '2026-12-28');
+      for (final r in [_dec, dec3, _jan]) {
+        expect(_editions([_dec, dec3, _jan], r.id), isEmpty, reason: 'two could go on in ${_jan.id}: ${r.id}');
+      }
       expect(undatedId('a_120261229'), 'a_120261229');
     });
 

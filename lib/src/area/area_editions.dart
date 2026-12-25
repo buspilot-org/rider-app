@@ -51,10 +51,11 @@ class _Route {
 /// Finds the editions of the routes of [area], with the rule the server has
 /// for routes that are in one file (`next` in `gtfs/src/editions.ts`): an id
 /// equal apart from the date in it, the same operator, name, short name and
-/// type, a list of stops in common, and days that follow each other. A stable
-/// id is no edition: its route can pause for one of another id and come back
-/// (server#504, #244). The next edition must be the only one that fits, and
-/// the route its only previous one. Worked out for the names asked for, once.
+/// type, a list of stops in common, and days that follow each other. A route
+/// whose id has no date is never an edition: it can pause for a route of
+/// another id and come back (server#504, #244). The next edition must be the
+/// only one that fits, and the route its only previous one. Worked out for
+/// the names asked for, once.
 class AreaEditions {
   AreaEditions(this.area);
 
