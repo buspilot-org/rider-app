@@ -79,11 +79,20 @@ class StopNameText extends StatelessWidget {
   }
 }
 
+/// The route's name on its chip: the short name, else the name.
+String areaRouteChipLabel(AreaRoute route, String lang) {
+  final short = route.shortName?.trim();
+  return short == null || short.isEmpty ? route.name.resolve(lang) : short;
+}
+
 /// The route's short name (or name) on its colour.
 class AreaRouteChip extends StatelessWidget {
-  const AreaRouteChip({super.key, required this.route});
+  const AreaRouteChip({super.key, required this.route, this.whole = false});
 
   final AreaRoute route;
+
+  /// A long name goes on in further lines instead of ending in "…".
+  final bool whole;
 
   @override
   Widget build(BuildContext context) {
@@ -92,9 +101,9 @@ class AreaRouteChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(color: colors.background, borderRadius: BorderRadius.circular(6)),
       child: Text(
-        route.shortName ?? route.name.resolve(context.lang),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        areaRouteChipLabel(route, context.lang),
+        maxLines: whole ? null : 1,
+        overflow: whole ? null : TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.labelLarge?.copyWith(color: colors.foreground),
       ),
     );

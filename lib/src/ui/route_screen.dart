@@ -454,7 +454,11 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             count: rows.length,
             travelled: travelled,
             next: nextIndex,
-            followed: {for (var i = 0; i < rows.length; i++) if (rows[i].followed) i},
+            // And the stop the page was opened for, which is marked.
+            followed: {
+              for (var i = 0; i < rows.length; i++)
+                if (rows[i].followed || stops[i].sequence == widget.highlightSequence) i,
+            },
             revealed: _expandedGaps,
           )
         : [for (var i = 0; i < rows.length; i++) (stop: i, from: i, to: i)];
