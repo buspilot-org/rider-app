@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -159,19 +158,6 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     _watch = isImportedId(widget.routeId) && !publisher
         ? LiveWatch.none()
         : state.watch(LiveTarget.route(widget.routeId));
-    unawaited(_loadDay());
-  }
-
-  /// The route's trips as the engine has them, read only for a bus of a
-  /// later day: the stream can leave out buses that are not due soon.
-  List<Json> _day = const [];
-
-  Future<void> _loadDay() async {
-    final state = AppScope.read(context);
-    final op = state.catalog.operator(state.catalog.route(widget.routeId)?.operatorId ?? '');
-    if (isImportedId(widget.routeId) || laterTripOf(widget.tripKey, op, state.clock()) == null) return;
-    final trips = await state.routeDay(widget.routeId);
-    if (trips != null && mounted) setState(() => _day = trips);
   }
 
   @override
@@ -280,15 +266,6 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     // Trips of the day, from the visits at the first stop; and the bus of a
     // later day the page was opened for.
     final later = laterTripOf(widget.tripKey, op, now);
-    // Its live state: from the stream, else as read when the page opened.
-    // Imported runs of any day are in the instances already (server#47).
-    final laterRun = later == null || isImportedId(route.id)
-        ? null
-        : laterInstance(later, route, [...state.routeViews(route.id), ..._day], now);
-    final instances = [
-      ...state.instances,
-      if (laterRun != null && !state.instances.any((i) => i.id == laterRun.id)) laterRun,
-    ];
     final tripVisits = sequences.isEmpty
         ? const <Visit>[]
         : visitsOfPatterns(
@@ -296,7 +273,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             route: route,
             patterns: choice.patterns,
             sequence: sequences.first,
-            instances: instances,
+            instances: state.instances,
             now: now,
             later: later,
           );
@@ -323,7 +300,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
               route: route,
               patterns: choice.patterns,
               sequence: sequences.last,
-              instances: instances,
+              instances: state.instances,
               now: now,
             ))
               if (v.kind == VisitKind.passed || v.kind == VisitKind.atStop || v.tripPhase == TripPhase.finished) _keyOf(v),
@@ -420,7 +397,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         route: route,
         pattern: pattern,
         sequence: sequence,
-        instances: instances,
+        instances: state.instances,
         now: now,
         later: later,
       )) {
@@ -624,7 +601,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
               // Only buses that stop at the scanned pole.
               patterns: choice.patterns.where((p) => p.stopAt(linkSeq!)?.stopId == linkStop.stopId),
               sequence: linkSeq!,
-              instances: instances,
+              instances: state.instances,
               now: now,
             ),
             now: now,
@@ -632,7 +609,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
           );
 
     final list = RefreshIndicator(
-      onRefresh: () => Future.wait([state.refresh(), _loadDay()]),
+      onRefresh: state.refresh,
       child: ListView(
         // Keeps the scroll position while the map is full screen.
         key: const PageStorageKey('route-stops'),

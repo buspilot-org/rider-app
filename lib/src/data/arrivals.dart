@@ -1,7 +1,6 @@
 import 'package:timezone/timezone.dart' as tz;
 
 import 'any_order.dart';
-import 'live_api.dart' show overlayLiveTrip;
 import 'models.dart';
 
 /// What a rider sees for one visit of a bus at a stop.
@@ -213,30 +212,6 @@ DateTime previousDay(DateTime day) => DateTime.utc(day.year, day.month, day.day 
 
 /// A timetable trip on a service day (a UTC midnight date) after today.
 typedef LaterTrip = ({String tripId, DateTime day});
-
-/// [later] of [route] as the engine has it in [views] (trip views), as a
-/// trip instance: the app reads those of today only, and this bus may be
-/// cancelled already. Null when the engine does not list it.
-TripInstance? laterInstance(LaterTrip later, BusRoute route, Iterable<Json> views, DateTime now) {
-  final date = formatDate(later.day);
-  final pattern = route.patterns.where((p) => p.trips.any((t) => t.id == later.tripId)).firstOrNull;
-  if (pattern == null) return null;
-  for (final v in views) {
-    if (v['id'] is! String || v['tripId'] != later.tripId || v['serviceDate'] != date) continue;
-    return TripInstance(
-      overlayLiveTrip({
-        'id': v['id'],
-        'kind': v['kind'],
-        'trip_id': later.tripId,
-        'pattern_id': pattern.id,
-        'route_id': route.id,
-        'operator_id': route.operatorId,
-        'service_date': date,
-      }, v, receivedAt: now),
-    );
-  }
-  return null;
-}
 
 /// All visits of [pattern] at [sequence] on the service day of [now], from the
 /// timetable (trips whose calendar runs today) and the live trip instances,
