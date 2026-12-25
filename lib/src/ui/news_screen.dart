@@ -237,7 +237,7 @@ class PostCard extends StatelessWidget {
                   ),
                 ),
                 // The post is about this route: open it (#102).
-                if (route != null) ...[RouteLink(route: route), const SizedBox(width: 4)],
+                if (route != null) ...[BadgeBeside(child: RouteLink(route: route)), const SizedBox(width: 4)],
                 Text(
                   DateFormat.MMMd(lang).add_Hm().format(p.publishedAt.toLocal()),
                   style: theme.textTheme.bodySmall,

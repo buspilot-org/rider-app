@@ -91,7 +91,7 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
           children: [
             // The route's screen with this trip, where its map is (#102).
             if (route != null) ...[
-              RouteLink(route: route, patternId: trip.patternId, tripInstanceId: trip.id),
+              BadgeBeside(child: RouteLink(route: route, patternId: trip.patternId, tripInstanceId: trip.id)),
               const SizedBox(width: 4),
             ],
             Expanded(child: Text(title, overflow: TextOverflow.ellipsis)),

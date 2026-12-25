@@ -148,6 +148,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     );
   }
 
+  Widget _wholeName(BusRoute route) =>
+      Align(alignment: AlignmentDirectional.centerStart, child: RouteBadge(route: route, whole: true));
+
   bool _linksRoute(AppState state, BusRoute route) => widget.linkRoute && canOpenRoute(state.catalog, route.id);
 
   /// The route at this stop (#102): a live trip's route with that trip,
@@ -544,8 +547,10 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
           else if (target.route case final route?)
             ListTile(
               key: const Key('alert-route'),
-              leading: RouteBadge(route: route),
-              title: Text(route.name.resolve(context.lang)),
+              // The name once (rider-app#86), and whole: riders check here
+              // which route it is (rider-app#235).
+              leading: badgeSaysName(route, context.lang) ? null : BadgeBeside(child: RouteBadge(route: route)),
+              title: badgeSaysName(route, context.lang) ? _wholeName(route) : Text(route.name.resolve(context.lang)),
               subtitle: target.subtitle.isEmpty ? null : Text(target.subtitle),
               trailing: _linksRoute(state, route)
                   // Decorative: the tile already says the route.
@@ -760,8 +765,10 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
                       key: Key('route-${r.id}'),
                       contentPadding: const EdgeInsets.only(left: 56, right: 16),
                       value: _someRoutes.contains(r.id),
-                      secondary: RouteBadge(route: r),
-                      title: Text(r.name.resolve(lang)),
+                      // The badge above the name: beside it and the box,
+                      // little room is left on a small phone.
+                      title: _wholeName(r),
+                      subtitle: badgeSaysName(r, lang) ? null : Text(r.name.resolve(lang)),
                       onChanged: (v) => setState(() => v == true ? _someRoutes.add(r.id) : _someRoutes.remove(r.id)),
                     ),
                 RadioListTile(key: const Key('buses-any'), value: _Buses.anyBus, title: Text(l.followBusesAny)),
