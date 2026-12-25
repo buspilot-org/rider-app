@@ -210,11 +210,15 @@ const previousDayCap = Duration(hours: 1);
 /// The service day before [day] (a UTC midnight date).
 DateTime previousDay(DateTime day) => DateTime.utc(day.year, day.month, day.day - 1);
 
+/// A timetable trip on a service day (a UTC midnight date) after today.
+typedef LaterTrip = ({String tripId, DateTime day});
+
 /// All visits of [pattern] at [sequence] on the service day of [now], from the
 /// timetable (trips whose calendar runs today) and the live trip instances,
 /// by time. Times past 24:00 belong to the service day before: the previous
 /// day's trips that are still on (the visit has not passed, or the bus has
 /// not reached the last stop yet) come too, each on its own service date.
+/// [later]: also this one trip on a later service day, if it runs then.
 List<Visit> visitsAt({
   required Catalog catalog,
   required BusRoute route,
@@ -222,6 +226,7 @@ List<Visit> visitsAt({
   required int sequence,
   required List<TripInstance> instances,
   required DateTime now,
+  LaterTrip? later,
 }) {
   final loc = locationOf(catalog.operator(route.operatorId));
   final day = serviceDay(loc, now);
@@ -323,6 +328,9 @@ List<Visit> visitsAt({
     for (final r in runsOn(yesterday, previous: true))
       if (stillOn(r, yesterday)) r.visit,
     for (final r in runsOn(day)) r.visit,
+    if (later != null && later.day.isAfter(day))
+      for (final r in runsOn(later.day))
+        if (r.trip?.id == later.tripId) r.visit,
   ];
   visits.sort(_byTime);
   return visits;
@@ -499,9 +507,10 @@ List<Visit> visitsOfPatterns({
   required int sequence,
   required List<TripInstance> instances,
   required DateTime now,
+  LaterTrip? later,
 }) => [
   for (final p in patterns)
-    ...visitsAt(catalog: catalog, route: route, pattern: p, sequence: sequence, instances: instances, now: now),
+    ...visitsAt(catalog: catalog, route: route, pattern: p, sequence: sequence, instances: instances, now: now, later: later),
 ]..sort(_byTime);
 
 /// The visit to show on the home card.

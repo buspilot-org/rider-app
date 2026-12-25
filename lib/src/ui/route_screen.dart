@@ -80,6 +80,17 @@ String? tripKeyOf(Visit v) => switch (v) {
   _ => v.trip?.id ?? v.instance?.id,
 };
 
+/// The trip of [key] ([tripKeyOf]) if its service day is after today's: the
+/// route screen shows it besides today's trips (rider-app#238).
+LaterTrip? laterTripOf(String? key, Operator? op, DateTime now) {
+  final at = key?.lastIndexOf('@') ?? -1;
+  if (key == null || at < 0) return null;
+  final date = DateTime.tryParse(key.substring(at + 1));
+  if (date == null) return null;
+  final day = DateTime.utc(date.year, date.month, date.day);
+  return day.isAfter(serviceDay(locationOf(op), now)) ? (tripId: key.substring(0, at), day: day) : null;
+}
+
 class RouteScreen extends StatefulWidget {
   const RouteScreen({
     super.key,
@@ -100,7 +111,8 @@ class RouteScreen extends StatefulWidget {
   final String? tripInstanceId;
 
   /// The trip to show first, as [tripKeyOf] of one of its visits (a
-  /// timetable trip from a stop card, #102), if it is one of today's.
+  /// timetable trip from a stop card, #102): one of today's, or a bus of a
+  /// later day the rider came from (#238).
   final String? tripKey;
 
   /// The timetable trip to show first when its day is not known (an imported
@@ -158,6 +170,16 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   }
 
   static String? _keyOf(Visit v) => tripKeyOf(v);
+
+  /// Leaves on a later date though its service day is today (after 24:00),
+  /// and not in the coming night: seen in the small hours, the time alone
+  /// would read as this night's.
+  static bool _nextNight(DateTime leaves, DateTime now, Operator? op) {
+    final loc = locationOf(op);
+    return serviceDay(loc, leaves).isAfter(serviceDay(loc, now)) && leaves.difference(now) > const Duration(hours: 18);
+  }
+
+  static bool _isLater(Visit v, LaterTrip? later) => later != null && v.serviceDay == later.day;
 
   /// The map fills the screen (until closed or back); not remembered.
   bool _fullscreen = false;
@@ -241,7 +263,9 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final sequences = [for (final s in choice.patterns.first.stops) s.sequence];
     final now = state.clock();
 
-    // Trips of the day, from the visits at the first stop.
+    // Trips of the day, from the visits at the first stop; and the bus of a
+    // later day the page was opened for.
+    final later = laterTripOf(widget.tripKey, op, now);
     final tripVisits = sequences.isEmpty
         ? const <Visit>[]
         : visitsOfPatterns(
@@ -251,6 +275,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             sequence: sequences.first,
             instances: state.instances,
             now: now,
+            later: later,
           );
     // From a notification or a stop card (#102): that trip, while it is
     // one of today's.
@@ -346,6 +371,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         timed: v.scheduled != null,
         name: v.scheduled == null
             ? (title == null || title.isEmpty ? l.liveTrip : title)
+            : _isLater(v, later) || _nextNight(v.leaves ?? v.scheduled!, now, op)
+            ? '${dayLabel(context, v.leaves ?? v.scheduled!, now, op)} ${formatTime(v.leaves ?? v.scheduled!, op)}'
             : formatTime(v.leaves ?? v.scheduled!, op),
         start: start,
         state: state,
@@ -372,6 +399,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         sequence: sequence,
         instances: state.instances,
         now: now,
+        later: later,
       )) {
         if (_keyOf(v) == selectedKey) return v;
       }
@@ -422,7 +450,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         : null;
     // Not on data that may only be missing (offline, or the server did not
     // answer): a live operator's trips must not be explained as timetable.
-    if (timetableOnly && onMap == null && !state.offline && !state.serverError) _maybeShowTimetableNote(state);
+    if (timetableOnly && !_isLater(selectedVisit, later) && onMap == null && !state.offline && !state.serverError) _maybeShowTimetableNote(state);
     final active = instance?.status == TripStatus.active;
     // No guess in the list next to the real bus on the map.
     final travelled = timetableOnly && onMap != null ? -1.0 : travelledPosition(rows, now);
