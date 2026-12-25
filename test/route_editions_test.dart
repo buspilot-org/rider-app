@@ -275,6 +275,44 @@ void main() {
     expect(find.byKey(Key('departure-${toyamaRef('t-${_dec.id}')}')), findsNothing);
   });
 
+  testWidgets('one bus from home, after the change: the departures of the edition of today', (tester) async {
+    final api = FakeApi();
+    await api.createSubscription(_follow([_dec.id, _jan.id]));
+    final state = await pumpApp(tester, api: api, now: _noon('2026-12-30'), areas: fakeAreas(_Source([_dec, _jan])));
+    await openSettings(tester, AlertSettingsScreen(subscription: state.catalog.subscriptions.single));
+    await tester.ensureVisible(find.byKey(const Key('buses-one')));
+    await tester.tap(find.byKey(const Key('buses-one')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('departure-${toyamaRef('t-${_jan.id}')}')), findsOneWidget);
+    expect(find.byKey(Key('departure-${toyamaRef('t-${_dec.id}')}')), findsNothing);
+  });
+
+  testWidgets('one bus on a day of the next edition: its bus at that time, only if it runs that day', (tester) async {
+    // From 29 December the 9:00 bus runs on weekdays only.
+    final jan = _route(_jan.id, _jan.from, _jan.to, weekdays: 31);
+    for (final (day, chosen) in [('31', true), ('2', false)]) {
+      await pumpApp(tester, now: _noon('2026-12-20'), areas: fakeAreas(_Source([_dec, jan])),
+          api: FakeApi()..publicRefs.add(toyamaRef(_dec.id)));
+      await openSettings(tester, AlertSettingsScreen(stopId: toyamaRef('stop-kencho'), routeId: toyamaRef(_dec.id)));
+      await tester.ensureVisible(find.byKey(const Key('buses-one')));
+      await tester.tap(find.byKey(const Key('buses-one')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('days-once')));
+      await tester.tap(find.byKey(const Key('days-once')));
+      await tester.pumpAndSettle();
+      if (!chosen) {
+        await tester.tap(find.byTooltip('Next month'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text(day).last); // Thursday 31 December, Saturday 2 January
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      final chip = tester.widget<ChoiceChip>(find.byKey(Key('departure-${toyamaRef('t-${jan.id}')}')));
+      expect(chip.selected, chosen, reason: day);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('the calendar shows the days of the next edition too', (tester) async {
     await pumpApp(tester, now: _noon('2026-12-20'), areas: fakeAreas(_Source([_dec, _jan])),
         api: FakeApi()..publicRefs.add(toyamaRef(_dec.id)));

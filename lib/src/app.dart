@@ -227,7 +227,8 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
   static Widget? _importedAlertScreen(Catalog catalog, PushAlert alert, DateTime now) {
     final route = alert.routeId != null
         ? catalog.route(alert.routeId!)
-        : catalog.eachLineOnce(catalog.routesAt(alert.stopId!), now).firstOrNull;
+        : (alert.tripId == null ? null : catalog.routeOfTrip(alert.tripId!)) ??
+              catalog.eachLineOnce(catalog.routesAt(alert.stopId!), now).firstOrNull;
     if (route == null) return null;
     final patterns = route.patterns;
     final withTrip = patterns.where((p) => p.trips.any((t) => t.id == alert.tripId));

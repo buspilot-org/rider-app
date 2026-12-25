@@ -79,8 +79,8 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   final Set<String> _someRoutes = {};
   String? _tripId;
 
-  /// The route the rider came from: with several timetable editions of a
-  /// line (#233) not always the one listed ([_routeId]).
+  /// The route the rider came from, unless it is a timetable edition that is
+  /// over (#233): not always the edition listed ([_routeId]).
   String? _cameFrom;
   FollowDays _days = FollowDays.serviceDays;
   int _weekdays = mondayToFriday;
@@ -214,7 +214,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     String listed(String id) =>
         routesHere.where((r) => catalog.lineOf(r.id) == catalog.lineOf(id)).firstOrNull?.id ?? id;
     final given = widget.routeId ?? _existing?.routeIds.firstOrNull;
-    _cameFrom = given;
+    final from = catalog.route(widget.routeId ?? '');
+    final fromIsOver = from?.lastDay != null && editionIsOver(from!.lastDay!, serviceDay(locationOf(catalog.operator(from.operatorId)), state.clock()));
+    _cameFrom = fromIsOver ? null : widget.routeId;
     final followed = {for (final id in _existing?.routeIds ?? const <String>[]) listed(id)};
     _routeId =
         (given == null || _existing?.tripId != null ? given : listed(given)) ??
@@ -405,10 +407,17 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       _date = date ?? _date;
       final chosen = before?.where((d) => d.trip.id == _tripId).firstOrNull;
       if (chosen == null) return;
-      // Another timetable edition: its bus at the same time, else choose again.
+      // Another timetable edition: its bus at the same time on the same days
+      // (on the chosen day), if it is the only one; else choose again.
       final now = departuresAt(catalog, stopId!, routeIds: [?_departuresOf(catalog)]);
       if (now.any((d) => d.trip.id == _tripId)) return;
-      _tripId = now.where((d) => d.secondsAtStop == chosen.secondsAtStop).firstOrNull?.trip.id;
+      final weekdays = catalog.calendar(chosen.trip.calendarId)?.weekdays;
+      final same = now.where((d) {
+        final calendar = catalog.calendar(d.trip.calendarId);
+        if (d.secondsAtStop != chosen.secondsAtStop || calendar == null) return false;
+        return days == FollowDays.once ? catalog.runsOn(calendar, _date!) : calendar.weekdays == weekdays;
+      }).toList();
+      _tripId = same.length == 1 ? same.single.trip.id : null;
     });
   }
 
