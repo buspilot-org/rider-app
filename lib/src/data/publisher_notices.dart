@@ -99,5 +99,9 @@ List<PublisherNotice> joinNotices(Iterable<PublisherNotice> notices) {
             routeIds: {...before.routeIds, ...n.routeIds},
           );
   }
-  return byId.values.toList();
+  // As the engine orders them, whichever pole answered first: they stay in place while somebody reads.
+  return byId.values.toList()..sort((a, b) {
+    final c = a.endsAt.compareTo(b.endsAt);
+    return c != 0 ? c : a.id.compareTo(b.id);
+  });
 }

@@ -33,8 +33,9 @@ class PublisherRuns {
   void replace(String routeId, List<Json> views, DateTime now, {DateTime? asked, List<PublisherNotice> notices = const []}) {
     final before = _routes[routeId];
     if (asked != null) {
-      if (before != null && before.changed.isAfter(asked)) return;
-      if ([_forgotten[routeId], _cleared].any((at) => at != null && asked.isBefore(at))) return;
+      // A time still to come: the phone's clock was set back, it says nothing.
+      bool newer(DateTime? at) => at != null && at.isAfter(asked) && !at.isAfter(now);
+      if (newer(before?.changed) || newer(_forgotten[routeId]) || newer(_cleared)) return;
     }
     _routes[routeId] = _RouteRuns({
       for (final v in views)

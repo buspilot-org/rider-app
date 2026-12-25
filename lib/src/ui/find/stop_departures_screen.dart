@@ -74,6 +74,10 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
   /// only while a bus is around.
   DateTime? _allAskedAt;
 
+  /// How often they answered, up to 2: the first answers come before the
+  /// engine has read the notices, so all are asked once more at the next turn.
+  int _allAnswers = 0;
+
   /// How long an answer counts when the next ones fail; then the timetable.
   static const _liveMaxAge = Duration(minutes: 1);
 
@@ -83,7 +87,7 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     final now = state.clock(), last = _askedAt;
     if (_empty >= _quietAfter && last != null && now.difference(last).abs() < _quietEvery) return;
     final allAt = _allAskedAt;
-    final all = allAt == null || _empty == 1 || now.difference(allAt).abs() >= _quietEvery;
+    final all = allAt == null || _allAnswers < 2 || now.difference(allAt).abs() >= _quietEvery;
     final poles = all ? noticePoles(widget.stop, now) : livePoles(widget.stop, now);
     if (poles.isEmpty) return;
     if (all) _allAskedAt = now;
@@ -105,7 +109,10 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     }
     if (!mounted) return;
     // A pole that is not asked any more: nobody tells when its notices go.
-    if (all && answered) _live.removeWhere((id, _) => !poles.contains(id));
+    if (all && answered) {
+      if (_allAnswers < 2) _allAnswers++;
+      _live.removeWhere((id, _) => !poles.contains(id));
+    }
     _empty = any ? 0 : _empty + 1;
     if (_empty == 1) {
       _again = Timer(_againAfter, () {

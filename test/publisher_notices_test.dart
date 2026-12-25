@@ -164,6 +164,10 @@ void main() {
       expect(count(), 0);
       runs.replace('r', const [], toyama(12, 3), asked: toyama(12, 2), notices: notices);
       expect(count(), 1);
+      // The clock was set back: a time to come does not count.
+      runs.forget('r', toyama(13, 0));
+      runs.replace('r', const [], toyama(12, 4), asked: toyama(12, 3), notices: notices);
+      expect(count(), 1);
       runs.clear(toyama(12, 4));
       runs.replace('r', const [], toyama(12, 4), asked: toyama(12, 3), notices: notices);
       expect(count(), 0);
@@ -330,6 +334,29 @@ void main() {
       await _close(tester);
     });
 
+    testWidgets('an opened text stays open when scrolled away and back; large text folds sooner', (tester) async {
+      final app = await _pump(tester);
+      final more = find.byKey(const ValueKey('publisher-notice-more'));
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final notices = parseNotices([notice(body: {'ja': 'あ' * 150})]);
+      await _open(tester, Scaffold(body: ListView(children: [PublisherNotices(notices: notices), const SizedBox(height: 5000)])));
+      expect(more, findsNothing);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await tester.pump();
+      expect(more, findsOneWidget);
+      await tester.tap(more);
+      await tester.pump();
+      final list = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      list.jumpTo(4000);
+      await tester.pump();
+      expect(more, findsNothing);
+      list.jumpTo(0);
+      await tester.pump();
+      expect(find.text('短く表示'), findsOneWidget);
+      expect(app.state, isNotNull);
+      await _close(tester);
+    });
+
     testWidgets('large text on a small phone: nothing overflows', (tester) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1;
@@ -433,6 +460,38 @@ void main() {
       app.engine.stops.clear();
       await later(9);
       expect(find.text(_body), findsNothing);
+      await _close(tester);
+    });
+
+    testWidgets('the newest text counts, and notices keep their places', (tester) async {
+      final app = await _pump(tester, follow: false, now: toyama(11, 5));
+      final one = toyamaRef('stop-eki-1'), two = toyamaRef('stop-eki-2');
+      final stop = StopGroup.named(app.state.areas.areas.single, '富山駅前');
+      final last = notice(id: 'a', body: const {'ja': '最後に終わる'}, endsAt: toyama(22, 0));
+      app.engine.stops.addAll({one: [], two: []});
+      app.engine.notices[one] = [notice(body: const {'ja': '古い'}), last];
+      app.engine.notices[two] = [notice(body: const {'ja': '古い'})];
+      await _open(tester, StopDeparturesScreen(stop: stop));
+      expect(find.text('古い'), findsOneWidget);
+      app.engine.notices[one] = [last, notice(body: const {'ja': '新しい'})];
+      app.engine.down.add(two);
+      app.at(toyama(11, 6));
+      await tester.pump(const Duration(seconds: 9));
+      expect(find.text('古い'), findsNothing);
+      expect(tester.getTopLeft(find.text('新しい')).dy, lessThan(tester.getTopLeft(find.text('最後に終わる')).dy));
+      await _close(tester);
+    });
+
+    testWidgets('of a pole without a bus soon, although another has live buses', (tester) async {
+      final app = await _pump(tester, follow: false, now: toyama(11, 5));
+      final one = toyamaRef('stop-eki-1'), two = toyamaRef('stop-eki-2');
+      app.engine.stops.addAll({one: [{'id': 'a bus'}], two: []});
+      await _open(tester, StopDeparturesScreen(stop: StopGroup.named(app.state.areas.areas.single, '富山駅前')));
+      app.engine.notices[two] = [notice()];
+      app.at(toyama(11, 5, 30));
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pump();
+      expect(find.text(_body), findsOneWidget);
       await _close(tester);
     });
 

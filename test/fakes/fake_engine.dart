@@ -38,6 +38,9 @@ class FakeEngine implements EngineLive {
     return trips[tripInstanceId];
   }
 
+  /// Stops whose requests fail.
+  final down = <String>{};
+
   /// Stop ref → the arrivals there; a missing stop answers 404 (null).
   final Map<String, List<Json>> stops = {};
 
@@ -45,6 +48,7 @@ class FakeEngine implements EngineLive {
   Future<LiveStop?> stop(String stopId) async {
     calls.add('stop:$stopId');
     if (error != null) throw error!;
+    if (down.contains(stopId)) throw const EngineUnavailable('down');
     final arrivals = stops[stopId];
     return arrivals == null ? null : LiveStop(arrivals: arrivals, notices: parseNotices(notices[stopId]));
   }
