@@ -280,7 +280,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get followPausedNoName =>
-      'バスの現在地と到着のお知らせは、いまお休みしています。再開すると自動で元に戻ります。バスの運行については運行会社にご確認ください。';
+      'バスの現在地と到着のお知らせは、いまお休みしています。再開すると自動で元に戻ります。バスの運行については事業者にご確認ください。';
 
   @override
   String get followStoppedWaiting =>

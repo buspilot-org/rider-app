@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
 import 'find/find_widgets.dart' show TimetableBadge, timetableCountdown;
 import 'find/open_data_info.dart';
+import 'follow_paused_note.dart';
 import 'route_link.dart';
 import 'route_screen.dart' show tripKeyOf;
 import 'theme.dart';
@@ -218,18 +219,13 @@ class StopCard extends StatelessWidget {
                   ),
                 ),
               ],
-              // Paused by the operator (server#260): the times above are the
-              // timetable's. A live trip that runs all the same speaks for
-              // itself.
-              if (subscription.livePausedAt != null && visit?.instance == null) ...[
+              // The server takes it off while a bus is shown live, so also
+              // beside the last bus of the day, once that is over.
+              if (subscription.livePausedAt != null) ...[
                 const SizedBox(height: 6),
-                Text(
-                  switch (op?.name.resolve(context.lang) ?? '') {
-                    '' => l.followPausedNoName,
-                    final name => l.followPaused(name),
-                  },
-                  key: const ValueKey('follow-paused'),
-                  style: theme.textTheme.bodySmall?.copyWith(color: context.brand.unknownText),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FollowPausedNote(operator: op),
                 ),
               ],
               const SizedBox(height: 4),

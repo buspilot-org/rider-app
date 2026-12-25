@@ -221,8 +221,8 @@ follow has no alerts yet, and when a change was refused.
 
 **Paused follows (server#260):** while an operator's live times and alerts are
 paused, the server sets `subscription.live_paused_at`. The card of the followed
-stop then says so under the timetable's times, and stops saying so when the
-server clears it; both reach an open app through the `me` topic. The one push
+stop and its alert settings then say so, until the server clears it (the routes
+run again, or a single trip is shown live); both reach an open app through the `me` topic. The one push
 about it is a `follow_notice`. Reading follows needs a server with that column.
 
 Stop locations come only from the `stop_location` view: at map

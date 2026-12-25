@@ -5,6 +5,7 @@ import '../../data/arrivals.dart';
 import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../alert_settings_screen.dart';
+import '../follow_paused_note.dart';
 import '../widgets.dart';
 import 'find_widgets.dart';
 import 'found_route.dart';
@@ -236,7 +237,10 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(l.findFollowExisting),
+                      if (existing.livePausedAt == null)
+                        Text(l.findFollowExisting)
+                      else
+                        FollowPausedNote(operator: AppScope.of(context).catalog.operator(existing.operatorId)),
                       if (existing.mutedUntil case final until?
                           when existing.isMuted(_run.departureAt(widget.position)))
                         Text(

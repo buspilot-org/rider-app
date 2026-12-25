@@ -48,7 +48,7 @@ void main() {
 
   group('a paused follow (server#260)', () {
     const en =
-        'Live times and alerts are paused for now. They come back by themselves. '
+        'Live times and alerts are paused for now. When they start again, you don\'t need to do anything. '
         'To check whether your bus runs, please ask Kitano Demo International School.';
     final note = find.byKey(const ValueKey('follow-paused'));
 
@@ -85,16 +85,25 @@ void main() {
       expect(tester.widget<Text>(note).data, startsWith('バスの現在地と到着のお知らせは、いまお休みしています。'));
     });
 
-    testWidgets('not while a live trip comes to the stop', (tester) async {
+    testWidgets('also in the evening, beside the last bus that is over', (tester) async {
       final api = FakeApi(joined: true, instances: [
-        instance(id: 'i1', tripId: trip0810, serviceDate: '2026-11-23', status: 'active', events: [
-          event(4, 'upcoming', eta: kobe(8, 25)),
+        instance(id: 'i1', tripId: trip0810, serviceDate: '2026-11-23', status: 'completed', events: [
+          event(4, 'departed', arrived: kobe(8, 25), departed: kobe(8, 26)),
         ]),
       ]);
       api.subscriptions.add(paused());
-      await pumpApp(tester, api: api, now: kobe(8, 15));
-      expect(_summary(tester), isNotEmpty);
-      expect(note, findsNothing);
+      await pumpApp(tester, api: api, now: kobe(17, 5));
+      expect(note, findsOneWidget);
+    });
+
+    testWidgets('and in its alert settings', (tester) async {
+      final api = FakeApi(joined: true);
+      api.subscriptions.add(paused());
+      await pumpApp(tester, api: api);
+      await tester.tap(find.byTooltip('Alert settings'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertSettingsScreen), findsOneWidget);
+      expect(tester.widget<Text>(note).data, en);
     });
   });
 

@@ -524,13 +524,13 @@ abstract class AppLocalizations {
   /// No description provided for @followPaused.
   ///
   /// In en, this message translates to:
-  /// **'Live times and alerts are paused for now. They come back by themselves. To check whether your bus runs, please ask {operator}.'**
+  /// **'Live times and alerts are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask {operator}.'**
   String followPaused(String operator);
 
   /// No description provided for @followPausedNoName.
   ///
   /// In en, this message translates to:
-  /// **'Live times and alerts are paused for now. They come back by themselves. To check whether your bus runs, please ask the operator.'**
+  /// **'Live times and alerts are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask the operator.'**
   String get followPausedNoName;
 
   /// No description provided for @followStoppedWaiting.

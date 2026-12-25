@@ -4,6 +4,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../data/arrivals.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import 'follow_paused_note.dart';
 import 'follow_text.dart';
 import 'route_link.dart';
 import 'stop_mini_map.dart';
@@ -474,6 +475,11 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
+          if (_existing case Subscription(livePausedAt: _?, :final operatorId))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: FollowPausedNote(operator: state.catalog.operator(operatorId)),
+            ),
           if (target == null)
             ListTile(leading: const Icon(Icons.info_outline), title: Text(_isLive ? l.liveTripGone : l.routeGone))
           else if (target.route case final route?)

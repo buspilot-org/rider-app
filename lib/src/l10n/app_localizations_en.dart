@@ -285,12 +285,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String followPaused(String operator) {
-    return 'Live times and alerts are paused for now. They come back by themselves. To check whether your bus runs, please ask $operator.';
+    return 'Live times and alerts are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask $operator.';
   }
 
   @override
   String get followPausedNoName =>
-      'Live times and alerts are paused for now. They come back by themselves. To check whether your bus runs, please ask the operator.';
+      'Live times and alerts are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask the operator.';
 
   @override
   String get followStoppedWaiting =>
