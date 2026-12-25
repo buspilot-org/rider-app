@@ -8,6 +8,9 @@ import 'stop_card.dart' show minutesUntil;
 import 'theme.dart';
 import 'widgets.dart';
 
+/// The next stop's label counts minutes only up to this long ahead.
+const countdownWithinMinutes = 180;
+
 /// The label of the next stop in the list: how soon, by the timetable where
 /// nothing live is known, "departs" at the trip's first stop. "Soon" from
 /// [soonWithinMinutes] before (D2). A time already past never says
@@ -17,7 +20,8 @@ import 'widgets.dart';
 String nextStopLabel(AppLocalizations l, Visit visit, DateTime time, String t, DateTime now) {
   final origin = visit.origin;
   final minutes = minutesUntil(time, now);
-  if (visit.overdue(now)) return l.stopNextTimetable(t);
+  // Hours ahead (a bus of tomorrow): the time, not "in 630 min".
+  if (visit.overdue(now) || minutes > countdownWithinMinutes) return l.stopNextTimetable(t);
   if (visit.timetableOnly) {
     if (minutes <= soonWithinMinutes) return origin ? l.stopNextDepartNowTimetable(t) : l.stopNextNowTimetable(t);
     return origin ? l.stopNextDepartInTimetable(minutes, t) : l.stopNextInTimetable(minutes, t);
