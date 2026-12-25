@@ -1,4 +1,5 @@
 import '../data/models.dart';
+import '../data/publisher_notices.dart';
 import '../data/publisher_trip.dart';
 
 /// The runs of imported routes whose publisher tells where its buses are and
@@ -9,42 +10,66 @@ import '../data/publisher_trip.dart';
 /// asked again by trip, and never reach the phone's copy of the last state.
 /// A run the engine no longer lists (the publisher's data is too old) is
 /// gone, and the timetable's times count again; so do they when the
-/// connection has been lost for [maxAge].
+/// connection has been lost for [maxAge]. With them the publisher's notices
+/// (server#91), which count longer.
 class PublisherRuns {
   final Map<String, _RouteRuns> _routes = {};
   int _version = 0;
 
+  /// When a route was last forgotten, and all of them: an answer asked for
+  /// before that must not bring anything back.
+  final Map<String, DateTime> _forgotten = {};
+  DateTime? _cleared;
+
   /// How long the last state counts once its route does not stream any more.
   static const maxAge = Duration(minutes: 1);
 
+  /// How long the last notices do: a text about the day is still right when
+  /// the phone has had no signal for a while.
+  static const noticeMaxAge = Duration(hours: 1);
+
   /// All runs of [routeId] as of [now]. A poll says when it [asked]: what a
   /// stream told after that is newer.
-  void replace(String routeId, List<Json> views, DateTime now, {DateTime? asked}) {
+  void replace(String routeId, List<Json> views, DateTime now, {DateTime? asked, List<PublisherNotice> notices = const []}) {
     final before = _routes[routeId];
-    if (asked != null && before != null && before.changed.isAfter(asked)) return;
+    if (asked != null) {
+      // A time still to come: the phone's clock was set back, it says nothing.
+      bool newer(DateTime? at) => at != null && at.isAfter(asked) && !at.isAfter(now);
+      if (newer(before?.changed) || newer(_forgotten[routeId]) || newer(_cleared)) return;
+    }
     _routes[routeId] = _RouteRuns({
       for (final v in views)
         if (v['id'] case final String id) id: v,
-    }, now);
+    }, notices, now);
     _version++;
   }
 
-  /// The runs that changed, and the ids of those [removed].
-  void merge(String routeId, List<Json> views, Iterable<String> removed, DateTime now) {
+  /// The runs that changed, and the ids of those [removed]. [notices]: null
+  /// when nothing was said about them.
+  void merge(
+    String routeId,
+    List<Json> views,
+    Iterable<String> removed,
+    DateTime now, {
+    List<PublisherNotice>? notices,
+  }) {
     final before = _routes[routeId];
     _routes[routeId] = _RouteRuns({
       ...?before?.views,
       for (final v in views)
         if (v['id'] case final String id) id: v,
-    }..removeWhere((id, _) => removed.contains(id)), now);
+    }..removeWhere((id, _) => removed.contains(id)), notices ?? before?.notices ?? const [], now);
     _version++;
   }
 
-  void forget(String routeId) {
+  void forget(String routeId, DateTime now) {
+    _forgotten[routeId] = now;
     if (_routes.remove(routeId) != null) _version++;
   }
 
-  void clear() {
+  void clear(DateTime now) {
+    _cleared = now;
+    _forgotten.clear();
     _routes.clear();
     _version++;
   }
@@ -60,6 +85,21 @@ class PublisherRuns {
       return const [];
     }
     return route.views.values.toList();
+  }
+
+  /// What the publisher of [routeId] tells riders at [now].
+  List<PublisherNotice> notices(String routeId, DateTime now, {required bool streaming}) {
+    final route = _routes[routeId];
+    if (route == null) return const [];
+    if (streaming) {
+      route.at = now;
+    } else if (now.difference(route.at).abs() > noticeMaxAge) {
+      return const [];
+    }
+    return [
+      for (final n in route.notices)
+        if (n.shownAt(now)) n,
+    ];
   }
 
   Catalog? _catalog;
@@ -116,10 +156,11 @@ class PublisherRuns {
 }
 
 class _RouteRuns {
-  _RouteRuns(this.views, this.changed) : at = changed;
+  _RouteRuns(this.views, this.notices, this.changed) : at = changed;
 
   /// Trip views by id.
   final Map<String, Json> views;
+  final List<PublisherNotice> notices;
 
   /// When the engine told them.
   final DateTime changed;

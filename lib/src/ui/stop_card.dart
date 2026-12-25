@@ -7,6 +7,8 @@ import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
 import 'find/find_widgets.dart' show TimetableBadge, timetableCountdown;
 import 'find/open_data_info.dart';
+import 'follow_paused_note.dart';
+import 'publisher_notices.dart';
 import 'route_link.dart';
 import 'route_screen.dart' show tripKeyOf;
 import 'theme.dart';
@@ -94,6 +96,7 @@ class StopCard extends StatelessWidget {
     this.tripTitle,
     this.summary,
     this.position,
+    this.onNotice,
   });
 
   final Subscription subscription;
@@ -113,6 +116,9 @@ class StopCard extends StatelessWidget {
   final NextArrival next;
   final DateTime now;
   final VoidCallback onOpen;
+
+  /// Shows the bus company's notice on this ride (server#91); null: none.
+  final VoidCallback? onNotice;
 
   @override
   Widget build(BuildContext context) {
@@ -206,6 +212,8 @@ class StopCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(text, key: const ValueKey('follow-summary'), style: muted),
               ],
+              if (onNotice case final onNotice?)
+                PublisherNoticeHint(key: const ValueKey('card-notice'), onOpen: onNotice),
               // Made without signal: say so, no alert comes yet (rider-app#174).
               if (state.follows.queue.stateOf(subscription.id) case (waiting: true, :final isNew)) ...[
                 const SizedBox(height: 6),
@@ -216,6 +224,15 @@ class StopCard extends StatelessWidget {
                     key: const ValueKey('follow-waiting'),
                     style: theme.textTheme.bodySmall?.copyWith(color: context.brand.unknownText),
                   ),
+                ),
+              ],
+              // The server takes it off while a bus is shown live, so also
+              // beside the last bus of the day, once that is over.
+              if (subscription.livePausedAt != null) ...[
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FollowPausedNote(operator: op),
                 ),
               ],
               const SizedBox(height: 4),

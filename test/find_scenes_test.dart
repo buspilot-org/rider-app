@@ -25,6 +25,7 @@ import 'fakes/fake_areas.dart';
 import 'fakes/fake_engine.dart';
 import 'fakes/fake_listed.dart';
 import 'fakes/harness.dart';
+import 'publisher_live_test.dart' show nishicho, run, topic, west;
 
 const _write = bool.fromEnvironment('SCENES');
 
@@ -61,9 +62,9 @@ Future<void> _shoot(WidgetTester tester, String name) async {
   });
 }
 
-Future<void> _app(WidgetTester tester, {required String lang, DateTime? now, PositionSource? position, Areas? areas, FakeEngine? engine}) async {
+Future<void> _app(WidgetTester tester, {required String lang, DateTime? now, PositionSource? position, Areas? areas, FakeEngine? engine, FakeApi? api}) async {
   final state = AppState(
-    api: FakeApi(),
+    api: api ?? FakeApi(),
     store: await freshStore(language: lang),
     clock: () => now ?? toyama(10, 6),
     phoneLanguage: () => lang,
@@ -149,6 +150,31 @@ void main() {
       await _shoot(tester, '${132 + n}-found-bus-late-$lang');
       await tester.tap(find.byKey(const ValueKey('ride-follow')));
       await _shoot(tester, '${134 + n}-found-bus-alert-$lang');
+    });
+
+    testWidgets('scene: a notice of the bus company, on home, the route and at the stop ($lang)', skip: !_write, (tester) async {
+      _phone(tester);
+      final engine = FakeEngine(), api = FakeApi();
+      await api.createSubscription(Subscription(id: 'f', operatorId: toyamaOp, stopId: nishicho, routeIds: [west]));
+      await _app(tester, lang: lang, now: toyama(10, 28), areas: fakeAreas(FakeAreaSource(realtime: true)), engine: engine, api: api);
+      final notice = <String, Object?>{
+        'id': 'n',
+        'title': {'ja': '年末年始の運休について'},
+        'body': {'ja': '12月29日から1月3日まで、全便運休となります。1月4日から通常どおり運行します。'},
+        'url': {'ja': 'https://www.example.jp/news'},
+        'endsAt': toyama(23, 0).toIso8601String(),
+        'routeIds': [west],
+      };
+      engine.stops[nishicho] = [];
+      engine.notices[nishicho] = [notice];
+      engine.streams.last.add(topicEvent('route', {'v': 1, 'topic': topic, 'trips': [run(status: 'planned')], 'notices': [notice]})!);
+      await _shoot(tester, '${140 + n}-notice-home-$lang');
+      await tester.tap(find.byKey(const ValueKey('card-notice')));
+      await _shoot(tester, '${142 + n}-notice-route-$lang');
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('follow-summary')));
+      await _shoot(tester, '${144 + n}-notice-stop-$lang');
     });
 
     testWidgets('scene: where the timetable comes from ($lang)', skip: !_write, (tester) async {

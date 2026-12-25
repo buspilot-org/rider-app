@@ -724,6 +724,8 @@ const _postColumns = 'id,operator_id,route_id,category,title,body,published_at,e
 const _subscriptionColumns =
     'id,operator_id,scope,stop_id,trip_id,trip_instance_id,stop_sequence,schedule,weekdays,'
     'on_date,trigger,trigger_value,notify_passed,muted_until,subscription_route(route_id,route_ref),'
+    // Live times and alerts are paused (server#260).
+    'live_paused_at,'
     // Refs of an imported follow (server#174): the app knows imported stops,
     // routes and trips by them.
     'feed_key,stop_ref,trip_ref,'

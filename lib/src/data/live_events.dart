@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'models.dart';
+import 'publisher_notices.dart';
 
 /// The parts of an operator's catalog that have a version (server#253):
 /// `timetable` (patterns, stops of patterns, trips, calendars, shapes),
@@ -28,7 +29,7 @@ sealed class LiveStreamEvent {
 /// [partial] only those that changed, and the ids of trips that left the
 /// view in [removed]) or of a `trip:` topic (the one trip).
 class LiveStreamData extends LiveStreamEvent {
-  const LiveStreamData(this.trips, {this.topic, this.partial = false, this.removed = const []});
+  const LiveStreamData(this.trips, {this.topic, this.partial = false, this.removed = const [], this.notices});
   final List<Json> trips;
 
   /// The topic's name (`route:<id>`, `trip:<id>`): uuids in lower case, refs
@@ -36,6 +37,10 @@ class LiveStreamData extends LiveStreamEvent {
   final String? topic;
   final bool partial;
   final List<String> removed;
+
+  /// The publisher's notices on an imported route now (server#91); null when a
+  /// [partial] message says nothing about them.
+  final List<PublisherNotice>? notices;
 }
 
 /// `event: operator`: an operator's catalog versions moved (or the first
@@ -148,6 +153,7 @@ LiveStreamEvent? topicEvent(String name, Json json) {
         topic: topic,
         partial: json['partial'] == true,
         removed: [for (final id in json['removed'] as List? ?? const []) if (id is String) id],
+        notices: json['partial'] == true && !json.containsKey('notices') ? null : parseNotices(json['notices']),
       );
     case 'trip' when json['v'] == 1 && json['trip'] is Map:
       return LiveStreamData([(json['trip'] as Map).cast<String, dynamic>()], topic: topic);

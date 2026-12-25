@@ -521,6 +521,18 @@ abstract class AppLocalizations {
   /// **'Not changed yet. It takes effect once you open the app where there is signal.'**
   String get followWaitingChange;
 
+  /// No description provided for @followPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Live times and alerts are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask {operator}.'**
+  String followPaused(String operator);
+
+  /// No description provided for @followPausedNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'Live times and alerts are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask the operator.'**
+  String get followPausedNoName;
+
   /// No description provided for @followStoppedWaiting.
   ///
   /// In en, this message translates to:
@@ -2290,6 +2302,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Times marked with the live sign come from the bus company and include delays. The other times are as planned.'**
   String get stopLiveNote;
+
+  /// No description provided for @publisherNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Notice from the bus company'**
+  String get publisherNotice;
+
+  /// No description provided for @publisherNoticeInJapanese.
+  ///
+  /// In en, this message translates to:
+  /// **'Notice from the bus company (in Japanese)'**
+  String get publisherNoticeInJapanese;
+
+  /// No description provided for @publisherNoticeSomeBuses.
+  ///
+  /// In en, this message translates to:
+  /// **'About some of the buses on this route'**
+  String get publisherNoticeSomeBuses;
+
+  /// No description provided for @publisherNoticeMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Read all'**
+  String get publisherNoticeMore;
+
+  /// No description provided for @publisherNoticeLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get publisherNoticeLess;
+
+  /// No description provided for @publisherNoticeLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Read more on {site}'**
+  String publisherNoticeLink(String site);
 
   /// No description provided for @stopSkipped.
   ///

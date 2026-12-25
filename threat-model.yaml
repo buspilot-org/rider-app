@@ -1,7 +1,7 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-rider-app
-prose_version: threat-model.md@sha256:daf55ea83a5d0207e9f028456f709e65e9d67ff7ef06e4c34ab3d9c87238735f
+prose_version: threat-model.md@sha256:36f0aca4fbce869befe00290f239295fffe54b6d07aea571086d4f998b3bf9af
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -1021,7 +1021,7 @@ outputs:
   invariants: []
   downstream_must_not_assume:
   - id: out-8-not-assumed
-    statement: 'that the target is safe: it is the operator''s or publisher''s choice'
+    statement: 'that the target is safe: it is the operator''s, publisher''s or bus company''s choice'
     provenance:
       kind: documented
       source: lib/src/ui/widgets.dart comment on openOperatorLink
@@ -1528,7 +1528,8 @@ properties_claimed:
   - catalog-live
   tier: correctness-only
   conditions: the app opens an operator's contact link only for https, mailto and tel, a data publisher's link only for http
-    and https, and always in another app, never inside the app.
+    and https, the link of a bus company's notice only for https and with its host shown (server#91), and always in another
+    app, never inside the app.
   violation_symptoms:
   - x-link-handling
   provenance:
@@ -1554,8 +1555,9 @@ properties_claimed:
   components:
   - render
   tier: correctness-only
-  conditions: text that operator staff wrote (names, posts, link labels) and push titles and bodies are shown with Flutter
-    text widgets; nothing is rendered as HTML or Markdown, and links in a post are not made clickable.
+  conditions: text that operator staff wrote (names, posts, link labels), the notices of bus companies on imported routes
+    (server#91) and push titles and bodies are shown with Flutter text widgets; nothing is rendered as HTML or
+    Markdown, and links in a post or in a notice's text are not made clickable.
   violation_symptoms:
   - x-script-injection
   provenance:

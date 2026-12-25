@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fakes/fake_api.dart';
 import 'fakes/fake_areas.dart';
+import 'fakes/fake_engine.dart';
 import 'fakes/harness.dart';
 
 /// A pattern as the area files give it: a letter per stop, named in both
@@ -41,7 +42,7 @@ List<String> _traits(PatternChoice c) => [
 
 /// The test area file, its west loop with three more patterns.
 class _Source extends FakeAreaSource {
-  _Source({this.onlySameStops = false, this.otherPole = false, this.slowStart = 38700});
+  _Source({this.onlySameStops = false, this.otherPole = false, this.slowStart = 38700, super.realtime});
 
   /// Only the pattern that differs in driving times.
   final bool onlySameStops;
@@ -94,6 +95,7 @@ Future<void> _openWest(
   int slowStart = 38700,
   RouteScreen? screen,
   DateTime? now,
+  FakeEngine? engine,
 }) async {
   final api = FakeApi();
   final west = toyamaRef('route-west');
@@ -104,8 +106,9 @@ Future<void> _openWest(
     tester,
     api: api,
     now: now ?? _now,
+    engine: engine,
     language: language,
-    areas: fakeAreas(_Source(onlySameStops: onlySameStops, otherPole: otherPole, slowStart: slowStart)),
+    areas: fakeAreas(_Source(onlySameStops: onlySameStops, otherPole: otherPole, slowStart: slowStart, realtime: engine != null)),
   );
   unawaited(
     tester
@@ -276,6 +279,32 @@ void main() {
     expect(sheet, findsNothing);
     expect(find.textContaining('10:20'), findsWidgets);
     expect(find.text('総曲輪'), findsNothing);
+  });
+
+  testWidgets("a bus company's notice stays above the choice, whichever way is picked (server#91)", (tester) async {
+    final west = toyamaRef('route-west');
+    final engine = FakeEngine();
+    engine.routes[west] = [];
+    engine.notices[west] = [
+      {
+        'id': 'n1',
+        'title': <String, String>{},
+        'body': {'ja': '工事のため迂回します。'},
+        'url': <String, String>{},
+        'endsAt': '2026-11-24T00:00:00Z',
+      },
+    ];
+    await _openWest(tester, engine: engine);
+    final notice = find.text('工事のため迂回します。');
+    final shown = find.byKey(const Key('pattern-shown'));
+    expect(notice, findsOneWidget);
+    expect(tester.getBottomLeft(notice).dy, lessThan(tester.getTopLeft(shown).dy));
+    await tester.tap(shown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('総曲輪には停まりません'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('10:20'), findsWidgets);
+    expect(notice, findsOneWidget);
   });
 
   testWidgets('in English with English stop names', (tester) async {

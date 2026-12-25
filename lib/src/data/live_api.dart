@@ -8,6 +8,7 @@ import 'ewkb.dart' show LngLat;
 import 'file_cache.dart';
 import 'live_events.dart';
 import 'models.dart';
+import 'publisher_notices.dart';
 
 export 'live_events.dart';
 
@@ -32,8 +33,9 @@ abstract class EngineLive {
 
   /// `GET /v1/live/stops/:id`: today's arrivals at a stop around now, or null
   /// when it is not visible. For an imported stop (by ref) these are the
-  /// buses its publisher has fresh live data of (server#47).
-  Future<List<Json>?> stopArrivals(String stopId);
+  /// buses its publisher has fresh live data of (server#47), with the
+  /// publisher's notices (server#91).
+  Future<LiveStop?> stop(String stopId);
 
   /// `GET /v1/live/stream?topics=…` (server#253): one stream per app for
   /// [topics] (`me`, `operator:<id>`, `route:<id>`, `trip:<id>`) as events.
@@ -153,7 +155,7 @@ class ChannelTokens {
 
 /// A route as the engine shows it to this device.
 class LiveRoute {
-  const LiveRoute({required this.access, required this.trips});
+  const LiveRoute({required this.access, required this.trips, this.notices = const []});
 
   /// "eta" or "map".
   final String access;
@@ -161,9 +163,32 @@ class LiveRoute {
   /// Raw trip views (`trips[]`).
   final List<Json> trips;
 
+  /// Of an imported route: what its publisher tells riders now (server#91).
+  final List<PublisherNotice> notices;
+
   factory LiveRoute.fromJson(Json json) => LiveRoute(
     access: json['access'] as String? ?? 'eta',
     trips: [for (final t in json['trips'] as List? ?? const []) (t as Map).cast<String, dynamic>()],
+    notices: parseNotices(json['notices']),
+  );
+}
+
+/// A stop as the engine shows it to this device.
+class LiveStop {
+  const LiveStop({required this.arrivals, this.notices = const []});
+
+  /// Raw arrivals (`arrivals[]`).
+  final List<Json> arrivals;
+
+  /// As [LiveRoute.notices], about the routes at this stop.
+  final List<PublisherNotice> notices;
+
+  factory LiveStop.fromJson(Json json) => LiveStop(
+    arrivals: [
+      for (final a in json['arrivals'] as List? ?? const [])
+        if (a is Map) a.cast<String, dynamic>(),
+    ],
+    notices: parseNotices(json['notices']),
   );
 }
 
@@ -477,13 +502,9 @@ class HttpEngineLive implements EngineLive {
   }
 
   @override
-  Future<List<Json>?> stopArrivals(String stopId) async {
+  Future<LiveStop?> stop(String stopId) async {
     final json = await _get('/v1/live/stops/${Uri.encodeComponent(stopId)}');
-    if (json == null) return null;
-    return [
-      for (final a in json['arrivals'] as List? ?? const [])
-        if (a is Map) a.cast<String, dynamic>(),
-    ];
+    return json == null ? null : LiveStop.fromJson(json);
   }
 
   @override

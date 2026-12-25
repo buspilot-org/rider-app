@@ -274,6 +274,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get followWaitingChange => '変更はまだ反映されていません。電波のあるところでアプリを開くと、反映されます。';
 
   @override
+  String followPaused(String operator) {
+    return 'バスの現在地と到着のお知らせは、いまお休みしています。再開すると自動で元に戻ります。バスの運行については$operatorにご確認ください。';
+  }
+
+  @override
+  String get followPausedNoName =>
+      'バスの現在地と到着のお知らせは、いまお休みしています。再開すると自動で元に戻ります。バスの運行については事業者にご確認ください。';
+
+  @override
   String get followStoppedWaiting =>
       'フォローをやめました。電波のあるところでアプリを開くまでは、通知が届くことがあります。';
 
@@ -1355,6 +1364,26 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get stopLiveNote =>
       'ライブの印がある時刻は、バス会社の運行情報による予想で、遅れも含みます。ほかの時刻は予定の時刻です。';
+
+  @override
+  String get publisherNotice => 'バス会社からのお知らせ';
+
+  @override
+  String get publisherNoticeInJapanese => 'バス会社からのお知らせ（日本語）';
+
+  @override
+  String get publisherNoticeSomeBuses => 'この路線の一部の便についてのお知らせです';
+
+  @override
+  String get publisherNoticeMore => '全文を読む';
+
+  @override
+  String get publisherNoticeLess => '短く表示';
+
+  @override
+  String publisherNoticeLink(String site) {
+    return 'くわしくは $site へ';
+  }
 
   @override
   String get stopSkipped => '停まりません';

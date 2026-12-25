@@ -89,6 +89,7 @@ class Subscription {
     this.triggerValue = 5,
     this.notifyPassed = false,
     this.mutedUntil,
+    this.livePausedAt,
     this.audienceId,
     this.stopNameJson,
     this._scope,
@@ -127,6 +128,7 @@ class Subscription {
       triggerValue: (json['trigger_value'] as num?)?.toInt() ?? 5,
       notifyPassed: json['notify_passed'] == true,
       mutedUntil: json['muted_until'] == null ? null : DateTime.parse(json['muted_until'] as String),
+      livePausedAt: json['live_paused_at'] == null ? null : DateTime.parse(json['live_paused_at'] as String),
     );
   }
 
@@ -152,6 +154,11 @@ class Subscription {
   final int triggerValue;
   final bool notifyPassed;
   final DateTime? mutedUntil;
+
+  /// Since when the operator's live times and alerts are paused for this
+  /// follow (server#260); null while they run. Set and cleared by the server
+  /// only: the follow itself stays as it is.
+  final DateTime? livePausedAt;
 
   bool get isLive => tripInstanceId != null;
 
@@ -247,6 +254,7 @@ class Subscription {
     'audience_id': audienceId,
     if (stopNameJson != null) 'stop': {'name': stopNameJson},
     ...settingsJson(),
+    'live_paused_at': livePausedAt?.toUtc().toIso8601String(),
     'subscription_route': [
       for (final r in routeIds) {'route_id': r},
     ],
@@ -276,6 +284,7 @@ class Subscription {
     triggerValue: triggerValue ?? this.triggerValue,
     notifyPassed: notifyPassed ?? this.notifyPassed,
     mutedUntil: clearMute ? null : (mutedUntil ?? this.mutedUntil),
+    livePausedAt: livePausedAt,
     audienceId: audienceId,
     stopNameJson: stopNameJson,
   );

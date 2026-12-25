@@ -6,9 +6,12 @@ import '../../area/area_search.dart';
 import '../../area/area_trips.dart';
 import '../../area/stop_live.dart';
 import '../../data/arrivals.dart' show VisitKind;
-import '../../data/models.dart' show Json;
+import '../../data/live_api.dart' show LiveStop;
+import '../../data/publisher_notices.dart';
 import '../../state/app_state.dart';
+import '../../state/publisher_runs.dart' show PublisherRuns;
 import '../foreground_ticker.dart';
+import '../publisher_notices.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'find_follow_screen.dart';
@@ -50,9 +53,9 @@ class StopDeparturesScreen extends StatefulWidget {
 }
 
 class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Ticking {
-  /// The engine's arrivals by pole, and when they came. Asked while this
-  /// screen is on top.
-  final Map<String, ({List<Json> arrivals, DateTime at})> _live = {};
+  /// The engine's arrivals and notices by pole, and when they came. Asked
+  /// while this screen is on top.
+  final Map<String, ({LiveStop stop, DateTime at})> _live = {};
   ForegroundTicker? _liveTicker;
   bool _asking = false;
   bool _onTop = true;
@@ -67,6 +70,14 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
   static const _quietAfter = 4;
   static const _quietEvery = Duration(minutes: 2);
 
+  /// When all poles were last asked, for their notices; the others are asked
+  /// only while a bus is around.
+  DateTime? _allAskedAt;
+
+  /// How often they answered, up to 2: the first answers come before the
+  /// engine has read the notices, so all are asked once more at the next turn.
+  int _allAnswers = 0;
+
   /// How long an answer counts when the next ones fail; then the timetable.
   static const _liveMaxAge = Duration(minutes: 1);
 
@@ -75,23 +86,33 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     final state = AppScope.read(context);
     final now = state.clock(), last = _askedAt;
     if (_empty >= _quietAfter && last != null && now.difference(last).abs() < _quietEvery) return;
-    final poles = livePoles(widget.stop, now);
+    final allAt = _allAskedAt;
+    final all = allAt == null || _allAnswers < 2 || now.difference(allAt).abs() >= _quietEvery;
+    final poles = all ? noticePoles(widget.stop, now) : livePoles(widget.stop, now);
     if (poles.isEmpty) return;
+    if (all) _allAskedAt = now;
     _asking = true;
     _askedAt = now;
-    var any = false;
+    var any = false, answered = false;
     try {
       await Future.wait([
         for (final id in poles)
-          state.stopArrivals(id).then((arrivals) {
-            any = any || (arrivals?.isNotEmpty ?? false);
-            if (arrivals != null) _live[id] = (arrivals: arrivals, at: state.clock());
+          state.liveStop(id).then((stop) {
+            any = any || (stop?.arrivals.isNotEmpty ?? false);
+            if (stop == null) return;
+            answered = true;
+            _live[id] = (stop: stop, at: state.clock());
           }),
       ]);
     } finally {
       _asking = false;
     }
     if (!mounted) return;
+    // A pole that is not asked any more: nobody tells when its notices go.
+    if (all && answered) {
+      if (_allAnswers < 2) _allAnswers++;
+      _live.removeWhere((id, _) => !poles.contains(id));
+    }
     _empty = any ? 0 : _empty + 1;
     if (_empty == 1) {
       _again = Timer(_againAfter, () {
@@ -140,8 +161,14 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     final stop = widget.stop;
     final departures = liveDeparturesFrom(stop, now, {
       for (final MapEntry(:key, :value) in _live.entries)
-        if (now.difference(value.at).abs() <= _liveMaxAge) key: value.arrivals,
+        if (now.difference(value.at).abs() <= _liveMaxAge) key: value.stop.arrivals,
     });
+    final notices = joinNotices([
+      for (final live in _live.values.toList()..sort((a, b) => a.at.compareTo(b.at)))
+        if (now.difference(live.at).abs() <= PublisherRuns.noticeMaxAge)
+          for (final n in live.stop.notices)
+            if (n.shownAt(now)) n,
+    ]);
     final anyLive = departures.any((d) => d.visit != null);
     final oneFare = sameFare(stop.operators);
     final office = stop.operators.any((o) => o.isOffice);
@@ -191,6 +218,7 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
               ],
             ),
           ),
+          PublisherNotices(notices: notices, markSomeBuses: false, from: _company),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: FilledButton.tonalIcon(
@@ -229,6 +257,18 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
         ],
       ),
     );
+  }
+
+  /// The bus company of [notice], where more than one stops here and it is
+  /// about the routes of one only: else it is not known whose it is.
+  String? _company(PublisherNotice notice) {
+    final stop = widget.stop;
+    if (stop.operators.length < 2) return null;
+    final ops = {
+      for (final r in stop.area.routes)
+        if (notice.routeIds.contains(r.id)) r.op,
+    };
+    return ops.length == 1 ? stop.area.operators[ops.single].name.resolve(context.lang) : null;
   }
 
   /// By service day: tonight's bus after midnight is still today's.

@@ -17,6 +17,7 @@ import 'alert_settings_screen.dart';
 import 'find/find_widgets.dart' show showTimetableNote;
 import 'home_screen.dart';
 import 'pattern_picker.dart';
+import 'publisher_notices.dart';
 import 'route_map.dart';
 import 'route_trips.dart';
 import 'stop_timeline.dart';
@@ -583,6 +584,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         children: [
           // "As of" only when the data is old (offline, not updated).
           const UpdatedLine(onlyWhenOld: true),
+          PublisherNotices(notices: state.routeNotices(route.id)),
           if (choices.length > 1)
             PatternPicker(
               choices: choices,
