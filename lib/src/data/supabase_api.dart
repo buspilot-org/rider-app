@@ -29,9 +29,14 @@ class SupabaseApi implements BuspilotApi {
     return id;
   }
 
-  Future<T> _run<T>(Future<T> Function() body) async {
+  Future<T> _run<T>(Future<T> Function() body) => _mapped(() => body().timeout(_timeout));
+
+  /// [_run] without the time limit, for what may wait for a person: a
+  /// sign-in with the captcha box, which has its own limit (rider-app#219).
+  /// The calls to the server inside need [_timeout] each.
+  Future<T> _mapped<T>(Future<T> Function() body) async {
     try {
-      return await body().timeout(_timeout);
+      return await body();
     } on SocketException catch (e) {
       throw OfflineException(e);
     } on TimeoutException catch (e) {
@@ -73,33 +78,66 @@ class SupabaseApi implements BuspilotApi {
   CaptchaTokenSource? _captchaToken;
 
   @override
-  Future<String> ensureSignedIn() => _run(_signIn);
+  Future<String> ensureSignedIn() => _mapped(_signIn);
 
+  /// The sign-in on its way, kept until the server answered it.
   Future<String>? _signingIn;
+
+  /// Set while the sign-in waits for the captcha, which may need a person;
+  /// done when that is over (never with an error).
+  Completer<void>? _captcha;
 
   /// One anonymous sign-in at a time: start and a join right after the
   /// first start must not create two anonymous users. The captcha (when
   /// the project needs one) is inside, so every caller waits for the same.
-  Future<String> _signIn() {
+  ///
+  /// Each caller waits [_timeout] for the server, not counting the captcha.
+  /// The sign-in itself goes on: a retry on a slow link gets its answer
+  /// instead of a second user.
+  Future<String> _signIn() async {
     final user = client.auth.currentUser;
-    if (user != null) return Future.value(user.id);
-    return _signingIn ??= () async {
+    if (user != null) return user.id;
+    final signingIn = _signingIn ??= _newSignIn();
+    // It can fail while nobody listens (between the captcha and the wait).
+    signingIn.ignore();
+    while (true) {
+      await _captcha?.future;
       try {
-        return await signInWithCaptcha(_captchaToken, (token) async {
-          try {
-            final res = await client.auth.signInAnonymously(captchaToken: token);
-            return res.user!.id;
-          } on AuthApiException catch (e) {
-            // Supabase Auth with captcha on: no token (a build without the
-            // site key), or one that expired or was used already.
-            if (e.code == ErrorCode.captchaFailed.code) throw CaptchaRejectedException(e);
-            rethrow;
-          }
-        });
-      } finally {
-        _signingIn = null;
+        return await signingIn.timeout(_timeout);
+      } on TimeoutException {
+        // The server refused the token, and the captcha is there again.
+        if (_captcha == null) rethrow;
       }
-    }();
+    }
+  }
+
+  Future<String> _newSignIn() async {
+    final source = _captchaToken;
+    Future<String?> token() async {
+      final waiting = _captcha = Completer<void>();
+      try {
+        return await source!();
+      } finally {
+        _captcha = null;
+        waiting.complete();
+      }
+    }
+
+    try {
+      return await signInWithCaptcha(source == null ? null : token, (token) async {
+        try {
+          final res = await client.auth.signInAnonymously(captchaToken: token);
+          return res.user!.id;
+        } on AuthApiException catch (e) {
+          // Supabase Auth with captcha on: no token (a build without the
+          // site key), or one that expired or was used already.
+          if (e.code == ErrorCode.captchaFailed.code) throw CaptchaRejectedException(e);
+          rethrow;
+        }
+      });
+    } finally {
+      _signingIn = null;
+    }
   }
 
   @override
@@ -126,8 +164,8 @@ class SupabaseApi implements BuspilotApi {
   });
 
   @override
-  Future<RedeemResult> redeemInviteCode(String code) => _run(() async {
-    Future<dynamic> call() => client.rpc('redeem_invite_code', params: {'p_code': code});
+  Future<RedeemResult> redeemInviteCode(String code) => _mapped(() async {
+    Future<dynamic> call() => client.rpc('redeem_invite_code', params: {'p_code': code}).timeout(_timeout);
     // Signed in first (the call needs the anonymous user), and once more
     // with a fresh session if the server refused the token: right after
     // the first start the session may not be usable yet (#16).
@@ -141,13 +179,13 @@ class SupabaseApi implements BuspilotApi {
         await _signIn();
       } else {
         try {
-          await client.auth.refreshSession();
+          await client.auth.refreshSession().timeout(_timeout);
         } on AuthRetryableFetchException {
           rethrow; // Offline: retry later.
         } on AuthException {
           // The anonymous user is gone on the server (deleted, refresh
           // token revoked): start as a new one, which has no memberships.
-          await client.auth.signOut(scope: SignOutScope.local);
+          await client.auth.signOut(scope: SignOutScope.local).timeout(_timeout);
           await _signIn();
         }
       }
@@ -175,12 +213,13 @@ class SupabaseApi implements BuspilotApi {
   Future<PublicTarget?> resolvePublicCode(String code) => _run(() => resolvePublicCodeOn(client, code));
 
   @override
-  Future<PublicJoinStatus> joinPublicRoute(String routeId) => _run(() async {
+  Future<PublicJoinStatus> joinPublicRoute(String routeId) => _mapped(() async {
     // Needs the anonymous user (authenticated only).
     await _signIn();
-    final rows = isImportedId(routeId)
-        ? await client.rpc('join_public_route_ref', params: {'p_route_ref': routeId})
-        : await client.rpc('join_public_route', params: {'p_route_id': routeId});
+    final call = isImportedId(routeId)
+        ? client.rpc('join_public_route_ref', params: {'p_route_ref': routeId})
+        : client.rpc('join_public_route', params: {'p_route_id': routeId});
+    final rows = await call.timeout(_timeout);
     final list = rows is List ? rows : const [];
     final status = list.isNotEmpty && list.first is Map ? (list.first as Map)['status'] : null;
     return switch (status) {
