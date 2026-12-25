@@ -346,10 +346,33 @@ void main() {
       await tester.tap(find.text(day).last); // Thursday 31 December, Saturday 2 January
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      final chip = tester.widget<ChoiceChip>(find.byKey(Key('departure-${toyamaRef('t-${jan.id}')}')));
-      expect(chip.selected, chosen, reason: day);
+      final chip = find.byKey(Key('departure-${toyamaRef('t-${jan.id}')}'));
+      if (chosen) {
+        expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+      } else {
+        // Not offered on a day it does not run (#246).
+        expect(chip, findsNothing);
+        expect(find.text('No bus comes on that day.'), findsOneWidget);
+      }
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('one followed bus of an edition that is over: the same bus today (#246)', (tester) async {
+    final api = FakeApi();
+    await api.createSubscription(Subscription(
+      id: 'follow-1',
+      operatorId: toyamaOp,
+      stopId: toyamaRef('stop-kencho'),
+      tripId: toyamaRef('t-${_dec.id}'),
+    ));
+    final state = await pumpApp(tester, api: api, now: _noon('2026-12-30'), areas: fakeAreas(_Source([_dec, _jan])));
+    await openSettings(tester, AlertSettingsScreen(subscription: state.catalog.subscriptions.single));
+    final chip = find.byKey(Key('departure-${toyamaRef('t-${_jan.id}')}'));
+    expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(state.catalog.subscriptions.single.tripId, toyamaRef('t-${_jan.id}'));
   });
 
   testWidgets('the calendar shows the days of the next edition too', (tester) async {
