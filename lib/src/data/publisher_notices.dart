@@ -71,13 +71,18 @@ class PublisherNotice {
   };
 }
 
-/// The `notices` of an engine answer; none when it has none.
-List<PublisherNotice> parseNotices(Object? json) => [
-  if (json is List)
-    for (final n in json) ?PublisherNotice._fromJson(n),
-];
+/// The `notices` of an engine answer, each id once; none when it has none.
+List<PublisherNotice> parseNotices(Object? json) {
+  final ids = <String>{};
+  return [
+    if (json is List)
+      for (final n in json)
+        if (PublisherNotice._fromJson(n) case final notice? when ids.add(notice.id)) notice,
+  ];
+}
 
-/// The notices of a stop's poles as one list, each once with all its routes.
+/// The notices of a stop's poles, the oldest answer first, as one list: each
+/// once, with all its routes and its newest text.
 List<PublisherNotice> joinNotices(Iterable<PublisherNotice> notices) {
   final byId = <String, PublisherNotice>{};
   for (final n in notices) {

@@ -46,14 +46,62 @@ class _NoticeCard extends StatefulWidget {
   State<_NoticeCard> createState() => _NoticeCardState();
 }
 
-class _NoticeCardState extends State<_NoticeCard> {
+class _NoticeCardState extends State<_NoticeCard> with AutomaticKeepAliveClientMixin {
   /// A longer text starts folded: the buses stay in sight.
-  static const _longText = 160;
   static const _foldedLines = 4;
   bool _open = false;
 
+  /// An opened text stays open when it is scrolled away and back.
+  @override
+  bool get wantKeepAlive => _open;
+
+  void _toggle() {
+    setState(() => _open = !_open);
+    updateKeepAlive();
+  }
+
+  /// [body], folded when it does not fit in [_foldedLines].
+  Widget _bodyText(BuildContext context, String body) {
+    final l = context.l10n;
+    final style = Theme.of(context).textTheme.bodyMedium;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final painter = TextPainter(
+          text: TextSpan(text: body, style: DefaultTextStyle.of(context).style.merge(style)),
+          maxLines: _foldedLines,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout(maxWidth: box.maxWidth);
+        final long = painter.didExceedMaxLines;
+        painter.dispose();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Selectable: to be copied into a translator.
+            SelectionArea(
+              child: Text(
+                body,
+                style: style,
+                maxLines: long && !_open ? _foldedLines : null,
+                overflow: long && !_open ? TextOverflow.ellipsis : null,
+              ),
+            ),
+            if (long)
+              TextButton(
+                key: const ValueKey('publisher-notice-more'),
+                onPressed: _toggle,
+                child: Text(_open ? l.publisherNoticeLess : l.publisherNoticeMore),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final l = context.l10n;
     final lang = context.lang;
     final theme = Theme.of(context);
@@ -62,9 +110,8 @@ class _NoticeCardState extends State<_NoticeCard> {
     final title = n.title.resolve(lang), body = n.body.resolve(lang);
     // Many companies start the text with its title.
     final showTitle = title.isNotEmpty && !body.startsWith(title);
-    final long = body.length > _longText || '\n'.allMatches(body).length >= _foldedLines;
-    // The company's text only comes in its own language.
-    final foreign = !(showTitle ? n.title : n.body).hasLanguage(lang);
+    // The company's text mostly comes in its own language only.
+    final foreign = showTitle && !n.title.hasLanguage(lang) || body.isNotEmpty && !n.body.hasLanguage(lang);
     final link = n.link(lang);
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -89,29 +136,9 @@ class _NoticeCardState extends State<_NoticeCard> {
                   if (widget.from case final from?) Text(from, style: muted),
                   if (widget.someBuses) Text(l.publisherNoticeSomeBuses, style: muted),
                   const SizedBox(height: 6),
-                  // Selectable: to be copied into a translator.
-                  SelectionArea(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (showTitle) Text(title, style: theme.textTheme.bodyLarge),
-                        if (showTitle && body.isNotEmpty) const SizedBox(height: 4),
-                        if (body.isNotEmpty)
-                          Text(
-                            body,
-                            style: theme.textTheme.bodyMedium,
-                            maxLines: long && !_open ? _foldedLines : null,
-                            overflow: long && !_open ? TextOverflow.ellipsis : null,
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (long)
-                    TextButton(
-                      key: const ValueKey('publisher-notice-more'),
-                      onPressed: () => setState(() => _open = !_open),
-                      child: Text(_open ? l.publisherNoticeLess : l.publisherNoticeMore),
-                    ),
+                  if (showTitle) SelectionArea(child: Text(title, style: theme.textTheme.bodyLarge)),
+                  if (showTitle && body.isNotEmpty) const SizedBox(height: 4),
+                  if (body.isNotEmpty) _bodyText(context, body),
                   if (link != null)
                     TextButton.icon(
                       key: const ValueKey('publisher-notice-link'),

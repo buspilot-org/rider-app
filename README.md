@@ -374,8 +374,9 @@ data names the publisher, licence and "as of" date (gtfs-data.jp terms), and
 labels every time "timetable", except where the bus is known: the page of a bus
 of a listed operator, and buses whose publisher has live data (server#47). For
 those the stop's page asks `GET /v1/live/stops/<ref>` every 30 seconds while it
-is on top, for at most 8 poles with buses within two hours (`stop_live.dart`); without any
-such bus it asks for one pole, every two minutes, for the bus company's notices.
+is on top, for at most 8 poles with buses within two hours (`stop_live.dart`). For
+the bus companies' notices it asks for its poles without such a bus too (8 in
+all), on opening, once more soon after when no bus came, then every two minutes.
 The list of connections between two stops stays the timetable. When no bus goes directly, results
 offer one change at a stop of the same name in the same area (at least 3
 minutes, at most 90 minutes of waiting). "Notify me for this bus" makes a

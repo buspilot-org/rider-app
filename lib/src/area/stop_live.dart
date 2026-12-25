@@ -60,15 +60,14 @@ List<String> livePoles(StopGroup stop, DateTime now) {
   return ids.take(maxLivePoles).toList();
 }
 
-/// The pole of [stop] to ask for the bus company's notices when no bus is due
-/// around now ([livePoles] has none): there may be none all day.
-String? noticePole(StopGroup stop) {
-  for (final i in stop.stopIndexes) {
-    final s = stop.area.stops[i];
-    if (stop.area.operators[s.op].publisherRealtime) return s.id;
-  }
-  return null;
-}
+/// The poles of [stop] to ask for the bus companies' notices: [livePoles]
+/// first, then those without a bus around now. A closed pole, or a day without
+/// buses, is what notices are about.
+List<String> noticePoles(StopGroup stop, DateTime now) => {
+  ...livePoles(stop, now),
+  for (final i in stop.stopIndexes)
+    if (stop.area.stops[i] case final s when stop.area.operators[s.op].publisherRealtime) s.id,
+}.take(maxLivePoles).toList();
 
 /// The next [count] buses from [stop] at [now], soonest first, with the live
 /// times in [arrivals] (the engine's arrivals by stop ref). Late buses still

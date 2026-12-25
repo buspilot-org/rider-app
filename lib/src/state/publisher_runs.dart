@@ -16,6 +16,11 @@ class PublisherRuns {
   final Map<String, _RouteRuns> _routes = {};
   int _version = 0;
 
+  /// When a route was last forgotten, and all of them: an answer asked for
+  /// before that must not bring anything back.
+  final Map<String, DateTime> _forgotten = {};
+  DateTime? _cleared;
+
   /// How long the last state counts once its route does not stream any more.
   static const maxAge = Duration(minutes: 1);
 
@@ -27,7 +32,10 @@ class PublisherRuns {
   /// stream told after that is newer.
   void replace(String routeId, List<Json> views, DateTime now, {DateTime? asked, List<PublisherNotice> notices = const []}) {
     final before = _routes[routeId];
-    if (asked != null && before != null && before.changed.isAfter(asked)) return;
+    if (asked != null) {
+      if (before != null && before.changed.isAfter(asked)) return;
+      if ([_forgotten[routeId], _cleared].any((at) => at != null && asked.isBefore(at))) return;
+    }
     _routes[routeId] = _RouteRuns({
       for (final v in views)
         if (v['id'] case final String id) id: v,
@@ -53,11 +61,14 @@ class PublisherRuns {
     _version++;
   }
 
-  void forget(String routeId) {
+  void forget(String routeId, DateTime now) {
+    _forgotten[routeId] = now;
     if (_routes.remove(routeId) != null) _version++;
   }
 
-  void clear() {
+  void clear(DateTime now) {
+    _cleared = now;
+    _forgotten.clear();
     _routes.clear();
     _version++;
   }

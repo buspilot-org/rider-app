@@ -582,7 +582,7 @@ row to a §1.11 ID.
 | registration with Firebase | follows-push | the Firebase Installation ID, after the rider agreed | that Google cannot link it to the phone | *(documented, README "Push")* |
 | requests to the map hosts | render | the phone's address, the map area and zoom (for a followed stop's mini map: the tiles around that stop at zoom 15.5; on "Stops near you": the tiles of what they look at, at first around them once location is allowed), the screen language and theme in the style URL | that the hosts do not learn them (`D-MAP-REQUESTS`) | *(maintainer, 2026-12)* |
 | system log | all | error messages with exception text | that they never hold an ID (`D-SYSTEM-LOG`) | *(maintainer, 2026-12)* |
-| other apps (browser, mail, phone) | render | the operator's contact link or a data publisher's page | that the target is safe: it is the operator's or publisher's choice | *(documented, `lib/src/ui/widgets.dart` comment on `openOperatorLink`)* |
+| other apps (browser, mail, phone) | render | the operator's contact link, a data publisher's page or the page a bus company's notice links to (server#91) | that the target is safe: it is the operator's, publisher's or bus company's choice | *(documented, `lib/src/ui/widgets.dart` comment on `openOperatorLink`)* |
 
 ## 1.9 Assumptions about dependencies
 

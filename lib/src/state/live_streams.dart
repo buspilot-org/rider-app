@@ -403,7 +403,7 @@ class LiveStreams {
     _streamListed.clear();
     _goneRoutes.clear();
     _streamViews.clear();
-    _publisher.clear();
+    _publisher.clear(clock());
     _unknownTrips.clear();
   }
 
@@ -459,7 +459,7 @@ class LiveStreams {
         // No live data for an imported route: its timetable stays, and
         // nothing has to be read again.
         if (topic.startsWith('route:') && isImportedId(topic.substring('route:'.length))) {
-          if (routeId != null) _publisher.forget(routeId);
+          if (routeId != null) _publisher.forget(routeId, clock());
           onPublisher?.call();
           return;
         }
@@ -569,7 +569,7 @@ class LiveStreams {
             final route = await engine.route(target.id);
             round.reached = true;
             route == null
-                ? _publisher.forget(target.id)
+                ? _publisher.forget(target.id, clock())
                 : _publisher.replace(target.id, route.trips, clock(), asked: asked, notices: route.notices);
           }, () {}),
       for (final id in routes)

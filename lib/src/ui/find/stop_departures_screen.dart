@@ -70,6 +70,10 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
   static const _quietAfter = 4;
   static const _quietEvery = Duration(minutes: 2);
 
+  /// When all poles were last asked, for their notices; the others are asked
+  /// only while a bus is around.
+  DateTime? _allAskedAt;
+
   /// How long an answer counts when the next ones fail; then the timetable.
   static const _liveMaxAge = Duration(minutes: 1);
 
@@ -78,24 +82,30 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     final state = AppScope.read(context);
     final now = state.clock(), last = _askedAt;
     if (_empty >= _quietAfter && last != null && now.difference(last).abs() < _quietEvery) return;
-    var poles = livePoles(widget.stop, now);
-    if (poles.isEmpty) poles = [?noticePole(widget.stop)];
+    final allAt = _allAskedAt;
+    final all = allAt == null || _empty == 1 || now.difference(allAt).abs() >= _quietEvery;
+    final poles = all ? noticePoles(widget.stop, now) : livePoles(widget.stop, now);
     if (poles.isEmpty) return;
+    if (all) _allAskedAt = now;
     _asking = true;
     _askedAt = now;
-    var any = false;
+    var any = false, answered = false;
     try {
       await Future.wait([
         for (final id in poles)
           state.liveStop(id).then((stop) {
             any = any || (stop?.arrivals.isNotEmpty ?? false);
-            if (stop != null) _live[id] = (stop: stop, at: state.clock());
+            if (stop == null) return;
+            answered = true;
+            _live[id] = (stop: stop, at: state.clock());
           }),
       ]);
     } finally {
       _asking = false;
     }
     if (!mounted) return;
+    // A pole that is not asked any more: nobody tells when its notices go.
+    if (all && answered) _live.removeWhere((id, _) => !poles.contains(id));
     _empty = any ? 0 : _empty + 1;
     if (_empty == 1) {
       _again = Timer(_againAfter, () {
@@ -147,7 +157,7 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
         if (now.difference(value.at).abs() <= _liveMaxAge) key: value.stop.arrivals,
     });
     final notices = joinNotices([
-      for (final live in _live.values)
+      for (final live in _live.values.toList()..sort((a, b) => a.at.compareTo(b.at)))
         if (now.difference(live.at).abs() <= PublisherRuns.noticeMaxAge)
           for (final n in live.stop.notices)
             if (n.shownAt(now)) n,
@@ -242,12 +252,16 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     );
   }
 
-  /// The bus company of [notice], where more than one stops here.
+  /// The bus company of [notice], where more than one stops here and it is
+  /// about the routes of one only: else it is not known whose it is.
   String? _company(PublisherNotice notice) {
     final stop = widget.stop;
     if (stop.operators.length < 2) return null;
-    final route = stop.area.routes.where((r) => notice.routeIds.contains(r.id)).firstOrNull;
-    return route == null ? null : stop.area.operators[route.op].name.resolve(context.lang);
+    final ops = {
+      for (final r in stop.area.routes)
+        if (notice.routeIds.contains(r.id)) r.op,
+    };
+    return ops.length == 1 ? stop.area.operators[ops.single].name.resolve(context.lang) : null;
   }
 
   /// By service day: tonight's bus after midnight is still today's.

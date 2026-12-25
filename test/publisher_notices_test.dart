@@ -15,7 +15,7 @@ import 'package:buspilot_rider/src/ui/publisher_notices.dart';
 import 'package:buspilot_rider/src/ui/route_screen.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show MaterialPageRoute, Scaffold;
+import 'package:material_ui/material_ui.dart' show MaterialPageRoute, Scaffold, SelectionArea;
 
 import 'fakes/fake_api.dart';
 import 'fakes/fake_areas.dart';
@@ -45,12 +45,12 @@ Json notice({
 
 typedef _App = ({AppState state, FakeEngine engine, void Function(DateTime) at});
 
-Future<_App> _pump(WidgetTester tester, {String language = 'ja', bool follow = true, DateTime? now}) async {
+Future<_App> _pump(WidgetTester tester, {String language = 'ja', bool follow = true, DateTime? now, String? stopId, List<String>? routeIds}) async {
   var clock = now ?? toyama(10, 28);
   final api = FakeApi();
   final engine = FakeEngine();
   if (follow) {
-    await api.createSubscription(Subscription(id: 'follow-1', operatorId: toyamaOp, stopId: nishicho, routeIds: [west]));
+    await api.createSubscription(Subscription(id: 'follow-1', operatorId: toyamaOp, stopId: stopId ?? nishicho, routeIds: routeIds ?? [west]));
   }
   final state = await pumpApp(
     tester,
@@ -109,6 +109,7 @@ void main() {
           {...notice(), 'id': 3},
           'text',
           null,
+          notice(body: const {'ja': '同じID'}),
         ]).map((n) => n.id),
         ['n1', 'only-title'],
       );
@@ -125,11 +126,11 @@ void main() {
     });
 
     test('at several poles it is one, with the routes of all', () {
-      final joined = joinNotices(parseNotices([
-        notice(routeIds: const ['a']),
-        notice(routeIds: const ['b']),
-        notice(id: 'n2'),
-      ]));
+      final joined = joinNotices([
+        ...parseNotices([notice(routeIds: const ['a']), notice(id: 'n2')]),
+        ...parseNotices([notice(body: const {'ja': '新しい'}, routeIds: const ['b'])]),
+      ]);
+      expect(joined.first.body.resolve('ja'), '新しい');
       expect(joined.map((n) => n.id), ['n1', 'n2']);
       expect(joined.first.routeIds, {'a', 'b'});
     });
@@ -150,6 +151,20 @@ void main() {
       expect(ids(toyama(12, 1)), ['n1']);
       runs.replace('r', const [], toyama(12, 2));
       expect(ids(toyama(12, 2)), isEmpty);
+    });
+
+    test('an answer asked for before the route was gone, or everything deleted, brings nothing back', () {
+      final runs = PublisherRuns();
+      final notices = parseNotices([notice()]);
+      int count() => runs.notices('r', toyama(12, 4), streaming: false).length;
+      runs.forget('r', toyama(12, 1));
+      runs.replace('r', const [], toyama(12, 2), asked: toyama(12, 0), notices: notices);
+      expect(count(), 0);
+      runs.replace('r', const [], toyama(12, 3), asked: toyama(12, 2), notices: notices);
+      expect(count(), 1);
+      runs.clear(toyama(12, 4));
+      runs.replace('r', const [], toyama(12, 4), asked: toyama(12, 3), notices: notices);
+      expect(count(), 0);
     });
   });
 
@@ -183,13 +198,46 @@ void main() {
       await _close(tester);
     });
 
-    testWidgets('without a stream the poll brings it', (tester) async {
+    testWidgets('leads to the route it is about; gone with the route', (tester) async {
+      final east = toyamaRef('route-east');
+      final app = await _pump(tester, stopId: toyamaRef('stop-eki-2'), routeIds: [west, east]);
+      app.engine.streams.last.add(topicEvent('route', {'v': 1, 'topic': 'route:$east', 'trips': const <Object>[], 'notices': [notice()]})!);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.ensureVisible(_hint);
+      await tester.tap(_hint);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.widget<RouteScreen>(find.byType(RouteScreen)).routeId, east);
+      expect(find.text(_body), findsOneWidget);
+      app.engine.streams.last.add(LiveStreamGone('route:$east', 'not_found'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(_body), findsNothing);
+      await _close(tester);
+    });
+
+    testWidgets('a button of its own for screen readers', (tester) async {
+      final handle = tester.ensureSemantics();
+      final app = await _pump(tester);
+      await _tell(tester, app, notices: [notice()]);
+      expect(tester.getSemantics(_hint), isSemantics(label: 'バス会社からのお知らせ', isButton: true, hasTapAction: true));
+      handle.dispose();
+      await _close(tester);
+    });
+
+    testWidgets('without a stream the poll brings it, and a 404 takes it', (tester) async {
       final app = await _pump(tester);
       app.engine.routes[west] = [];
       app.engine.notices[west] = [notice()];
       await tester.runAsync(app.state.refreshLive);
       await tester.pump();
       expect(_hint, findsOneWidget);
+      app.engine.routes.clear();
+      app.at(toyama(10, 29));
+      await tester.runAsync(app.state.refreshLive);
+      await tester.pump();
+      expect(_hint, findsNothing);
       await _close(tester);
     });
   });
@@ -211,6 +259,11 @@ void main() {
       expect(find.text('Notice from the bus company'), findsOneWidget);
       expect(find.text('Until 3 January'), findsOneWidget);
       expect(find.text(_body), findsNothing);
+
+      // The title in both languages, the text in one.
+      await _tell(tester, app, notices: [notice(title: const {'en': 'No buses', 'ja': '運休'})]);
+      expect(find.text('Notice from the bus company (in Japanese)'), findsOneWidget);
+      expect(find.ancestor(of: find.text(_body), matching: find.byType(SelectionArea)), findsOneWidget);
       await _close(tester);
     });
 
@@ -236,6 +289,9 @@ void main() {
       await tester.pump();
       expect(tester.widget<Text>(find.text(long)).maxLines, isNull);
       expect(find.text('短く表示'), findsOneWidget);
+      // What fits is not folded.
+      await _tell(tester, app, notices: [notice()]);
+      expect(more, findsNothing);
       await _close(tester);
     });
 
@@ -303,8 +359,60 @@ void main() {
       app.engine.stops[nishicho] = [];
       app.engine.notices[nishicho] = [notice(routeIds: [west])];
       await _open(tester, StopDeparturesScreen(stop: _stop(app)));
-      expect(app.engine.calls.where((c) => c.startsWith('stop:')), ['stop:$nishicho']);
+      int asked() => app.engine.calls.where((c) => c == 'stop:$nishicho').length;
+      expect(asked(), 1);
       expect(find.text(_body), findsOneWidget);
+      await tester.pump(const Duration(seconds: 9));
+      expect(asked(), 2);
+      for (var s = 30; s <= 600; s += 30) {
+        app.at(toyama(3, 30, s));
+        await tester.pump(const Duration(seconds: 30));
+      }
+      expect(asked(), lessThanOrEqualTo(7), reason: 'every two minutes');
+      expect(asked(), greaterThanOrEqualTo(6));
+      await _close(tester);
+    });
+
+    testWidgets('of all its poles, each text once; withdrawn or not to be seen any more, it goes', (tester) async {
+      final app = await _pump(tester, follow: false, now: toyama(11, 5));
+      final one = toyamaRef('stop-eki-1'), two = toyamaRef('stop-eki-2');
+      final stop = StopGroup.named(app.state.areas.areas.single, '富山駅前');
+      app.engine.stops.addAll({one: [], two: []});
+      app.engine.notices[one] = [notice(routeIds: [west])];
+      app.engine.notices[two] = [notice(routeIds: [west]), notice(id: 'n2', body: const {'ja': 'のりば閉鎖'})];
+      await _open(tester, StopDeparturesScreen(stop: stop));
+      expect(find.text(_body), findsOneWidget);
+      expect(find.text('のりば閉鎖'), findsOneWidget);
+      Future<void> later(int minute) async {
+        for (var s = 0; s < 150; s += 30) {
+          app.at(toyama(11, minute, s));
+          await tester.pump(const Duration(seconds: 30));
+        }
+        await tester.pump();
+      }
+
+      app.engine.notices[two] = [notice(routeIds: [west])];
+      await later(6);
+      expect(find.text('のりば閉鎖'), findsNothing);
+      expect(find.text(_body), findsOneWidget);
+      app.engine.stops.clear();
+      await later(9);
+      expect(find.text(_body), findsNothing);
+      await _close(tester);
+    });
+
+    testWidgets('kept for an hour without an answer, no longer', (tester) async {
+      final app = await _pump(tester, follow: false);
+      app.engine.stops[nishicho] = [];
+      app.engine.notices[nishicho] = [notice()];
+      await _open(tester, StopDeparturesScreen(stop: _stop(app)));
+      app.engine.error = const EngineUnavailable('down');
+      app.at(toyama(11, 27));
+      await tester.pump(const Duration(seconds: 31));
+      expect(find.text(_body), findsOneWidget);
+      app.at(toyama(11, 29));
+      await tester.pump(const Duration(seconds: 31));
+      expect(find.text(_body), findsNothing);
       await _close(tester);
     });
   });

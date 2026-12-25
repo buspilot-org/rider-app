@@ -1,7 +1,7 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-rider-app
-prose_version: threat-model.md@sha256:cb02f7512992f797d13f9e0122f51c38d4b894060b535c0b954de11b2df3c052
+prose_version: threat-model.md@sha256:36f0aca4fbce869befe00290f239295fffe54b6d07aea571086d4f998b3bf9af
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -1021,7 +1021,7 @@ outputs:
   invariants: []
   downstream_must_not_assume:
   - id: out-8-not-assumed
-    statement: 'that the target is safe: it is the operator''s or publisher''s choice'
+    statement: 'that the target is safe: it is the operator''s, publisher''s or bus company''s choice'
     provenance:
       kind: documented
       source: lib/src/ui/widgets.dart comment on openOperatorLink

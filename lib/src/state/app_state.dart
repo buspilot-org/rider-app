@@ -233,11 +233,13 @@ class AppState extends ChangeNotifier {
   late final _loader = DataLoader(api: api, live: live, areas: areas, streams: _streams, clock: clock, follows: follows.queue);
 
   /// The buses with live times around now at the stop [stopId] and the bus
-  /// companies' notices there, as the engine has them; null when it cannot be
-  /// asked.
+  /// companies' notices there, as the engine has them: nothing for a stop it
+  /// does not show; null when it cannot be asked.
   Future<LiveStop?> liveStop(String stopId) async {
+    final engine = this.engine;
+    if (engine == null) return null;
     try {
-      return await engine?.stop(stopId);
+      return await engine.stop(stopId) ?? const LiveStop(arrivals: []);
     } catch (e) {
       debugPrint('Live times of a stop not read: $e');
       return null;
