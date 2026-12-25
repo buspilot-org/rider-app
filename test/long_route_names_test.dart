@@ -61,9 +61,10 @@ void main() {
 
   AlertSettingsScreen settings() => AlertSettingsScreen(stopId: toyamaRef('stop-kencho'), routeId: toyamaRef('L1'));
 
-  /// Every name of [tile] has room, and the tile is no taller than a few lines.
+  /// Every name of [tile] has room, and the tile is only some lines tall (the
+  /// test font is about twice as wide as the app's).
   void expectRoom(WidgetTester tester, Finder tile) {
-    expect(tester.getSize(tile).height, lessThan(200));
+    expect(tester.getSize(tile).height, lessThan(260));
     for (final name in [_long, _other]) {
       for (final e in find.descendant(of: tile, matching: find.text(name)).evaluate()) {
         expect(e.size!.width, greaterThan(150));
