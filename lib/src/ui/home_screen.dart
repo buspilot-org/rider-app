@@ -315,6 +315,10 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
   final next = nextArrivalOfFollow(catalog: catalog, follow: sub, instances: state.instances, now: now);
   final at = next.next?.position ?? covered.first;
   final stopName = catalog.stopName(stopId)?.resolve(context.lang) ?? '';
+  // A notice of the bus company on a route the follow covers: about all its
+  // buses, or about the one shown.
+  final tripId = next.next?.trip?.id ?? sub.tripId;
+  final noticed = covered.where((p) => state.routeNotices(p.route.id).any((n) => n.concerns(tripId))).firstOrNull;
   return StopCard(
     key: ValueKey('follow:${sub.id ?? stopId}'),
     subscription: sub,
@@ -325,6 +329,17 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
     position: at,
     next: next,
     now: now,
+    onNotice: noticed == null
+        ? null
+        : () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => RouteScreen(
+                routeId: noticed.route.id,
+                patternId: noticed.pattern.id,
+                highlightSequence: noticed.sequence,
+              ),
+            ),
+          ),
     onOpen: () {
       // An open timetable: the stop's next buses by the timetable, with who
       // published them, not the route's live screen.

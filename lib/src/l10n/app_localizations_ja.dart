@@ -1366,6 +1366,26 @@ class AppLocalizationsJa extends AppLocalizations {
       'ライブの印がある時刻は、バス会社の運行情報による予想で、遅れも含みます。ほかの時刻は予定の時刻です。';
 
   @override
+  String get publisherNotice => 'バス会社からのお知らせ';
+
+  @override
+  String get publisherNoticeInJapanese => 'バス会社からのお知らせ（日本語）';
+
+  @override
+  String get publisherNoticeSomeBuses => 'この路線の一部の便についてのお知らせです';
+
+  @override
+  String get publisherNoticeMore => '全文を読む';
+
+  @override
+  String get publisherNoticeLess => '短く表示';
+
+  @override
+  String publisherNoticeLink(String site) {
+    return 'くわしくは $site へ';
+  }
+
+  @override
   String get stopSkipped => '停まりません';
 
   @override

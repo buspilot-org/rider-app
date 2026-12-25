@@ -1435,6 +1435,28 @@ class AppLocalizationsEn extends AppLocalizations {
       'Times marked with the live sign come from the bus company and include delays. The other times are as planned.';
 
   @override
+  String get publisherNotice => 'Notice from the bus company';
+
+  @override
+  String get publisherNoticeInJapanese =>
+      'Notice from the bus company (in Japanese)';
+
+  @override
+  String get publisherNoticeSomeBuses =>
+      'About some of the buses on this route';
+
+  @override
+  String get publisherNoticeMore => 'Read all';
+
+  @override
+  String get publisherNoticeLess => 'Show less';
+
+  @override
+  String publisherNoticeLink(String site) {
+    return 'Read more on $site';
+  }
+
+  @override
   String get stopSkipped => 'Does not stop here';
 
   @override

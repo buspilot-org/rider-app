@@ -7,6 +7,7 @@ import '../../area/ride_live.dart';
 import '../../data/live_api.dart' show LiveTarget;
 import '../../data/models.dart' show Json;
 import '../../state/app_state.dart';
+import '../publisher_notices.dart';
 import '../route_link.dart';
 import '../route_screen.dart';
 import '../widgets.dart';
@@ -217,6 +218,14 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: RideLiveStatus(ride: ride, live: live, now: now, connected: _connected, streaming: state.watching(run.route.id), toChosen: widget.toChosen),
+          ),
+          PublisherNotices(
+            notices: [
+              // Over before this bus leaves (one of tomorrow): not about it.
+              for (final n in state.routeNotices(run.route.id))
+                if (n.concerns(run.trip.id) && n.shownAt(ride.departure)) n,
+            ],
+            markSomeBuses: false,
           ),
           const SizedBox(height: 8),
           Padding(
