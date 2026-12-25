@@ -5,6 +5,7 @@ import '../data/api.dart';
 import '../data/live_api.dart' show EngineUnavailable;
 import '../data/models.dart';
 import '../data/public_link.dart';
+import '../data/route_editions.dart';
 import '../platform/install_referrer.dart';
 import 'app_state.dart';
 import 'local_store.dart';
@@ -103,7 +104,7 @@ class PublicLinks {
     var changed = false;
     // A stop served by many public routes: the first few (the server allows
     // 30 additions an hour and 50 in all), enough to show the stop.
-    for (final id in routeIds.take(maxRoutesPerStopLink)) {
+    for (final id in _oneEdition(routeIds).take(maxRoutesPerStopLink)) {
       // Seen already (joined operator, added before): nothing to add.
       if (app.catalog.route(id) != null) continue;
       final status = await signingIn(() => api.joinPublicRoute(id));
@@ -154,6 +155,17 @@ class PublicLinks {
     return const PublicOpenResult(PublicOpenStatus.ended);
   }
 
+  /// [routeIds] with one route per line: its last timetable edition, which
+  /// brings the others along (rider-app#233).
+  List<String> _oneEdition(List<String> routeIds) {
+    final out = <String>{};
+    for (final id in routeIds) {
+      final editions = app.areas.refIndex.editionsOf(id).where((e) => routeIds.contains(e.routeId));
+      out.add(editions.isEmpty ? id : editions.last.routeId);
+    }
+    return out.toList();
+  }
+
   /// The routes of an imported stop the server named without them
   /// (server#175): those whose patterns stop there in its area file, once
   /// the file is on the phone (rider-app#129). Sorted, so the same few are
@@ -185,11 +197,12 @@ class PublicLinks {
     final catalog = app.catalog;
     if (target.kind == 'route') {
       final route = catalog.route(target.id);
-      return route == null ? null : PublicOpenResult.opened(routeId: route.id);
+      return route == null ? null : PublicOpenResult.opened(routeId: catalog.editionToday(route.id, app.clock()));
     }
-    for (final id in target.routeIds ?? const <String>[]) {
-      final route = catalog.route(id);
-      if (route == null) continue;
+    final routes = catalog.eachLineOnce([
+      for (final id in target.routeIds ?? const <String>[]) ?catalog.route(id),
+    ], app.clock());
+    for (final route in routes) {
       for (final p in route.patterns) {
         for (final s in p.stops) {
           if (s.stopId == target.id) {

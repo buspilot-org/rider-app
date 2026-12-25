@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../data/arrivals.dart';
 import '../data/models.dart';
+import '../data/route_editions.dart';
 import '../state/app_state.dart';
 import 'follow_paused_note.dart';
 import 'follow_text.dart';
@@ -115,7 +117,8 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     }
     final stopId = _stopId;
     if (stopId != null) {
-      final routes = state.catalog.routesAt(stopId);
+      // Each line once (#233).
+      final routes = state.catalog.eachLineOnce(state.catalog.routesAt(stopId), state.clock());
       final name = state.catalog.stopName(stopId);
       if (routes.isEmpty || name == null) return null;
       return (
@@ -202,10 +205,14 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     // The team by default: what a parent wants for their child's team.
     _team = (_existing?.isTeam ?? false) ? _existing!.audienceId : (_existing == null ? _teams.firstOrNull : null);
     final stopId = _stopId;
-    final routesHere = stopId == null ? const <BusRoute>[] : catalog.routesAt(stopId);
+    final routesHere = stopId == null ? const <BusRoute>[] : catalog.eachLineOnce(catalog.routesAt(stopId), state.clock());
+    // The timetable edition of its line that is listed here (#233).
+    String listed(String id) =>
+        routesHere.where((r) => catalog.lineOf(r.id) == catalog.lineOf(id)).firstOrNull?.id ?? id;
+    final given = widget.routeId ?? _existing?.routeIds.firstOrNull;
+    final followed = {for (final id in _existing?.routeIds ?? const <String>[]) listed(id)};
     _routeId =
-        widget.routeId ??
-        _existing?.routeIds.firstOrNull ??
+        (given == null || _existing?.tripId != null ? given : listed(given)) ??
         (_existing?.tripId == null ? null : catalog.routeOfTrip(_existing!.tripId!)?.id) ??
         routesHere.firstOrNull?.id;
     _draft =
@@ -226,7 +233,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
           _buses = _Buses.oneBus;
           _tripId = e.tripId;
         case FollowScope.routes:
-          if (e.routeIds.length == 1 && e.routeIds.first == _routeId) {
+          if (followed.length == 1 && followed.first == _routeId) {
             _buses = _Buses.thisRoute;
           } else {
             _buses = _Buses.someRoutes;
@@ -234,7 +241,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
         case FollowScope.liveTrip || FollowScope.audience:
           break;
       }
-      _someRoutes.addAll(e.routeIds);
+      _someRoutes.addAll(followed);
       _days = e.schedule.days;
       if (e.schedule.days == FollowDays.weekdays) _weekdays = e.schedule.weekdays;
       _date = e.schedule.date;
@@ -315,7 +322,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     } else if (_isLive) {
       s = _fresh(tripInstanceId: _tripInstanceId, stopSequence: _stopSequence);
     } else {
-      final routes = switch (_buses) {
+      final chosen = switch (_buses) {
         _Buses.thisRoute => [?_routeId],
         // In the stop's route order.
         _Buses.someRoutes => [
@@ -324,8 +331,13 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
         ],
         _Buses.anyBus || _Buses.oneBus => <String>[],
       };
+      final state = AppScope.read(context);
+      final catalog = state.catalog;
+      final before = _existing?.routeIds ?? const <String>[];
+      // The same lines as before: the follow stays as the server has it.
+      final same = setEquals({for (final id in before) catalog.lineOf(id)}, {for (final id in chosen) catalog.lineOf(id)});
       s = s.copyWith(
-        routeIds: routes,
+        routeIds: same ? before : catalog.routesToFollow(chosen, state.clock()),
         tripId: _buses == _Buses.oneBus ? _tripId : null,
         clearTrip: _buses != _Buses.oneBus,
         schedule: _schedule,

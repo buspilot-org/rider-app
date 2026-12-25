@@ -59,10 +59,22 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
   /// Whether the bus runs on any day Monday to Friday at all.
   bool get _runsOnWeekdays => _run.area.calendars[_run.trip.calendar].weekdays & mondayToFriday != 0;
 
+  /// The route with the later timetable editions of its line, so the follow
+  /// goes on when the next one starts (#233).
+  List<String> get _routes {
+    final state = AppScope.read(context);
+    final today = serviceDay(_run.operator.location, state.clock());
+    return {
+      _run.route.id,
+      for (final e in state.areas.refIndex.editionsOf(_run.route.id))
+        if (!e.last.isBefore(today)) e.routeId,
+    }.toList();
+  }
+
   Subscription _build() => Subscription(
     operatorId: _run.operator.id,
     stopId: _stopId,
-    routeIds: _which == _Which.route ? [_run.route.id] : const [],
+    routeIds: _which == _Which.route ? _routes : const [],
     tripId: _which == _Which.thisBus ? _run.trip.id : null,
     schedule: switch (_days) {
       _Days.service => const FollowSchedule.serviceDays(),

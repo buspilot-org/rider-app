@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/arrivals.dart';
 import '../data/models.dart';
+import '../data/route_editions.dart';
 import '../state/app_state.dart';
 import 'widgets.dart';
 
@@ -37,7 +38,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final state = AppScope.of(context);
     final l = context.l10n;
     final catalog = state.catalog;
-    final routes = catalog.routes;
+    final routes = catalog.eachLineOnce(catalog.routes, state.clock());
     if (routes.isEmpty) {
       return Scaffold(appBar: AppBar(title: Text(l.calendarTitle)));
     }

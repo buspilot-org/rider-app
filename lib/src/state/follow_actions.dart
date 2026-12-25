@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../data/api.dart' show LimitException;
 import '../data/models.dart';
+import '../data/route_editions.dart';
 import 'app_state.dart';
 import 'follow_queue.dart';
 
@@ -93,7 +94,11 @@ class FollowActions {
     // The route first: if that fails, the followed stops are still there.
     // If a stop fails afterwards, the route still shows and Remove finishes
     // the job.
-    await api.leavePublicRoute(route.id);
+    // All editions of the line that were added (#233).
+    final editions = app.catalog.editionsOf(route.id);
+    for (final id in editions) {
+      if (id == route.id || app.catalog.publicRouteIds.contains(id)) await api.leavePublicRoute(id);
+    }
     // A follow that covers only this route goes; one that also covers
     // other routes keeps them.
     // This catalog, not the one each save refreshes (it may lack the route).
@@ -102,19 +107,19 @@ class FollowActions {
     final made = <Future<void>>[];
     for (final s in known.subscriptions) {
       if (s.id == null || s.isLive) continue;
-      if (s.scope == FollowScope.routes && s.routeIds.contains(route.id)) {
+      if (s.scope == FollowScope.routes && s.routeIds.any(editions.contains)) {
         final rest = [
           for (final r in s.routeIds)
-            if (r != route.id) r,
+            if (!editions.contains(r)) r,
         ];
         if (rest.isEmpty) {
           made.add(queue.remove(s.id!));
         } else {
           made.add(_replace(s.copyWith(routeIds: rest), s.id!));
         }
-      } else if (s.scope == FollowScope.trip && known.routeOfTrip(s.tripId!)?.id == route.id) {
+      } else if (s.scope == FollowScope.trip && editions.contains(known.routeOfTrip(s.tripId!)?.id)) {
         made.add(queue.remove(s.id!));
-      } else if (s.scope == FollowScope.anyRoute && known.routesAt(s.stopId!).every((r) => r.id == route.id)) {
+      } else if (s.scope == FollowScope.anyRoute && known.routesAt(s.stopId!).every((r) => editions.contains(r.id))) {
         made.add(queue.remove(s.id!));
       }
     }
