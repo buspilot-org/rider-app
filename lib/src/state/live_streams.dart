@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../data/channel_client.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
+import '../data/publisher_notices.dart';
 import 'catalog_updates.dart';
 import 'publisher_runs.dart';
 import 'route_channels.dart';
@@ -195,6 +196,11 @@ class LiveStreams {
   /// The runs of imported routes with their publishers' live data
   /// (server#47).
   final PublisherRuns _publisher = PublisherRuns();
+
+  /// What the publisher of the imported route [routeId] tells riders now
+  /// (server#91).
+  List<PublisherNotice> routeNotices(String routeId) =>
+      _publisher.notices(routeId, clock(), streaming: streaming(LiveTarget.route(routeId)));
 
   /// Those runs as trips of [catalog] now.
   List<TripInstance> publisherInstances(Catalog catalog) =>
@@ -403,7 +409,7 @@ class LiveStreams {
 
   void _onEvent(LiveStreamEvent event) {
     switch (event) {
-      case LiveStreamData(:final trips, :final topic, :final partial, :final removed):
+      case LiveStreamData(:final trips, :final topic, :final partial, :final removed, :final notices):
         if (topic != null) _delivered.add(topic);
         if (topic != null && topic.startsWith('route:')) {
           final routeId = _routeOf(topic);
@@ -411,7 +417,9 @@ class LiveStreams {
             // A route that just left the plan: nobody shows it.
             if (routeId == null) return;
             final now = clock();
-            partial ? _publisher.merge(routeId, trips, removed, now) : _publisher.replace(routeId, trips, now);
+            partial
+                ? _publisher.merge(routeId, trips, removed, now, notices: notices)
+                : _publisher.replace(routeId, trips, now, notices: notices ?? const []);
             onPublisher?.call();
             return;
           }
@@ -560,7 +568,9 @@ class LiveStreams {
             final asked = clock();
             final route = await engine.route(target.id);
             round.reached = true;
-            route == null ? _publisher.forget(target.id) : _publisher.replace(target.id, route.trips, clock(), asked: asked);
+            route == null
+                ? _publisher.forget(target.id)
+                : _publisher.replace(target.id, route.trips, clock(), asked: asked, notices: route.notices);
           }, () {}),
       for (final id in routes)
         // Dropped by the stream (`gone`): not visible to the engine, so not

@@ -6,9 +6,12 @@ import '../../area/area_search.dart';
 import '../../area/area_trips.dart';
 import '../../area/stop_live.dart';
 import '../../data/arrivals.dart' show VisitKind;
-import '../../data/models.dart' show Json;
+import '../../data/live_api.dart' show LiveStop;
+import '../../data/publisher_notices.dart';
 import '../../state/app_state.dart';
+import '../../state/publisher_runs.dart' show PublisherRuns;
 import '../foreground_ticker.dart';
+import '../publisher_notices.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'find_follow_screen.dart';
@@ -50,9 +53,9 @@ class StopDeparturesScreen extends StatefulWidget {
 }
 
 class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Ticking {
-  /// The engine's arrivals by pole, and when they came. Asked while this
-  /// screen is on top.
-  final Map<String, ({List<Json> arrivals, DateTime at})> _live = {};
+  /// The engine's arrivals and notices by pole, and when they came. Asked
+  /// while this screen is on top.
+  final Map<String, ({LiveStop stop, DateTime at})> _live = {};
   ForegroundTicker? _liveTicker;
   bool _asking = false;
   bool _onTop = true;
@@ -75,7 +78,8 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     final state = AppScope.read(context);
     final now = state.clock(), last = _askedAt;
     if (_empty >= _quietAfter && last != null && now.difference(last).abs() < _quietEvery) return;
-    final poles = livePoles(widget.stop, now);
+    var poles = livePoles(widget.stop, now);
+    if (poles.isEmpty) poles = [?noticePole(widget.stop)];
     if (poles.isEmpty) return;
     _asking = true;
     _askedAt = now;
@@ -83,9 +87,9 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     try {
       await Future.wait([
         for (final id in poles)
-          state.stopArrivals(id).then((arrivals) {
-            any = any || (arrivals?.isNotEmpty ?? false);
-            if (arrivals != null) _live[id] = (arrivals: arrivals, at: state.clock());
+          state.liveStop(id).then((stop) {
+            any = any || (stop?.arrivals.isNotEmpty ?? false);
+            if (stop != null) _live[id] = (stop: stop, at: state.clock());
           }),
       ]);
     } finally {
@@ -140,8 +144,14 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     final stop = widget.stop;
     final departures = liveDeparturesFrom(stop, now, {
       for (final MapEntry(:key, :value) in _live.entries)
-        if (now.difference(value.at).abs() <= _liveMaxAge) key: value.arrivals,
+        if (now.difference(value.at).abs() <= _liveMaxAge) key: value.stop.arrivals,
     });
+    final notices = joinNotices([
+      for (final live in _live.values)
+        if (now.difference(live.at).abs() <= PublisherRuns.noticeMaxAge)
+          for (final n in live.stop.notices)
+            if (n.shownAt(now)) n,
+    ]);
     final anyLive = departures.any((d) => d.visit != null);
     final oneFare = sameFare(stop.operators);
     final office = stop.operators.any((o) => o.isOffice);
@@ -191,6 +201,7 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
               ],
             ),
           ),
+          PublisherNotices(notices: notices, markSomeBuses: false, from: _company),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: FilledButton.tonalIcon(
@@ -229,6 +240,14 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
         ],
       ),
     );
+  }
+
+  /// The bus company of [notice], where more than one stops here.
+  String? _company(PublisherNotice notice) {
+    final stop = widget.stop;
+    if (stop.operators.length < 2) return null;
+    final route = stop.area.routes.where((r) => notice.routeIds.contains(r.id)).firstOrNull;
+    return route == null ? null : stop.area.operators[route.op].name.resolve(context.lang);
   }
 
   /// By service day: tonight's bus after midnight is still today's.

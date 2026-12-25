@@ -289,6 +289,13 @@ apart (`PublisherRuns`): never in the phone's cache, matched to the timetable
 by `tripId`, day and the place of each stop, and gone when the engine no longer
 lists them, or a minute after the connection to it is lost. Then the timetable's times
 show again, marked as timetable.
+With them come the publisher's own notices (`notices`, server#91): a detour, no
+buses over New Year. They are shown until they end, for at most an hour without
+a connection, on the route, on the page of a bus they concern and at the stop;
+the card of a followed ride has one line that leads there. No push. The text is
+the bus company's own, as plain text that can be copied, mostly in Japanese
+only: in English a heading says so, and nothing is translated. A partial stream
+message says nothing about notices; a whole one without them means none.
 Supabase (`trip_instance` with `stop_event`, only trips that are not planned)
 is read for live state only where the engine does not answer, at most once a
 minute; live trips with their planned stops (`trip_instance_stop`) are read
@@ -367,7 +374,8 @@ data names the publisher, licence and "as of" date (gtfs-data.jp terms), and
 labels every time "timetable", except where the bus is known: the page of a bus
 of a listed operator, and buses whose publisher has live data (server#47). For
 those the stop's page asks `GET /v1/live/stops/<ref>` every 30 seconds while it
-is on top, for at most 8 poles with buses within two hours (`stop_live.dart`).
+is on top, for at most 8 poles with buses within two hours (`stop_live.dart`); without any
+such bus it asks for one pole, every two minutes, for the bus company's notices.
 The list of connections between two stops stays the timetable. When no bus goes directly, results
 offer one change at a stop of the same name in the same area (at least 3
 minutes, at most 90 minutes of waiting). "Notify me for this bus" makes a

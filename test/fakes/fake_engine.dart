@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:buspilot_rider/src/data/live_api.dart';
 import 'package:buspilot_rider/src/data/models.dart';
+import 'package:buspilot_rider/src/data/publisher_notices.dart';
 
 /// In-memory engine: route views per route id, and streams the test feeds.
 class FakeEngine implements EngineLive {
   /// route id → trip views; a missing route answers 404 (null).
   final Map<String, List<Json>> routes = {};
+
+  /// Route or stop ref → its publisher's raw notices.
+  final Map<String, List<Json>> notices = {};
 
   /// trip id → trip view.
   final Map<String, Json> trips = {};
@@ -24,7 +28,7 @@ class FakeEngine implements EngineLive {
     calls.add('route:$routeId');
     if (error != null) throw error!;
     final t = routes[routeId];
-    return t == null ? null : LiveRoute(access: 'eta', trips: t);
+    return t == null ? null : LiveRoute(access: 'eta', trips: t, notices: parseNotices(notices[routeId]));
   }
 
   @override
@@ -38,10 +42,11 @@ class FakeEngine implements EngineLive {
   final Map<String, List<Json>> stops = {};
 
   @override
-  Future<List<Json>?> stopArrivals(String stopId) async {
+  Future<LiveStop?> stop(String stopId) async {
     calls.add('stop:$stopId');
     if (error != null) throw error!;
-    return stops[stopId];
+    final arrivals = stops[stopId];
+    return arrivals == null ? null : LiveStop(arrivals: arrivals, notices: parseNotices(notices[stopId]));
   }
 
   /// Public code → operator id the public 404 names.

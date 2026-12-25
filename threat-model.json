@@ -561,7 +561,7 @@
       "property": "P-LINK-SCHEMES",
       "violation_symptom": "x-link-handling",
       "severity_tier": "correctness",
-      "conditions": "the app opens an operator's contact link only for https, mailto and tel, a data publisher's link only for http and https, and always in another app, never inside the app.",
+      "conditions": "the app opens an operator's contact link only for https, mailto and tel, a data publisher's link only for http and https, the link of a bus company's notice only for https and with its host shown (server#91), and always in another app, never inside the app.",
       "provenance": "documented",
       "source": "lib/src/ui/widgets.dart comment: \"The server allows only https, mailto and tel; check again here.\"; lib/src/ui/find/find_widgets.dart comment on openWebLink: \"only http(s) links from the data are followed\""
     },
@@ -577,7 +577,7 @@
       "property": "P-TEXT-PLAIN",
       "violation_symptom": "x-script-injection",
       "severity_tier": "correctness",
-      "conditions": "text that operator staff wrote (names, posts, link labels) and push titles and bodies are shown with Flutter text widgets; nothing is rendered as HTML or Markdown, and links in a post are not made clickable.",
+      "conditions": "text that operator staff wrote (names, posts, link labels), the notices of bus companies on imported routes (server#91) and push titles and bodies are shown with Flutter text widgets; nothing is rendered as HTML or Markdown, and links in a post or in a notice's text are not made clickable.",
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },

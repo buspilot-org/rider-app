@@ -12,6 +12,7 @@ import '../data/ewkb.dart' show LngLat;
 import '../data/file_cache.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
+import '../data/publisher_notices.dart';
 import '../platform/install_referrer.dart';
 import '../platform/map_tile_cache.dart';
 import '../platform/stop_map_store.dart';
@@ -201,6 +202,9 @@ class AppState extends ChangeNotifier {
   /// See [LiveStreams.routeViews].
   List<Json> routeViews(String routeId) => _streams.routeViews(routeId);
 
+  /// See [LiveStreams.routeNotices].
+  List<PublisherNotice> routeNotices(String routeId) => _streams.routeNotices(routeId);
+
   /// Whether the live state of route [routeId] arrives now.
   bool watching(String routeId) => _streams.streaming(LiveTarget.route(routeId));
 
@@ -228,11 +232,12 @@ class AppState extends ChangeNotifier {
 
   late final _loader = DataLoader(api: api, live: live, areas: areas, streams: _streams, clock: clock, follows: follows.queue);
 
-  /// The buses with live times around now at the stop [stopId], as the engine
-  /// has them; null when it cannot be asked.
-  Future<List<Json>?> stopArrivals(String stopId) async {
+  /// The buses with live times around now at the stop [stopId] and the bus
+  /// companies' notices there, as the engine has them; null when it cannot be
+  /// asked.
+  Future<LiveStop?> liveStop(String stopId) async {
     try {
-      return await engine?.stopArrivals(stopId);
+      return await engine?.stop(stopId);
     } catch (e) {
       debugPrint('Live times of a stop not read: $e');
       return null;

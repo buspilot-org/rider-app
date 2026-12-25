@@ -2291,6 +2291,42 @@ abstract class AppLocalizations {
   /// **'Times marked with the live sign come from the bus company and include delays. The other times are as planned.'**
   String get stopLiveNote;
 
+  /// No description provided for @publisherNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Notice from the bus company'**
+  String get publisherNotice;
+
+  /// No description provided for @publisherNoticeInJapanese.
+  ///
+  /// In en, this message translates to:
+  /// **'Notice from the bus company (in Japanese)'**
+  String get publisherNoticeInJapanese;
+
+  /// No description provided for @publisherNoticeSomeBuses.
+  ///
+  /// In en, this message translates to:
+  /// **'About some of the buses on this route'**
+  String get publisherNoticeSomeBuses;
+
+  /// No description provided for @publisherNoticeMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Read all'**
+  String get publisherNoticeMore;
+
+  /// No description provided for @publisherNoticeLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get publisherNoticeLess;
+
+  /// No description provided for @publisherNoticeLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Read more on {site}'**
+  String publisherNoticeLink(String site);
+
   /// No description provided for @stopSkipped.
   ///
   /// In en, this message translates to:
