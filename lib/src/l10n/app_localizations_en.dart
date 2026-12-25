@@ -1592,8 +1592,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String patternAgain(String stop) {
-    return 'Stops at $stop more often';
+  String patternTimes(String stop, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count times',
+      two: 'twice',
+      one: 'once',
+    );
+    return 'Stops at $stop $_temp0';
   }
 
   @override

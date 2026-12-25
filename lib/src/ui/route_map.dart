@@ -398,20 +398,23 @@ class _RouteMapState extends State<RouteMap> {
 
   /// Route line and stops, once.
   Future<void> _load() async {
+    final pattern = widget.pattern;
+    // Another pattern was chosen meanwhile: its own load answers.
+    bool current() => mounted && widget.pattern.id == pattern.id && widget.pattern.shapeId == pattern.shapeId;
     try {
       final data = await AppScope.read(context).mapData(
         routeId: widget.route.id,
-        direction: widget.pattern.direction,
-        shapeId: widget.pattern.shapeId,
-        stopIds: [for (final s in widget.pattern.stops) s.stopId],
+        direction: pattern.direction,
+        shapeId: pattern.shapeId,
+        stopIds: [for (final s in pattern.stops) s.stopId],
       );
-      if (!mounted) return;
+      if (!current()) return;
       setState(() => _data = data);
       await _draw(fit: true);
       await _loadVehicle();
     } catch (_) {
       // Offline or not allowed: no map.
-      if (mounted && _data == null) setState(() => _failed = true);
+      if (current() && _data == null) setState(() => _failed = true);
     }
   }
 

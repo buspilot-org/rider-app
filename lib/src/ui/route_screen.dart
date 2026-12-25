@@ -87,6 +87,7 @@ class RouteScreen extends StatefulWidget {
     this.highlightSequence,
     this.tripInstanceId,
     this.tripKey,
+    this.tripId,
     this.showStopFirst = false,
   });
 
@@ -100,6 +101,10 @@ class RouteScreen extends StatefulWidget {
   /// The trip to show first, as [tripKeyOf] of one of its visits (a
   /// timetable trip from a stop card, #102), if it is one of today's.
   final String? tripKey;
+
+  /// The timetable trip to show first when its day is not known (an imported
+  /// route's alert): its run that is on or comes next today.
+  final String? tripId;
 
   /// Opened from a stop's QR code: the next bus at [highlightSequence]
   /// comes first, above the map and the list.
@@ -255,6 +260,9 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         fromAlert = _keyOf(v);
       }
     }
+    if (widget.tripId case final id?) {
+      fromAlert ??= tripVisits.where((v) => v.trip?.id == id).map(_keyOf).firstOrNull;
+    }
 
     // Trips that are over: the bus is done at the last stop (or stands
     // there: it has arrived, even if the driver has not ended the trip).
@@ -273,11 +281,18 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
           };
     // The trip to show by default: the running one, else the next one that
     // is not cancelled, else the last one that is over, else the first.
-    Visit? current;
-    for (final v in tripVisits) {
-      if (v.instance?.status == TripStatus.active && !doneKeys.contains(_keyOf(v))) current ??= v;
-    }
-    current ??= tripVisits.where((v) => v.kind != VisitKind.cancelled && !doneKeys.contains(_keyOf(v))).firstOrNull;
+    // Opened for a stop: first of all a bus that stops at that pole.
+    final openedSeq = widget.highlightSequence;
+    final openedPole = openedSeq == null
+        ? null
+        : choice.patterns.where((p) => p.id == widget.patternId).firstOrNull?.stopAt(openedSeq)?.stopId;
+    final toCome = tripVisits.where((v) => v.kind != VisitKind.cancelled && !doneKeys.contains(_keyOf(v)));
+    Visit? runningOrNext(Iterable<Visit> visits) =>
+        visits.where((v) => v.instance?.status == TripStatus.active).firstOrNull ?? visits.firstOrNull;
+    var current = openedPole == null
+        ? null
+        : runningOrNext(toCome.where((v) => v.position?.pattern.stopAt(openedSeq!)?.stopId == openedPole));
+    current ??= runningOrNext(toCome);
     current ??= tripVisits.where((v) => doneKeys.contains(_keyOf(v))).lastOrNull;
     current ??= tripVisits.firstOrNull;
     // A picked trip that is no longer today's (dropped, or after midnight)

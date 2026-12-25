@@ -1520,8 +1520,8 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String patternAgain(String stop) {
-    return '$stopに停まる回数が多い便';
+  String patternTimes(String stop, int count) {
+    return '$stopに$count回停まります';
   }
 
   @override

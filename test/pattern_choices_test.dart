@@ -41,10 +41,16 @@ List<String> _traits(PatternChoice c) => [
 
 /// The test area file, its west loop with three more patterns.
 class _Source extends FakeAreaSource {
-  _Source({this.onlySameStops = false});
+  _Source({this.onlySameStops = false, this.otherPole = false, this.slowStart = 38700});
 
   /// Only the pattern that differs in driving times.
   final bool onlySameStops;
+
+  /// The slow bus starts at the other pole of 富山駅前.
+  final bool otherPole;
+
+  /// Seconds after midnight; 10:45.
+  final int slowStart;
 
   @override
   Future<Uint8List> fetchAreaFile(String url) async {
@@ -66,8 +72,8 @@ class _Source extends FakeAreaSource {
       });
     }
 
-    // 10:45, slower than the others.
-    add('slow', [0, 2, 3, 4, 1], 38700, step: 360);
+    // Slower than the others.
+    add('slow', [if (otherPole) 1 else 0, 2, 3, 4, 1], slowStart, step: 360);
     if (!onlySameStops) {
       // 10:20, without 総曲輪; 10:40, the loop the other way round.
       add('short', [0, 2, 3, 1], 37200);
@@ -80,7 +86,15 @@ class _Source extends FakeAreaSource {
 /// 2026-11-23 (Monday) 10:32 in Toyama: the 10:30 bus is on its way.
 final _now = DateTime.utc(2026, 11, 23, 1, 32);
 
-Future<void> _openWest(WidgetTester tester, {String language = 'ja', bool onlySameStops = false}) async {
+Future<void> _openWest(
+  WidgetTester tester, {
+  String language = 'ja',
+  bool onlySameStops = false,
+  bool otherPole = false,
+  int slowStart = 38700,
+  RouteScreen? screen,
+  DateTime? now,
+}) async {
   final api = FakeApi();
   final west = toyamaRef('route-west');
   await api.createSubscription(
@@ -89,14 +103,14 @@ Future<void> _openWest(WidgetTester tester, {String language = 'ja', bool onlySa
   await pumpApp(
     tester,
     api: api,
-    now: _now,
+    now: now ?? _now,
     language: language,
-    areas: fakeAreas(_Source(onlySameStops: onlySameStops)),
+    areas: fakeAreas(_Source(onlySameStops: onlySameStops, otherPole: otherPole, slowStart: slowStart)),
   );
   unawaited(
     tester
         .state<NavigatorState>(find.byType(Navigator).first)
-        .push(MaterialPageRoute<void>(builder: (_) => RouteScreen(routeId: west))),
+        .push(MaterialPageRoute<void>(builder: (_) => screen ?? RouteScreen(routeId: west))),
   );
   await tester.pumpAndSettle();
 }
@@ -188,12 +202,17 @@ void main() {
       expect(_traits(c[1]), ['order C駅 > B駅']);
     });
 
-    test('a stop served more often; the other gets a number', () {
+    test('how often a stop is served', () {
       final c = patternChoices([_pattern('1', 'ABCD'), _pattern('2', 'ABCBD')], 'ja');
-      expect(_traits(c[1]), ['again B駅']);
-      expect(c[1].number, isNull);
-      expect(c[0].traits, isEmpty);
-      expect(c[0].number, 1);
+      expect([for (final x in c) (x.traits.single.kind, x.traits.single.stop, x.traits.single.count)], [
+        (PatternTraitKind.times, 'B駅', 1),
+        (PatternTraitKind.times, 'B駅', 2),
+      ]);
+    });
+
+    test('a number only where no stop tells them apart', () {
+      final c = patternChoices([_pattern('1', 'ABCBDBE'), _pattern('2', 'ABCDBBE')], 'ja');
+      expect(c.map((x) => x.number), [1, 2]);
     });
   });
 
@@ -211,6 +230,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('10:51'), findsWidgets);
     expect(find.textContaining('10:50'), findsNothing);
+  });
+
+  testWidgets('opened for the bus of an alert: that bus, not the one now running', (tester) async {
+    final west = toyamaRef('route-west');
+    await _openWest(
+      tester,
+      onlySameStops: true,
+      screen: RouteScreen(routeId: west, patternId: '$west~1', highlightSequence: 2, tripId: toyamaRef('slow')),
+    );
+    expect(find.textContaining('10:45の便'), findsOneWidget);
+  });
+
+  testWidgets('opened for a stop: a bus at that pole, though another leaves before', (tester) async {
+    final west = toyamaRef('route-west');
+    for (final (pattern, trip) in [('$west~0', '10:30の便'), ('$west~1', '10:45の便')]) {
+      await _openWest(
+        tester,
+        onlySameStops: true,
+        otherPole: true,
+        screen: RouteScreen(routeId: west, patternId: pattern, highlightSequence: 1, showStopFirst: true),
+      );
+      expect(find.textContaining(trip), findsOneWidget, reason: pattern);
+    }
+  });
+
+  testWidgets('no service today: the next bus of any joined pattern', (tester) async {
+    // 2026-12-30, in the New Year break; the slow bus is the first of the day.
+    await _openWest(tester, onlySameStops: true, slowStart: 9 * 3600, now: DateTime.utc(2026, 12, 30, 1));
+    expect(find.textContaining('09:00'), findsOneWidget);
   });
 
   testWidgets('another way: said in words, picked from the list', (tester) async {

@@ -15,11 +15,12 @@ enum PatternTraitKind {
   /// It comes to [PatternTrait.stop] before [PatternTrait.then].
   order,
 
-  /// It comes to [PatternTrait.stop] more often than the others.
-  again,
+  /// It comes to [PatternTrait.stop] [PatternTrait.count] times, the others
+  /// more or less often.
+  times,
 }
 
-typedef PatternTrait = ({PatternTraitKind kind, String stop, String? then});
+typedef PatternTrait = ({PatternTraitKind kind, String stop, String? then, int count});
 
 /// One choice: the patterns with the same name and the same stops in the
 /// same order. They differ only in driving times (or in the pole at a stop),
@@ -86,12 +87,12 @@ PatternChoice _choice(List<_Way> group, List<_Way> others, int place) {
   while (left.isNotEmpty) {
     final found = <(PatternTrait, List<_Way>)>[];
     var best = left.length;
-    void consider(PatternTraitKind kind, String stop, bool Function(_Way) sharedBy, {String? then}) {
+    void consider(PatternTraitKind kind, String stop, bool Function(_Way) sharedBy, {String? then, int count = 1}) {
       final rest = left.where(sharedBy).toList();
       if (rest.length > best || rest.length == left.length) return;
       if (rest.length < best) found.clear();
       best = rest.length;
-      found.add(((kind: kind, stop: stop, then: then), rest));
+      found.add(((kind: kind, stop: stop, then: then, count: count), rest));
     }
 
     for (final s in way.counts.keys) {
@@ -101,7 +102,7 @@ PatternChoice _choice(List<_Way> group, List<_Way> others, int place) {
       if (!way.counts.containsKey(s)) consider(PatternTraitKind.notVia, s, (o) => !o.counts.containsKey(s));
     }
     // Only where the stops themselves say nothing: the order they come in,
-    // then a stop served more often.
+    // then how often one is served.
     if (found.isEmpty) {
       for (final o in left) {
         final (a, b) = way.partsFrom(o);
@@ -109,7 +110,7 @@ PatternChoice _choice(List<_Way> group, List<_Way> others, int place) {
         consider(PatternTraitKind.order, a, (x) => x.before(a, b), then: b);
       }
       for (final MapEntry(key: s, value: n) in way.counts.entries) {
-        if (n > 1) consider(PatternTraitKind.again, s, (o) => (o.counts[s] ?? 0) >= n);
+        consider(PatternTraitKind.times, s, (o) => o.counts[s] == n, count: n);
       }
     }
     if (found.isEmpty) return (out, true);

@@ -423,7 +423,7 @@
   "patternVia": "{stop} 経由",
   "patternNotVia": "{stop}には停まりません",
   "patternOrder": "{first} → {then} の順",
-  "patternAgain": "{stop}に停まる回数が多い便",
+  "patternTimes": "{stop}に{count}回停まります",
   "patternNumber": "その{number}",
   "tripsToday": "今日の便",
   "tripsFinished": "終わった便（{count}）",

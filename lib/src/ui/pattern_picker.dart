@@ -14,7 +14,7 @@ String? patternDetail(BuildContext context, PatternChoice choice) {
         PatternTraitKind.via => l.patternVia(t.stop),
         PatternTraitKind.notVia => l.patternNotVia(t.stop),
         PatternTraitKind.order => l.patternOrder(t.stop, t.then!),
-        PatternTraitKind.again => l.patternAgain(t.stop),
+        PatternTraitKind.times => l.patternTimes(t.stop, t.count),
       },
     if (choice.number case final n?) l.patternNumber(n),
   ];

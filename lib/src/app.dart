@@ -236,7 +236,7 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
       final stops = p.stops.where((s) => s.stopId == alert.stopId).toList();
       if (stops.isEmpty) continue;
       final seq = stops.any((s) => s.sequence == alert.stopSequence) ? alert.stopSequence! : stops.first.sequence;
-      return RouteScreen(routeId: route.id, patternId: p.id, highlightSequence: seq);
+      return RouteScreen(routeId: route.id, patternId: p.id, highlightSequence: seq, tripId: alert.tripId);
     }
     return null;
   }

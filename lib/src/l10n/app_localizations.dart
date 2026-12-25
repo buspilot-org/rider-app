@@ -2531,11 +2531,11 @@ abstract class AppLocalizations {
   /// **'{first} first, then {then}'**
   String patternOrder(String first, String then);
 
-  /// No description provided for @patternAgain.
+  /// No description provided for @patternTimes.
   ///
   /// In en, this message translates to:
-  /// **'Stops at {stop} more often'**
-  String patternAgain(String stop);
+  /// **'Stops at {stop} {count, plural, =1{once} =2{twice} other{{count} times}}'**
+  String patternTimes(String stop, int count);
 
   /// Last resort when no stop tells two ways of a route apart.
   ///
