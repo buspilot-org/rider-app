@@ -1343,7 +1343,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get rideNoNews => 'このバスの運行状況はまだ届いていません。時刻は予定の時刻です。';
 
   @override
-  String get rideTimeOver => '時刻表では、この便の運行時間は終わっています。時刻は予定の時刻です。';
+  String get rideTimeOver => '時刻表では、この便はもう終点に着いている時間です。下の時刻は予定の時刻です。';
 
   @override
   String get findFollowTimetable => '時刻表だけのデータです。通知は予定の時刻をもとに届きます。遅れは分かりません。';

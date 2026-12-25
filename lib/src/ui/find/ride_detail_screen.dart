@@ -83,8 +83,10 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
       if (_dayAt == null || now.difference(_dayAt!) > _dayMaxAge) unawaited(_loadDay(now));
       final day = RideLive.find(run, _day, now);
       if (day?.over ?? false) return _last = day;
-      // It left the stream after it finished, and [_day] is from before that.
-      return _last = (_last?.finished ?? false) ? _last : null;
+      // Finished stays finished, also when [_day] is from before that; a
+      // cancelled bus may run after all, so there [_day] has the last word.
+      final last = _last;
+      return _last = last != null && (last.finished || last.cancelled && day == null) ? last : null;
     }
     if (_connected) {
       _lost ??= Timer(_grace, () {
@@ -197,7 +199,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: RideLiveStatus(ride: ride, live: live, now: now, connected: _connected, toChosen: widget.toChosen),
+            child: RideLiveStatus(ride: ride, live: live, now: now, connected: _connected, streaming: state.watching(run.route.id), toChosen: widget.toChosen),
           ),
           const SizedBox(height: 8),
           Padding(
