@@ -5,11 +5,10 @@ import 'dart:async';
 import '../../area/area_trips.dart';
 import '../../area/ride_live.dart';
 import '../../data/live_api.dart' show LiveTarget;
-import '../../data/models.dart' show Json;
+import '../../data/models.dart' show BusRoute, Json;
 import '../../state/app_state.dart';
 import '../publisher_notices.dart';
 import '../route_link.dart';
-import '../route_screen.dart';
 import '../widgets.dart';
 import 'find_follow_screen.dart';
 import 'find_widgets.dart';
@@ -160,18 +159,17 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     setState(() => _adding = false);
     // The rider went on to another page meanwhile: stay there.
     if (!added || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
-    final route = AppScope.read(context).catalog.route(run.route.id);
-    final pattern = route?.patterns.where((p) => p.trips.any((t) => t.id == run.trip.id)).firstOrNull;
+    final at = _onRoute(AppScope.read(context).catalog.route(run.route.id));
+    await openRoute(context, run.route.id, patternId: at.patternId, highlightSequence: at.sequence, tripKey: run.key);
+  }
+
+  /// The way of [route] this bus runs, and its stop where the rider gets on.
+  ({String? patternId, int? sequence}) _onRoute(BusRoute? route) {
+    final pattern = route?.patterns.where((p) => p.trips.any((t) => t.id == widget.ride.run.trip.id)).firstOrNull;
     final from = widget.ride.from;
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => RouteScreen(
-          routeId: run.route.id,
-          patternId: pattern?.id,
-          highlightSequence: pattern == null || from >= pattern.stops.length ? null : pattern.stops[from].sequence,
-          tripKey: run.key,
-        ),
-      ),
+    return (
+      patternId: pattern?.id,
+      sequence: pattern == null || from >= pattern.stops.length ? null : pattern.stops[from].sequence,
     );
   }
 
@@ -185,6 +183,8 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     final op = run.operator;
     final theme = Theme.of(context);
     final headsign = ride.headsign;
+    // The name once, and whole, where the chip already says it (#86, #235).
+    final nameOnce = sameText(areaRouteChipLabel(run.route, lang), run.route.name.resolve(lang));
     final state = AppScope.of(context);
     final reminder = reminderState(state, run, ride.from);
     final live = _live(state, now);
@@ -201,10 +201,17 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
               children: [
                 // A route the rider also has (same row id): its chip opens it (#102).
                 if (AppScope.of(context).catalog.route(run.route.id) case final r?)
-                  RouteLink(route: r)
+                  // On this bus, not on the first way the route runs (#237).
+                  RouteLink(
+                    route: r,
+                    patternId: _onRoute(r).patternId,
+                    highlightSequence: _onRoute(r).sequence,
+                    tripKey: run.key,
+                    whole: nameOnce,
+                  )
                 else
-                  AreaRouteChip(route: run.route),
-                Text(run.route.name.resolve(lang), style: theme.textTheme.titleMedium),
+                  AreaRouteChip(route: run.route, whole: nameOnce),
+                if (!nameOnce) Text(run.route.name.resolve(lang), style: theme.textTheme.titleMedium),
                 if (headsign != null) Text(l.rideToward(headsign.resolve(lang))),
               ],
             ),

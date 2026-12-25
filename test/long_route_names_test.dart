@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/l10n/app_localizations.dart';
 import 'package:buspilot_rider/src/ui/alert_settings_screen.dart';
+import 'package:buspilot_rider/src/ui/find/ride_detail_screen.dart';
 import 'package:buspilot_rider/src/ui/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -113,6 +114,31 @@ void main() {
     await tester.scrollUntilVisible(home, 200, scrollable: find.byType(Scrollable).first);
     expectRoom(tester, home);
   });
+
+  for (final joined in [false, true]) {
+    testWidgets('page of a bus: the long name once, whole${joined ? ', as a link' : ''} (rider-app#237)', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2424);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final state = await pumpApp(tester, now: now, areas: fakeAreas(_Source()),
+          api: FakeApi()..publicRefs.addAll([if (joined) toyamaRef('L1')]));
+      await tester.tap(find.byKey(const ValueKey('find-field')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('find-query')), 'kencho');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Timetable'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_long).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(RideDetailScreen), findsOneWidget);
+      expect(state.catalog.route(toyamaRef('L1')) != null, joined);
+      final name = find.descendant(of: find.byType(RideDetailScreen), matching: find.text(_long));
+      expect(name, findsOneWidget);
+      expect(tester.widget<Text>(name).maxLines, isNull);
+      expect(find.byKey(ValueKey('route-link-${toyamaRef('L1')}')), joined ? findsOneWidget : findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('in a row, the text beside a long badge keeps its room, on a small phone too', (tester) async {
     for (final width in [320.0, 360.0, 800.0]) {

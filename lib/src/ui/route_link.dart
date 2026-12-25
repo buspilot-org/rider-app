@@ -43,6 +43,7 @@ class RouteLink extends StatelessWidget {
     this.highlightSequence,
     this.tripInstanceId,
     this.tripKey,
+    this.whole = false,
   });
 
   final BusRoute route;
@@ -51,10 +52,13 @@ class RouteLink extends StatelessWidget {
   final String? tripInstanceId;
   final String? tripKey;
 
+  /// The badge shows a long name in further lines ([RouteBadge.whole]).
+  final bool whole;
+
   @override
   Widget build(BuildContext context) {
     final catalog = AppScope.of(context).catalog;
-    final badge = RouteBadge(route: route);
+    final badge = RouteBadge(route: route, whole: whole);
     if (!canOpenRoute(catalog, route.id)) return badge;
     final label = context.l10n.routeOpen(routeChipLabel(route, context.lang));
     void open() => openRoute(
