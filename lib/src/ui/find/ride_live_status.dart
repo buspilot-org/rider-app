@@ -13,7 +13,7 @@ import 'find_widgets.dart';
 /// company's own live data (server#47), also before; else by the timetable. [live]: the bus as the engine sees it, null when it does not
 /// (yet).
 class RideLiveStatus extends StatelessWidget {
-  const RideLiveStatus({super.key, required this.ride, required this.live, required this.now, this.connected = true, this.toChosen = true});
+  const RideLiveStatus({super.key, required this.ride, required this.live, required this.now, this.connected = true, this.streaming = true, this.toChosen = true});
 
   final Ride ride;
   final RideLive? live;
@@ -21,6 +21,10 @@ class RideLiveStatus extends StatelessWidget {
 
   /// False: the live state could not be loaded, so nothing is known.
   final bool connected;
+
+  /// The engine's live state is there now; false also while it is being
+  /// loaded (again), when a late bus may still be on its way.
+  final bool streaming;
 
   /// The rider chose where to get off: say when the bus is there.
   final bool toChosen;
@@ -102,16 +106,19 @@ class RideLiveStatus extends StatelessWidget {
               // Should have left, and nothing came from it.
               : live != null && now.isAfter(ride.departure)
               ? l.rideNoNews
+              // Over by the timetable, and the engine does not have it.
+              : live == null && now.isAfter(ride.run.arrivalAt(ride.run.pattern.stops.length - 1))
+              ? (streaming ? l.rideTimeOver : l.rideTimesPlanned)
               : l.timetableNoteRide,
         ),
       ];
     } else if (live.left(visit)) {
       final alight = live.visitAt(ride.to, now);
-      final coming = toChosen && live.trip.status != TripStatus.completed && live.knows(alight) && alight.time != null;
+      final coming = toChosen && !live.finished && live.knows(alight) && alight.time != null;
       lines = [
         row(
           null,
-          live.trip.status == TripStatus.completed
+          live.finished
               ? l.statusFinished
               : l.statusLeft(ride.fromStop.name.resolve(lang)),
           key: const ValueKey('ride-left'),
@@ -122,7 +129,7 @@ class RideLiveStatus extends StatelessWidget {
           Text(_expected(context, alight, ride.to), style: theme.textTheme.bodyLarge),
         ],
         if (toChosen && alight.kind == VisitKind.skipped) noStop(),
-        if (live.trip.status != TripStatus.completed) note(l.rideTimesPlanned),
+        if (!live.finished) note(l.rideTimesPlanned),
       ];
     } else if (!live.knows(visit)) {
       // On its way, but where is not known (no position, off its route).

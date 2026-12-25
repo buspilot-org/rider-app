@@ -99,10 +99,15 @@ class RideLive {
 
   bool get cancelled => trip.status == TripStatus.cancelled;
 
+  bool get finished => trip.status == TripStatus.completed;
+
+  /// Cancelled or finished: true without any later news too.
+  bool get over => cancelled || finished;
+
   /// The bus has left [visit]'s stop: told by the engine, not assumed from
   /// the time.
   bool left(Visit visit) =>
-      trip.status == TripStatus.completed ||
+      finished ||
       visit.kind == VisitKind.passed && const {StopState.departed, StopState.passed}.contains(visit.event?.state);
 
   /// The engine knows where the bus is now, and when it comes to [visit]'s

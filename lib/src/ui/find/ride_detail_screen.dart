@@ -40,17 +40,23 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
   bool _adding = false;
 
   /// Every trip of the route when this opened. The stream's messages can
-  /// leave out the buses that are not due soon; a cancelled one must not
-  /// look planned.
+  /// leave out the buses that are not due soon or ended a while ago; one
+  /// that is cancelled or finished must not look planned.
   List<Json> _day = const [];
 
   /// When [_day] was asked for; null: ask (again).
   DateTime? _dayAt;
+
+  /// When the answer in [_day] was asked for.
+  DateTime? _dayFrom;
   static const _dayMaxAge = Duration(minutes: 5);
 
   /// The bus as last seen, for a short break of the connection.
   RideLive? _last;
   DateTime? _lastAt;
+
+  /// When the stream last had the bus.
+  DateTime? _seenAt;
 
   /// Older than this (back from the background) it says nothing any more.
   static const _lastMaxAge = Duration(minutes: 1);
@@ -79,10 +85,18 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
       _connected = true;
       _lastAt = now;
       final live = RideLive.find(run, state.routeViews(run.route.id), now);
-      if (live != null) return _last = live;
+      if (live != null) {
+        _seenAt = now;
+        return _last = live;
+      }
       if (_dayAt == null || now.difference(_dayAt!) > _dayMaxAge) unawaited(_loadDay(now));
       final day = RideLive.find(run, _day, now);
-      return _last = (day?.cancelled ?? false) ? day : null;
+      // Does [_day] know more than the stream last said?
+      final newer = day != null && (_seenAt == null || _dayFrom!.isAfter(_seenAt!));
+      if (newer && day.over) return _last = day;
+      // Finished stays finished; a cancelled bus may run after all.
+      final last = _last;
+      return _last = last != null && (last.finished || last.cancelled && !newer) ? last : null;
     }
     if (_connected) {
       _lost ??= Timer(_grace, () {
@@ -91,7 +105,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     }
     final before = _last ?? RideLive.find(run, _day, now);
     final at = _last == null ? _dayAt : _lastAt;
-    return _connected && at != null && now.difference(at) <= _lastMaxAge || (before?.cancelled ?? false) ? before : null;
+    return _connected && at != null && now.difference(at) <= _lastMaxAge || (before?.over ?? false) ? before : null;
   }
 
   Future<void> _loadDay(DateTime now) async {
@@ -99,7 +113,14 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     final trips = await AppScope.read(context).routeDay(widget.ride.run.route.id);
     if (!mounted) return;
     // Not answered: again with the next look at the clock.
-    trips == null ? _dayAt = null : setState(() => _day = trips);
+    if (trips == null) {
+      _dayAt = null;
+      return;
+    }
+    setState(() {
+      _day = trips;
+      _dayFrom = now;
+    });
   }
 
   @override
@@ -195,7 +216,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: RideLiveStatus(ride: ride, live: live, now: now, connected: _connected, toChosen: widget.toChosen),
+            child: RideLiveStatus(ride: ride, live: live, now: now, connected: _connected, streaming: state.watching(run.route.id), toChosen: widget.toChosen),
           ),
           const SizedBox(height: 8),
           Padding(
