@@ -475,7 +475,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
-          if (_existing case Subscription(livePausedAt: _?, :final operatorId))
+          // As it is now, not as it was when the screen opened.
+          if (state.catalog.subscriptions.where((s) => s.id == _existing?.id).firstOrNull
+              case Subscription(livePausedAt: _?, :final operatorId))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: FollowPausedNote(operator: state.catalog.operator(operatorId)),

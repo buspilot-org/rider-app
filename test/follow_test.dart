@@ -99,11 +99,17 @@ void main() {
     testWidgets('and in its alert settings', (tester) async {
       final api = FakeApi(joined: true);
       api.subscriptions.add(paused());
-      await pumpApp(tester, api: api);
+      final state = await pumpApp(tester, api: api);
       await tester.tap(find.byTooltip('Alert settings'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertSettingsScreen), findsOneWidget);
       expect(tester.widget<Text>(note).data, en);
+
+      api.subscriptions.single['live_paused_at'] = null;
+      await tester.runAsync(state.refresh);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertSettingsScreen), findsOneWidget);
+      expect(note, findsNothing);
     });
   });
 
