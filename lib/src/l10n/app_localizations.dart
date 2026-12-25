@@ -1817,6 +1817,24 @@ abstract class AppLocalizations {
   /// **'This bus is no longer on the timetable. Choose another one.'**
   String get followTripGone;
 
+  /// No description provided for @followNoBusThatDay.
+  ///
+  /// In en, this message translates to:
+  /// **'No bus comes on that day.'**
+  String get followNoBusThatDay;
+
+  /// No description provided for @followDepartureSomeDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Some days only'**
+  String get followDepartureSomeDays;
+
+  /// No description provided for @followDepartureFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'from {date}'**
+  String followDepartureFrom(String date);
+
   /// No description provided for @noticeSomeStop.
   ///
   /// In en, this message translates to:

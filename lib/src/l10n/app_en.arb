@@ -404,6 +404,10 @@
   "noticeNoAccess": "The route at {stop} is no longer shown on this phone. Alerts for this stop have stopped.",
   "@noticeNoAccess": {"placeholders": {"stop": {"type": "String"}}},
   "followTripGone": "This bus is no longer on the timetable. Choose another one.",
+  "followNoBusThatDay": "No bus comes on that day.",
+  "followDepartureSomeDays": "Some days only",
+  "followDepartureFrom": "from {date}",
+  "@followDepartureFrom": {"placeholders": {"date": {"type": "String"}}},
   "noticeSomeStop": "a stop you follow",
 
   "findQuestion": "Where do you want to go?",

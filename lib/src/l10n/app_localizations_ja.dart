@@ -1056,6 +1056,17 @@ class AppLocalizationsJa extends AppLocalizations {
   String get followTripGone => 'この便は時刻表からなくなりました。ほかの便を選んでください。';
 
   @override
+  String get followNoBusThatDay => 'この日に来る便はありません。';
+
+  @override
+  String get followDepartureSomeDays => '決まった日だけ';
+
+  @override
+  String followDepartureFrom(String date) {
+    return '$dateから';
+  }
+
+  @override
   String get noticeSomeStop => 'フォローしていた停留所';
 
   @override

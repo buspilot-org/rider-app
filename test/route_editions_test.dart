@@ -346,8 +346,14 @@ void main() {
       await tester.tap(find.text(day).last); // Thursday 31 December, Saturday 2 January
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      final chip = tester.widget<ChoiceChip>(find.byKey(Key('departure-${toyamaRef('t-${jan.id}')}')));
-      expect(chip.selected, chosen, reason: day);
+      final chip = find.byKey(Key('departure-${toyamaRef('t-${jan.id}')}'));
+      if (chosen) {
+        expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+      } else {
+        // Not offered on a day it does not run (#246).
+        expect(chip, findsNothing);
+        expect(find.text('No bus comes on that day.'), findsOneWidget);
+      }
       await tester.pumpWidget(const SizedBox());
     }
   });
