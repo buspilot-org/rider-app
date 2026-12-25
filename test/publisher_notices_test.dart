@@ -13,6 +13,7 @@ import 'package:buspilot_rider/src/ui/find/ride_detail_screen.dart';
 import 'package:buspilot_rider/src/ui/find/stop_departures_screen.dart';
 import 'package:buspilot_rider/src/ui/publisher_notices.dart';
 import 'package:buspilot_rider/src/ui/route_screen.dart';
+import 'package:buspilot_rider/src/ui/stop_card.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show MaterialPageRoute, Scaffold, SelectionArea;
@@ -45,12 +46,13 @@ Json notice({
 
 typedef _App = ({AppState state, FakeEngine engine, void Function(DateTime) at});
 
-Future<_App> _pump(WidgetTester tester, {String language = 'ja', bool follow = true, DateTime? now, String? stopId, List<String>? routeIds}) async {
+Future<_App> _pump(WidgetTester tester, {String language = 'ja', bool follow = true, DateTime? now, String? stopId, List<String>? routeIds, DateTime? pausedAt}) async {
   var clock = now ?? toyama(10, 28);
   final api = FakeApi();
   final engine = FakeEngine();
   if (follow) {
     await api.createSubscription(Subscription(id: 'follow-1', operatorId: toyamaOp, stopId: stopId ?? nishicho, routeIds: routeIds ?? [west]));
+    if (pausedAt != null) api.subscriptions.single['live_paused_at'] = pausedAt.toUtc().toIso8601String();
   }
   final state = await pumpApp(
     tester,
@@ -225,6 +227,39 @@ void main() {
       handle.dispose();
       await _close(tester);
     });
+
+    for (final (width, scale) in [(400.0, 1.0), (320.0, 1.5)]) {
+      testWidgets('beside the note that live times are paused, both to read and to tap ($width px, text x$scale)', (tester) async {
+        final app = await _pump(tester, pausedAt: toyama(6, 0));
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await _tell(tester, app, notices: [notice()]);
+        final paused = find.byKey(const ValueKey('follow-paused'));
+        await tester.scrollUntilVisible(paused, 100, scrollable: find.byType(Scrollable).first);
+        await tester.pump();
+        expect(tester.widget<Text>(paused).data, startsWith('バスの現在地と到着のお知らせは、いまお休みしています。'));
+        final card = tester.getRect(find.byType(StopCard)), hint = tester.getRect(_hint), note = tester.getRect(paused);
+        expect(hint.overlaps(note), isFalse);
+        for (final r in [hint, note]) {
+          expect(card.expandToInclude(r), card, reason: 'inside the card');
+        }
+        // The notice alone goes; the pause stays.
+        await _tell(tester, app, notices: []);
+        expect(_hint, findsNothing);
+        expect(paused, findsOneWidget);
+        await _tell(tester, app, notices: [notice()]);
+        await tester.ensureVisible(_hint);
+        await tester.pump();
+        await tester.tap(_hint);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text(_body), findsOneWidget);
+        await _close(tester);
+      });
+    }
 
     testWidgets('without a stream the poll brings it, and a 404 takes it', (tester) async {
       final app = await _pump(tester);
