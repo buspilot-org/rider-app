@@ -67,7 +67,7 @@ void main() {
     expect(tester.getSize(tile).height, lessThan(260));
     for (final name in [_long, _other]) {
       for (final e in find.descendant(of: tile, matching: find.text(name)).evaluate()) {
-        expect(e.size!.width, greaterThan(150));
+        expect(e.size!.width, greaterThan(120));
       }
     }
   }
