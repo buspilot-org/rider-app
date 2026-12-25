@@ -80,6 +80,10 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   final Set<String> _someRoutes = {};
   String? _tripId;
 
+  /// The bus the rider chose, while [_tripId] stands in for it: another one
+  /// on the chosen date, or none (#246).
+  Departure? _picked;
+
   /// The route the rider came from, unless it is a timetable edition that is
   /// over (#233): not always the edition listed ([_routeId]).
   String? _cameFrom;
@@ -293,14 +297,8 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     }
     if (_buses == _Buses.oneBus) {
       if (_tripId == null) return l.followPickDeparture;
-      // Opened with a date on which the followed bus does not run.
-      final catalog = AppScope.of(context).catalog;
-      final departures = departuresAt(catalog, _stopId!, routeIds: [?_departuresOf(catalog)]);
-      if (_onlyDay != null &&
-          departures.any((d) => d.trip.id == _tripId) &&
-          !_offered(catalog, departures).any((d) => d.trip.id == _tripId)) {
-        return l.followPickDeparture;
-      }
+      // An alert for a bus that does not run (then) would never come.
+      if (!_choice(AppScope.of(context).catalog).offers(_tripId)) return l.followPickDeparture;
     }
     if (_days == FollowDays.weekdays && _weekdays == 0) return l.followPickWeekday;
     if (_days == FollowDays.once && _date == null) return l.followPickDate;
@@ -414,23 +412,24 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
 
   void _setDays(FollowDays days, {DateTime? date}) {
     final catalog = AppScope.read(context).catalog;
-    final stopId = _stopId;
-    final before = stopId == null ? null : departuresAt(catalog, stopId, routeIds: [?_departuresOf(catalog)]);
+    final before = _stopId == null ? null : _choice(catalog).all;
     setState(() {
       _days = days;
       _date = date ?? _date;
-      final chosen = before?.where((d) => d.trip.id == _tripId).firstOrNull;
+      final chosen = _picked ??= before?.where((d) => d.trip.id == _tripId).firstOrNull;
       if (chosen == null) return;
-      // Another timetable edition: its bus at the same time on the same days
-      // (on the chosen day), if it is the only one; else choose again.
-      // The same when it does not run on the chosen day (#246).
-      final now = _offered(catalog, departuresAt(catalog, stopId!, routeIds: [?_departuresOf(catalog)]));
-      if (now.any((d) => d.trip.id == _tripId)) return;
+      final now = _choice(catalog);
+      if (now.offers(chosen.trip.id)) {
+        _tripId = chosen.trip.id;
+        return;
+      }
+      // Another timetable edition, or not on the chosen day: the bus at the
+      // same time on the same days (on that day), if it is the only one;
+      // else choose again.
       final weekdays = catalog.calendar(chosen.trip.calendarId)?.weekdays;
-      final same = now.where((d) {
-        final calendar = catalog.calendar(d.trip.calendarId);
-        if (d.secondsAtStop != chosen.secondsAtStop || calendar == null) return false;
-        return days == FollowDays.once ? catalog.runsOn(calendar, _date!) : calendar.weekdays == weekdays;
+      final same = now.offered.where((d) {
+        if (d.secondsAtStop != chosen.secondsAtStop) return false;
+        return _onlyDay != null || catalog.calendar(d.trip.calendarId)?.weekdays == weekdays;
       }).toList();
       _tripId = same.length == 1 ? same.single.trip.id : null;
     });
@@ -439,8 +438,22 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   /// The one date the follow is for, if one is chosen.
   DateTime? get _onlyDay => _days == FollowDays.once ? _date : null;
 
-  List<Departure> _offered(Catalog catalog, List<Departure> departures) =>
-      departuresToOffer(catalog, departures, today: dateOnly(_today), day: _onlyDay);
+  ({Catalog catalog, String? route, DateTime? day, DateTime today})? _choiceOf;
+  DepartureChoice? _lastChoice;
+
+  /// The departures of the route the rider came from (all routes when there
+  /// is none); kept until something it depends on changes.
+  DepartureChoice _choice(Catalog catalog) {
+    final key = (catalog: catalog, route: _departuresOf(catalog), day: _onlyDay, today: dateOnly(_today));
+    if (_lastChoice case final last? when _choiceOf == key) return last;
+    _choiceOf = key;
+    return _lastChoice = DepartureChoice(
+      catalog,
+      departuresAt(catalog, _stopId!, routeIds: [?key.route]),
+      today: key.today,
+      day: key.day,
+    );
+  }
 
   /// The route whose departures are offered: the one the rider came from;
   /// for one day, the timetable edition of that day.
@@ -721,13 +734,11 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     final theme = Theme.of(context);
     final lang = context.lang;
     final catalog = AppScope.of(context).catalog;
-    // The departures of the route the rider came from (all routes when
-    // there is none).
-    final departures = departuresAt(catalog, _stopId!, routeIds: [?_departuresOf(catalog)]);
+    final choice = _choice(catalog);
+    final departures = choice.all;
     final severalRoutes = routesHere.length > 1;
-    final offered = _offered(catalog, departures);
     // Several buses at the same time: say which is which.
-    final notes = departureNotes(context, catalog, offered, today: dateOnly(_today), day: _onlyDay);
+    final notes = _expanded && _buses == _Buses.oneBus ? choice.notes(context) : const <String, String>{};
     Widget title(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Text(text, style: theme.textTheme.titleSmall),
@@ -758,7 +769,10 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
             onChanged: (v) => setState(() {
               if (v == null) return;
               _buses = v;
-              if (v == _Buses.oneBus && _tripId == null) _tripId = _nextDeparture(offered);
+              if (v == _Buses.oneBus && _tripId == null) {
+                _tripId = _nextDeparture(choice);
+                _picked = null;
+              }
             }),
             child: Column(
               children: [
@@ -787,17 +801,17 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
                       onChanged: (v) => setState(() => v == true ? _someRoutes.add(r.id) : _someRoutes.remove(r.id)),
                     ),
                 RadioListTile(key: const Key('buses-any'), value: _Buses.anyBus, title: Text(l.followBusesAny)),
-                if (departures.isNotEmpty || _buses == _Buses.oneBus)
+                if (choice.offered.isNotEmpty || _buses == _Buses.oneBus || (_onlyDay != null && departures.isNotEmpty))
                   RadioListTile(
                     key: const Key('buses-one'),
                     value: _Buses.oneBus,
                     title: Text(l.followBusesOne),
-                    subtitle: _buses == _Buses.oneBus && !offered.any((d) => d.trip.id == _tripId)
+                    subtitle: _buses == _Buses.oneBus && !choice.offers(_tripId)
                         ? Text(
-                            offered.isEmpty && _onlyDay != null
-                                ? l.followNoBusThatDay
-                                // The followed departure is no longer on the timetable.
-                                : _tripId != null && !departures.any((d) => d.trip.id == _tripId)
+                            choice.offered.isEmpty && _onlyDay != null
+                                ? (choice.endsBeforeDay ? l.followNoTimetableYet : l.followNoBusThatDay)
+                                // The followed bus is no longer on the timetable, or that is over.
+                                : _tripId != null && (_onlyDay == null || !departures.any((d) => d.trip.id == _tripId))
                                 ? l.followTripGone
                                 : l.followPickDeparture,
                           )
@@ -810,7 +824,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
                       spacing: 8,
                       runSpacing: 4,
                       children: [
-                        for (final d in offered)
+                        for (final d in choice.offered)
                           ChoiceChip(
                             key: Key('departure-${d.trip.id}'),
                             label: Text(
@@ -821,7 +835,10 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
                               ].where((p) => p.isNotEmpty).join(' '),
                             ),
                             selected: _tripId == d.trip.id,
-                            onSelected: (_) => setState(() => _tripId = d.trip.id),
+                            onSelected: (_) => setState(() {
+                              _tripId = d.trip.id;
+                              _picked = null;
+                            }),
                           ),
                       ],
                     ),
@@ -910,19 +927,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     ];
   }
 
-  /// The departure to preselect: the next one today by the clock, else the
-  /// first.
-  String? _nextDeparture(List<Departure> departures) {
-    if (departures.isEmpty) return null;
-    final catalog = AppScope.read(context).catalog;
+  String? _nextDeparture(DepartureChoice choice) {
     final now = tz.TZDateTime.from(AppScope.read(context).clock(), _loc);
-    final seconds = now.hour * 3600 + now.minute * 60;
-    final today = dateOnly(_today);
-    for (final d in departures) {
-      final calendar = catalog.calendar(d.trip.calendarId);
-      if (d.secondsAtStop >= seconds && calendar != null && catalog.runsOn(calendar, today)) return d.trip.id;
-    }
-    return departures.first.trip.id;
+    return choice.first(now.hour * 3600 + now.minute * 60);
   }
 
   String _busesShort(BusRoute? route, List<BusRoute> routesHere, List<Departure> departures) {

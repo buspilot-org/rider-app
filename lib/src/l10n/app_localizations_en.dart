@@ -1112,6 +1112,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get followNoBusThatDay => 'No bus comes on that day.';
 
   @override
+  String get followNoTimetableYet => 'There is no timetable for that day yet.';
+
+  @override
+  String get followDepartureNight => 'after midnight';
+
+  @override
+  String followDepartureNext(String date) {
+    return 'next: $date';
+  }
+
+  @override
   String get followDepartureSomeDays => 'Some days only';
 
   @override

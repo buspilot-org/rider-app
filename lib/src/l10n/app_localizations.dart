@@ -1823,6 +1823,24 @@ abstract class AppLocalizations {
   /// **'No bus comes on that day.'**
   String get followNoBusThatDay;
 
+  /// No description provided for @followNoTimetableYet.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no timetable for that day yet.'**
+  String get followNoTimetableYet;
+
+  /// No description provided for @followDepartureNight.
+  ///
+  /// In en, this message translates to:
+  /// **'after midnight'**
+  String get followDepartureNight;
+
+  /// No description provided for @followDepartureNext.
+  ///
+  /// In en, this message translates to:
+  /// **'next: {date}'**
+  String followDepartureNext(String date);
+
   /// No description provided for @followDepartureSomeDays.
   ///
   /// In en, this message translates to:

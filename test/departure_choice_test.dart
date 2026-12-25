@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/ui/alert_settings_screen.dart';
+import 'package:buspilot_rider/src/ui/departure_choice.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,9 +13,9 @@ import 'fakes/fake_api.dart';
 import 'fakes/fake_areas.dart';
 import 'fakes/harness.dart';
 
-typedef _Bus = ({String id, int hour, int calendar, String? to});
+typedef _Bus = ({String id, num hour, int calendar, String? to});
 
-_Bus _bus(String id, int hour, int calendar, {String? to}) => (id: id, hour: hour, calendar: calendar, to: to);
+_Bus _bus(String id, num hour, int calendar, {String? to}) => (id: id, hour: hour, calendar: calendar, to: to);
 
 const _weekdays = {'op': 0, 'weekdays': 31, 'start': '2026-10-01', 'end': '2027-03-31'};
 const _weekends = {'op': 0, 'weekdays': 96, 'start': '2026-10-01', 'end': '2027-03-31'};
@@ -45,7 +46,7 @@ class _Source extends FakeAreaSource {
         for (final b in buses)
           {
             'id': b.id, 'ref': toyamaRef(b.id), 'gtfsId': b.id, 'pattern': 0, 'calendar': b.calendar,
-            'start': b.hour * 3600,
+            'start': (b.hour * 3600).round(),
             if (b.to case final to?) 'headsign': {'ja': to, 'en': to},
           },
       ],
@@ -63,6 +64,14 @@ void main() {
       (tester.widget<ChoiceChip>(chip(id)).label as Text).data!;
 
   bool selected(WidgetTester tester, String id) => tester.widget<ChoiceChip>(chip(id)).selected;
+
+  /// Scrolls [target] to the middle, clear of the bar with "Save", and taps it.
+  Future<void> tapOn(WidgetTester tester, Finder target) async {
+    await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
 
   /// The alert settings with "only one bus" chosen, noon on [day] in Japan.
   Future<void> open(
@@ -88,14 +97,10 @@ void main() {
     await tester.pumpAndSettle();
     final one = find.byKey(const Key('buses-one'));
     if (one.evaluate().isEmpty) {
-      await tester.ensureVisible(find.byKey(const Key('follow-more')));
-      await tester.tap(find.byKey(const Key('follow-more')));
-      await tester.pumpAndSettle();
+      await tapOn(tester, find.byKey(const Key('follow-more')));
     }
     if (follow == null) {
-      await tester.ensureVisible(one);
-      await tester.tap(one);
-      await tester.pumpAndSettle();
+      await tapOn(tester, one);
     }
   }
 
@@ -118,7 +123,7 @@ void main() {
     expect(label(tester, 'port'), '09:05 Weekdays Port');
     expect(label(tester, 'station'), '09:05 Weekdays Station');
     expect(label(tester, 'weekend'), '09:05 Weekends');
-    expect(label(tester, 'now'), '10:05 from Dec 25');
+    expect(label(tester, 'now'), '10:05 next: Dec 25');
     expect(label(tester, 'jan'), '10:05 from Jan 4');
   });
 
@@ -145,12 +150,8 @@ void main() {
 
   testWidgets('one date: only its buses, and the chosen one becomes the one of that day', (tester) async {
     await open(tester, [_weekdays, _weekends], [_bus('wd9', 9, 0), _bus('we9', 9, 1), _bus('wd10', 10, 0)]);
-    await tester.ensureVisible(chip('wd9'));
-    await tester.tap(chip('wd9'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('days-once')));
-    await tester.tap(find.byKey(const Key('days-once')));
-    await tester.pumpAndSettle();
+    await tapOn(tester, chip('wd9'));
+    await tapOn(tester, find.byKey(const Key('days-once')));
     await tester.tap(find.text('26').last); // a Saturday
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
@@ -178,4 +179,147 @@ void main() {
     expect(find.text('Choose the bus.'), findsWidgets);
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save')).onPressed, isNull);
   });
+
+  Future<void> pickDate(WidgetTester tester, String day) async {
+    await tapOn(tester, find.byKey(const Key('days-once')));
+    await tester.tap(find.text(day).last);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> everyDay(WidgetTester tester) async {
+    await tapOn(tester, find.byKey(const Key('days-service')));
+  }
+
+  bool canSave(WidgetTester tester) =>
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save')).onPressed != null;
+
+  testWidgets('looking at one date and going back keeps the chosen bus', (tester) async {
+    for (final buses in [
+      [_bus('wd9', 9, 0), _bus('we9', 9, 1)],
+      // No bus at that time on Saturday.
+      [_bus('wd9', 9, 0), _bus('we10', 10, 1)],
+    ]) {
+      await open(tester, [_weekdays, _weekends], buses, follow: _saved('wd9'));
+      expect(selected(tester, 'wd9'), isTrue);
+      await pickDate(tester, '26'); // a Saturday
+      expect(chip('wd9'), findsNothing);
+      await everyDay(tester);
+      expect(selected(tester, 'wd9'), isTrue);
+      expect(canSave(tester), isTrue);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('a bus tapped on the chosen date is the new choice', (tester) async {
+    await open(tester, [_weekdays, _weekends], [_bus('wd9', 9, 0), _bus('we9', 9, 1), _bus('we10', 10, 1)],
+        follow: _saved('wd9'));
+    await pickDate(tester, '26');
+    await tapOn(tester, chip('we10'));
+    await everyDay(tester);
+    expect(selected(tester, 'we10'), isTrue);
+  });
+
+  testWidgets('single dates: "next", not "from"', (tester) async {
+    Map<String, Object?> dates(List<String> days) => {
+      'op': 0, 'weekdays': 0, 'start': null, 'end': null,
+      'added': [for (final d in days) [d, d]],
+    };
+    await open(tester, [
+      dates(['2026-12-25', '2026-12-28']),
+      dates(['2026-12-26', '2026-12-27']),
+    ], [_bus('a', 9, 0), _bus('b', 9, 1)]);
+    expect(label(tester, 'a'), '09:05 next: Dec 25');
+    expect(label(tester, 'b'), '09:05 next: Dec 26');
+  });
+
+  testWidgets('the same time as read: seconds, and after midnight', (tester) async {
+    await open(tester, [_weekdays, _weekends], [
+      _bus('wd', 9, 0),
+      _bus('we30s', 9 + 30 / 3600, 1),
+      _bus('early', 0, 0),
+      _bus('night', 24, 0),
+    ]);
+    expect(label(tester, 'wd'), '09:05 Weekdays');
+    expect(label(tester, 'we30s'), '09:05 Weekends');
+    expect(label(tester, 'early'), '00:05');
+    expect(label(tester, 'night'), '00:05 after midnight');
+  });
+
+  testWidgets('a saved bus whose timetable is over: said, and not saved again', (tester) async {
+    await open(tester, [_over, _weekdays], [_bus('old', 9, 0), _bus('wd10', 10, 1)], follow: _saved('old'));
+    expect(chip('old'), findsNothing);
+    expect(find.text('This bus is no longer on the timetable. Choose another one.'), findsOneWidget);
+    expect(canSave(tester), isFalse);
+    await tapOn(tester, chip('wd10'));
+    expect(canSave(tester), isTrue);
+  });
+
+  testWidgets('no run left before the end, and a date after the end', (tester) async {
+    const endsSaturday = {'op': 0, 'weekdays': 31, 'start': '2026-10-01', 'end': '2026-12-26'};
+    await open(tester, [endsSaturday, _weekdaysJan], [_bus('old', 9, 0), _bus('jan', 9, 1)], day: '2026-12-26');
+    expect(chip('old'), findsNothing);
+    expect(label(tester, 'jan'), '09:05');
+    await tester.pumpWidget(const SizedBox());
+
+    await open(tester, [endsSaturday], [_bus('old', 9, 0)]);
+    await pickDate(tester, '28');
+    expect(find.text('There is no timetable for that day yet.'), findsOneWidget);
+  });
+
+  testWidgets('none left today: the first bus of the next day', (tester) async {
+    // Friday 22:00: New Year's bus at 6:00 is a week away.
+    await open(tester, [_newYear, {..._weekdays, 'weekdays': 127}], [_bus('newyear', 6, 0), _bus('daily', 7, 1)],
+        time: '13:00:00Z');
+    expect(selected(tester, 'daily'), isTrue);
+  });
+
+  test('many buses of a timetable that starts later: quick', () {
+    final calendars = [
+      for (final n in [0, 1])
+        {
+          'id': 'c$n', 'operator_id': 'o', 'name': '', 'weekdays': 31,
+          'start_date': n == 0 ? '2026-10-01' : '2027-04-01', 'end_date': '2027-09-30',
+          'calendar_exception': [
+            for (var i = 1; i <= 60; i++)
+              {'start_date': '2027-0${4 + i ~/ 28}-${(i % 28 + 1).toString().padLeft(2, '0')}',
+               'end_date': '2027-0${4 + i ~/ 28}-${(i % 28 + 1).toString().padLeft(2, '0')}', 'type': 'removed'},
+          ],
+        },
+    ];
+    final catalog = _CountingCatalog({'calendars': calendars});
+    final route = BusRoute({'id': 'r', 'operator_id': 'o'});
+    final choice = DepartureChoice(catalog, [
+      for (var i = 0; i < 400; i++)
+        (
+          trip: Trip({'id': 't$i', 'service_calendar_id': 'c${i % 2}', 'start_time': 0}),
+          route: route,
+          secondsAtStop: 18000 + (i ~/ 2) * 60,
+        ),
+    ], today: DateTime.utc(2026, 12, 25));
+    expect(choice.offered, hasLength(400));
+    for (final d in choice.offered) {
+      choice.nextRun(d.trip.calendarId, choice.today);
+    }
+    // Per calendar, not per bus.
+    expect(catalog.asked, lessThan(150));
+  });
 }
+
+class _CountingCatalog extends Catalog {
+  _CountingCatalog(super.json);
+  int asked = 0;
+
+  @override
+  bool runsOn(ServiceCalendar calendar, DateTime day) {
+    asked++;
+    return super.runsOn(calendar, day);
+  }
+}
+
+Subscription _saved(String trip) => Subscription(
+  id: 'follow-1',
+  operatorId: toyamaOp,
+  stopId: toyamaRef('stop-kencho'),
+  tripId: toyamaRef(trip),
+);
