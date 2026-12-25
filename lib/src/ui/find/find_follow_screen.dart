@@ -213,7 +213,7 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
                 Expanded(
                   child: Text(
                     !op.isOffice
-                        ? l.findFollowTimetable
+                        ? (op.publisherRealtime ? l.findFollowPublisher : l.findFollowTimetable)
                         : [
                             l.findFollowLive,
                             if (AppScope.of(context).catalog.route(route.id) == null) l.foundRouteAdds,

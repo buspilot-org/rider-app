@@ -176,9 +176,16 @@ class AppState extends ChangeNotifier {
     onWatched: (views) {
       if (!isReady) return;
       // One of them can be the device's all the same (a trip for its group).
-      final known = {for (final i in instances) i.id};
+      final known = {for (final i in _own) i.id};
       final own = [for (final v in views) if (known.contains(v['id'])) v];
       own.isEmpty ? notifyListeners() : applyLive(own);
+    },
+    onPublisher: () {
+      if (!isReady) return;
+      liveAt = clock();
+      // The network works again, if it did not.
+      applyLive(const []);
+      notifyListeners();
     },
     onSearch: areas.hasListed ? (version) => unawaited(areas.listedChanged(version)) : null,
     onOperator: (id, versions) {
@@ -187,7 +194,7 @@ class AppState extends ChangeNotifier {
     onMe: (hashes) {
       if (!isReady || !_updates.me(hashes, catalog)) return;
       // The first hashes, kept with the catalog for the next start.
-      if (fetchedAt case final at?) unawaited(store.writeCache(catalog.json, [for (final i in instances) i.json], at, now: clock(), force: true));
+      if (fetchedAt case final at?) unawaited(store.writeCache(catalog.json, [for (final i in _own) i.json], at, now: clock(), force: true));
     },
   );
 
@@ -221,6 +228,17 @@ class AppState extends ChangeNotifier {
 
   late final _loader = DataLoader(api: api, live: live, areas: areas, streams: _streams, clock: clock, follows: follows.queue);
 
+  /// The buses with live times around now at the stop [stopId], as the engine
+  /// has them; null when it cannot be asked.
+  Future<List<Json>?> stopArrivals(String stopId) async {
+    try {
+      return await engine?.stopArrivals(stopId);
+    } catch (e) {
+      debugPrint('Live times of a stop not read: $e');
+      return null;
+    }
+  }
+
   /// See [LiveStreams.watch].
   LiveWatch watch(LiveTarget target) => _streams.watch(target);
 
@@ -231,7 +249,25 @@ class AppState extends ChangeNotifier {
 
   StartupState startup = StartupState.loading;
   Catalog catalog = Catalog.empty();
-  List<TripInstance> instances = const [];
+
+  /// The trips of the database with their live state; these reach the phone's
+  /// copy.
+  List<TripInstance> _own = const [];
+
+  /// Today's trips with their live state: Buspilot's own, and the runs of
+  /// imported routes whose publisher tells more than the timetable
+  /// (server#47).
+  List<TripInstance> get instances {
+    final publisher = _streams.publisherInstances(catalog);
+    if (publisher.isEmpty) return _own;
+    final last = _joined;
+    if (last != null && identical(last.own, _own) && identical(last.publisher, publisher)) return last.all;
+    final all = [..._own, ...publisher];
+    _joined = (own: _own, publisher: publisher, all: all);
+    return all;
+  }
+
+  ({List<TripInstance> own, List<TripInstance> publisher, List<TripInstance> all})? _joined;
 
   /// When [catalog] or [instances] were last fetched from the server.
   DateTime? fetchedAt;
@@ -321,11 +357,13 @@ class AppState extends ChangeNotifier {
     final cached = store.readCache();
     if (cached != null) {
       catalog = Catalog(_withFollows(CatalogUpdates.withoutRetired(cached.catalog)));
-      instances = cached.instances.map(TripInstance.new).toList();
+      _own = cached.instances.map(TripInstance.new).toList();
       fetchedAt = cached.fetchedAt;
       // Recent and with its versions: brought up to date by the topic
       // stream's first messages (deltas) instead of read whole.
-      if (_updates.canCatchUp(cached.catalog, catalogSafetyNet)) {
+      // Not one from an app that did not know of publishers' live data yet.
+      final current = catalog.operators.every((o) => !o.isImported || o.json.containsKey('publisher_realtime'));
+      if (current && _updates.canCatchUp(cached.catalog, catalogSafetyNet)) {
         catalogAt = CatalogUpdates.loadedAt(cached.catalog);
         _areasBuilt = cached.catalog['areas_key'] as String?;
       }
@@ -396,7 +434,7 @@ class AppState extends ChangeNotifier {
       startup = fetchedAt == null ? StartupState.offlineNoData : StartupState.ready;
       if (startup == StartupState.ready && store.pushOptedIn && !version.tooOld) _device.listen();
       if (startup == StartupState.ready) {
-        _streams.update(catalog, instances);
+        _streams.update(catalog, _own);
         _streams.open();
       }
     } on UpdateRequiredException catch (e) {
@@ -413,7 +451,7 @@ class AppState extends ChangeNotifier {
       // The cache is shown: the stream tries too (with its backoff), so its
       // first messages tell what changed once the network is back.
       if (startup == StartupState.ready && !version.tooOld) {
-        _streams.update(catalog, instances);
+        _streams.update(catalog, _own);
         _streams.open();
       }
     }
@@ -476,7 +514,7 @@ class AppState extends ChangeNotifier {
     catalog = Catalog(_withFollows(catalog.json));
     // A stop followed without signal keeps its prefecture on the phone.
     areas.follow(importedOperators(catalog.json), partial: true);
-    if (isReady) _streams.update(catalog, instances);
+    if (isReady) _streams.update(catalog, _own);
     if (fetchedAt case final at?) unawaited(_keep(at).then((_) => store.flushCache()));
     notifyListeners();
   }
@@ -518,8 +556,8 @@ class AppState extends ChangeNotifier {
       if (recover) unawaited(refreshLive(trips: true));
       return;
     }
-    final (next, unknown) = _streams.apply(views, instances, now);
-    instances = next;
+    final (next, unknown) = _streams.apply(views, _own, now);
+    _own = next;
     liveAt = now;
     // Also what a stream told reaches the phone's copy (rider-app#174): while
     // every route is streamed, no refresh reads anything new.
@@ -535,10 +573,10 @@ class AppState extends ChangeNotifier {
   /// more often while a bus is on its way, and when the last one ended (the
   /// file must not say "on its way" for minutes after).
   Future<void> _keep(DateTime at) {
-    final live = instances.any((i) => i.status == TripStatus.active);
+    final live = _own.any((i) => i.status == TripStatus.active);
     final ended = _keptLive && !live;
     _keptLive = live;
-    return store.writeCache(catalog.json, [for (final i in instances) i.json], at, live: live, force: ended);
+    return store.writeCache(catalog.json, [for (final i in _own) i.json], at, live: live, force: ended);
   }
 
   bool _keptLive = false;
@@ -601,7 +639,7 @@ class AppState extends ChangeNotifier {
     refreshing = true;
     notifyListeners();
     try {
-      final current = [for (final i in instances) i.json];
+      final current = [for (final i in _own) i.json];
       var catalogJson = catalog.json;
       final List<Json> rows;
       var fresh = true;
@@ -671,8 +709,8 @@ class AppState extends ChangeNotifier {
         // The engine no longer shows a route: access may be lost.
         if (loaded.gone) _queue.again(RefreshLevel.catalog);
       }
-      instances = rows.map(TripInstance.new).toList();
-      if (isReady) _streams.update(catalog, instances);
+      _own = rows.map(TripInstance.new).toList();
+      if (isReady) _streams.update(catalog, _own);
       // Nothing was read (every route streamed, or none with live data),
       // or the engine did not answer for some trips and Supabase was read
       // a moment ago: their state is not new, nor is the network known to
@@ -846,7 +884,7 @@ class AppState extends ChangeNotifier {
   void showLanguageScreenAfterDelete() {
     _erased = false;
     catalog = Catalog.empty();
-    instances = const [];
+    _own = const [];
     fetchedAt = null;
     catalogAt = null;
     // Found too old meanwhile: the update screen stays.
@@ -858,7 +896,7 @@ class AppState extends ChangeNotifier {
   List<TripInstance> get liveTrips {
     final now = clock();
     return [
-      for (final i in instances)
+      for (final i in _own)
         if (i.isStandaloneLive && i.visibleAt(now)) i,
     ];
   }

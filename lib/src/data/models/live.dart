@@ -19,6 +19,9 @@ class StopEvent {
   DateTime? get passedAt => _t('passed_at');
   DateTime? get updatedAt => _t('updated_at');
 
+  /// The bus leaves this stop out today: only a publisher says so (server#47).
+  bool get skipped => json['skipped'] == true;
+
   /// The bus has come to the stop, or passed it.
   bool get reached => state == StopState.arrived || state == StopState.departed || state == StopState.passed;
 
@@ -53,6 +56,15 @@ class TripInstance {
 
   /// A trip started or planned by staff outside the timetable.
   bool get isLive => json['kind'] == 'live';
+
+  /// A run of an imported trip, from its publisher's live data (server#47).
+  /// Its expected times count before the bus leaves too, and when it was at a
+  /// stop is not known.
+  bool get fromPublisher => json['publisher'] == true;
+
+  /// The publisher tells only where the bus is, not when it comes: the times
+  /// stay the timetable's.
+  bool get positionOnly => json['position_only'] == true;
 
   /// A live trip with its own planned stops (no pattern), shown on its own.
   bool get isStandaloneLive => isLive && patternId == null;

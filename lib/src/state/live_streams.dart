@@ -7,6 +7,7 @@ import '../data/channel_client.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
 import 'catalog_updates.dart';
+import 'publisher_runs.dart';
 import 'route_channels.dart';
 import 'topic_feed.dart';
 import 'topics.dart';
@@ -33,6 +34,7 @@ class LiveStreams {
     this.onOperator,
     this.onMe,
     this.onWatched,
+    this.onPublisher,
     this.onSearch,
     ChannelConnect? channels,
     Random? random,
@@ -78,6 +80,10 @@ class LiveStreams {
   /// server#113) arrived, or it is not visible any more (empty). Only the
   /// screen that watches it needs them.
   final void Function(List<Json> views)? onWatched;
+
+  /// The runs of an imported route changed ([publisherInstances],
+  /// [routeViews]).
+  final void Function()? onPublisher;
 
   /// The version of the operators listed in search; null: not asked for.
   final void Function(String catalogue)? onSearch;
@@ -177,10 +183,22 @@ class LiveStreams {
 
   /// The trips of route [routeId] as the engine last told them, while its
   /// topic delivers (the route is watched); else empty.
-  List<Json> routeViews(String routeId) => [
-    if (streaming(LiveTarget.route(routeId)))
-      for (final id in _streamListed[routeId] ?? const <String>{}) ?_streamViews[id]?.view,
-  ];
+  ///
+  /// Of an imported route also what a refresh read a moment ago.
+  List<Json> routeViews(String routeId) => isImportedId(routeId)
+      ? _publisher.views(routeId, clock(), streaming: streaming(LiveTarget.route(routeId)))
+      : [
+          if (streaming(LiveTarget.route(routeId)))
+            for (final id in _streamListed[routeId] ?? const <String>{}) ?_streamViews[id]?.view,
+        ];
+
+  /// The runs of imported routes with their publishers' live data
+  /// (server#47).
+  final PublisherRuns _publisher = PublisherRuns();
+
+  /// Those runs as trips of [catalog] now.
+  List<TripInstance> publisherInstances(Catalog catalog) =>
+      _publisher.instances(catalog, clock(), streaming: (id) => streaming(LiveTarget.route(id)));
 
   /// The trips a route topic listed last (every trip of the route, as the
   /// engine shows them), by route id.
@@ -255,8 +273,9 @@ class LiveStreams {
 
   /// The routes and trips of [catalog] by priority, after the screens: the
   /// routes of follows, live trips followed, live trips the routes do not
-  /// cover (tours), then the other routes. Not trips that are over, nor
-  /// imported routes (no live data).
+  /// cover (tours), then the other routes. Not trips that are over. Of the
+  /// imported routes only followed ones whose publisher has live data
+  /// (server#47): the engine reads a publisher only while someone looks.
   static List<LiveTarget> followedTargets(Catalog catalog, List<TripInstance> instances) {
     final routeIds = {for (final r in catalog.routes) r.id};
     final followedRoutes = <String>{};
@@ -280,7 +299,7 @@ class LiveStreams {
     ];
     return [
       for (final id in followedRoutes)
-        if (!isImportedId(id)) LiveTarget.route(id),
+        if (!isImportedId(id) || _publisherTells(catalog, id)) LiveTarget.route(id),
       for (final id in followedTrips)
         if (!over.contains(id) && tours.contains(id)) LiveTarget.trip(id),
       for (final id in tours) LiveTarget.trip(id),
@@ -288,6 +307,9 @@ class LiveStreams {
         if (!isImportedId(r.id)) LiveTarget.route(r.id),
     ];
   }
+
+  static bool _publisherTells(Catalog catalog, String routeId) =>
+      catalog.operator(catalog.route(routeId)?.operatorId ?? '')?.publisherRealtime ?? false;
 
   void _replan({bool force = false}) {
     final plan = planTopics(
@@ -375,6 +397,7 @@ class LiveStreams {
     _streamListed.clear();
     _goneRoutes.clear();
     _streamViews.clear();
+    _publisher.clear();
     _unknownTrips.clear();
   }
 
@@ -384,6 +407,14 @@ class LiveStreams {
         if (topic != null) _delivered.add(topic);
         if (topic != null && topic.startsWith('route:')) {
           final routeId = _routeOf(topic);
+          if (isImportedId(topic.substring('route:'.length))) {
+            // A route that just left the plan: nobody shows it.
+            if (routeId == null) return;
+            final now = clock();
+            partial ? _publisher.merge(routeId, trips, removed, now) : _publisher.replace(routeId, trips, now);
+            onPublisher?.call();
+            return;
+          }
           if (routeId != null) {
             final ids = {
               for (final v in trips)
@@ -417,6 +448,13 @@ class LiveStreams {
         // stream; the catalog (or the trips) are read again.
         _gone.add(topic);
         final routeId = _routeOf(topic);
+        // No live data for an imported route: its timetable stays, and
+        // nothing has to be read again.
+        if (topic.startsWith('route:') && isImportedId(topic.substring('route:'.length))) {
+          if (routeId != null) _publisher.forget(routeId);
+          onPublisher?.call();
+          return;
+        }
         if (routeId != null) {
           final before = _streamListed.remove(routeId);
           // Its 404 on the live poll must not read the catalog once more.
@@ -484,7 +522,7 @@ class LiveStreams {
     final engine = this.engine;
     final round = EngineRound(clock());
     final routes = [
-      // Imported routes have no buses (timetables only).
+      // Imported routes have no trips in the database ([_publisherTargets]).
       for (final r in next.routes)
         if (!isImportedId(r.id)) r.id,
     ];
@@ -514,6 +552,16 @@ class LiveStreams {
     }
 
     await Future.wait([
+      for (final target in _publisherTargets(next))
+        if (!streaming(target) && !gone(target))
+          // A failure changes nothing: the last state counts a little longer,
+          // then the timetable.
+          ask(() async {
+            final asked = clock();
+            final route = await engine.route(target.id);
+            round.reached = true;
+            route == null ? _publisher.forget(target.id) : _publisher.replace(target.id, route.trips, clock(), asked: asked);
+          }, () {}),
       for (final id in routes)
         // Dropped by the stream (`gone`): not visible to the engine, so not
         // asked; Supabase decides until the catalog says otherwise.
@@ -564,6 +612,14 @@ class LiveStreams {
     ]);
     return round;
   }
+
+  /// The imported routes worth asking the engine for: those on screen, and
+  /// the followed ones of [catalog] whose publisher has live data.
+  Set<LiveTarget> _publisherTargets(Catalog catalog) => {
+    for (final s in _screens)
+      if (!s.hidden) s.target,
+    ...followedTargets(catalog, const []),
+  }.where((t) => t.isRoute && isImportedId(t.id)).toSet();
 
   /// Whether [row]'s live state is asked by trip, not with its route.
   static bool askedByTrip(Json row, Set<String> routeIds) =>
@@ -625,7 +681,7 @@ class EngineRound {
 class LiveWatch {
   LiveWatch._(this._cancel, {this._onCovered});
 
-  /// Watches nothing (an imported route has no live data).
+  /// Watches nothing (an imported route whose publisher has no live data).
   LiveWatch.none() : _cancel = _noop, _onCovered = null;
   static void _noop() {}
 

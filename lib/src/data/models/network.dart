@@ -27,9 +27,13 @@ class Operator {
   I18nText get name => I18nText.fromJson(json['name']);
   String get timezone => (json['timezone'] as String?) ?? 'Asia/Tokyo';
 
-  /// An open timetable imported from a GTFS feed (server#46): no live data,
-  /// so every time is labelled 時刻表, never live.
+  /// An open timetable imported from a GTFS feed (server#46): its times are
+  /// labelled 時刻表, except where its publisher tells more
+  /// ([publisherRealtime]).
   bool get isImported => json['source'] == 'import';
+
+  /// The publisher of the imported timetable also gives live data (server#47).
+  bool get publisherRealtime => json['publisher_realtime'] == true;
   RouteVisibility get defaultVisibility =>
       parseVisibility(json['default_visibility']) ?? RouteVisibility.invitedEta;
   Json get branding => (json['branding'] as Map?)?.cast<String, dynamic>() ?? const {};

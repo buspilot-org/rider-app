@@ -105,6 +105,28 @@ void main() {
     });
   });
 
+  test('an imported route (server#47): on a channel by its ref, its runs kept apart from the trips', () {
+    fakeAsync((async) {
+      const ref = '1700000000000-Toyama:Route%20A';
+      engine.channelRoutes[ref] = 'route:imported_a';
+      final streams = make(async);
+      streams.watch(const LiveTarget.route(ref));
+      async.flushMicrotasks();
+      expect(engine.tokenCalls.last.routes, [ref]);
+      final sub = channels.last.open['route:imported_a']!;
+      channels.last.up();
+      sub.onData(live(['a', 'b']));
+      expect(streams.streaming(const LiveTarget.route(ref)), isTrue);
+      expect([for (final v in streams.routeViews(ref)) v['id']], ['a', 'b']);
+      // A publication is the whole route.
+      sub.onData(live(['b']));
+      expect([for (final v in streams.routeViews(ref)) v['id']], ['b']);
+      expect(views, isEmpty);
+      streams.clear();
+      expect(streams.routeViews(ref), isEmpty);
+    });
+  });
+
   test('no Centrifugo (404): the routes stay on the stream, asked again after an hour', () {
     fakeAsync((async) {
       engine.channelAnswer = null;

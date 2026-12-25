@@ -40,7 +40,15 @@ const odptProvider = {
 /// [fare]: the operator's flat fare; [noFareField]: a file from before
 /// server#111, without the field.
 /// [odpt]: the operator's feed came from ODPT instead of gtfs-data.jp.
-Json areaFile({String version = 'v1', List<int> eastStarts = const [], bool odpt = false, int? fare, bool noFareField = false}) => {
+/// [realtime]: its publisher also has live data (server#47).
+Json areaFile({
+  String version = 'v1',
+  List<int> eastStarts = const [],
+  bool odpt = false,
+  int? fare,
+  bool noFareField = false,
+  bool realtime = false,
+}) => {
   'v': 1,
   'area': {
     'id': 'jp-16',
@@ -61,7 +69,7 @@ Json areaFile({String version = 'v1', List<int> eastStarts = const [], bool odpt
       'timeZone': 'Asia/Tokyo',
       'source': 'import',
       'realtime': false,
-      'publisherHasRealtime': true,
+      'publisherHasRealtime': realtime,
       if (!noFareField) 'fare': fare,
       'attribution': {
         'publisherName': '富山市',
@@ -219,12 +227,13 @@ Json catalogue({String version = 'v1'}) {
 /// Answers like the engine: the catalogue with an ETag (304 when it
 /// matches), area files by URL.
 class FakeAreaSource implements AreaSource {
-  FakeAreaSource({this.version = 'v1', this.eastStarts = const [], this.fare, this.noFareField = false});
+  FakeAreaSource({this.version = 'v1', this.eastStarts = const [], this.fare, this.noFareField = false, this.realtime = false});
 
   String version;
   final List<int> eastStarts;
   final int? fare;
   final bool noFareField;
+  final bool realtime;
   bool offline = false;
 
   /// URLs that answer 404 (a version the engine no longer keeps).
@@ -253,7 +262,7 @@ class FakeAreaSource implements AreaSource {
     if (gone.contains(url)) throw AreaFileGone(url);
     if (broken.contains(url)) return utf8.encode('{"v": 1, "area": 3}');
     return utf8.encode(
-      jsonEncode(areaFile(version: version, eastStarts: eastStarts, fare: fare, noFareField: noFareField)),
+      jsonEncode(areaFile(version: version, eastStarts: eastStarts, fare: fare, noFareField: noFareField, realtime: realtime)),
     );
   }
 }

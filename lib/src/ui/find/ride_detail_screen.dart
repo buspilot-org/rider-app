@@ -63,7 +63,9 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
   /// The bus in the live state there is now.
   RideLive? _live(AppState state, DateTime now) {
     final run = widget.ride.run;
-    if (!run.operator.isOffice) return null;
+    // A publisher's runs (server#47): there while they are current, else the
+    // timetable.
+    if (!run.operator.isOffice) return RideLive.find(run, state.routeViews(run.route.id), now);
     if (state.routeGone(run.route.id)) {
       _lost?.cancel();
       _connected = false;
@@ -104,8 +106,9 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
   void initState() {
     super.initState();
     final run = widget.ride.run;
-    if (!run.operator.isOffice) return;
+    if (!run.operator.canBeLive) return;
     _watch = AppScope.read(context).watch(LiveTarget.route(run.route.id));
+    if (!run.operator.isOffice) return;
     unawaited(_loadDay(AppScope.read(context).clock()));
   }
 

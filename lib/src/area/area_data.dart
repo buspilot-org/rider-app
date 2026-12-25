@@ -174,6 +174,7 @@ class AreaOperator {
     this.source = 'import',
     this.rowId = '',
     this.fare,
+    this.publisherRealtime = false,
   });
 
   factory AreaOperator.fromJson(Json json) => AreaOperator(
@@ -184,6 +185,7 @@ class AreaOperator {
     timeZone: json['timeZone'] as String? ?? 'Asia/Tokyo',
     source: json['source'] as String? ?? 'import',
     realtime: json['realtime'] == true,
+    publisherRealtime: json['publisherHasRealtime'] == true,
     fare: switch (json['fare']) {
       final int yen when yen >= 0 => yen,
       _ => null,
@@ -212,6 +214,14 @@ class AreaOperator {
   /// the timetable, so a time from them is labelled "timetable" all the same.
   final bool realtime;
 
+  /// The publisher of this open timetable also tells where its buses are and
+  /// how late they run (server#47). The engine reads that if it is switched
+  /// on; whether something is known now, only the engine can tell.
+  final bool publisherRealtime;
+
+  /// Its buses can be live: worth asking the engine for them.
+  bool get canBeLive => isOffice || publisherRealtime;
+
   /// Yen for one ride (adult, cash) when every ride of the operator costs the
   /// same (server#111); 0: free. Null: unknown or it varies, then the app says
   /// nothing about the price. Whether a transfer costs again is not known:
@@ -230,6 +240,7 @@ class AreaOperator {
     source: source,
     rowId: rowId,
     fare: fare,
+    publisherRealtime: publisherRealtime,
   );
 
   tz.Location get location {

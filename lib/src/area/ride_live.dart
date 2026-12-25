@@ -1,10 +1,12 @@
 // The live trip behind a bus found in search (server#113). An area file has
-// the timetable only; for an operator that works with Buspilot the engine
-// tells the live state of the route's trips while the bus's page is open.
+// the timetable only; for an operator that works with Buspilot, or one that
+// publishes live data itself (server#47), the engine tells the live state of
+// the route's trips while the bus's page is open.
 
 import '../data/arrivals.dart';
 import '../data/live_api.dart' show overlayLiveTrip;
 import '../data/models.dart';
+import '../data/publisher_trip.dart';
 import 'area_trips.dart';
 
 /// One bus of the timetable with the engine's live state.
@@ -24,6 +26,7 @@ class RideLive {
   /// better no live state than another bus's.
   static RideLive? find(TripRun run, List<Json> views, DateTime now) {
     RideLive? found;
+    if (!run.operator.isOffice) return _findPublished(run, views, now);
     for (final v in views) {
       final sequences = _fits(run, v);
       if (sequences == null) continue;
@@ -42,6 +45,20 @@ class RideLive {
       );
     }
     return found;
+  }
+
+  /// A run of an imported trip: named by the trip, with the publisher's own
+  /// sequence numbers. With other stops than here only a cancellation counts.
+  static RideLive? _findPublished(TripRun run, List<Json> views, DateTime now) {
+    for (final v in views) {
+      if (v['tripId'] != run.trip.id || v['serviceDate'] != formatDate(run.serviceDate)) continue;
+      final stops = publisherStops(v, [for (var i = 0; i < run.pattern.stops.length; i++) run.stopAt(i).id]);
+      if (stops == null && v['status'] != 'cancelled') return null;
+      return RideLive._(run, publisherTrip({'route_id': run.route.id}, v, receivedAt: now), [
+        for (final s in stops ?? const <Json>[]) (s['sequence'] as num).toInt(),
+      ]);
+    }
+    return null;
   }
 
   static List<int>? _fits(TripRun run, Json v) {
@@ -92,6 +109,7 @@ class RideLive {
   /// stop.
   bool knows(Visit visit) =>
       visit.kind != VisitKind.passed &&
+      !visit.timetableOnly &&
       !(trip.live?.stale ?? true) &&
       trip.offRouteSince == null &&
       (visit.kind == VisitKind.atStop || visit.event?.eta != null);

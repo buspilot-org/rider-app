@@ -15,7 +15,7 @@ import 'widgets.dart';
 
 /// The status chip on a followed stop's card (brand status colours).
 /// [departing] is "soon" at the trip's first stop: the bus leaves there.
-enum StopStatus { onTime, delayed, arriving, departing, atStop, unknown, cancelled, notStarted }
+enum StopStatus { onTime, delayed, arriving, departing, atStop, unknown, cancelled, skipped, notStarted }
 
 /// The chips of a live bus: they carry the live mark, a small filled dot
 /// (rider-app#79, D6: static, no pulse).
@@ -33,6 +33,7 @@ StopStatus? stopStatus(Visit? visit, DateTime now) {
   final offRoute = visit.instance?.offRouteSince != null;
   return switch (visit.kind) {
     VisitKind.cancelled => StopStatus.cancelled,
+    VisitKind.skipped => StopStatus.skipped,
     VisitKind.passed => null,
     VisitKind.atStop => StopStatus.atStop,
     // A trip on the timetable only (no live tracking): nothing to say yet.
@@ -57,7 +58,8 @@ StopStatus? stopStatus(Visit? visit, DateTime now) {
     // Yamabuki only as a fill: the text uses arrivingText.
     StopStatus.arriving || StopStatus.departing || StopStatus.atStop => (tint: b.arrivingTint, text: b.arrivingText),
     StopStatus.unknown => (tint: b.unknownTint, text: b.unknownText),
-    StopStatus.cancelled => (tint: scheme.errorContainer, text: scheme.onErrorContainer),
+    StopStatus.cancelled ||
+    StopStatus.skipped => (tint: scheme.errorContainer, text: scheme.onErrorContainer),
     StopStatus.notStarted => (tint: b.primaryTint, text: b.onPrimaryTint),
   };
 }
@@ -72,6 +74,7 @@ String stopStatusText(BuildContext context, StopStatus status) {
     StopStatus.atStop => l.statusAtStop,
     StopStatus.unknown => l.statusUnknown,
     StopStatus.cancelled => l.phaseCancelled,
+    StopStatus.skipped => l.stopSkipped,
     StopStatus.notStarted => l.statusNotStarted,
   };
 }
@@ -128,8 +131,9 @@ class StopCard extends StatelessWidget {
     final colors = status == null ? null : stopStatusColors(context, status);
     final progress = visit == null || timetableOnly ? null : tripProgress(visit, op, now);
     final offRoute = visit?.instance?.offRouteSince;
-    // Where an open timetable comes from: behind a small ⓘ (rider-app#134).
-    final openData = timetableOnly ? _openDataOf(state.areas.importedAreas, operatorId) : const <OpenDataEntry>[];
+    // Where an open timetable comes from: behind a small ⓘ (rider-app#134),
+    // also while its publisher's live times are shown.
+    final openData = timetableOnly || (op?.isImported ?? false) ? _openDataOf(state.areas.importedAreas, operatorId) : const <OpenDataEntry>[];
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -389,7 +393,7 @@ class _Arrival extends StatelessWidget {
     // At the trip's first stop the bus departs.
     final line = visit.origin ? l.etaDepartsAt(stopName, t) : l.etaArrivesAt(stopName, t);
     if (timetableOnly) {
-      final countdown = timetableCountdown(context, time, now);
+      final countdown = visit.overdue(now) ? null : timetableCountdown(context, time, now);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

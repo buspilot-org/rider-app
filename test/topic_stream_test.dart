@@ -38,7 +38,8 @@ void main() {
         targets: [
           LiveTarget.route(_uuid(1)),
           LiveTarget.route(_uuid(1)), // once
-          const LiveTarget.route('1700000000000-toyama:R1'), // imported: no live data
+          const LiveTarget.route('1700000000000-toyama:R1'), // imported (server#47): as it is
+          const LiveTarget.trip('1700000000000-toyama:T1'), // has no topic
           LiveTarget.trip(_uuid(2)),
           for (var i = 10; i < 40; i++) LiveTarget.route(_uuid(i)),
         ],
@@ -46,7 +47,8 @@ void main() {
       );
       expect(plan.topics.first, 'me');
       expect(plan.topics[1], 'route:${_uuid(1)}');
-      expect(plan.topics[2], 'trip:${_uuid(2)}');
+      expect(plan.topics[2], 'route:1700000000000-toyama:R1');
+      expect(plan.topics[3], 'trip:${_uuid(2)}');
       expect(plan.targets, hasLength(maxViewTopics));
       expect(plan.topics.where((t) => t.startsWith('route:') || t.startsWith('trip:')), hasLength(20));
       expect(plan.topics, hasLength(maxTopics));

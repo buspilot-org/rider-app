@@ -17,6 +17,7 @@ import 'widgets.dart';
 String nextStopLabel(AppLocalizations l, Visit visit, DateTime time, String t, DateTime now) {
   final origin = visit.origin;
   final minutes = minutesUntil(time, now);
+  if (visit.overdue(now)) return l.stopNextTimetable(t);
   if (visit.timetableOnly) {
     if (minutes <= soonWithinMinutes) return origin ? l.stopNextDepartNowTimetable(t) : l.stopNextNowTimetable(t);
     return origin ? l.stopNextDepartInTimetable(minutes, t) : l.stopNextInTimetable(minutes, t);
@@ -50,7 +51,7 @@ double travelledPosition(List<TimelineStop> stops, DateTime now) {
   if (first?.tripPhase == TripPhase.finished) return stops.length.toDouble();
   // A timetable-only trip whose last stop is gone: over by the timetable.
   final last = visits.lastWhere((v) => v != null, orElse: () => null);
-  if (first != null && first.timetableOnly && last?.kind == VisitKind.passed) return stops.length.toDouble();
+  if (first != null && first.instance == null && last?.kind == VisitKind.passed) return stops.length.toDouble();
   return -1;
 }
 
@@ -82,7 +83,7 @@ class RouteStatusLine extends StatelessWidget {
         headline = l.statusCancelled;
       case TripPhase.finished:
         headline = l.statusFinished;
-      case TripPhase.notStarted when first.timetableOnly && first.trip != null:
+      case TripPhase.notStarted when first.instance == null && first.trip != null:
         // Timetable only (rider-app#83): by the clock and the visit's service
         // date, there is no trip state. Before the start, while it runs by
         // the timetable, and once it is over (the last stop is gone,
@@ -94,6 +95,8 @@ class RouteStatusLine extends StatelessWidget {
           headline = l.statusTimetableOver(formatTime(end, operator));
         } else if (start != null && start.isAfter(now)) {
           headline = l.statusBeforeStart(formatTime(start, operator));
+        } else if (first.tracked?.live?.vehicle != null) {
+          // The map shows where the bus is: no guess next to it.
         } else if (timetableProgress(visits, now) case final p?) {
           // Where the bus should be (rider-app#80), as the hollow dot.
           headline = p.atStop
@@ -103,6 +106,20 @@ class RouteStatusLine extends StatelessWidget {
         }
       // Else nothing more to say: the trip line above already says that
       // it runs, by the timetable (rider-app#87).
+      case TripPhase.notStarted when instance?.fromPublisher ?? false:
+        // Its publisher tells the expected times before the bus leaves
+        // (server#47). It may leave the first stops out.
+        final i = visits.indexWhere((v) => v != null && v.kind != VisitKind.skipped);
+        final v = i < 0 ? first : visits[i]!;
+        final start = v.time ?? v.scheduled;
+        headline = start == null
+            ? l.phaseNotStarted
+            : v.timetableOnly && !start.isAfter(now)
+            ? l.statusScheduledNoLive(formatTime(start, operator))
+            : start.isAfter(now)
+            ? l.statusBeforeStart(formatTime(start, operator))
+            : l.statusEtaDepartSoon(stops[i < 0 ? 0 : i].name);
+        if (v.kind == VisitKind.delayed) notes.add((l.statusLate(v.delay.inMinutes), bp.delayedText));
       case TripPhase.notStarted:
         // At the first stop the trip starts with the departure (the time a
         // timetable visit shows there), as in nextTripAfterToday.
@@ -135,7 +152,13 @@ class RouteStatusLine extends StatelessWidget {
                     : l.statusLeft(stops[progress.from].name))
               : l.statusBetween(stops[progress.from].name, stops[next].name);
         } else {
-          headline = l.statusBetween(stops[progress.from].name, stops[progress.from + 1].name);
+          // Between two stops it calls at, not one it leaves out.
+          bool calls(Visit? v) => v?.kind != VisitKind.skipped;
+          final from = visits.lastIndexWhere(calls, progress.from);
+          final to = visits.indexWhere(calls, progress.from + 1);
+          headline = to < 0
+              ? l.statusLeft(stops[from < 0 ? progress.from : from].name)
+              : l.statusBetween(stops[from < 0 ? progress.from : from].name, stops[to].name);
         }
         // The rider's stop ahead, else the next stop.
         final next = nextStopIndex(visits);
@@ -161,7 +184,14 @@ class RouteStatusLine extends StatelessWidget {
           // At the trip's first stop the bus departs. "Soon" from 3 min
           // (D2); a live ETA already past still means the bus is about to
           // come.
-          detail = minutes <= soonWithinMinutes || approaching
+          detail = v.timetableOnly
+              // Only planned for this stop: said so, and nothing once it is over.
+              ? (v.overdue(now)
+                    ? null
+                    : minutes <= soonWithinMinutes
+                    ? (v.origin ? l.statusTimetableDepartSoon(name) : l.statusTimetableDue(name))
+                    : l.statusTimetableEtaTo(name, minutes))
+              : minutes <= soonWithinMinutes || approaching
               ? (v.origin ? l.statusEtaDepartSoon(name) : l.statusEtaDue(name))
               : (v.origin ? l.statusEtaDepartIn(name, minutes) : l.statusEtaTo(name, minutes));
         }
@@ -307,7 +337,10 @@ class StopTimelineRow extends StatelessWidget {
     // A stop in any order without an arrival time (server#120): the planned
     // time only as the plan, in words.
     final planOnly = visit != null && (visit.noTime || visit.leftOut);
-    final time = visit?.time ?? (planOnly ? null : visit?.scheduled);
+    // Left out, or the bus was here but nobody says when: no time.
+    final skipped = kind == VisitKind.skipped;
+    final untimed = planOnly || skipped || (passed && !(visit?.timetableOnly ?? true));
+    final time = visit?.time ?? (untimed ? null : visit?.scheduled);
     final offLine = visit != null && (visit.orderOpen || visit.leftOut);
 
     String? label;
@@ -326,6 +359,9 @@ class StopTimelineRow extends StatelessWidget {
           // without a label (we cannot know).
           LeftHow.unknown => visit.origin && visit.timetableOnly ? l.stopDeparted : null,
         };
+      case VisitKind.skipped:
+        label = l.stopSkipped;
+        labelColor = scheme.error;
       case VisitKind.atStop:
         label = l.stopAtStop;
         labelColor = bp.arrivingText;
@@ -424,7 +460,7 @@ class StopTimelineRow extends StatelessWidget {
                               child: Text(
                                 stop.name,
                                 style: theme.textTheme.titleMedium?.copyWith(
-                                  color: passed ? muted : null,
+                                  color: passed || skipped ? muted : null,
                                   fontWeight: isNext ? FontWeight.w800 : null,
                                 ),
                               ),

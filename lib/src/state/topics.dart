@@ -1,4 +1,5 @@
 import '../data/live_api.dart';
+import '../data/models.dart' show isImportedId;
 
 /// The engine's limits for one topic stream (README "Topic stream"): at
 /// most 100 topics, of which at most 20 route and trip topics.
@@ -28,9 +29,9 @@ class TopicPlan {
 /// (`me`), then routes and trips in the order given (what is on screen
 /// first, then what is followed, then the rest), up to [maxViews], then
 /// the operators, up to [max] topics in all. Duplicates count once; ids
-/// that are not uuids (imported routes, which have no live data) are left
-/// out. [search]: also hear when the operators listed in search change
-/// (server#113).
+/// that are neither uuids nor refs of imported routes are left out. Which
+/// imported routes are worth a topic the caller decides. [search]: also hear
+/// when the operators listed in search change (server#113).
 TopicPlan planTopics({
   required List<LiveTarget> targets,
   required Iterable<String> operators,
@@ -44,7 +45,7 @@ TopicPlan planTopics({
   final names = <String>{'me'};
   for (final t in targets) {
     if (chosen.length >= maxViews || topics.length >= max) break;
-    if (!_uuid.hasMatch(t.id) || skip.contains(t.topic) || !names.add(t.topic)) continue;
+    if (!(_uuid.hasMatch(t.id) || t.isRoute && isImportedId(t.id)) || skip.contains(t.topic) || !names.add(t.topic)) continue;
     chosen.add(t);
     topics.add(t.topic);
   }
