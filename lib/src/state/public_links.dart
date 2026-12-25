@@ -5,6 +5,7 @@ import '../data/api.dart';
 import '../data/live_api.dart' show EngineUnavailable;
 import '../data/models.dart';
 import '../data/public_link.dart';
+import '../data/route_editions.dart';
 import '../platform/install_referrer.dart';
 import 'app_state.dart';
 import 'local_store.dart';
@@ -103,9 +104,12 @@ class PublicLinks {
     var changed = false;
     // A stop served by many public routes: the first few (the server allows
     // 30 additions an hour and 50 in all), enough to show the stop.
-    for (final id in routeIds.take(maxRoutesPerStopLink)) {
+    for (final id in _oneEdition(routeIds).take(maxRoutesPerStopLink)) {
       // Seen already (joined operator, added before): nothing to add.
-      if (app.catalog.route(id) != null) continue;
+      if (app.catalog.route(id) != null) {
+        if (await _joinEdition(id)) changed = true;
+        continue;
+      }
       final status = await signingIn(() => api.joinPublicRoute(id));
       switch (status) {
         case PublicJoinStatus.joined || PublicJoinStatus.alreadyJoined:
@@ -133,7 +137,10 @@ class PublicLinks {
   /// QR code would: afterwards it is in the catalog. Throws like [open].
   Future<PublicOpenResult> add(String routeId) async {
     final opened = PublicOpenResult.opened(routeId: routeId);
-    if (app.catalog.route(routeId) != null) return opened;
+    if (app.catalog.route(routeId) != null) {
+      if (await _joinEdition(routeId)) await app.refresh();
+      return opened;
+    }
     switch (await signingIn(() => app.api.joinPublicRoute(routeId))) {
       case PublicJoinStatus.joined || PublicJoinStatus.alreadyJoined:
         break;
@@ -152,6 +159,31 @@ class PublicLinks {
     if (app.serverError) throw StateError('refresh after adding a route failed');
     // Made private just now.
     return const PublicOpenResult(PublicOpenStatus.ended);
+  }
+
+  /// Adds [id] when the rider has it only as another timetable edition of a
+  /// line added before (#233), so the line stays when that edition is gone.
+  /// Whether it was added; the line opens either way.
+  Future<bool> _joinEdition(String id) async {
+    final joined = app.catalog.publicRouteIds;
+    if (joined.contains(id) || !app.catalog.editionsOf(id).any(joined.contains)) return false;
+    try {
+      return await signingIn(() => app.api.joinPublicRoute(id)) == PublicJoinStatus.joined;
+    } on Exception catch (e) {
+      debugPrint('later edition not added: $e');
+      return false;
+    }
+  }
+
+  /// [routeIds] with one route per line: its last timetable edition, which
+  /// brings the others along (rider-app#233).
+  List<String> _oneEdition(List<String> routeIds) {
+    final out = <String>{};
+    for (final id in routeIds) {
+      final editions = app.areas.refIndex.editionsOf(id).where((e) => routeIds.contains(e.routeId));
+      out.add(editions.isEmpty ? id : editions.last.routeId);
+    }
+    return out.toList();
   }
 
   /// The routes of an imported stop the server named without them
@@ -185,11 +217,12 @@ class PublicLinks {
     final catalog = app.catalog;
     if (target.kind == 'route') {
       final route = catalog.route(target.id);
-      return route == null ? null : PublicOpenResult.opened(routeId: route.id);
+      return route == null ? null : PublicOpenResult.opened(routeId: catalog.editionToday(route.id, app.clock()));
     }
-    for (final id in target.routeIds ?? const <String>[]) {
-      final route = catalog.route(id);
-      if (route == null) continue;
+    final routes = catalog.eachLineOnce([
+      for (final id in target.routeIds ?? const <String>[]) ?catalog.route(id),
+    ], app.clock());
+    for (final route in routes) {
       for (final p in route.patterns) {
         for (final s in p.stops) {
           if (s.stopId == target.id) {

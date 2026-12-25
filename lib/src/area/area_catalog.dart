@@ -12,6 +12,7 @@ import '../data/ewkb.dart' show LngLat;
 import '../data/live_api.dart' show RouteShape;
 import '../data/models.dart' show Json, formatDate;
 import 'area_data.dart';
+import 'area_editions.dart';
 
 /// Where each imported operator, route and stop is in [areas], by id.
 class AreaIndex {
@@ -40,6 +41,15 @@ class AreaIndex {
   };
   final routes = <String, ({AreaData area, int index})>{};
   final stops = <String, ({AreaData area, int index})>{};
+
+  final _editions = <AreaData, AreaEditions>{};
+
+  /// The timetable editions of the line of route [id], in order; empty when
+  /// it has no others (rider-app#233).
+  List<Edition> editionsOf(String id) {
+    final at = routes[id];
+    return at == null ? const [] : (_editions[at.area] ??= AreaEditions(at.area)).of(at.index);
+  }
 
   AreaStop? stop(String id) {
     final at = stops[id];
@@ -137,6 +147,12 @@ Json withAreaTimetables(Json raw, AreaIndex index) {
       if (n['nearby_stop_id'] is String) ...index.routesAt(n['nearby_stop_id'] as String),
   };
 
+  // A route added from a link to an earlier edition of its line: with the
+  // one that runs now.
+  for (final id in wanted.toList()) {
+    wanted.addAll([for (final e in index.editionsOf(id)) e.routeId]);
+  }
+
   final operators = <String, Json>{};
   final calendars = <String, Json>{};
   final routes = <Json>[];
@@ -147,7 +163,7 @@ Json withAreaTimetables(Json raw, AreaIndex index) {
     final route = area.routes[at.index];
     final op = area.operators[route.op];
     operators[op.id] ??= _operatorJson(op);
-    routes.add(_routeJson(area, at.index, op, calendars));
+    routes.add(_routeJson(area, at.index, op, calendars, index.editionsOf(ref)));
   }
 
   return {
@@ -239,6 +255,7 @@ Json _routeJson(
   int r,
   AreaOperator op,
   Map<String, Json> calendars,
+  List<Edition> editions,
 ) {
   final route = area.routes[r];
   final patterns = <Json>[];
@@ -291,6 +308,10 @@ Json _routeJson(
     'text_color': route.textColor,
     'visibility': 'public',
     'sort_order': r,
+    if (editions.isNotEmpty)
+      'editions': [
+        for (final e in editions) {'route_id': e.routeId, 'first': formatDate(e.first), 'last': formatDate(e.last)},
+      ],
     'trip_pattern': patterns,
   };
 }

@@ -938,6 +938,7 @@ class FakeApi implements BuspilotApi {
     _check();
     calls.add('leavePublic:$id');
     if (id == routeId) publicJoined = false;
+    publicRefs.remove(id);
   }
 
   @override
