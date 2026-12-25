@@ -507,6 +507,7 @@
   "dataOffice": "The operator enters this timetable in Buspilot. You can also see where its buses are.",
   "rideNoConnection": "Whether the bus is on time can't be loaded right now. Times are as planned.",
   "rideNoNews": "Nothing has come from this bus yet. Times are as planned.",
+  "rideTimeOver": "By the timetable, this bus's trip is over. Times are as planned.",
   "findFollowTimetable": "This is a timetable without live data: you are told by the planned time, and delays are not known.",
   "findFollowPublisher": "While the bus company sends live information, you are told by the expected time. Otherwise you are told by the planned time.",
   "stopLiveNote": "Times marked with the live sign come from the bus company and include delays. The other times are as planned.",

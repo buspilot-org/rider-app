@@ -376,6 +376,43 @@ void main() {
       expect(find.byKey(const ValueKey('ride-cancelled')), findsOneWidget);
     });
 
+    testWidgets('finished and no longer in the topic: says it has ended (#221)', (tester) async {
+      await open(tester, minutesLater: 180);
+      await toRide(tester);
+      await send(tester, [listedView(tripId: trip0730, passed: 1)]);
+      expect(find.byKey(const ValueKey('ride-left')), findsOneWidget);
+      // The whole route has it without stops, hours later.
+      later = true;
+      engine.routes[routeId] = [listedView(tripId: trip0730, status: 'completed', stops: false)];
+      await send(tester, []);
+      await tester.pump(const Duration(minutes: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('This trip has ended'), findsOneWidget);
+      expect(find.textContaining('you see here whether it is on time'), findsNothing);
+      expect(find.textContaining('can\'t tell right now'), findsNothing);
+    });
+
+    testWidgets('finished, then gone from the topic before the route is read again', (tester) async {
+      await open(tester);
+      await toRide(tester);
+      await send(tester, [listedView(tripId: trip0730, status: 'completed')]);
+      expect(find.text('This trip has ended'), findsOneWidget);
+      await send(tester, []);
+      expect(find.text('This trip has ended'), findsOneWidget);
+    });
+
+    testWidgets('long over and the engine knows nothing of it: by the timetable, no promise', (tester) async {
+      await open(tester, minutesLater: 180);
+      await toRide(tester);
+      await send(tester, []);
+      expect(find.textContaining('you see here whether it is on time'), findsOneWidget);
+      later = true;
+      await send(tester, []);
+      expect(find.textContaining("By the timetable, this bus's trip is over"), findsOneWidget);
+      expect(find.textContaining('you see here whether it is on time'), findsNothing);
+      expect(find.byKey(const ValueKey('ride-left')), findsNothing, reason: 'not known to have run');
+    });
+
     testWidgets('an engine that does not know the topic: the stream goes on without it', (tester) async {
       await open(tester);
       await toRide(tester);

@@ -1410,6 +1410,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Nothing has come from this bus yet. Times are as planned.';
 
   @override
+  String get rideTimeOver =>
+      'By the timetable, this bus\'s trip is over. Times are as planned.';
+
+  @override
   String get findFollowTimetable =>
       'This is a timetable without live data: you are told by the planned time, and delays are not known.';
 

@@ -78,9 +78,10 @@ class RideLiveStatus extends StatelessWidget {
       ];
     } else if (live == null ||
         visit == null ||
-        visit.timetableOnly ||
-        visit.kind == VisitKind.scheduled ||
-        (live.trip.status == TripStatus.planned && !live.trip.fromPublisher)) {
+        !live.finished &&
+            (visit.timetableOnly ||
+                visit.kind == VisitKind.scheduled ||
+                (live.trip.status == TripStatus.planned && !live.trip.fromPublisher))) {
       // Overdue and not started: "now" would be a guess.
       final noAlight = toChosen && live?.visitAt(ride.to, now).kind == VisitKind.skipped;
       final countdown = (office && now.isAfter(ride.departure)) || (visit?.overdue(now) ?? false)
@@ -102,16 +103,19 @@ class RideLiveStatus extends StatelessWidget {
               // Should have left, and nothing came from it.
               : live != null && now.isAfter(ride.departure)
               ? l.rideNoNews
+              // Over by the timetable, and the engine has it no more.
+              : live == null && now.isAfter(ride.run.arrivalAt(ride.run.pattern.stops.length - 1))
+              ? l.rideTimeOver
               : l.timetableNoteRide,
         ),
       ];
     } else if (live.left(visit)) {
       final alight = live.visitAt(ride.to, now);
-      final coming = toChosen && live.trip.status != TripStatus.completed && live.knows(alight) && alight.time != null;
+      final coming = toChosen && !live.finished && live.knows(alight) && alight.time != null;
       lines = [
         row(
           null,
-          live.trip.status == TripStatus.completed
+          live.finished
               ? l.statusFinished
               : l.statusLeft(ride.fromStop.name.resolve(lang)),
           key: const ValueKey('ride-left'),
@@ -122,7 +126,7 @@ class RideLiveStatus extends StatelessWidget {
           Text(_expected(context, alight, ride.to), style: theme.textTheme.bodyLarge),
         ],
         if (toChosen && alight.kind == VisitKind.skipped) noStop(),
-        if (live.trip.status != TripStatus.completed) note(l.rideTimesPlanned),
+        if (!live.finished) note(l.rideTimesPlanned),
       ];
     } else if (!live.knows(visit)) {
       // On its way, but where is not known (no position, off its route).

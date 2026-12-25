@@ -40,8 +40,8 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
   bool _adding = false;
 
   /// Every trip of the route when this opened. The stream's messages can
-  /// leave out the buses that are not due soon; a cancelled one must not
-  /// look planned.
+  /// leave out the buses that are not due soon or ended a while ago; one
+  /// that is cancelled or finished must not look planned.
   List<Json> _day = const [];
 
   /// When [_day] was asked for; null: ask (again).
@@ -82,7 +82,9 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
       if (live != null) return _last = live;
       if (_dayAt == null || now.difference(_dayAt!) > _dayMaxAge) unawaited(_loadDay(now));
       final day = RideLive.find(run, _day, now);
-      return _last = (day?.cancelled ?? false) ? day : null;
+      if (day?.over ?? false) return _last = day;
+      // It left the stream after it finished, and [_day] is from before that.
+      return _last = (_last?.finished ?? false) ? _last : null;
     }
     if (_connected) {
       _lost ??= Timer(_grace, () {
@@ -91,7 +93,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     }
     final before = _last ?? RideLive.find(run, _day, now);
     final at = _last == null ? _dayAt : _lastAt;
-    return _connected && at != null && now.difference(at) <= _lastMaxAge || (before?.cancelled ?? false) ? before : null;
+    return _connected && at != null && now.difference(at) <= _lastMaxAge || (before?.over ?? false) ? before : null;
   }
 
   Future<void> _loadDay(DateTime now) async {

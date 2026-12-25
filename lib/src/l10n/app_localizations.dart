@@ -2270,6 +2270,12 @@ abstract class AppLocalizations {
   /// **'Nothing has come from this bus yet. Times are as planned.'**
   String get rideNoNews;
 
+  /// No description provided for @rideTimeOver.
+  ///
+  /// In en, this message translates to:
+  /// **'By the timetable, this bus\'s trip is over. Times are as planned.'**
+  String get rideTimeOver;
+
   /// No description provided for @findFollowTimetable.
   ///
   /// In en, this message translates to:
