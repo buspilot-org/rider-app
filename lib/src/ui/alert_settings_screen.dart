@@ -765,8 +765,10 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
                       key: Key('route-${r.id}'),
                       contentPadding: const EdgeInsets.only(left: 56, right: 16),
                       value: _someRoutes.contains(r.id),
-                      secondary: badgeSaysName(r, lang) ? null : BadgeBeside(child: RouteBadge(route: r)),
-                      title: badgeSaysName(r, lang) ? _wholeName(r) : Text(r.name.resolve(lang)),
+                      // The badge above the name: beside it and the box,
+                      // little room is left on a small phone.
+                      title: _wholeName(r),
+                      subtitle: badgeSaysName(r, lang) ? null : Text(r.name.resolve(lang)),
                       onChanged: (v) => setState(() => v == true ? _someRoutes.add(r.id) : _someRoutes.remove(r.id)),
                     ),
                 RadioListTile(key: const Key('buses-any'), value: _Buses.anyBus, title: Text(l.followBusesAny)),

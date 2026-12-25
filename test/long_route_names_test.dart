@@ -67,7 +67,7 @@ void main() {
     expect(tester.getSize(tile).height, lessThan(260));
     for (final name in [_long, _other]) {
       for (final e in find.descendant(of: tile, matching: find.text(name)).evaluate()) {
-        expect(e.size!.width, greaterThan(120));
+        expect(e.size!.width, greaterThan(110));
       }
     }
   }
@@ -80,23 +80,25 @@ void main() {
     expect(tester.widget<RouteBadge>(find.descendant(of: tile, matching: find.byType(RouteBadge))).whole, isTrue);
   });
 
-  testWidgets('alert settings: choosing routes with long names', (tester) async {
-    await open(tester, settings());
-    await tester.ensureVisible(find.byKey(const Key('follow-more')));
-    await tester.tap(find.byKey(const Key('follow-more')));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('buses-some')));
-    await tester.tap(find.byKey(const Key('buses-some')));
-    await tester.pumpAndSettle();
-    for (final (id, name) in [('L1', _long), ('L2', _other)]) {
-      final tile = find.byKey(Key('route-${toyamaRef(id)}'));
-      await tester.ensureVisible(tile);
-      expectRoom(tester, tile);
-      expect(find.descendant(of: tile, matching: find.text(name)), findsOneWidget);
-    }
-  });
-
   const short = '山室・坪井・桜町バスターミナル経由 蓮台寺入口ゆき 急行';
+
+  for (final short in [null, short]) {
+    testWidgets('alert settings: choosing routes with long names, ${short == null ? 'no' : 'and a long'} short name', (tester) async {
+      await open(tester, settings(), short: short);
+      await tester.ensureVisible(find.byKey(const Key('follow-more')));
+      await tester.tap(find.byKey(const Key('follow-more')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('buses-some')));
+      await tester.tap(find.byKey(const Key('buses-some')));
+      await tester.pumpAndSettle();
+      for (final (id, name) in [('L1', _long), ('L2', _other)]) {
+        final tile = find.byKey(Key('route-${toyamaRef(id)}'));
+        await tester.ensureVisible(tile);
+        expectRoom(tester, tile);
+        expect(find.descendant(of: tile, matching: find.text(name)), findsOneWidget);
+      }
+    });
+  }
 
   testWidgets('a long short name leaves room for the name beside it: alert settings', (tester) async {
     await open(tester, settings(), short: short);
@@ -130,6 +132,33 @@ void main() {
       ));
       expect(tester.takeException(), isNull);
       expect(tester.getSize(find.byKey(const Key('beside'))).width, greaterThan(width * 0.5));
+    }
+  });
+
+  testWidgets('an ordinary short name is not cut beside other text, with large text too', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final (width, scale, name) in [
+      (320.0, 1.0, '熊本駅前循環線'),
+      (360.0, 1.0, '熊本駅前循環線'),
+      (360.0, 1.3, '空港連絡バス'),
+      (360.0, 2.0, '都心循環'),
+      (800.0, 2.0, '熊本駅前循環線'),
+    ]) {
+      tester.view.physicalSize = Size(width, 700);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final route = BusRoute({'id': 'r', 'operator_id': 'o', 'name': {'ja': name}});
+      Future<double> pump(Widget Function(Widget) around) async {
+        await tester.pumpWidget(MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: UnconstrainedBox(child: around(RouteBadge(route: route)))),
+        ));
+        return tester.getSize(find.byType(RouteBadge)).width;
+      }
+
+      expect(await pump((b) => BadgeBeside(child: b)), await pump((b) => b), reason: '$name at $width, text $scale');
     }
   });
 }

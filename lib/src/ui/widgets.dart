@@ -163,8 +163,9 @@ class RouteBadge extends StatelessWidget {
 }
 
 /// A route's badge ([RouteBadge] or a link around it) next to other text: at
-/// most about a third of the screen, since the badge of a route without a
-/// short name asks for the whole line (rider-app#235).
+/// most as wide as an ordinary short name (about seven kanji) at the phone's
+/// text size, and never half the screen, since the badge of a route without
+/// a short name asks for the whole line (rider-app#235).
 class BadgeBeside extends StatelessWidget {
   const BadgeBeside({super.key, required this.child});
 
@@ -172,7 +173,10 @@ class BadgeBeside extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(maxWidth: math.min(148, MediaQuery.sizeOf(context).width * 0.3)),
+    constraints: BoxConstraints(
+      // 24: the padding of the badge and of a link around it.
+      maxWidth: math.min(24 + MediaQuery.textScalerOf(context).scale(108), MediaQuery.sizeOf(context).width * 0.42),
+    ),
     child: child,
   );
 }
