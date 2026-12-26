@@ -474,40 +474,51 @@ class _FollowNoticeCardState extends State<_FollowNoticeCard> {
     final nearbyName = nearby == null
         ? ''
         : (catalog.stopName(nearby)?.resolve(context.lang) ?? n.nearbyStopName.resolve(context.lang));
+    // Moved to the new timetable: a tap opens the follow that goes on.
+    final follow = n.moved ? catalog.subscriptions.where((s) => s.id == n.newSubscriptionId).firstOrNull : null;
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2, right: 12),
-                  child: Icon(n.ended ? Icons.notifications_off_outlined : Icons.info_outline),
-                ),
-                Expanded(child: Text(followNoticeText(context, n, catalog), style: Theme.of(context).textTheme.bodyLarge)),
-              ],
-            ),
-            Wrap(
-              // Full width, so the buttons sit on the right.
-              alignment: WrapAlignment.end,
-              children: [
-                if (canFollowNearby)
-                  TextButton(
-                    key: const Key('notice-nearby'),
-                    onPressed: _busy ? null : () => _followNearby(nearby),
-                    child: Text(l.noticeNearby(nearbyName)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: follow == null
+            ? null
+            : () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => AlertSettingsScreen(subscription: follow)),
+              ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2, right: 12),
+                    child: Icon(n.ended ? Icons.notifications_off_outlined : Icons.info_outline),
                   ),
-                TextButton(
-                  key: const Key('notice-close'),
-                  onPressed: _busy ? null : _close,
-                  child: Text(l.noticeClose),
-                ),
-              ],
-            ),
-          ],
+                  Expanded(child: Text(followNoticeText(context, n, catalog), style: Theme.of(context).textTheme.bodyLarge)),
+                  if (follow != null) const ExcludeSemantics(child: Icon(Icons.chevron_right)),
+                ],
+              ),
+              Wrap(
+                // Full width, so the buttons sit on the right.
+                alignment: WrapAlignment.end,
+                children: [
+                  if (canFollowNearby)
+                    TextButton(
+                      key: const Key('notice-nearby'),
+                      onPressed: _busy ? null : () => _followNearby(nearby),
+                      child: Text(l.noticeNearby(nearbyName)),
+                    ),
+                  TextButton(
+                    key: const Key('notice-close'),
+                    onPressed: _busy ? null : _close,
+                    child: Text(l.noticeClose),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

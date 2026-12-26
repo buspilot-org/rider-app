@@ -19,6 +19,7 @@ class FollowActions {
     read: () => app.store.followQueue,
     write: app.store.setFollowQueue,
     onSent: () => unawaited(app.reload()),
+    onMoved: () => unawaited(send()),
     onRefused: _onRefused,
     onChanged: app.followsChanged,
   );

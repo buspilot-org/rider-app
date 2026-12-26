@@ -101,6 +101,7 @@ class DataLoader {
     if (!areas.isStoredLoaded) await areas.stored.timeout(const Duration(seconds: 5), onTimeout: () {});
     final sent = follows.sentNow;
     final server = await api.fetchCatalog();
+    follows.moved(server, known: followIds(previous));
     follows.loaded(sent);
     // With the rider's changes that are still on their way.
     final raw = follows.overlay(server);
