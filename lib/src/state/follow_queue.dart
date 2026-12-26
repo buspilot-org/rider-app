@@ -22,6 +22,7 @@ class FollowQueue {
     required this.onSent,
     required this.onRefused,
     required this.onChanged,
+    required this.onMoved,
   }) {
     _load();
   }
@@ -39,6 +40,9 @@ class FollowQueue {
   /// screen was left.
   final void Function(Object error, Subscription? follow) onRefused;
   final void Function() onChanged;
+
+  /// [moved] made a change that has to be sent.
+  final void Function() onMoved;
 
   /// After as many failures that are neither a missing network nor a
   /// refusal, a change is given up: it must not hold up the others for ever.
@@ -126,6 +130,8 @@ class FollowQueue {
   void clear() {
     _generation++;
     _changes = [];
+    _joinedOwn.clear();
+    _stopped.clear();
     _sending = null;
   }
 
@@ -238,6 +244,96 @@ class FollowQueue {
       if (c.sent) c,
   };
 
+  /// Whether a follow that moved went on as one the rider had there already,
+  /// by its old id; told when its notice first comes.
+  final _joinedOwn = <String, bool>{};
+
+  /// Moved follows the rider stopped or replaced, by their old id.
+  final _stopped = <String>{};
+
+  /// What the server has now ([server]: a catalog): a follow the rider
+  /// changed may have moved to the new timetable first (server#487), under
+  /// another id. The change goes to the follow that goes on. Not to one that
+  /// was the rider's own before ([known]: the follows on the phone until
+  /// now), and stopping one bus does not stop the alert that goes on for
+  /// another one too.
+  void moved(Json server, {required Set<String> known}) {
+    final to = <String, String>{
+      for (final n in (server['follow_notices'] as List? ?? const []).whereType<Map>())
+        if (n['kind'] == 'moved')
+          if ((n['subscription_id'], n['new_subscription_id']) case (final String from, final String to)) from: to,
+    };
+    for (final MapEntry(key: from, value: next) in to.entries) {
+      // One that another follow moved to before is not the rider's own.
+      _joinedOwn[from] ??=
+          known.contains(next) && !to.entries.any((e) => e.value == next && _joinedOwn[e.key] == false);
+    }
+    if (to.isEmpty || _changes.isEmpty) return;
+
+    // What follow [id] goes on as; it may have moved more than once.
+    ({String id, bool own}) goesOnAs(String id) {
+      var (at, own) = (id, false);
+      for (var i = 0; i < to.length; i++) {
+        final next = to[at];
+        if (next == null) break;
+        own = own || _joinedOwn[at]!;
+        at = next;
+      }
+      return (id: at, own: own);
+    }
+
+    // The follow to stop when the rider stops [old]; null: it stays.
+    String? toStop(String old) {
+      final (:id, :own) = goesOnAs(old);
+      final shared = to.keys.any((o) => o != old && !_stopped.contains(o) && !to.containsValue(o) && goesOnAs(o).id == id);
+      return own || shared ? null : id;
+    }
+
+    for (final c in _changes) {
+      if (c.kind == _Kind.remove && to.containsKey(c.id)) _stopped.add(c.id);
+      if (c.replaces case final old? when to.containsKey(old)) _stopped.add(old);
+    }
+    final next = <_Change>[];
+    var again = false;
+    for (final c in _changes) {
+      // On its way: with the load after it.
+      if (c.busy || c.kind == _Kind.notice) {
+        next.add(c);
+        continue;
+      }
+      if (c.kind != _Kind.create && to.containsKey(c.id)) {
+        final target = goesOnAs(c.id);
+        final id = c.kind == _Kind.remove ? toStop(c.id) : (target.own ? null : target.id);
+        if (id != null) {
+          again = true;
+          next.add(_Change(c.kind, id, follow: c.follow?.copyWith(id: id), ends: c.ends)..number = c.number);
+        }
+        if (c.waiter case final w? when !w.isCompleted) w.complete();
+        continue;
+      }
+      next.add(c);
+      // Took the place of a follow that is another one now.
+      if (c.replaces case final old? when to.containsKey(old)) {
+        c.replaces = null;
+        final id = toStop(old);
+        if (id == null || id == c.id) continue;
+        if (c.sent) {
+          again = true;
+          next.add(_Change(_Kind.remove, id));
+        } else if (c.tries > 0) {
+          // It may be there already, and then what it replaces is not read
+          // again: ended once it is saved.
+          c.ends = [...c.ends, id];
+        } else {
+          c.replaces = id;
+        }
+      }
+    }
+    _changes = next;
+    _keep();
+    if (again) onMoved();
+  }
+
   /// A load that started after [sent] was sent is here.
   void loaded(Set<Object> sent) => _changes.removeWhere(sent.contains);
 
@@ -290,6 +386,12 @@ class FollowQueue {
   }
 }
 
+/// The ids of the follows in a catalog.
+Set<String> followIds(Json json) => {
+  for (final s in (json['subscriptions'] as List? ?? const []).whereType<Map>())
+    if (s['id'] case final String id) id,
+};
+
 /// Follow [s] as the server returns it, an imported stop by its refs.
 Json followRow(Subscription s) => {
   ...s.toJson(),
@@ -323,10 +425,10 @@ class _Change {
   /// The follow's id (or the notice's).
   final String id;
   final Subscription? follow;
-  final String? replaces;
+  String? replaces;
 
   /// Follows that go once this is saved.
-  final List<String> ends;
+  List<String> ends;
 
   /// How often sending was tried: the server may have it all the same.
   int tries;

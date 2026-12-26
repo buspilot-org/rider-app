@@ -39,7 +39,12 @@ class Catalog {
       _list('subscriptions').map(Subscription.fromJson).toList();
 
   /// Follows that ended or were narrowed, until the rider closes the note.
-  late final List<FollowNotice> followNotices = _list('follow_notices').map(FollowNotice.new).toList();
+  /// Not of a follow that moved when the one that goes on is gone by now:
+  /// "your alerts continue" would be wrong.
+  late final List<FollowNotice> followNotices = _list('follow_notices')
+      .map(FollowNotice.new)
+      .where((n) => !n.moved || subscriptions.any((s) => s.id == n.newSubscriptionId))
+      .toList();
 
   /// Public routes the device added from a link (`public_route_member`).
   late final Set<String> publicRouteIds = {

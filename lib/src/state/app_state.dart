@@ -23,6 +23,7 @@ import 'catalog_updates.dart';
 import 'data_loader.dart';
 import 'device_registration.dart';
 import 'follow_actions.dart';
+import 'follow_queue.dart' show followIds;
 import 'live_streams.dart';
 import 'local_store.dart';
 import 'map_style.dart';
@@ -688,6 +689,7 @@ class AppState extends ChangeNotifier {
           what = RefreshLevel.catalog;
         } else {
           if (r.json case final json?) {
+            follows.queue.moved(json, known: followIds(catalog.json));
             catalogJson = _withFollows(json);
             catalog = Catalog(catalogJson);
           }

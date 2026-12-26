@@ -102,7 +102,8 @@ String followSummary(BuildContext context, Subscription s, Catalog catalog, {Str
   ].where((p) => p.isNotEmpty).join(context.l10n.followSumSep);
 }
 
-/// The calm note that a follow ended or was narrowed. Names come from the
+/// The calm note that a follow ended, was narrowed or moved to the new
+/// timetable (in the words of the server's notification). Names come from the
 /// notice (kept when it was written) or, where the route or departure still
 /// exists, from the catalog; else the words go without them.
 String followNoticeText(BuildContext context, FollowNotice n, Catalog catalog) {
@@ -134,6 +135,12 @@ String followNoticeText(BuildContext context, FollowNotice n, Catalog catalog) {
         if (t.id == tripId) startTime = t.startTime;
       }
     }
+  }
+  if (n.moved) {
+    final from = stopTime == null ? null : formatSeconds(stopTime);
+    final to = n.newTripStopTime == null ? null : formatSeconds(n.newTripStopTime!);
+    if (from == null || to == null) return l.noticeMovedNoTime(stop);
+    return from == to ? l.noticeMovedSameTime(stop, to) : l.noticeMoved(stop, from, to);
   }
   switch (n.reason) {
     case FollowChangeReason.stopRemoved:

@@ -1020,6 +1020,21 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String noticeMoved(String stop, String from, String to) {
+    return '時刻表が新しくなりました。「$stop」の$fromのバスは$toになりました。お知らせは$toのバスで続きます。';
+  }
+
+  @override
+  String noticeMovedSameTime(String stop, String time) {
+    return '時刻表が新しくなりました。「$stop」の$timeのバスのお知らせは、これまでどおり届きます。';
+  }
+
+  @override
+  String noticeMovedNoTime(String stop) {
+    return '時刻表が新しくなりました。「$stop」のお知らせは、新しい時刻のバスで続きます。';
+  }
+
+  @override
   String noticeNearby(String stop) {
     return '近くの「$stop」をフォローする';
   }

@@ -1072,6 +1072,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String noticeMoved(String stop, String from, String to) {
+    return 'There is a new timetable. Your $from bus at $stop now comes at $to. Your alerts continue for the $to bus.';
+  }
+
+  @override
+  String noticeMovedSameTime(String stop, String time) {
+    return 'There is a new timetable. Your alerts for the $time bus at $stop continue as before.';
+  }
+
+  @override
+  String noticeMovedNoTime(String stop) {
+    return 'There is a new timetable. Your alerts for $stop continue with the bus at the new time.';
+  }
+
+  @override
   String noticeNearby(String stop) {
     return 'Follow $stop nearby';
   }

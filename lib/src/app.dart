@@ -5,13 +5,14 @@ import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWid
 import 'package:material_ui/material_ui.dart';
 
 import 'data/invite_link.dart';
-import 'data/models.dart' show Catalog, isImportedId, parsePostCategory;
+import 'data/models.dart' show Catalog, Subscription, isImportedId, parsePostCategory;
 import 'data/pattern_dates.dart';
 import 'data/public_link.dart';
 import 'data/route_editions.dart';
 import 'l10n/app_localizations.dart';
 import 'push/push_alert.dart';
 import 'state/app_state.dart';
+import 'ui/alert_settings_screen.dart';
 import 'ui/captcha_view.dart';
 import 'ui/home_screen.dart';
 import 'ui/join_screen.dart';
@@ -175,8 +176,22 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
     // A follow ended or lost routes: the note is on home.
     if (alert.kind == AlertKind.followNotice) {
       // Behind it: on a weak link the app must not seem stuck (rider-app#174).
-      unawaited(state.refresh());
+      final read = state.refresh();
       _navigator.currentState?.popUntil((r) => r.isFirst);
+      // Moved to the new timetable: the follow that goes on, over home.
+      if (alert.newSubscriptionId case final id?) {
+        Subscription? follow() => state.catalog.subscriptions.where((s) => s.id == id).firstOrNull;
+        if (follow() == null) await read;
+        final found = state.isReady ? follow() : null;
+        // Not over a page the rider opened meanwhile.
+        if (found != null && !(_navigator.currentState?.canPop() ?? true)) {
+          unawaited(
+            _navigator.currentState?.push(MaterialPageRoute(builder: (_) => AlertSettingsScreen(subscription: found))),
+          );
+        }
+        return;
+      }
+      unawaited(read);
       return;
     }
     // A news post: the news at once, scrolled to the post; when the post is

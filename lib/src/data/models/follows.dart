@@ -318,8 +318,18 @@ class FollowNotice {
   String? get subscriptionId => json['subscription_id'] as String?;
 
   /// True: the follow was removed. False: only some routes were taken off
-  /// it, and it goes on for the others.
-  bool get ended => json['kind'] != 'narrowed';
+  /// it, and it goes on for the others, or it [moved].
+  bool get ended => json['kind'] != 'narrowed' && !moved;
+
+  /// The followed bus has a new timetable: another follow, of the bus that
+  /// comes in its place, goes on for it (server#487).
+  bool get moved => json['kind'] == 'moved';
+
+  /// Moved: the follow that goes on, its departure and when that comes to
+  /// the stop (seconds after midnight, as [tripStopTime] for the old one).
+  String? get newSubscriptionId => json['new_subscription_id'] as String?;
+  String? get newTripId => json['new_trip_id'] as String?;
+  int? get newTripStopTime => (json['new_trip_stop_time'] as num?)?.toInt();
 
   FollowChangeReason get reason => switch (json['reason']) {
     'stop_removed' => FollowChangeReason.stopRemoved,

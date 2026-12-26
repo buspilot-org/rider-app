@@ -420,6 +420,24 @@ void main() {
       later.dispose();
     });
 
+    test('a follow stopped without signal that moved meanwhile: by the change log too (rider-app#250)', () async {
+      api.subscriptions.add(demoFollow(4, id: 'old'));
+      final state = await started();
+      await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      final reads = api.catalogCalls;
+      api.offline = true;
+      await state.follows.unfollow(state.catalog.subscriptions.single);
+      api.subscriptions.single['id'] = 'new';
+      api.followNotices.add({'id': 'n', 'kind': 'moved', 'subscription_id': 'old', 'new_subscription_id': 'new'});
+      api.offline = false;
+      await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f2'}));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(api.calls, contains('follows'));
+      expect(reads, 1);
+      expect(api.subscriptions, isEmpty);
+      state.dispose();
+    });
+
     test('a recent cache of a build that did not know timetable dates is read whole (rider-app#249)', () async {
       final first = await started();
       await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));

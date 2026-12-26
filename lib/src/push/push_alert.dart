@@ -33,6 +33,7 @@ class PushAlert {
     this.postId,
     this.operatorId,
     this.category,
+    this.newSubscriptionId,
     this.title,
     this.body,
   });
@@ -55,6 +56,10 @@ class PushAlert {
   final String? operatorId;
   final String? category;
 
+  /// A follow that moved to the new timetable ([AlertKind.followNotice],
+  /// server#487): the follow that goes on.
+  final String? newSubscriptionId;
+
   /// The localised notification text from the server (shown in the
   /// foreground).
   final String? title;
@@ -75,7 +80,12 @@ class PushAlert {
     }
 
     if (data['type'] == 'follow_notice') {
-      return PushAlert(kind: AlertKind.followNotice, title: title, body: body);
+      return PushAlert(
+        kind: AlertKind.followNotice,
+        newSubscriptionId: id('new_subscription_id'),
+        title: title,
+        body: body,
+      );
     }
     if (data['type'] == 'post') {
       final postId = id('post_id');

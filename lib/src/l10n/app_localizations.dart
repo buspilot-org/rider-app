@@ -1769,6 +1769,24 @@ abstract class AppLocalizations {
   /// **'Your bus at {stop} no longer runs. Alerts for this stop have stopped.'**
   String noticeTripEndedNoTime(String stop);
 
+  /// No description provided for @noticeMoved.
+  ///
+  /// In en, this message translates to:
+  /// **'There is a new timetable. Your {from} bus at {stop} now comes at {to}. Your alerts continue for the {to} bus.'**
+  String noticeMoved(String stop, String from, String to);
+
+  /// No description provided for @noticeMovedSameTime.
+  ///
+  /// In en, this message translates to:
+  /// **'There is a new timetable. Your alerts for the {time} bus at {stop} continue as before.'**
+  String noticeMovedSameTime(String stop, String time);
+
+  /// No description provided for @noticeMovedNoTime.
+  ///
+  /// In en, this message translates to:
+  /// **'There is a new timetable. Your alerts for {stop} continue with the bus at the new time.'**
+  String noticeMovedNoTime(String stop);
+
   /// No description provided for @noticeNearby.
   ///
   /// In en, this message translates to:
