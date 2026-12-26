@@ -4,6 +4,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../data/arrivals.dart';
 import '../data/models.dart';
+import '../data/pattern_dates.dart';
 import '../data/route_editions.dart';
 import '../state/app_state.dart';
 import 'departure_choice.dart';
@@ -126,8 +127,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     }
     final stopId = _stopId;
     if (stopId != null) {
-      // Each line once (#233).
-      final routes = state.catalog.eachLineOnce(state.catalog.routesAt(stopId), state.clock());
+      final routes = _routesAt(state, stopId);
       final name = state.catalog.stopName(stopId);
       if (routes.isEmpty || name == null) return null;
       return (
@@ -156,6 +156,25 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   Widget _wholeName(BusRoute route) =>
       Align(alignment: AlignmentDirectional.centerStart, child: RouteBadge(route: route, whole: true));
 
+  /// The routes to choose from at [stopId], each line once (#233); for a
+  /// follow of a stop that the new timetable leaves out, those it had.
+  List<BusRoute> _routesAt(AppState state, String stopId) {
+    final now = state.clock();
+    var routes = state.catalog.routesServing(stopId, now, instances: state.instances);
+    if (routes.isEmpty && (_existing ?? widget.subscription) != null) routes = state.catalog.routesAt(stopId);
+    return state.catalog.eachLineOnce(routes, now);
+  }
+
+  /// "Buses stop here from Apr 1", for the routes where only the next
+  /// timetable does (rider-app#249).
+  Map<String, String> _servedFrom(AppState state) {
+    final stopId = _stopId;
+    if (stopId == null) return const {};
+    return state.catalog
+        .servedFrom(stopId, state.clock())
+        .map((id, day) => MapEntry(id, context.l10n.stopServedFrom(formatFollowDate(day, context.lang))));
+  }
+
   bool _linksRoute(AppState state, BusRoute route) => widget.linkRoute && canOpenRoute(state.catalog, route.id);
 
   /// The route at this stop (#102): a live trip's route with that trip,
@@ -169,7 +188,11 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     }
     final at = stopId == null
         ? null
-        : state.catalog.positionsOf(stopId).where((p) => p.route.id == route.id).firstOrNull;
+        : [
+            ...state.catalog.positionsServed(stopId, state.clock(), instances: state.instances),
+            // A follow of a stop the new timetable leaves out.
+            ...state.catalog.positionsNow(stopId, state.clock()),
+          ].where((p) => p.route.id == route.id).firstOrNull;
     openRoute(context, route.id, patternId: at?.pattern.id, highlightSequence: at?.sequence);
   }
 
@@ -217,7 +240,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     // The team by default: what a parent wants for their child's team.
     _team = (_existing?.isTeam ?? false) ? _existing!.audienceId : (_existing == null ? _teams.firstOrNull : null);
     final stopId = _stopId;
-    final routesHere = stopId == null ? const <BusRoute>[] : catalog.eachLineOnce(catalog.routesAt(stopId), state.clock());
+    final routesHere = stopId == null ? const <BusRoute>[] : _routesAt(state, stopId);
     // The timetable edition of its line that is listed here (#233).
     String listed(String id) =>
         routesHere.where((r) => catalog.lineOf(r.id) == catalog.lineOf(id)).firstOrNull?.id ?? id;
@@ -561,6 +584,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     final until = _pauseUntil;
     final routesHere = target?.routes ?? const <BusRoute>[];
     final missing = target == null ? null : _missing(routesHere);
+    final servedFrom = _servedFrom(state);
 
     return Scaffold(
       appBar: AppBar(title: Text(stopName)),
@@ -605,7 +629,12 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               // which route it is (rider-app#235).
               leading: badgeSaysName(route, context.lang) ? null : BadgeBeside(child: RouteBadge(route: route)),
               title: badgeSaysName(route, context.lang) ? _wholeName(route) : Text(route.name.resolve(context.lang)),
-              subtitle: target.subtitle.isEmpty ? null : Text(target.subtitle),
+              subtitle: target.subtitle.isNotEmpty
+                  ? Text(target.subtitle)
+                  : switch (servedFrom[route.id]) {
+                      null => null,
+                      final text => Text(text, key: const Key('served-from')),
+                    },
               trailing: _linksRoute(state, route)
                   // Decorative: the tile already says the route.
                   ? const ExcludeSemantics(child: Icon(Icons.chevron_right))
@@ -692,7 +721,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               onChanged: (v) => setState(() => _draft = _draft.copyWith(notifyPassed: v)),
             ),
             const Divider(),
-            if (target != null && !_isLive && !_isTeam) _details(target.route, routesHere),
+            if (target != null && !_isLive && !_isTeam) _details(target.route, routesHere, servedFrom),
             if (target != null && _isTeam) ...[..._daysChoice(), const Divider()],
             if ((!_isLive || _isTeam) && _days != FollowDays.once) ...[
               Padding(
@@ -752,7 +781,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
   }
 
   /// 「詳しく設定」: which buses and which days, folded by default.
-  Widget _details(BusRoute? route, List<BusRoute> routesHere) {
+  Widget _details(BusRoute? route, List<BusRoute> routesHere, Map<String, String> servedFrom) {
     final l = context.l10n;
     final theme = Theme.of(context);
     final lang = context.lang;
@@ -819,7 +848,13 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
                       // The badge above the name: beside it and the box,
                       // little room is left on a small phone.
                       title: _wholeName(r),
-                      subtitle: badgeSaysName(r, lang) ? null : Text(r.name.resolve(lang)),
+                      subtitle: switch ([
+                        if (!badgeSaysName(r, lang)) r.name.resolve(lang),
+                        ?servedFrom[r.id],
+                      ]) {
+                        [] => null,
+                        final lines => Text(lines.join('\n')),
+                      },
                       onChanged: (v) => setState(() => v == true ? _someRoutes.add(r.id) : _someRoutes.remove(r.id)),
                     ),
                 RadioListTile(key: const Key('buses-any'), value: _Buses.anyBus, title: Text(l.followBusesAny)),

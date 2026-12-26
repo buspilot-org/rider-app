@@ -357,6 +357,23 @@ bool _over(Visit v, DateTime now) {
   return at == null || now.isAfter(at.add(_assumePassedAfter));
 }
 
+/// Whether a bus that left on the service day before is still on its way by
+/// [pattern]: past midnight an ended timetable stays until then.
+bool stillOnTheWay({
+  required Catalog catalog,
+  required BusRoute route,
+  required TripPattern pattern,
+  required List<TripInstance> instances,
+  required DateTime now,
+}) {
+  final last = pattern.stops.lastOrNull?.sequence;
+  if (last == null) return false;
+  final today = serviceDay(locationOf(catalog.operator(route.operatorId)), now);
+  return visitsAt(catalog: catalog, route: route, pattern: pattern, sequence: last, instances: instances, now: now).any(
+    (v) => v.serviceDay != null && v.serviceDay!.isBefore(today) && v.kind != VisitKind.cancelled && !_over(v, now),
+  );
+}
+
 /// By time; visits without one (a live trip without times) after the
 /// others, in a fixed order.
 int _byTime(Visit a, Visit b) {
@@ -770,8 +787,9 @@ DateTime? nextTripAfterToday({
 }
 
 /// One departure that stops at a stop, for "only this bus": the timetable
-/// trip and its first time at the stop (seconds after midnight).
-typedef Departure = ({Trip trip, BusRoute route, int secondsAtStop});
+/// trip, its first time at the stop (seconds after midnight) and the first day
+/// of its timetable (rider-app#249).
+typedef Departure = ({Trip trip, BusRoute route, int secondsAtStop, DateTime? from});
 
 /// The timetable departures that stop at [stopId] on the routes in
 /// [routeIds] (all routes when empty), by time at the stop. A trip that
@@ -785,7 +803,7 @@ List<Departure> departuresAt(Catalog catalog, String stopId, {List<String> route
       final at = t.startTime + offset;
       final known = byTrip[t.id];
       if (known == null || at < known.secondsAtStop) {
-        byTrip[t.id] = (trip: t, route: p.route, secondsAtStop: at);
+        byTrip[t.id] = (trip: t, route: p.route, secondsAtStop: at, from: p.pattern.validFrom);
       }
     }
   }

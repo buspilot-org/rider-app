@@ -381,7 +381,15 @@ class AppState extends ChangeNotifier {
       // Recent and with its versions: brought up to date by the topic
       // stream's first messages (deltas) instead of read whole.
       // Not one from an app that did not know of publishers' live data yet.
-      final current = catalog.operators.every((o) => !o.isImported || o.json.containsKey('publisher_realtime'));
+      // Nor of the days a timetable is valid (rider-app#249).
+      final current =
+          catalog.operators.every((o) => !o.isImported || o.json.containsKey('publisher_realtime')) &&
+          catalog.routes.every(
+            (r) =>
+                isImportedId(r.id) ||
+                (catalog.operator(r.operatorId)?.isImported ?? false) ||
+                r.patterns.every((p) => p.json.containsKey('valid_from')),
+          );
       if (current && _updates.canCatchUp(cached.catalog, catalogSafetyNet)) {
         catalogAt = CatalogUpdates.loadedAt(cached.catalog);
         _areasBuilt = cached.catalog['areas_key'] as String?;

@@ -707,7 +707,7 @@ class SupabaseApi implements BuspilotApi {
 /// changed row looks as it would after a full load.
 const _patternStopColumns = 'stop_sequence,stop_id,arrival_offset,departure_offset,stop(name)';
 const _tripColumns = 'id,start_time,service_calendar_id,headsign';
-const _patternColumns = 'id,name,shape_id,direction,pattern_stop($_patternStopColumns),trip($_tripColumns)';
+const _patternColumns = 'id,name,shape_id,direction,valid_from,valid_until,pattern_stop($_patternStopColumns),trip($_tripColumns)';
 const _routeColumns =
     'id,operator_id,name,short_name,color,text_color,visibility,sort_order,trip_pattern($_patternColumns)';
 const _operatorColumns =

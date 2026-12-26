@@ -192,6 +192,8 @@ Json _demoCatalog({
           'id': patternId,
           'name': 'Morning loop',
           'shape_id': null,
+          'valid_from': null,
+          'valid_until': null,
           'pattern_stop': [
             _ps(1, 's1', 0, 'Shin-Kobe Station', '新神戸駅'),
             _ps(2, 's2', 300, 'Kitano-zaka', '北野坂'),
@@ -614,6 +616,9 @@ class FakeApi implements BuspilotApi {
     return {'subscriptions': json['subscriptions'], 'follow_notices': json['follow_notices']};
   }
 
+  /// Changes what the server has, e.g. a second timetable.
+  void Function(Json catalog)? editCatalog;
+
   /// What the server's reads return now (fetchCatalog without counting).
   Json _serverCatalog() {
     final json = _withExceptions(
@@ -625,6 +630,7 @@ class FakeApi implements BuspilotApi {
       ),
     );
     if (posts != null && _member) json['posts'] = List.of(posts!);
+    editCatalog?.call(json);
     if (publicRefs.isNotEmpty) json['public_routes'] = [...json['public_routes'] as List, ...publicRefs];
     if (extraTrips.isNotEmpty) {
       for (final r in json['routes'] as List) {
@@ -672,6 +678,7 @@ class FakeApi implements BuspilotApi {
     serviceDaysCalls++;
     catalogFrom = from;
     final json = _withExceptions(demoCatalog(subscriptions: List.of(subscriptions), member: _member));
+    editCatalog?.call(json);
     final serviceDays = <Json>[];
     for (final c in (json['calendars'] as List).cast<Json>()) {
       if (!operatorIds.contains(c['operator_id'])) continue;
@@ -973,6 +980,8 @@ Json secondRoute() => {
       'id': patternB,
       'name': 'Evening',
       'shape_id': null,
+      'valid_from': null,
+      'valid_until': null,
       'pattern_stop': [
         _ps(1, 's3', 0, 'Sannomiya', '三宮'),
         _ps(2, 's2', 300, 'Kitano-zaka', '北野坂'),

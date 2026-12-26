@@ -412,6 +412,10 @@
   "followDepartureSomeDays": "Some days only",
   "followDepartureFrom": "from {date}",
   "@followDepartureFrom": {"placeholders": {"date": {"type": "String"}}},
+  "stopServedFrom": "Buses stop here from {date}",
+  "@stopServedFrom": {"placeholders": {"date": {"type": "String"}}},
+  "timetableFrom": "This timetable starts on {date}",
+  "@timetableFrom": {"placeholders": {"date": {"type": "String"}}},
   "noticeSomeStop": "a stop you follow",
 
   "findQuestion": "Where do you want to go?",

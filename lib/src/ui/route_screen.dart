@@ -12,11 +12,13 @@ import '../data/ewkb.dart';
 import '../data/live_api.dart';
 import '../data/models.dart';
 import '../data/pattern_choices.dart';
+import '../data/pattern_dates.dart';
 import '../data/route_progress.dart';
 import '../state/app_state.dart';
 import '../state/later_trips.dart';
 import 'alert_settings_screen.dart';
 import 'find/find_widgets.dart' show showTimetableNote;
+import 'follow_text.dart' show formatFollowDate;
 import 'home_screen.dart';
 import 'pattern_picker.dart';
 import 'publisher_notices.dart';
@@ -134,12 +136,56 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
 
   /// The route's patterns as choices, worked out again only for new data or
   /// another language: the page builds often, and a route can have dozens.
-  (Catalog, String, List<PatternChoice>)? _choices;
+  (Catalog, String, String, List<PatternChoice>)? _choices;
 
-  List<PatternChoice> _choicesOf(Catalog catalog, BusRoute route, String lang) {
-    if (_choices case (final c, final l, final choices) when identical(c, catalog) && l == lang) return choices;
-    final choices = patternChoices(route.patterns, lang);
-    _choices = (catalog, lang, choices);
+  /// The pattern and the stop number the page was opened at; when the
+  /// timetable changed since, the same stop in [choice].
+  ({String? opened, int? openedSeq}) _openedAt(Catalog catalog, List<PatternChoice> choices, PatternChoice choice) {
+    final id = widget.patternId;
+    final seq = widget.highlightSequence;
+    if (id == null || seq == null || choices.any((c) => c.has(id))) return (opened: id, openedSeq: seq);
+    final old = catalog.pattern(id)?.$2;
+    if (old == null) return (opened: id, openedSeq: seq);
+    final stopId = old.stopAt(seq)?.stopId;
+    for (final p in choice.patterns) {
+      final stop = p.stops.where((s) => s.stopId == stopId).firstOrNull;
+      if (stop != null) return (opened: p.id, openedSeq: stop.sequence);
+    }
+    return (opened: id, openedSeq: null);
+  }
+
+  /// The ways the route runs on [day]: of its timetable then, and of the one
+  /// before while its last night bus is on its way (rider-app#249).
+  List<PatternChoice> _choicesOf(Catalog catalog, BusRoute route, String lang, DateTime day, DateTime now, {bool later = false}) {
+    final all = route.patterns;
+    final today = patternsOn(all, day);
+    // Last night's first: a page opened for no way in particular stays with
+    // the bus on the road.
+    final night = <TripPattern>[], opened = <TripPattern>[];
+    for (final p in all) {
+      if (today.contains(p)) continue;
+      // Opened for a stop that only the next timetable has.
+      if (p.id == widget.patternId && widget.highlightSequence != null && p.startsAfter(day)) {
+        opened.add(p);
+      } else if (!later &&
+          p.validUntil == day &&
+              stillOnTheWay(
+                catalog: catalog,
+                route: route,
+                pattern: p,
+                instances: AppScope.read(context).instances,
+                now: now,
+              )) {
+        night.add(p);
+      }
+    }
+    final shown = [...night, ...today, ...opened];
+    final ids = [for (final p in shown) p.id].join(' ');
+    if (_choices case (final c, final l, final i, final choices) when identical(c, catalog) && l == lang && i == ids) {
+      return choices;
+    }
+    final choices = patternChoices(shown, lang);
+    _choices = (catalog, lang, ids, choices);
     return choices;
   }
 
@@ -257,21 +303,38 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
       return Scaffold(appBar: AppBar(), body: Center(child: Text(l.routeGone)));
     }
     final op = catalog.operator(route.operatorId);
-    final choices = _choicesOf(catalog, route, context.lang);
+    final now = state.clock();
+    // The bus of a later day the page was opened for: that day's timetable.
+    final later = laterTripOf(widget.tripKey, op, now);
+    final day = later?.day ?? serviceDay(locationOf(op), now);
+    final choices = _choicesOf(catalog, route, context.lang, day, now, later: later != null);
     if (choices.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: Text(route.name.resolve(context.lang))),
         body: ListTile(leading: const Icon(Icons.event_busy), title: Text(l.arrivalNoBusToday)),
       );
     }
-    final choice = choices.firstWhere((c) => c.has(_patternId), orElse: () => choices.first);
+    // Of a timetable that is over by now: the same way in today's.
+    final picked = choices.where((c) => c.has(_patternId)).firstOrNull;
+    final before = picked != null || _patternId == null ? null : catalog.pattern(_patternId!)?.$2;
+    // Where the page was opened for a stop: a way past it.
+    final beforeStop = _patternId == widget.patternId && widget.highlightSequence != null
+        ? before?.stopAt(widget.highlightSequence!)?.stopId
+        : null;
+    final choice =
+        picked ??
+        switch (before == null ? null : successorOf(before, [for (final c in choices) ...c.patterns], stopId: beforeStop)) {
+          null => null,
+          final p => choices.where((c) => c.has(p.id)).firstOrNull,
+        } ??
+        choices.first;
+    final (:opened, :openedSeq) = _openedAt(catalog, choices, choice);
     // The patterns of a choice have the same stop numbers.
     final sequences = [for (final s in choice.patterns.first.stops) s.sequence];
-    final now = state.clock();
+    // Shown before its first day: says from when.
+    final from = choice.patterns.every((p) => p.startsAfter(day)) ? choice.patterns.first.validFrom : null;
 
-    // Trips of the day, from the visits at the first stop; and the bus of a
-    // later day the page was opened for.
-    final later = laterTripOf(widget.tripKey, op, now);
+    // Trips of the day, from the visits at the first stop.
     // Imported runs of any day are in the instances already (server#47).
     final laterDay = isImportedId(route.id) ? null : later?.day;
     if (laterDay != null && (ModalRoute.of(context)?.isCurrent ?? true)) {
@@ -325,10 +388,9 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     // The trip to show by default: the running one, else the next one that
     // is not cancelled, else the last one that is over, else the first.
     // Opened for a stop: first of all a bus that stops at that pole.
-    final openedSeq = widget.highlightSequence;
     final openedPole = openedSeq == null
         ? null
-        : choice.patterns.where((p) => p.id == widget.patternId).firstOrNull?.stopAt(openedSeq)?.stopId;
+        : choice.patterns.where((p) => p.id == opened).firstOrNull?.stopAt(openedSeq)?.stopId;
     final toCome = tripVisits.where((v) => v.kind != VisitKind.cancelled && !doneKeys.contains(_keyOf(v)));
     Visit? runningOrNext(Iterable<Visit> visits) =>
         visits.where((v) => v.instance?.status == TripStatus.active).firstOrNull ?? visits.firstOrNull;
@@ -444,7 +506,13 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     // for a short while after it ended, as 「運行終了」.
     final nothingLeft = tripVisits.every((v) => doneKeys.contains(_keyOf(v)) || v.kind == VisitKind.cancelled);
     final nextDay = nothingLeft && _tripKey == null && fromAlert == null
-        ? nextTripAfterToday(catalog: catalog, route: route, patterns: choice.patterns, now: now)
+        ? nextTripAfterToday(
+            catalog: catalog,
+            route: route,
+            // On its last day the next bus is one of the next timetable.
+            patterns: [...choice.patterns, ...patternsAfter(route.patterns, choice.patterns, day)],
+            now: now,
+          )
         : null;
     final lastVisit = tripVisits.isEmpty ? null : visitFor(stops.last.sequence);
     final lastEnd = lastVisit?.time ?? lastVisit?.scheduled;
@@ -502,7 +570,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
             // And the stop the page was opened for, which is marked.
             followed: {
               for (var i = 0; i < rows.length; i++)
-                if (rows[i].followed || stops[i].sequence == widget.highlightSequence) i,
+                if (rows[i].followed || stops[i].sequence == openedSeq) i,
             },
             revealed: _expandedGaps,
           )
@@ -593,10 +661,10 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     final mapStack = Stack(children: [Positioned.fill(child: map), mapControls]);
 
     // From a stop's QR code: that stop's next bus, as on home.
-    final linkSeq = widget.showStopFirst ? widget.highlightSequence : null;
+    final linkSeq = widget.showStopFirst ? openedSeq : null;
     final linkStop = linkSeq == null
         ? null
-        : choice.patterns.where((p) => p.id == widget.patternId).firstOrNull?.stopAt(linkSeq);
+        : choice.patterns.where((p) => p.id == opened).firstOrNull?.stopAt(linkSeq);
     void openAlerts() => Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => AlertSettingsScreen(stopId: linkStop!.stopId, routeId: route.id, linkRoute: false),
@@ -647,6 +715,12 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                 _expandedGaps.clear();
               }),
             ),
+          if (from != null)
+            ListTile(
+              key: const Key('timetable-from'),
+              leading: const Icon(Icons.event_outlined),
+              title: Text(l.timetableFrom(formatFollowDate(from, context.lang))),
+            ),
           if (tripVisits.isEmpty)
             ListTile(
               leading: const Icon(Icons.event_busy),
@@ -685,7 +759,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                 isFirst: i == 0,
                 isLast: i == rows.length - 1,
                 loop: loop,
-                highlighted: stops[i].sequence == widget.highlightSequence,
+                highlighted: stops[i].sequence == openedSeq,
                 travelled: travelled,
                 estimate: estimate,
                 busStale: busStale,

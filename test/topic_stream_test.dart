@@ -1,6 +1,7 @@
 // The app's one topic stream (rider-app#148, server#253): which topics,
 // what each event reads, catalog versions and deltas, the safety net.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:buspilot_rider/src/data/live_api.dart';
 import 'package:buspilot_rider/src/data/models.dart';
@@ -417,6 +418,26 @@ void main() {
       final later = await started();
       expect(api.catalogCalls, 2);
       later.dispose();
+    });
+
+    test('a recent cache of a build that did not know timetable dates is read whole (rider-app#249)', () async {
+      final first = await started();
+      await send(const LiveStreamMe({'access': 'a1', 'trips': 't1', 'follows': 'f1'}));
+      now = now.add(const Duration(minutes: 1));
+      await first.refreshLive();
+      first.dispose();
+      final cached = store.readCache()!;
+      final old = jsonDecode(jsonEncode(cached.catalog)) as Json;
+      for (final r in old['routes'] as List) {
+        for (final p in (r as Map)['trip_pattern'] as List) {
+          (p as Map).removeWhere((k, _) => k == 'valid_from' || k == 'valid_until');
+        }
+      }
+      await store.writeCache(old, cached.instances, cached.fetchedAt);
+      now = now.add(const Duration(hours: 1));
+      final state = await started();
+      expect(api.catalogCalls, 2);
+      state.dispose();
     });
 
     test('a cached catalog from an older build with posts_pending loads and drops it (rider-app#152)', () async {

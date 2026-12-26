@@ -6,6 +6,7 @@ import '../area/area_places.dart';
 import '../data/any_order.dart';
 import '../data/arrivals.dart';
 import '../data/models.dart';
+import '../data/pattern_dates.dart';
 import '../data/route_editions.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
@@ -305,7 +306,7 @@ class _Header extends StatelessWidget {
 StopCard? _followCard(BuildContext context, AppState state, Subscription sub, String stopId, DateTime now) {
   final catalog = state.catalog;
   final covered = [
-    for (final p in catalog.positionsOf(stopId))
+    for (final p in catalog.positionsNow(stopId, now))
       if (sub.coversRoute(p.route.id, catalog) &&
           (sub.tripId == null || p.pattern.trips.any((t) => t.id == sub.tripId)))
         p,
@@ -320,6 +321,11 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
   // A notice of the bus company on a route the follow covers: about all its
   // buses, or about the one shown.
   final tripId = next.next?.trip?.id ?? sub.tripId;
+  // Only the next timetable stops here (rider-app#249).
+  // Unless another route of the follow stops here already.
+  final later = catalog.servedFrom(stopId, now, tripId: sub.tripId);
+  final days = [for (final p in covered) later[p.route.id]];
+  final from = days.contains(null) ? null : days.nonNulls.reduce((a, b) => a.isBefore(b) ? a : b);
   final noticed = covered.where((p) => state.routeNotices(p.route.id).any((n) => n.concerns(tripId))).firstOrNull;
   return StopCard(
     key: ValueKey('follow:${sub.id ?? stopId}'),
@@ -327,7 +333,15 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
     operatorId: at.route.operatorId,
     route: at.route,
     stopName: stopName,
-    summary: followSummary(context, sub, catalog, withStop: false),
+    summary: [
+      followSummary(context, sub, catalog, withStop: false),
+      if (from != null)
+        switch (formatFollowDate(from, context.lang)) {
+          // The stop may have other buses already.
+          final day when sub.tripId != null => context.l10n.followDepartureFrom(day),
+          final day => context.l10n.stopServedFrom(day),
+        },
+    ].join(context.l10n.followSumSep),
     position: at,
     next: next,
     now: now,
@@ -452,10 +466,11 @@ class _FollowNoticeCardState extends State<_FollowNoticeCard> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final catalog = AppScope.of(context).catalog;
+    final state = AppScope.of(context);
+    final catalog = state.catalog;
     final n = widget.notice;
     final nearby = n.nearbyStopId;
-    final canFollowNearby = nearby != null && catalog.routesAt(nearby).isNotEmpty;
+    final canFollowNearby = nearby != null && catalog.routesServing(nearby, state.clock()).isNotEmpty;
     final nearbyName = nearby == null
         ? ''
         : (catalog.stopName(nearby)?.resolve(context.lang) ?? n.nearbyStopName.resolve(context.lang));

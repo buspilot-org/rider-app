@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/invite_link.dart';
 import 'data/models.dart' show Catalog, isImportedId, parsePostCategory;
+import 'data/pattern_dates.dart';
 import 'data/public_link.dart';
 import 'data/route_editions.dart';
 import 'l10n/app_localizations.dart';
@@ -228,7 +229,7 @@ class _RiderAppState extends State<RiderApp> with WidgetsBindingObserver {
     final route = alert.routeId != null
         ? catalog.route(alert.routeId!)
         : (alert.tripId == null ? null : catalog.routeOfTrip(alert.tripId!)) ??
-              catalog.eachLineOnce(catalog.routesAt(alert.stopId!), now).firstOrNull;
+              catalog.eachLineOnce(catalog.routesServing(alert.stopId!, now), now).firstOrNull;
     if (route == null) return null;
     final patterns = route.patterns;
     final withTrip = patterns.where((p) => p.trips.any((t) => t.id == alert.tripId));

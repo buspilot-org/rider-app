@@ -98,6 +98,13 @@ class TripPattern {
   /// GTFS direction_id (0 or 1), where the data has one.
   int? get direction => (json['direction'] as num?)?.toInt();
 
+  /// The first and the last day it is used (null: always, rider-app#249).
+  /// On the last day no trip starts any more: see `pattern_dates.dart`.
+  late final DateTime? validFrom = _day('valid_from');
+  late final DateTime? validUntil = _day('valid_until');
+
+  DateTime? _day(String key) => json[key] is String ? parseDate(json[key] as String) : null;
+
   List<PatternStop> get stops => [
     for (final s in (json['pattern_stop'] as List? ?? const []))
       PatternStop((s as Map).cast<String, dynamic>()),

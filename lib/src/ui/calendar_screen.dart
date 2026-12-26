@@ -60,9 +60,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final canGoBack = from == null || _month.isAfter(from);
     final canGoOn = to == null || DateTime.utc(_month.year, _month.month + 1).isBefore(to);
 
-    final exceptions = [
-      for (final c in calendars) ...c.exceptions,
-    ]..sort((a, b) => a.start.compareTo(b.start));
+    // The old and the new timetable often have the same days off: once each.
+    final exceptions = {
+      for (final c in calendars)
+        for (final e in c.exceptions) (e.start, e.end, e.added, e.reason): e,
+    }.values.toList()..sort((a, b) => a.start.compareTo(b.start));
     final upcoming = exceptions.where((e) => !e.end.isBefore(today)).toList();
 
     final lang = context.lang;

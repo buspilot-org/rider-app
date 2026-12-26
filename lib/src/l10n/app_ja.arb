@@ -307,6 +307,8 @@
   "followDepartureNext": "次は{date}",
   "followDepartureSomeDays": "決まった日だけ",
   "followDepartureFrom": "{date}から",
+  "stopServedFrom": "この停留所には{date}から停まります",
+  "timetableFrom": "{date}からの時刻表です",
   "noticeSomeStop": "フォローしていた停留所",
 
   "findQuestion": "どこへ行きますか？",

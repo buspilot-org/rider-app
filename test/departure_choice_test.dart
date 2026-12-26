@@ -310,6 +310,7 @@ void main() {
           trip: Trip({'id': 't$i', 'service_calendar_id': 'c${i % 2}', 'start_time': 0}),
           route: route,
           secondsAtStop: 18000 + (i ~/ 2) * 60,
+          from: null,
         ),
     ], today: DateTime.utc(2026, 12, 25));
     expect(choice.offered, hasLength(400));
