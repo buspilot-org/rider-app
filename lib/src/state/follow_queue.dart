@@ -248,7 +248,7 @@ class FollowQueue {
   /// by its old id; told when its notice first comes.
   final _joinedOwn = <String, bool>{};
 
-  /// Moved follows the rider stopped, by their old id.
+  /// Moved follows the rider stopped or replaced, by their old id.
   final _stopped = <String>{};
 
   /// What the server has now ([server]: a catalog): a follow the rider
@@ -264,7 +264,9 @@ class FollowQueue {
           if ((n['subscription_id'], n['new_subscription_id']) case (final String from, final String to)) from: to,
     };
     for (final MapEntry(key: from, value: next) in to.entries) {
-      _joinedOwn[from] ??= known.contains(next);
+      // One that another follow moved to before is not the rider's own.
+      _joinedOwn[from] ??=
+          known.contains(next) && !to.entries.any((e) => e.value == next && _joinedOwn[e.key] == false);
     }
     if (to.isEmpty || _changes.isEmpty) return;
 
@@ -274,7 +276,7 @@ class FollowQueue {
       for (var i = 0; i < to.length; i++) {
         final next = to[at];
         if (next == null) break;
-        own = _joinedOwn[at]!;
+        own = own || _joinedOwn[at]!;
         at = next;
       }
       return (id: at, own: own);
@@ -289,6 +291,7 @@ class FollowQueue {
 
     for (final c in _changes) {
       if (c.kind == _Kind.remove && to.containsKey(c.id)) _stopped.add(c.id);
+      if (c.replaces case final old? when to.containsKey(old)) _stopped.add(old);
     }
     final next = <_Change>[];
     var again = false;

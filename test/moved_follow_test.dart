@@ -166,6 +166,38 @@ void main() {
       }
     });
 
+    testWidgets('two buses became one, both changed to something else: no third follow', (tester) async {
+      final api = FakeApi(joined: true)
+        ..subscriptions.addAll([_follow('old', trip0730).toJson(), _follow('old2', 'trip-x').toJson()]);
+      final state = await pumpApp(tester, api: api);
+      final (a, b) = (state.catalog.subscriptions[0], state.catalog.subscriptions[1]);
+      api.offline = true;
+      await tester.runAsync(() async {
+        await state.follows.save(a.copyWith(clearTrip: true, routeIds: [routeId]), previous: a);
+        await state.follows.save(b.copyWith(tripId: trip0730), previous: b);
+      });
+      _move(api);
+      _move(api, old: 'old2');
+      api.offline = false;
+      await _settle(tester, state);
+      expect([for (final f in api.subscriptions) f['trip_id']], unorderedEquals([null, trip0730]));
+    });
+
+    testWidgets('notes that come one after the other: a change still arrives', (tester) async {
+      final api = FakeApi(joined: true)
+        ..subscriptions.addAll([_follow('old', trip0730).toJson(), _follow('old2', 'trip-x').toJson()]);
+      final state = await pumpApp(tester, api: api);
+      final second = state.catalog.subscriptions[1];
+      _move(api);
+      _move(api, old: 'old2', notice: false);
+      await _settle(tester, state);
+      api.followNotices.add(_notice(id: 'later', old: 'old2'));
+      await _settle(tester, state);
+      await tester.runAsync(() => state.follows.save(second.copyWith(triggerValue: 10), previous: second));
+      await _settle(tester, state);
+      expect(api.subscriptions.single['trigger_value'], 10);
+    });
+
     testWidgets('the answer to a change got lost: still one follow', (tester) async {
       final api = FakeApi(joined: true)..subscriptions.add(_follow('old', trip0730).toJson());
       final state = await pumpApp(tester, api: api);
