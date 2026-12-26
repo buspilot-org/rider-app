@@ -38,6 +38,7 @@ class LocalStore {
   static const _routeMapHidden = 'route_map_hidden';
   static const _installReferrerRead = 'install_referrer_read';
   static const _timetableNoteSeen = 'timetable_note_seen';
+  static const _betaNoteClosed = 'beta_note_closed';
   static const _estimateLabelRoutes = 'estimate_label_routes';
   static const _updateNoticeClosedAt = 'update_notice_closed_at';
   static const _updateNoticeClosedBuild = 'update_notice_closed_build';
@@ -62,6 +63,7 @@ class LocalStore {
     _routeMapHidden,
     _installReferrerRead,
     _timetableNoteSeen,
+    _betaNoteClosed,
     _estimateLabelRoutes,
     _updateNoticeClosedAt,
     _updateNoticeClosedBuild,
@@ -144,6 +146,11 @@ class LocalStore {
   /// D5); afterwards only a tap on the badge opens it.
   bool get timetableNoteSeen => _prefs.getBool(_timetableNoteSeen) ?? false;
   Future<void> setTimetableNoteSeen() => _prefs.setBool(_timetableNoteSeen, true);
+
+  /// The rider closed the public beta note on the home screen
+  /// (rider-app#254).
+  bool get betaNoteClosed => _prefs.getBool(_betaNoteClosed) ?? false;
+  Future<void> setBetaNoteClosed() => _prefs.setBool(_betaNoteClosed, true);
 
   /// Routes whose map already showed the label 「時刻表での位置（目安）」
   /// under the estimated bus (rider-app#80): it is shown the first time per

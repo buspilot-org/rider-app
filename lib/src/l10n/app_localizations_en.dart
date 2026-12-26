@@ -563,6 +563,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updateNoticeClose => 'Close';
 
   @override
+  String get betaNoteTitle => 'Public beta';
+
+  @override
+  String get betaNoteBody =>
+      'Buspilot is still being tested. You can already look up timetables of public bus lines. Is something wrong or missing? Please tell us.';
+
+  @override
   String get channelArrivalAlerts => 'Arrival alerts';
 
   @override

@@ -201,6 +201,39 @@ void main() {
     expect(find.text('No email app found. Please write to hello@buspilot.org.'), findsOneWidget);
   });
 
+  testWidgets('public beta note on the home screen: feedback, and closed for good (#254)', (tester) async {
+    final store = await freshStore(betaNoteClosed: false);
+    await pumpApp(tester, api: FakeApi(), store: store);
+    expect(find.text('Public beta'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('beta-note-feedback')));
+    await tester.pumpAndSettle();
+    expect(Uri.parse(launcher.opened.last).path, 'hello@buspilot.org');
+    // Still there: sending feedback does not close it.
+    expect(find.byKey(const Key('beta-note')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('beta-note-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('beta-note')), findsNothing);
+    expect(find.text('No bus services yet'), findsOneWidget);
+
+    // The next start.
+    await tester.pumpWidget(const SizedBox());
+    await pumpApp(tester, api: FakeApi(), store: store);
+    expect(find.byKey(const Key('beta-note')), findsNothing);
+  });
+
+  testWidgets('public beta note fits a small phone with large text, in Japanese (#254)', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpApp(tester, api: FakeApi(), store: await freshStore(betaNoteClosed: false, language: 'ja'));
+    expect(find.text('ベータ版（テスト公開中）'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('after leaving, the page slides out still showing the service', (tester) async {
     final api = FakeApi(joined: true);
     await pumpApp(tester, api: api);

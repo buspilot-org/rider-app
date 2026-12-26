@@ -22,11 +22,13 @@ void initTimeZones() => tzdata.initializeTimeZones();
 
 /// [timetableNoteSeen]: the one-time 時刻表 note was already shown, so it
 /// does not open over the screens of tests that are not about it.
-Future<LocalStore> freshStore({bool onboarded = true, String? language = 'en', bool timetableNoteSeen = true}) async {
+/// [betaNoteClosed]: the same for the public beta note on the home screen.
+Future<LocalStore> freshStore({bool onboarded = true, String? language = 'en', bool timetableNoteSeen = true, bool betaNoteClosed = true}) async {
   SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
   final store = await LocalStore.open(cacheFile: MemoryCacheFile());
   if (onboarded) await store.setOnboarded();
   if (timetableNoteSeen) await store.setTimetableNoteSeen();
+  if (betaNoteClosed) await store.setBetaNoteClosed();
   await store.setLanguage(language);
   return store;
 }

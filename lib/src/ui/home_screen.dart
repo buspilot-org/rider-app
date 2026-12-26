@@ -10,6 +10,7 @@ import '../data/pattern_dates.dart';
 import '../data/route_editions.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
+import 'beta_note.dart';
 import 'calendar_screen.dart';
 import 'find/find_widgets.dart';
 import 'find/stop_departures_screen.dart';
@@ -195,6 +196,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
           padding: const EdgeInsets.only(bottom: 88),
           children: [
             if (state.version.updateAvailable) const UpdateNotice(),
+            const BetaNote(),
             const UpdatedLine(),
             // Once there are timetables to search: never a card that cannot be used.
             if (state.areas.available) const FindCard(),
