@@ -385,7 +385,10 @@ class AppState extends ChangeNotifier {
       final current =
           catalog.operators.every((o) => !o.isImported || o.json.containsKey('publisher_realtime')) &&
           catalog.routes.every(
-            (r) => isImportedId(r.id) || r.patterns.every((p) => p.json.containsKey('valid_from')),
+            (r) =>
+                isImportedId(r.id) ||
+                (catalog.operator(r.operatorId)?.isImported ?? false) ||
+                r.patterns.every((p) => p.json.containsKey('valid_from')),
           );
       if (current && _updates.canCatchUp(cached.catalog, catalogSafetyNet)) {
         catalogAt = CatalogUpdates.loadedAt(cached.catalog);

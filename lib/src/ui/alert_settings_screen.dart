@@ -188,7 +188,11 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
     }
     final at = stopId == null
         ? null
-        : state.catalog.positionsNow(stopId, state.clock()).where((p) => p.route.id == route.id).firstOrNull;
+        : [
+            ...state.catalog.positionsServed(stopId, state.clock(), instances: state.instances),
+            // A follow of a stop the new timetable leaves out.
+            ...state.catalog.positionsNow(stopId, state.clock()),
+          ].where((p) => p.route.id == route.id).firstOrNull;
     openRoute(context, route.id, patternId: at?.pattern.id, highlightSequence: at?.sequence);
   }
 

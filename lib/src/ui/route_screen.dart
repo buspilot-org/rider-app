@@ -156,7 +156,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
 
   /// The ways the route runs on [day]: of its timetable then, and of the one
   /// before while its last night bus is on its way (rider-app#249).
-  List<PatternChoice> _choicesOf(Catalog catalog, BusRoute route, String lang, DateTime day, DateTime now) {
+  List<PatternChoice> _choicesOf(Catalog catalog, BusRoute route, String lang, DateTime day, DateTime now, {bool later = false}) {
     final all = route.patterns;
     final today = patternsOn(all, day);
     // Last night's first: a page opened for no way in particular stays with
@@ -167,7 +167,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
       // Opened for a stop that only the next timetable has.
       if (p.id == widget.patternId && widget.highlightSequence != null && p.startsAfter(day)) {
         opened.add(p);
-      } else if (p.validUntil == day &&
+      } else if (!later &&
+          p.validUntil == day &&
               stillOnTheWay(
                 catalog: catalog,
                 route: route,
@@ -306,7 +307,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     // The bus of a later day the page was opened for: that day's timetable.
     final later = laterTripOf(widget.tripKey, op, now);
     final day = later?.day ?? serviceDay(locationOf(op), now);
-    final choices = _choicesOf(catalog, route, context.lang, day, now);
+    final choices = _choicesOf(catalog, route, context.lang, day, now, later: later != null);
     if (choices.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: Text(route.name.resolve(context.lang))),

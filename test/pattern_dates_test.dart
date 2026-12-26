@@ -117,6 +117,8 @@ void main() {
     expect(c.servedFrom('s2', _kobe(24, 12, 0)), isEmpty, reason: 'both do');
     expect(at('s3', 25), isEmpty);
     expect(c.routesServing('s3', _kobe(25, 0, 35)), hasLength(1), reason: "last night's bus still comes");
+    expect(c.positionsServed('s5', _kobe(25, 0, 32)).first.pattern.id, patternId, reason: 'the bus on the road first');
+    expect(c.positionsServed('s5', _kobe(25, 12, 0)).map((p) => p.pattern.id), [_newPattern]);
     expect(c.positionsNow('s5', _kobe(24, 12, 0)).first.pattern.id, patternId);
     expect(c.positionsNow('s5', _kobe(25, 12, 0)).first.pattern.id, _newPattern);
   });
@@ -233,12 +235,26 @@ void main() {
       expect(_ids(patternsAfter([out, back, ...longer], [out], _day(24))), ['out2']);
     });
 
+    test('a loop keeps its direction, also when it starts at another stop', () {
+      final loops = [way('left', 'adcba', from: day), way('right', 'abcda', from: day)];
+      expect(successorOf(way('old', 'abcda'), loops)?.id, 'right');
+      expect(successorOf(way('old', 'adcba'), loops)?.id, 'left');
+      expect(successorOf(way('old', 'bcdab'), loops)?.id, 'right');
+    });
+
+    test('one way for all days becomes two: the next bus can be of either', () {
+      final old = way('old', 'abc');
+      final next = [way('weekdays', 'abxc', from: day), way('weekend', 'abc', from: day)];
+      expect(_ids(patternsAfter([old, ...next], [old], _day(24))), ['weekdays', 'weekend']);
+    });
+
     test('of several variants the one most like it, or past the stop asked for', () {
       final variants = [way('direct', 'ad', from: day), way('viaB', 'abd', from: day)];
       expect(successorOf(way('old', 'abd'), variants)?.id, 'viaB');
       expect(successorOf(way('old', 'ad'), variants)?.id, 'direct');
       expect(successorOf(way('old', 'ad'), variants, stopId: 'b')?.id, 'viaB');
-      expect(_ids(patternsAfter(variants, [way('old', 'abd')], _day(24))), ['viaB']);
+      final old = [way('old', 'abd'), way('old direct', 'ad')];
+      expect(_ids(patternsAfter([...old, ...variants], [old.first], _day(24))), ['viaB']);
     });
   });
 

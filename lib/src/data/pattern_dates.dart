@@ -33,17 +33,25 @@ List<TripPattern> patternsOn(List<TripPattern> patterns, DateTime day) {
 }
 
 /// Whether two patterns of a route go the same way: in the same direction;
-/// where the data has none, past the stops both have in the same order.
+/// where the data has none, from one stop both have to the next in the same
+/// order more often than in the other (a loop has the same first and last
+/// stop either way).
 bool sameWay(TripPattern a, TripPattern b) {
   if (a.direction != null && b.direction != null) return a.direction == b.direction;
-  final inB = <String>{for (final s in b.stops) s.stopId};
-  final both = <String>{
-    for (final s in a.stops)
-      if (inB.contains(s.stopId)) s.stopId,
-  };
-  if (both.length < 2) return a.stops.lastOrNull?.stopId == b.stops.lastOrNull?.stopId;
-  final order = [for (final s in b.stops) s.stopId];
-  return order.indexOf(both.first) < order.indexOf(both.last);
+  final both = {for (final s in a.stops) s.stopId}.intersection({for (final s in b.stops) s.stopId});
+  Set<(String, String)> steps(TripPattern p) {
+    final stops = [
+      for (final s in p.stops)
+        if (both.contains(s.stopId)) s.stopId,
+    ];
+    return {for (var i = 1; i < stops.length; i++) (stops[i - 1], stops[i])};
+  }
+
+  final (ofA, ofB) = (steps(a), steps(b));
+  final along = ofA.where(ofB.contains).length;
+  final against = ofA.where((s) => ofB.contains((s.$2, s.$1))).length;
+  if (along != against) return along > against;
+  return a.stops.lastOrNull?.stopId == b.stops.lastOrNull?.stopId;
 }
 
 /// How much of [old]'s way [p] keeps: stops both have count for it, others
@@ -66,7 +74,8 @@ TripPattern? successorOf(TripPattern old, Iterable<TripPattern> patterns, {Strin
 }
 
 /// The patterns that take over from [shown] after [day]: of the upcoming ones
-/// of [patterns], for each first day, those most like it.
+/// of [patterns], for each first day, those most like it; all that go its way
+/// where it is the only one that does so on [day].
 List<TripPattern> patternsAfter(List<TripPattern> patterns, List<TripPattern> shown, DateTime day) {
   final upcoming = <DateTime, List<TripPattern>>{};
   for (final p in patterns) {
@@ -78,7 +87,8 @@ List<TripPattern> patternsAfter(List<TripPattern> patterns, List<TripPattern> sh
       final best = successorOf(s, group);
       if (best == null) continue;
       final like = _likeness(s, best);
-      out.addAll(group.where((p) => sameWay(s, p) && _likeness(s, p) == like));
+      final only = !patterns.any((p) => p.usedOn(day) && !shown.contains(p) && sameWay(s, p));
+      out.addAll(group.where((p) => sameWay(s, p) && (only || _likeness(s, p) == like)));
     }
   }
   return out.toList();
@@ -101,14 +111,20 @@ extension PatternDatesCatalog on Catalog {
   }
 
   /// The places in [positionsNow] that are not over: a bus stops there, will,
-  /// or (last night's, by [instances]) is still on its way.
-  List<StopPosition> positionsServed(String stopId, DateTime now, {List<TripInstance> instances = const []}) => [
-    for (final p in positionsNow(stopId, now))
-      if (!p.pattern.isOverOn(_today(p.route, now)) ||
-          (p.pattern.validUntil == _today(p.route, now) &&
-              stillOnTheWay(catalog: this, route: p.route, pattern: p.pattern, instances: instances, now: now)))
-        p,
-  ];
+  /// or (last night's, by [instances]; first) is still on its way.
+  List<StopPosition> positionsServed(String stopId, DateTime now, {List<TripInstance> instances = const []}) {
+    final night = <StopPosition>[], others = <StopPosition>[];
+    for (final p in positionsNow(stopId, now)) {
+      final today = _today(p.route, now);
+      if (!p.pattern.isOverOn(today)) {
+        others.add(p);
+      } else if (p.pattern.validUntil == today &&
+          stillOnTheWay(catalog: this, route: p.route, pattern: p.pattern, instances: instances, now: now)) {
+        night.add(p);
+      }
+    }
+    return [...night, ...others];
+  }
 
   /// The routes that stop at [stopId] or will: not those that only did under
   /// a timetable that is over.
