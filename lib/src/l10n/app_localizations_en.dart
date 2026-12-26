@@ -1131,6 +1131,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String stopServedFrom(String date) {
+    return 'Buses stop here from $date';
+  }
+
+  @override
+  String timetableFrom(String date) {
+    return 'This timetable starts on $date';
+  }
+
+  @override
   String get noticeSomeStop => 'a stop you follow';
 
   @override

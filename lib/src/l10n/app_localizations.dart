@@ -1853,6 +1853,18 @@ abstract class AppLocalizations {
   /// **'from {date}'**
   String followDepartureFrom(String date);
 
+  /// No description provided for @stopServedFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Buses stop here from {date}'**
+  String stopServedFrom(String date);
+
+  /// No description provided for @timetableFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'This timetable starts on {date}'**
+  String timetableFrom(String date);
+
   /// No description provided for @noticeSomeStop.
   ///
   /// In en, this message translates to:

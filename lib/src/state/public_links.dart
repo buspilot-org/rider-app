@@ -4,6 +4,7 @@ import '../area/area_catalog.dart';
 import '../data/api.dart';
 import '../data/live_api.dart' show EngineUnavailable;
 import '../data/models.dart';
+import '../data/pattern_dates.dart';
 import '../data/public_link.dart';
 import '../data/route_editions.dart';
 import '../platform/install_referrer.dart';
@@ -223,12 +224,10 @@ class PublicLinks {
       for (final id in target.routeIds ?? const <String>[]) ?catalog.route(id),
     ], app.clock());
     for (final route in routes) {
-      for (final p in route.patterns) {
-        for (final s in p.stops) {
-          if (s.stopId == target.id) {
-            return PublicOpenResult.opened(routeId: route.id, patternId: p.id, stopSequence: s.sequence);
-          }
-        }
+      // Today's timetable first (rider-app#249).
+      final at = catalog.positionsNow(target.id, app.clock()).where((p) => p.route.id == route.id).firstOrNull;
+      if (at != null) {
+        return PublicOpenResult.opened(routeId: route.id, patternId: at.pattern.id, stopSequence: at.sequence);
       }
     }
     return null;

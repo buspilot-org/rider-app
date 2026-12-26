@@ -357,6 +357,23 @@ bool _over(Visit v, DateTime now) {
   return at == null || now.isAfter(at.add(_assumePassedAfter));
 }
 
+/// Whether a bus that left on the service day before is still on its way by
+/// [pattern]: past midnight an ended timetable stays until then.
+bool stillOnTheWay({
+  required Catalog catalog,
+  required BusRoute route,
+  required TripPattern pattern,
+  required List<TripInstance> instances,
+  required DateTime now,
+}) {
+  final last = pattern.stops.lastOrNull?.sequence;
+  if (last == null) return false;
+  final today = serviceDay(locationOf(catalog.operator(route.operatorId)), now);
+  return visitsAt(catalog: catalog, route: route, pattern: pattern, sequence: last, instances: instances, now: now).any(
+    (v) => v.serviceDay != null && v.serviceDay!.isBefore(today) && v.kind != VisitKind.cancelled && !_over(v, now),
+  );
+}
+
 /// By time; visits without one (a live trip without times) after the
 /// others, in a fixed order.
 int _byTime(Visit a, Visit b) {

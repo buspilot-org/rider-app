@@ -614,6 +614,9 @@ class FakeApi implements BuspilotApi {
     return {'subscriptions': json['subscriptions'], 'follow_notices': json['follow_notices']};
   }
 
+  /// Changes what the server has, e.g. a second timetable.
+  void Function(Json catalog)? editCatalog;
+
   /// What the server's reads return now (fetchCatalog without counting).
   Json _serverCatalog() {
     final json = _withExceptions(
@@ -625,6 +628,7 @@ class FakeApi implements BuspilotApi {
       ),
     );
     if (posts != null && _member) json['posts'] = List.of(posts!);
+    editCatalog?.call(json);
     if (publicRefs.isNotEmpty) json['public_routes'] = [...json['public_routes'] as List, ...publicRefs];
     if (extraTrips.isNotEmpty) {
       for (final r in json['routes'] as List) {
@@ -672,6 +676,7 @@ class FakeApi implements BuspilotApi {
     serviceDaysCalls++;
     catalogFrom = from;
     final json = _withExceptions(demoCatalog(subscriptions: List.of(subscriptions), member: _member));
+    editCatalog?.call(json);
     final serviceDays = <Json>[];
     for (final c in (json['calendars'] as List).cast<Json>()) {
       if (!operatorIds.contains(c['operator_id'])) continue;

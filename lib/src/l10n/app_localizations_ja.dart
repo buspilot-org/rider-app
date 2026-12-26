@@ -1078,6 +1078,16 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String stopServedFrom(String date) {
+    return 'このバス停には$dateから停まります';
+  }
+
+  @override
+  String timetableFrom(String date) {
+    return '$dateからの時刻表です';
+  }
+
+  @override
   String get noticeSomeStop => 'フォローしていた停留所';
 
   @override
