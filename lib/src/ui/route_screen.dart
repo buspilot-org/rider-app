@@ -158,13 +158,16 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   /// before while its last night bus is on its way (rider-app#249).
   List<PatternChoice> _choicesOf(Catalog catalog, BusRoute route, String lang, DateTime day, DateTime now) {
     final all = route.patterns;
-    final shown = patternsOn(all, day);
+    final today = patternsOn(all, day);
+    // Last night's first: a page opened for no way in particular stays with
+    // the bus on the road.
+    final night = <TripPattern>[], opened = <TripPattern>[];
     for (final p in all) {
-      if (shown.contains(p)) continue;
+      if (today.contains(p)) continue;
       // Opened for a stop that only the next timetable has.
-      final asked = p.id == widget.patternId && widget.highlightSequence != null && p.startsAfter(day);
-      if (asked ||
-          p.validUntil == day &&
+      if (p.id == widget.patternId && widget.highlightSequence != null && p.startsAfter(day)) {
+        opened.add(p);
+      } else if (p.validUntil == day &&
               stillOnTheWay(
                 catalog: catalog,
                 route: route,
@@ -172,9 +175,10 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                 instances: AppScope.read(context).instances,
                 now: now,
               )) {
-        shown.add(p);
+        night.add(p);
       }
     }
+    final shown = [...night, ...today, ...opened];
     final ids = [for (final p in shown) p.id].join(' ');
     if (_choices case (final c, final l, final i, final choices) when identical(c, catalog) && l == lang && i == ids) {
       return choices;
@@ -312,9 +316,16 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
     // Of a timetable that is over by now: the same way in today's.
     final picked = choices.where((c) => c.has(_patternId)).firstOrNull;
     final before = picked != null || _patternId == null ? null : catalog.pattern(_patternId!)?.$2;
+    // Where the page was opened for a stop: a way past it.
+    final beforeStop = _patternId == widget.patternId && widget.highlightSequence != null
+        ? before?.stopAt(widget.highlightSequence!)?.stopId
+        : null;
     final choice =
         picked ??
-        choices.where((c) => before != null && c.patterns.any((p) => sameWay(p, before))).firstOrNull ??
+        switch (before == null ? null : successorOf(before, [for (final c in choices) ...c.patterns], stopId: beforeStop)) {
+          null => null,
+          final p => choices.where((c) => c.has(p.id)).firstOrNull,
+        } ??
         choices.first;
     final (:opened, :openedSeq) = _openedAt(catalog, choices, choice);
     // The patterns of a choice have the same stop numbers.

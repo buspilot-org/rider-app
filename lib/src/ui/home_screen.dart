@@ -322,7 +322,10 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
   // buses, or about the one shown.
   final tripId = next.next?.trip?.id ?? sub.tripId;
   // Only the next timetable stops here (rider-app#249).
-  final from = catalog.servedFrom(stopId, now, routes: (id) => sub.coversRoute(id, catalog), tripId: sub.tripId);
+  // Unless another route of the follow stops here already.
+  final later = catalog.servedFrom(stopId, now, tripId: sub.tripId);
+  final days = [for (final p in covered) later[p.route.id]];
+  final from = days.contains(null) ? null : days.nonNulls.reduce((a, b) => a.isBefore(b) ? a : b);
   final noticed = covered.where((p) => state.routeNotices(p.route.id).any((n) => n.concerns(tripId))).firstOrNull;
   return StopCard(
     key: ValueKey('follow:${sub.id ?? stopId}'),
@@ -332,7 +335,12 @@ StopCard? _followCard(BuildContext context, AppState state, Subscription sub, St
     stopName: stopName,
     summary: [
       followSummary(context, sub, catalog, withStop: false),
-      if (from != null) context.l10n.stopServedFrom(formatFollowDate(from, context.lang)),
+      if (from != null)
+        switch (formatFollowDate(from, context.lang)) {
+          // The stop may have other buses already.
+          final day when sub.tripId != null => context.l10n.followDepartureFrom(day),
+          final day => context.l10n.stopServedFrom(day),
+        },
     ].join(context.l10n.followSumSep),
     position: at,
     next: next,

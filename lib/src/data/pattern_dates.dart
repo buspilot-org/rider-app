@@ -32,18 +32,57 @@ List<TripPattern> patternsOn(List<TripPattern> patterns, DateTime day) {
   return ended.where((p) => p.validUntil == last).toList();
 }
 
-/// Whether two patterns of a route go the same way: in the same direction or,
-/// where the data has none, to the same last stop.
-bool sameWay(TripPattern a, TripPattern b) => a.direction != null && b.direction != null
-    ? a.direction == b.direction
-    : a.stops.lastOrNull?.stopId == b.stops.lastOrNull?.stopId;
+/// Whether two patterns of a route go the same way: in the same direction;
+/// where the data has none, past the stops both have in the same order.
+bool sameWay(TripPattern a, TripPattern b) {
+  if (a.direction != null && b.direction != null) return a.direction == b.direction;
+  final inB = <String>{for (final s in b.stops) s.stopId};
+  final both = <String>{
+    for (final s in a.stops)
+      if (inB.contains(s.stopId)) s.stopId,
+  };
+  if (both.length < 2) return a.stops.lastOrNull?.stopId == b.stops.lastOrNull?.stopId;
+  final order = [for (final s in b.stops) s.stopId];
+  return order.indexOf(both.first) < order.indexOf(both.last);
+}
 
-/// The patterns that take over from [shown] after [day]: the upcoming ones of
-/// [patterns] that go the same way.
-List<TripPattern> patternsAfter(List<TripPattern> patterns, List<TripPattern> shown, DateTime day) => [
-  for (final p in patterns)
-    if (p.startsAfter(day) && shown.any((s) => sameWay(p, s))) p,
-];
+/// How much of [old]'s way [p] keeps: stops both have count for it, others
+/// against it.
+int _likeness(TripPattern old, TripPattern p) {
+  final before = {for (final s in old.stops) s.stopId};
+  return p.stops.fold(0, (n, s) => n + (before.contains(s.stopId) ? 1 : -1));
+}
+
+/// The one of [patterns] that comes in the place of [old]: the same way, if
+/// possible past [stopId], and most like it.
+TripPattern? successorOf(TripPattern old, Iterable<TripPattern> patterns, {String? stopId}) {
+  final same = patterns.where((p) => sameWay(old, p)).toList();
+  final there = same.where((p) => p.stops.any((s) => s.stopId == stopId)).toList();
+  TripPattern? best;
+  for (final p in there.isEmpty ? same : there) {
+    if (best == null || _likeness(old, p) > _likeness(old, best)) best = p;
+  }
+  return best;
+}
+
+/// The patterns that take over from [shown] after [day]: of the upcoming ones
+/// of [patterns], for each first day, those most like it.
+List<TripPattern> patternsAfter(List<TripPattern> patterns, List<TripPattern> shown, DateTime day) {
+  final upcoming = <DateTime, List<TripPattern>>{};
+  for (final p in patterns) {
+    if (p.startsAfter(day)) (upcoming[p.validFrom!] ??= []).add(p);
+  }
+  final out = <TripPattern>{};
+  for (final group in upcoming.values) {
+    for (final s in shown) {
+      final best = successorOf(s, group);
+      if (best == null) continue;
+      final like = _likeness(s, best);
+      out.addAll(group.where((p) => sameWay(s, p) && _likeness(s, p) == like));
+    }
+  }
+  return out.toList();
+}
 
 extension PatternDatesCatalog on Catalog {
   DateTime _today(BusRoute r, DateTime now) => serviceDay(locationOf(operator(r.operatorId)), now);
@@ -61,31 +100,43 @@ extension PatternDatesCatalog on Catalog {
     ];
   }
 
+  /// The places in [positionsNow] that are not over: a bus stops there, will,
+  /// or (last night's, by [instances]) is still on its way.
+  List<StopPosition> positionsServed(String stopId, DateTime now, {List<TripInstance> instances = const []}) => [
+    for (final p in positionsNow(stopId, now))
+      if (!p.pattern.isOverOn(_today(p.route, now)) ||
+          (p.pattern.validUntil == _today(p.route, now) &&
+              stillOnTheWay(catalog: this, route: p.route, pattern: p.pattern, instances: instances, now: now)))
+        p,
+  ];
+
   /// The routes that stop at [stopId] or will: not those that only did under
   /// a timetable that is over.
-  List<BusRoute> routesServing(String stopId, DateTime now) {
-    final here = {
-      for (final p in positionsOf(stopId))
-        if (!p.pattern.isOverOn(_today(p.route, now))) p.route.id,
-    };
+  List<BusRoute> routesServing(String stopId, DateTime now, {List<TripInstance> instances = const []}) {
+    final here = {for (final p in positionsServed(stopId, now, instances: instances)) p.route.id};
     return [
       for (final r in routesAt(stopId))
         if (here.contains(r.id)) r,
     ];
   }
 
-  /// The first day buses of the routes in [routeIds] (null: any) stop at
-  /// [stopId], where that is still to come; else null.
-  DateTime? servedFrom(String stopId, DateTime now, {bool Function(String routeId)? routes, String? tripId}) {
-    DateTime? first;
+  /// For the routes that stop at [stopId] only from a later day on: that day.
+  /// With [tripId]: of the route of this trip.
+  Map<String, DateTime> servedFrom(String stopId, DateTime now, {String? tripId}) {
+    final first = <String, DateTime?>{};
     for (final p in positionsOf(stopId)) {
-      if (!(routes?.call(p.route.id) ?? true)) continue;
       if (tripId != null && !p.pattern.trips.any((t) => t.id == tripId)) continue;
       final today = _today(p.route, now);
       if (p.pattern.isOverOn(today)) continue;
-      if (!p.pattern.startsAfter(today)) return null;
-      if (first == null || p.pattern.validFrom!.isBefore(first)) first = p.pattern.validFrom;
+      final id = p.route.id;
+      final from = p.pattern.startsAfter(today) ? p.pattern.validFrom : null;
+      final known = first[id];
+      first[id] = from == null || (first.containsKey(id) && known == null)
+          ? null
+          : known == null || from.isBefore(known)
+          ? from
+          : known;
     }
-    return first;
+    return {for (final MapEntry(:key, :value) in first.entries) key: ?value};
   }
 }

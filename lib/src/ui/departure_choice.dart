@@ -110,7 +110,8 @@ class DepartureChoice {
   /// name or its days ("Weekdays"); where that is the same, the
   /// destination, then the date. Imported calendars have no name. Buses
   /// with a time of their own get nothing. With one date chosen all run on
-  /// that day, so the days say nothing.
+  /// that day, so the days say nothing. A bus of the next timetable always
+  /// says from when it runs (rider-app#249).
   Map<String, String> notes(BuildContext context) {
     final l = context.l10n;
     // As the rider reads it: to the minute, 24:05 as 00:05.
@@ -118,7 +119,12 @@ class DepartureChoice {
     for (final d in offered) {
       (byTime[formatSeconds(d.secondsAtStop)] ??= []).add(d);
     }
-    final notes = <String, String>{};
+    final notes = <String, String>{
+      // Of the next timetable, among those of today's: from when.
+      if (day == null)
+        for (final d in offered)
+          if (d.from?.isAfter(today) ?? false) d.trip.id: l.followDepartureFrom(formatFollowDate(d.from!, context.lang)),
+    };
 
     /// Adds [text] to the notes of those in [group] that still read the same.
     void add(List<Departure> group, String Function(Departure d) text) {

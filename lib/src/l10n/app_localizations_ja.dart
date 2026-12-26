@@ -1079,7 +1079,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String stopServedFrom(String date) {
-    return 'このバス停には$dateから停まります';
+    return 'この停留所には$dateから停まります';
   }
 
   @override

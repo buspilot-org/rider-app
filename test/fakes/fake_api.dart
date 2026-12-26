@@ -192,6 +192,8 @@ Json _demoCatalog({
           'id': patternId,
           'name': 'Morning loop',
           'shape_id': null,
+          'valid_from': null,
+          'valid_until': null,
           'pattern_stop': [
             _ps(1, 's1', 0, 'Shin-Kobe Station', '新神戸駅'),
             _ps(2, 's2', 300, 'Kitano-zaka', '北野坂'),
@@ -978,6 +980,8 @@ Json secondRoute() => {
       'id': patternB,
       'name': 'Evening',
       'shape_id': null,
+      'valid_from': null,
+      'valid_until': null,
       'pattern_stop': [
         _ps(1, 's3', 0, 'Sannomiya', '三宮'),
         _ps(2, 's2', 300, 'Kitano-zaka', '北野坂'),

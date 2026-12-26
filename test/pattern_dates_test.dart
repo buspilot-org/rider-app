@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:buspilot_rider/src/data/arrivals.dart';
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/data/pattern_dates.dart';
+import 'package:buspilot_rider/src/data/public_link.dart';
+import 'package:buspilot_rider/src/state/public_links.dart';
 import 'package:buspilot_rider/src/ui/alert_settings_screen.dart';
 import 'package:buspilot_rider/src/ui/calendar_screen.dart';
 import 'package:buspilot_rider/src/ui/route_screen.dart';
@@ -110,9 +112,11 @@ void main() {
     expect(at('s3', 24), [routeId]);
     expect(at('s3', 25), isEmpty, reason: 'only the old one stopped there');
     expect(at('s6', 24), [routeId], reason: 'can be followed already');
-    expect(c.servedFrom('s6', _kobe(24, 12, 0)), _day(25));
-    expect(c.servedFrom('s6', _kobe(25, 0, 1)), isNull, reason: 'now it does');
-    expect(c.servedFrom('s2', _kobe(24, 12, 0)), isNull, reason: 'both do');
+    expect(c.servedFrom('s6', _kobe(24, 12, 0)), {routeId: _day(25)});
+    expect(c.servedFrom('s6', _kobe(25, 0, 1)), isEmpty, reason: 'now it does');
+    expect(c.servedFrom('s2', _kobe(24, 12, 0)), isEmpty, reason: 'both do');
+    expect(at('s3', 25), isEmpty);
+    expect(c.routesServing('s3', _kobe(25, 0, 35)), hasLength(1), reason: "last night's bus still comes");
     expect(c.positionsNow('s5', _kobe(24, 12, 0)).first.pattern.id, patternId);
     expect(c.positionsNow('s5', _kobe(25, 12, 0)).first.pattern.id, _newPattern);
   });
@@ -209,6 +213,76 @@ void main() {
     expect(find.text('Harbour'), findsOneWidget);
     expect(marked('School'), isTrue);
     expect(marked('Harbour'), isFalse);
+  });
+
+  group('which pattern takes over, without directions', () {
+    TripPattern way(String id, String stops, {String? from}) => TripPattern({
+      'id': id,
+      'valid_from': from,
+      'pattern_stop': [
+        for (final (i, s) in stops.split('').indexed) {'stop_sequence': i + 1, 'stop_id': s, 'arrival_offset': i * 60},
+      ],
+    });
+    const day = '2026-11-25';
+    final (out, back) = (way('out', 'abc'), way('back', 'cba'));
+    final longer = [way('in2', 'dcba', from: day), way('out2', 'abcd', from: day)];
+
+    test('a line made longer keeps its ways apart', () {
+      expect(successorOf(out, longer)?.id, 'out2');
+      expect(successorOf(back, longer)?.id, 'in2');
+      expect(_ids(patternsAfter([out, back, ...longer], [out], _day(24))), ['out2']);
+    });
+
+    test('of several variants the one most like it, or past the stop asked for', () {
+      final variants = [way('direct', 'ad', from: day), way('viaB', 'abd', from: day)];
+      expect(successorOf(way('old', 'abd'), variants)?.id, 'viaB');
+      expect(successorOf(way('old', 'ad'), variants)?.id, 'direct');
+      expect(successorOf(way('old', 'ad'), variants, stopId: 'b')?.id, 'viaB');
+      expect(_ids(patternsAfter(variants, [way('old', 'abd')], _day(24))), ['viaB']);
+    });
+  });
+
+  testWidgets('opened from home: the night bus stays shown past midnight', (tester) async {
+    var now = _kobe(24, 23, 58);
+    await pumpApp(tester, api: _api(), now: now, clockSource: () => now);
+    await _push(tester, const RouteScreen(routeId: routeId));
+    for (final (at, night) in [(_kobe(25, 0, 32), true), (_kobe(25, 6, 0), false)]) {
+      now = at;
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(seconds: 31));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Sannomiya'), night ? findsOneWidget : findsNothing, reason: '$at');
+      expect(_line(tester), contains(night ? '00:30' : '07:35'));
+    }
+  });
+
+  testWidgets('a follow of a stop the new timetable leaves out can still be changed', (tester) async {
+    for (final now in [_kobe(25, 0, 32), _kobe(25, 12, 0)]) {
+      final api = _api()..subscriptions.add(demoFollow(3, id: 'f3'));
+      await pumpApp(tester, api: api, now: now);
+      await _push(tester, AlertSettingsScreen(subscription: Catalog(demoCatalog(subscriptions: api.subscriptions)).subscriptions.single));
+      expect(find.text('Sannomiya'), findsWidgets);
+      expect(tester.widget<FilledButton>(find.byKey(const Key('save-alert'))).onPressed, isNotNull, reason: '$now');
+    }
+  });
+
+  testWidgets('one bus only: those of the next timetable say from when', (tester) async {
+    final api = _api()..subscriptions.add(demoFollow(6, id: 'f6', extra: {'scope': 'trip', 'trip_id': _newTrip}));
+    await pumpApp(tester, api: api, now: _kobe(23, 12, 0));
+    expect(find.textContaining('from Nov 25'), findsOneWidget, reason: 'on the card');
+    expect(find.textContaining('Buses stop here from'), findsNothing, reason: 'others stop there already');
+    await _push(tester, AlertSettingsScreen(subscription: Catalog(demoCatalog(subscriptions: api.subscriptions)).subscriptions.single));
+    expect(find.text('07:50 from Nov 25', skipOffstage: false), findsOneWidget);
+    expect(find.text('07:55', skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('the code of a stop: today only while a timetable has it', (tester) async {
+    for (final (day, status) in [(24, PublicOpenStatus.opened), (25, PublicOpenStatus.ended)]) {
+      final state = await pumpApp(tester, api: _api()..routePublic = true, now: _kobe(day, 12, 0));
+      final r = await tester.runAsync(() => state.links.open(const PublicLink(PublicLinkKind.stop, stopCode)));
+      expect(r!.status, status, reason: '$day');
+    }
   });
 
   testWidgets('the calendar: a day off of both timetables once', (tester) async {

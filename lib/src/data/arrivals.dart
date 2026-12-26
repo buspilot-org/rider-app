@@ -787,8 +787,9 @@ DateTime? nextTripAfterToday({
 }
 
 /// One departure that stops at a stop, for "only this bus": the timetable
-/// trip and its first time at the stop (seconds after midnight).
-typedef Departure = ({Trip trip, BusRoute route, int secondsAtStop});
+/// trip, its first time at the stop (seconds after midnight) and the first day
+/// of its timetable (rider-app#249).
+typedef Departure = ({Trip trip, BusRoute route, int secondsAtStop, DateTime? from});
 
 /// The timetable departures that stop at [stopId] on the routes in
 /// [routeIds] (all routes when empty), by time at the stop. A trip that
@@ -802,7 +803,7 @@ List<Departure> departuresAt(Catalog catalog, String stopId, {List<String> route
       final at = t.startTime + offset;
       final known = byTrip[t.id];
       if (known == null || at < known.secondsAtStop) {
-        byTrip[t.id] = (trip: t, route: p.route, secondsAtStop: at);
+        byTrip[t.id] = (trip: t, route: p.route, secondsAtStop: at, from: p.pattern.validFrom);
       }
     }
   }
