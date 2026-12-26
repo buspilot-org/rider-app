@@ -162,7 +162,7 @@ class SettingsScreen extends StatelessWidget {
             title: Text(l.feedback),
             subtitle: Text(l.feedbackHint),
             trailing: const Icon(Icons.open_in_new),
-            onTap: () => _sendFeedback(context),
+            onTap: () => sendFeedback(context),
           ),
           ListTile(
             leading: const Icon(Icons.code),
@@ -187,18 +187,6 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _sendFeedback(BuildContext context) async {
-    final l = context.l10n;
-    final info = await _appInfo();
-    if (!context.mounted) return;
-    final uri = feedbackUri(
-      subject: l.feedbackSubject,
-      info: l.feedbackBodyInfo(info?.version ?? '?', info?.system ?? '?'),
-    );
-    // No mail app: say where to write instead (#103).
-    await openExternalUri(context, uri, failMessage: l.feedbackNoMailApp(feedbackEmail));
-  }
-
   Future<void> _removeRoute(BuildContext context, BusRoute route) async {
     final l = context.l10n;
     final ok = await showDialog<bool>(
@@ -219,6 +207,19 @@ class SettingsScreen extends StatelessWidget {
       if (context.mounted) showError(context, e);
     }
   }
+}
+
+/// Opens the feedback email: from the settings and the beta note.
+Future<void> sendFeedback(BuildContext context) async {
+  final l = context.l10n;
+  final info = await _appInfo();
+  if (!context.mounted) return;
+  final uri = feedbackUri(
+    subject: l.feedbackSubject,
+    info: l.feedbackBodyInfo(info?.version ?? '?', info?.system ?? '?'),
+  );
+  // No mail app: say where to write instead (#103).
+  await openExternalUri(context, uri, failMessage: l.feedbackNoMailApp(feedbackEmail));
 }
 
 /// The app version and system, or null when the phone did not say.

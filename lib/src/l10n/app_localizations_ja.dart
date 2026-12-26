@@ -540,6 +540,17 @@ class AppLocalizationsJa extends AppLocalizations {
   String get updateNoticeClose => '閉じる';
 
   @override
+  String get betaNoteTitle => 'ベータ版（テスト公開中）';
+
+  @override
+  String get betaNoteBody =>
+      'Buspilotは現在テスト中です。路線バスの時刻表は、すでに調べられます。おかしな点や足りないものがあれば、お知らせください。';
+
+  @override
+  String get betaNoteBodyNoSearch =>
+      'Buspilotは現在テスト中です。おかしな点や足りないものがあれば、お知らせください。';
+
+  @override
   String get channelArrivalAlerts => '到着のお知らせ';
 
   @override

@@ -1007,11 +1007,29 @@ abstract class AppLocalizations {
   /// **'Update'**
   String get updateNoticeButton;
 
-  /// Tooltip of the close button; the notice stays away for a few days.
+  /// Tooltip of the close button of the notices on the home screen.
   ///
   /// In en, this message translates to:
   /// **'Close'**
   String get updateNoticeClose;
+
+  /// Card at the top of the home screen while Buspilot is a public beta (rider-app#254).
+  ///
+  /// In en, this message translates to:
+  /// **'Public beta'**
+  String get betaNoteTitle;
+
+  /// Below the title, with a Send feedback button.
+  ///
+  /// In en, this message translates to:
+  /// **'Buspilot is still being tested. You can already look up timetables of public bus lines. Is something wrong or missing? Please tell us.'**
+  String get betaNoteBody;
+
+  /// The same while there are no timetables to search yet, for example at a first start without signal.
+  ///
+  /// In en, this message translates to:
+  /// **'Buspilot is still being tested. Is something wrong or missing? Please tell us.'**
+  String get betaNoteBodyNoSearch;
 
   /// No description provided for @channelArrivalAlerts.
   ///
