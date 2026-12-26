@@ -130,6 +130,8 @@ class FollowQueue {
   void clear() {
     _generation++;
     _changes = [];
+    _joinedOwn.clear();
+    _stopped.clear();
     _sending = null;
   }
 
@@ -242,40 +244,63 @@ class FollowQueue {
       if (c.sent) c,
   };
 
+  /// Whether a follow that moved went on as one the rider had there already,
+  /// by its old id; told when its notice first comes.
+  final _joinedOwn = <String, bool>{};
+
+  /// Moved follows the rider stopped, by their old id.
+  final _stopped = <String>{};
+
   /// What the server has now ([server]: a catalog): a follow the rider
   /// changed may have moved to the new timetable first (server#487), under
-  /// another id. The change goes to the follow that goes on. Not where that
-  /// one was there before ([known]: the follows on the phone): it was the
-  /// rider's own, and the change was not meant for it.
+  /// another id. The change goes to the follow that goes on. Not to one that
+  /// was the rider's own before ([known]: the follows on the phone until
+  /// now), and stopping one bus does not stop the alert that goes on for
+  /// another one too.
   void moved(Json server, {required Set<String> known}) {
-    if (_changes.isEmpty) return;
     final to = <String, String>{
       for (final n in (server['follow_notices'] as List? ?? const []).whereType<Map>())
         if (n['kind'] == 'moved')
           if ((n['subscription_id'], n['new_subscription_id']) case (final String from, final String to)) from: to,
     };
-    if (to.isEmpty) return;
+    for (final MapEntry(key: from, value: next) in to.entries) {
+      _joinedOwn[from] ??= known.contains(next);
+    }
+    if (to.isEmpty || _changes.isEmpty) return;
 
-    // What the follow goes on as (it may have moved more than once); null:
-    // another one of the rider's.
-    String? now(String id) {
-      var at = id;
+    // What follow [id] goes on as; it may have moved more than once.
+    ({String id, bool own}) goesOnAs(String id) {
+      var (at, own) = (id, false);
       for (var i = 0; i < to.length; i++) {
-        at = to[at] ?? at;
+        final next = to[at];
+        if (next == null) break;
+        own = _joinedOwn[at]!;
+        at = next;
       }
-      return known.contains(at) ? null : at;
+      return (id: at, own: own);
     }
 
+    // The follow to stop when the rider stops [old]; null: it stays.
+    String? toStop(String old) {
+      final (:id, :own) = goesOnAs(old);
+      final shared = to.keys.any((o) => o != old && !_stopped.contains(o) && !to.containsValue(o) && goesOnAs(o).id == id);
+      return own || shared ? null : id;
+    }
+
+    for (final c in _changes) {
+      if (c.kind == _Kind.remove && to.containsKey(c.id)) _stopped.add(c.id);
+    }
     final next = <_Change>[];
     var again = false;
     for (final c in _changes) {
-      // On its way: with the next load.
+      // On its way: with the load after it.
       if (c.busy || c.kind == _Kind.notice) {
         next.add(c);
         continue;
       }
       if (c.kind != _Kind.create && to.containsKey(c.id)) {
-        final id = now(c.id);
+        final target = goesOnAs(c.id);
+        final id = c.kind == _Kind.remove ? toStop(c.id) : (target.own ? null : target.id);
         if (id != null) {
           again = true;
           next.add(_Change(c.kind, id, follow: c.follow?.copyWith(id: id), ends: c.ends)..number = c.number);
@@ -287,13 +312,17 @@ class FollowQueue {
       // Took the place of a follow that is another one now.
       if (c.replaces case final old? when to.containsKey(old)) {
         c.replaces = null;
-        if (now(old) case final id? when id != c.id) {
-          if (c.sent) {
-            again = true;
-            next.add(_Change(_Kind.remove, id));
-          } else {
-            c.replaces = id;
-          }
+        final id = toStop(old);
+        if (id == null || id == c.id) continue;
+        if (c.sent) {
+          again = true;
+          next.add(_Change(_Kind.remove, id));
+        } else if (c.tries > 0) {
+          // It may be there already, and then what it replaces is not read
+          // again: ended once it is saved.
+          c.ends = [...c.ends, id];
+        } else {
+          c.replaces = id;
         }
       }
     }
@@ -396,7 +425,7 @@ class _Change {
   String? replaces;
 
   /// Follows that go once this is saved.
-  final List<String> ends;
+  List<String> ends;
 
   /// How often sending was tried: the server may have it all the same.
   int tries;

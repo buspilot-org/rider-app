@@ -41,6 +41,15 @@ void _move(FakeApi api, {String old = 'old', String now = 'new', bool notice = t
   if (notice) api.followNotices.add(_notice(old: old, now: now, id: 'n-$old'));
 }
 
+Future<void> _settle(WidgetTester tester, AppState state) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.runAsync(() => state.refresh());
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pumpAndSettle();
+  }
+  expect(state.follows.queue.hasWaiting, isFalse);
+}
+
 void main() {
   setUpAll(initTimeZones);
 
@@ -49,6 +58,7 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     final api = FakeApi(joined: true)
+      ..subscriptions.add(_follow('new', trip0810).toJson())
       ..followNotices.addAll([_notice(), _notice(id: 'n2', to: 27120), _notice(id: 'n3', to: null)]);
     await pumpApp(tester, api: api);
     for (final text in [
@@ -111,12 +121,7 @@ void main() {
       await tester.runAsync(() => change(state, state.catalog.subscriptions.firstWhere((s) => s.id == 'old')));
       _move(api, notice: notice);
       api.offline = false;
-      for (var i = 0; i < 4; i++) {
-        await tester.runAsync(() => state.refresh());
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-        await tester.pumpAndSettle();
-      }
-      expect(state.follows.queue.hasWaiting, isFalse);
+      await _settle(tester, state);
       expect([for (final s in state.catalog.subscriptions) s.id], [for (final s in api.subscriptions) s['id']]);
       return api.subscriptions;
     }
@@ -142,6 +147,53 @@ void main() {
       );
       expect(left, hasLength(1));
       expect(left.single['trip_id'], isNull);
+    });
+
+    testWidgets('two buses became one: stopping one keeps the alert of the other', (tester) async {
+      for (final both in [false, true]) {
+        final api = FakeApi(joined: true)
+          ..subscriptions.addAll([_follow('old', trip0730).toJson(), _follow('old2', 'trip-x').toJson()]);
+        final state = await pumpApp(tester, api: api);
+        api.offline = true;
+        for (final s in [...state.catalog.subscriptions]) {
+          if (both || s.id == 'old') await tester.runAsync(() => state.follows.unfollow(s));
+        }
+        _move(api);
+        _move(api, old: 'old2');
+        api.offline = false;
+        await _settle(tester, state);
+        expect([for (final f in api.subscriptions) f['id']], both ? isEmpty : ['new'], reason: 'both: $both');
+      }
+    });
+
+    testWidgets('the answer to a change got lost: still one follow', (tester) async {
+      final api = FakeApi(joined: true)..subscriptions.add(_follow('old', trip0730).toJson());
+      final state = await pumpApp(tester, api: api);
+      final old = state.catalog.subscriptions.single;
+      _move(api);
+      api.loseAnswer = true;
+      await tester.runAsync(
+        () => state.follows.save(old.copyWith(clearTrip: true, routeIds: [routeId]), previous: old),
+      );
+      await _settle(tester, state);
+      expect(api.subscriptions, hasLength(1));
+      expect(api.subscriptions.single['trip_id'], isNull);
+    });
+
+    testWidgets('from a page opened before the phone knew of the new timetable', (tester) async {
+      final api = FakeApi(joined: true)..subscriptions.add(_follow('old', trip0730).toJson());
+      final state = await pumpApp(tester, api: api);
+      final old = state.catalog.subscriptions.single;
+      _move(api);
+      await _settle(tester, state);
+      expect(state.catalog.subscriptions.single.id, 'new');
+      await tester.runAsync(() => state.follows.save(old.copyWith(triggerValue: 10), previous: old));
+      await _settle(tester, state);
+      expect(api.subscriptions.single['trigger_value'], 10);
+      await tester.runAsync(() => state.follows.unfollow(old));
+      await _settle(tester, state);
+      expect(api.subscriptions, isEmpty);
+      expect(find.textContaining('There is a new timetable'), findsNothing, reason: 'nothing continues');
     });
 
     testWidgets('no note yet: let go quietly', (tester) async {
