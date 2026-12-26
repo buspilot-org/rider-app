@@ -24,7 +24,8 @@ class _BetaNoteState extends State<BetaNote> {
 
   @override
   Widget build(BuildContext context) {
-    if (AppScope.of(context).store.betaNoteClosed) return const SizedBox.shrink();
+    final state = AppScope.of(context);
+    if (state.store.betaNoteClosed) return const SizedBox.shrink();
     final l = context.l10n;
     return Card(
       key: const Key('beta-note'),
@@ -45,7 +46,11 @@ class _BetaNoteState extends State<BetaNote> {
                 ),
               ],
             ),
-            Padding(padding: const EdgeInsetsDirectional.only(end: 12), child: Text(l.betaNoteBody)),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 12),
+              // Timetables only once the search is on the screen, too.
+              child: Text(state.areas.available ? l.betaNoteBody : l.betaNoteBodyNoSearch),
+            ),
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: TextButton.icon(

@@ -1,6 +1,7 @@
 // Settings in groups, with privacy and each bus service on their own page
 // (rider-app#103).
 import 'package:buspilot_rider/src/platform/app_info.dart';
+import 'package:buspilot_rider/src/state/local_store.dart';
 import 'package:buspilot_rider/src/ui/join_screen.dart';
 import 'package:buspilot_rider/src/ui/operator_screen.dart';
 import 'package:buspilot_rider/src/ui/privacy_screen.dart';
@@ -13,6 +14,7 @@ import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'fakes/fake_api.dart';
+import 'fakes/fake_areas.dart';
 import 'fakes/harness.dart';
 
 /// Records the URLs the app opens instead of opening them.
@@ -205,6 +207,8 @@ void main() {
     final store = await freshStore(betaNoteClosed: false);
     await pumpApp(tester, api: FakeApi(), store: store);
     expect(find.text('Public beta'), findsOneWidget);
+    // No timetables to search here: the note does not promise them.
+    expect(find.textContaining('timetables'), findsNothing);
 
     await tester.tap(find.byKey(const Key('beta-note-feedback')));
     await tester.pumpAndSettle();
@@ -217,10 +221,17 @@ void main() {
     expect(find.byKey(const Key('beta-note')), findsNothing);
     expect(find.text('No bus services yet'), findsOneWidget);
 
-    // The next start.
+    // The next start reads it from the phone.
     await tester.pumpWidget(const SizedBox());
-    await pumpApp(tester, api: FakeApi(), store: store);
+    await pumpApp(tester, api: FakeApi(), store: await LocalStore.open(cacheFile: MemoryCacheFile()));
+    expect(find.text('No bus services yet'), findsOneWidget);
     expect(find.byKey(const Key('beta-note')), findsNothing);
+  });
+
+  testWidgets('public beta note names the timetables once they can be searched (#254)', (tester) async {
+    await pumpApp(tester, api: FakeApi(), store: await freshStore(betaNoteClosed: false), areas: fakeAreas(FakeAreaSource()));
+    expect(find.byKey(const Key('beta-note')), findsOneWidget);
+    expect(find.textContaining('look up timetables of public bus lines'), findsOneWidget);
   });
 
   testWidgets('public beta note fits a small phone with large text, in Japanese (#254)', (tester) async {

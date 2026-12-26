@@ -167,6 +167,7 @@
   "updateNoticeClose": "閉じる",
   "betaNoteTitle": "ベータ版（テスト公開中）",
   "betaNoteBody": "Buspilotは現在テスト中です。路線バスの時刻表は、すでに調べられます。おかしな点や足りないものがあれば、お知らせください。",
+  "betaNoteBodyNoSearch": "Buspilotは現在テスト中です。おかしな点や足りないものがあれば、お知らせください。",
 
   "channelArrivalAlerts": "到着のお知らせ",
   "channelTripChanges": "遅れ・運休のお知らせ",

@@ -216,6 +216,8 @@
   "@betaNoteTitle": {"description": "Card at the top of the home screen while Buspilot is a public beta (rider-app#254)."},
   "betaNoteBody": "Buspilot is still being tested. You can already look up timetables of public bus lines. Is something wrong or missing? Please tell us.",
   "@betaNoteBody": {"description": "Below the title, with a Send feedback button."},
+  "betaNoteBodyNoSearch": "Buspilot is still being tested. Is something wrong or missing? Please tell us.",
+  "@betaNoteBodyNoSearch": {"description": "The same while there are no timetables to search yet, for example at a first start without signal."},
 
   "channelArrivalAlerts": "Arrival alerts",
   "channelTripChanges": "Delays and cancellations",

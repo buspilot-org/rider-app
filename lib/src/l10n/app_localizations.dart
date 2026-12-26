@@ -1025,6 +1025,12 @@ abstract class AppLocalizations {
   /// **'Buspilot is still being tested. You can already look up timetables of public bus lines. Is something wrong or missing? Please tell us.'**
   String get betaNoteBody;
 
+  /// The same while there are no timetables to search yet, for example at a first start without signal.
+  ///
+  /// In en, this message translates to:
+  /// **'Buspilot is still being tested. Is something wrong or missing? Please tell us.'**
+  String get betaNoteBodyNoSearch;
+
   /// No description provided for @channelArrivalAlerts.
   ///
   /// In en, this message translates to:

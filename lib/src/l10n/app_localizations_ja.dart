@@ -547,6 +547,10 @@ class AppLocalizationsJa extends AppLocalizations {
       'Buspilotは現在テスト中です。路線バスの時刻表は、すでに調べられます。おかしな点や足りないものがあれば、お知らせください。';
 
   @override
+  String get betaNoteBodyNoSearch =>
+      'Buspilotは現在テスト中です。おかしな点や足りないものがあれば、お知らせください。';
+
+  @override
   String get channelArrivalAlerts => '到着のお知らせ';
 
   @override
