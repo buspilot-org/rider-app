@@ -64,7 +64,9 @@ class TileServer {
         'tilejson': '3.0.0', 'minzoom': 0, 'maxzoom': 14,
         'tiles': ['$origin/$version/{z}/{x}/{y}.mvt'],
       }));
-    } else if (parts.length == 4) {
+    } else if (parts.length == 4 && int.parse(parts[1]) >= MapLibreStopMapStore.minZoom) {
+      // Only the zooms of a kept area: a map may start for a moment at the
+      // whole world, whose one tile would show at the stop too.
       if (gate case final g?) await g.future;
       r.response.add(_tile(parts.first));
     } else {
@@ -181,16 +183,19 @@ void main() {
     expect((await store.list()).single.tiles, contains('/v2/'));
     expect(await shownOffline(tester, stop), 'v2');
 
-    server.asked.clear();
+    // Nothing changed: the same area stays. (The server sees no difference:
+    // a needless download would take the tiles from the phone.)
+    final kept = (await store.list()).single.id;
     await sync();
-    expect(server.asked, isEmpty);
+    expect((await store.list()).single.id, kept);
   });
 
   testWidgets('no map opened after the change: the kept area still shows', (tester) async {
     await sync();
+    final kept = (await store.list()).single.id;
     await newData();
     await sync();
-    expect(server.asked, isEmpty);
+    expect((await store.list()).single.id, kept);
     expect(await shownOffline(tester, stop), 'v1');
     // Why the server's new address is not compared: an area downloaded now
     // is made of what MapLibre has, from the earlier address.
