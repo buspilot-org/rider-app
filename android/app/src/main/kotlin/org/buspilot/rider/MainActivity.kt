@@ -52,6 +52,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "osVersion") result.success(Build.VERSION.RELEASE) else result.notImplemented()
             }
+        SavedMapText.register(flutterEngine.dartExecutor.binaryMessenger)
     }
 
     /// The Play install referrer (what the store link carried in

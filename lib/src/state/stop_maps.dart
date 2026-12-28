@@ -10,9 +10,11 @@ typedef StopPlaces = Future<Map<String, LngLat>> Function(List<String> stopIds);
 /// with weak or no signal (rider-app#145). Part of `AppState`.
 ///
 /// Areas of stops no longer followed, or of a map style no longer used
-/// (another language), go at once. New areas, areas cut off halfway and
-/// areas older than [maxAge] are downloaded on Wi-Fi only, one at a time;
-/// only for those are the stops' places read.
+/// (another language), go at once. New areas, areas cut off halfway, areas
+/// older than [maxAge] and areas whose tiles have another address than the
+/// map looks for now (blank without signal) are downloaded on Wi-Fi only,
+/// one at a time; only for those are the stops' places read. The earlier
+/// area stays until the new one is complete.
 class StopMaps {
   StopMaps(this.store, {required this.clock});
 
@@ -21,7 +23,8 @@ class StopMaps {
 
   /// A kept area is downloaded again after this long: shops, roads and
   /// names change, and the map must not stay old for ever. A stop that was
-  /// moved gets its new area then too.
+  /// moved gets its new area then too. MapLibre takes tiles it still has
+  /// under the same address from the phone, though, not from the server.
   static const maxAge = Duration(days: 30);
 
   bool _running = false;
@@ -81,7 +84,16 @@ class StopMaps {
     }
 
     final now = clock();
-    bool fresh(KeptStopMap k) => k.at != null && now.difference(k.at!) < maxAge && !now.isBefore(k.at!);
+    final tiles = {
+      if (byKey.isNotEmpty)
+        for (final style in styles) style: await store.tileAddress(style),
+    };
+    bool fresh(KeptStopMap k) {
+      final at = k.at, address = tiles[k.style];
+      if (at == null || now.difference(at) >= maxAge || now.isBefore(at)) return false;
+      return address == null || k.tiles == address;
+    }
+
     final due = [
       for (final stop in followed)
         for (final style in styles)
@@ -96,7 +108,7 @@ class StopMaps {
       if (stopped() || !await store.onWifi()) return;
       final int id;
       try {
-        id = await store.download(stopId: stop, style: style, at: place, now: now);
+        id = await store.download(stopId: stop, style: style, at: place, now: now, stopped: stopped);
       } catch (e) {
         // This area only; the others still go.
         debugPrint('Stop map $stop not downloaded: $e');
@@ -106,9 +118,8 @@ class StopMaps {
         await _delete(id);
         return;
       }
-      // Earlier areas of this stop and style (the stop moved) go. The same
-      // area the download replaced is gone already, and its id may be the
-      // new area's.
+      // Earlier areas of this stop and style go, unless the store gave the
+      // new one the same id.
       for (final old in byKey[key(stop, style)] ?? const <KeptStopMap>[]) {
         if (old.id != id) await _delete(old.id);
       }
@@ -119,7 +130,7 @@ class StopMaps {
     try {
       await store.delete(id);
     } catch (e) {
-      // Already replaced by a download of the same area.
+      // Already gone (the database was reset).
       debugPrint('Stop map $id not deleted: $e');
     }
   }
