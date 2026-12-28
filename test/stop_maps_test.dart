@@ -84,6 +84,70 @@ void main() {
     expect(store.downloads, ['old@$light', 'cut@$light']);
   });
 
+  group('the address of the tiles changed:', () {
+    const before = 'https://tiles.example.org/1/{z}/{x}/{y}.mvt', after = 'https://tiles.example.org/2/{z}/{x}/{y}.mvt';
+
+    test('the area is downloaded again, once, and the earlier one goes', () async {
+      final store = FakeStopMapStore()..addresses[light] = after;
+      final old = store.add('s1', light, now, tiles: before);
+      final k = keeper(store);
+      await sync(k, {'s1': a}, [light]);
+      expect(store.downloads, ['s1@$light']);
+      expect(store.deleted, [old.id]);
+      expect(store.kept.single.tiles, after);
+      await sync(k, {'s1': a}, [light]);
+      expect(store.downloads, hasLength(1));
+    });
+
+    test('the earlier area stays without Wi-Fi and when the download fails', () async {
+      final store = FakeStopMapStore(wifi: false)..addresses[light] = after;
+      final old = store.add('s1', light, now, tiles: before);
+      final k = keeper(store);
+      await sync(k, {'s1': a}, [light]);
+      expect(store.downloads, isEmpty);
+      store
+        ..wifi = true
+        ..failing.add('s1');
+      await sync(k, {'s1': a}, [light]);
+      expect(store.downloads, hasLength(1));
+      expect(store.deleted, isEmpty);
+      expect(store.kept, [old]);
+    });
+
+    test('only in the style it changed for', () async {
+      final store = FakeStopMapStore()..addresses.addAll({light: after, dark: before});
+      store
+        ..add('s1', light, now, tiles: before)
+        ..add('s1', dark, now, tiles: before);
+      await sync(keeper(store), {'s1': a}, [light, dark]);
+      expect(store.downloads, ['s1@$light']);
+    });
+
+    test('an area of an older app, without an address, is downloaded again', () async {
+      final store = FakeStopMapStore()..addresses[light] = after;
+      store.add('s1', light, now);
+      await sync(keeper(store), {'s1': a}, [light]);
+      expect(store.downloads, ['s1@$light']);
+    });
+
+    test('when the current address is not known, the area stays', () async {
+      final store = FakeStopMapStore();
+      store.add('s1', light, now, tiles: before);
+      await sync(keeper(store), {'s1': a}, [light]);
+      expect(store.downloads, isEmpty);
+    });
+  });
+
+  test('a new area never has the bounds of a kept one, which the plugin would delete first', () {
+    final box = boundsAround(a);
+    expect(unusedBounds(box, [boundsAround(b)]), box);
+    final second = unusedBounds(box, [box]);
+    expect(second, isNot(box));
+    expect(second.northeast.latitude, closeTo(box.northeast.latitude, 2e-6));
+    expect(unusedBounds(box, [box, second]), isNot(anyOf(box, second)));
+    expect(unusedBounds(box, [second]), box);
+  });
+
   test('an area dated in the future (clock changed) is downloaded again', () async {
     final store = FakeStopMapStore();
     store.add('s1', light, now.add(const Duration(days: 3)));
@@ -99,8 +163,7 @@ void main() {
     await sync(k, {'s1': b}, [light]);
     expect(store.deleted, [moved.id]);
     store.deleted.clear();
-    // The same area again: MapLibre replaces it and may give the new area
-    // the old id.
+    // Should the store give the new area the old id, it stays.
     final same = store.kept.single;
     store.kept
       ..clear()

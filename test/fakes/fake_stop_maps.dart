@@ -22,8 +22,14 @@ class FakeStopMapStore implements StopMapStore {
   /// The id the next download gets (MapLibre may reuse a replaced one).
   int? reuseId;
 
-  KeptStopMap add(String stopId, String style, DateTime? at) {
-    final k = KeptStopMap(id: _nextId++, stopId: stopId, style: style, at: at);
+  /// Where each style looks for its tiles now (missing: not known).
+  final addresses = <String, String>{};
+
+  @override
+  Future<String?> tileAddress(String style) async => addresses[style];
+
+  KeptStopMap add(String stopId, String style, DateTime? at, {String? tiles}) {
+    final k = KeptStopMap(id: _nextId++, stopId: stopId, style: style, at: at, tiles: tiles);
     kept.add(k);
     return k;
   }
@@ -37,6 +43,7 @@ class FakeStopMapStore implements StopMapStore {
     required String style,
     required LngLat at,
     required DateTime now,
+    bool Function()? stopped,
   }) async {
     downloads.add('$stopId@$style');
     if (gate case final g?) await g.future;
@@ -44,7 +51,7 @@ class FakeStopMapStore implements StopMapStore {
     final id = reuseId ?? _nextId++;
     reuseId = null;
     kept.removeWhere((k) => k.id == id);
-    kept.add(KeptStopMap(id: id, stopId: stopId, style: style, at: now));
+    kept.add(KeptStopMap(id: id, stopId: stopId, style: style, at: now, tiles: addresses[style]));
     return id;
   }
 

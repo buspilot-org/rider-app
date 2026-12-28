@@ -186,6 +186,14 @@ local stack; it needs a device or emulator:
 flutter test integration_test -d <device> --dart-define-from-file=config/local.json
 ```
 
+`integration_test/stop_maps_tiles_test.dart` checks the maps kept around
+followed stops when the tiles get a new address. It brings its own map server
+and needs no Supabase:
+
+```bash
+flutter test integration_test/stop_maps_tiles_test.dart -d <device>
+```
+
 ## Code layout
 
 | Folder | Content |
