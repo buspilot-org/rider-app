@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../state/app_state.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -15,11 +16,12 @@ class FollowPausedNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final alerts = AppScope.of(context).alertsWord;
     final name = operator?.name.resolve(context.lang) ?? '';
     return Semantics(
       liveRegion: true,
       child: Text(
-        name.isEmpty ? l.followPausedNoName : l.followPaused(name),
+        name.isEmpty ? l.followPausedNoName(alerts) : l.followPaused(name, alerts),
         key: const ValueKey('follow-paused'),
         style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.brand.unknownText),
       ),

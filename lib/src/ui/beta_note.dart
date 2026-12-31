@@ -6,6 +6,7 @@ import 'widgets.dart';
 
 /// At the top of the home screen while Buspilot is a public beta
 /// (rider-app#254): what already works, and a way to tell us about problems.
+/// Not on the iPhone: Apple takes no betas into the App Store.
 /// Closed, it stays away; "Send feedback" stays in the settings.
 class BetaNote extends StatefulWidget {
   const BetaNote({super.key});
@@ -25,7 +26,7 @@ class _BetaNoteState extends State<BetaNote> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    if (state.store.betaNoteClosed) return const SizedBox.shrink();
+    if (state.platform == 'ios' || state.store.betaNoteClosed) return const SizedBox.shrink();
     final l = context.l10n;
     return Card(
       key: const Key('beta-note'),

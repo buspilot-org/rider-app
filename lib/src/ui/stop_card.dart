@@ -220,7 +220,7 @@ class StopCard extends StatelessWidget {
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    isNew ? l.followWaitingNew : l.followWaitingChange,
+                    isNew ? l.followWaitingNew(state.alertsWord) : l.followWaitingChange,
                     key: const ValueKey('follow-waiting'),
                     style: theme.textTheme.bodySmall?.copyWith(color: context.brand.unknownText),
                   ),
@@ -253,7 +253,7 @@ class StopCard extends StatelessWidget {
                           phaseText(context, visit.tripPhase),
                         if (visit case Visit(:final trip?, :final instance))
                           l.tripAt(formatTime(scheduledStart(trip, instance, op, now, day: visit.serviceDay), op)),
-                        if (subscription.isMuted(now))
+                        if (state.offersAlerts && subscription.isMuted(now))
                           l.alertPausedThrough(formatPausedThrough(subscription.mutedUntil!, op, context.lang)),
                       ].join(' · '),
                       style: muted,
@@ -277,10 +277,17 @@ class StopCard extends StatelessWidget {
                         ),
                       ),
                   IconButton(
-                    tooltip: l.alertSettings,
+                    // From a stop's QR code: not followed yet.
+                    tooltip: !state.offersAlerts && subscription.id == null
+                        ? l.followStop
+                        : l.alertSettings(state.alertsWord),
                     visualDensity: VisualDensity.compact,
                     icon: Icon(
-                      subscription.isMuted(now) ? Icons.notifications_paused_outlined : Icons.notifications_outlined,
+                      !state.offersAlerts
+                          ? (subscription.id == null ? Icons.star_border : Icons.tune)
+                          : subscription.isMuted(now)
+                          ? Icons.notifications_paused_outlined
+                          : Icons.notifications_outlined,
                     ),
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute(

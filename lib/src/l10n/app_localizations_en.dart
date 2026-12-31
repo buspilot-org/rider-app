@@ -273,35 +273,66 @@ class AppLocalizationsEn extends AppLocalizations {
   String get followSaved => 'Stop followed';
 
   @override
-  String get alertSaved => 'Alerts saved';
+  String alertSaved(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alerts saved',
+      'other': 'Saved',
+    });
+    return '$_temp0';
+  }
 
   @override
-  String get followWaitingNew =>
-      'No alerts yet. They start once you open the app where there is signal.';
+  String followWaitingNew(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'No alerts yet. They start once you open the app where there is signal.',
+      'other': 'Not confirmed yet. It takes effect once you open the app where there is signal.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get followWaitingChange =>
       'Not changed yet. It takes effect once you open the app where there is signal.';
 
   @override
-  String followPaused(String operator) {
-    return 'Live times and alerts are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask $operator.';
+  String followPaused(String operator, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Live times and alerts',
+      'other': 'Live times',
+    });
+    return '$_temp0 are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask $operator.';
   }
 
   @override
-  String get followPausedNoName =>
-      'Live times and alerts are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask the operator.';
+  String followPausedNoName(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Live times and alerts',
+      'other': 'Live times',
+    });
+    return '$_temp0 are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask the operator.';
+  }
 
   @override
-  String get followStoppedWaiting =>
-      'Stopped following. An alert may still arrive until you open the app where there is signal.';
+  String followStoppedWaiting(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'An alert may still arrive until you open the app where there is signal.',
+      'other': 'It takes effect once you open the app where there is signal.',
+    });
+    return 'Stopped following. $_temp0';
+  }
 
   @override
   String get followRefused =>
       'A change to a followed stop could not be saved. Please try again.';
 
   @override
-  String get alertSettings => 'Alert settings';
+  String alertSettings(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alert settings',
+      'other': 'Follow settings',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get alertWhen => 'Tell me when the bus is …';
@@ -439,8 +470,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get leaveConfirmBody =>
-      'Its routes and alerts disappear from this phone. To join again you need an invite code.';
+  String leaveConfirmBody(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'routes and alerts',
+      'other': 'routes and followed stops',
+    });
+    return 'Its $_temp0 disappear from this phone. To join again you need an invite code.';
+  }
 
   @override
   String get cancel => 'Cancel';
@@ -462,8 +498,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deleteConfirmTitle => 'Delete your data?';
 
   @override
-  String get deleteConfirmBody =>
-      'This removes this phone\'s anonymous ID, your bus services, followed stops and alert settings from the server and from this phone. You will need the invite codes again to rejoin.';
+  String deleteConfirmBody(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'followed stops and alert settings',
+      'other': 'and followed stops',
+    });
+    return 'This removes this phone\'s anonymous ID, your bus services, $_temp0 from the server and from this phone. You will need the invite codes again to rejoin.';
+  }
 
   @override
   String get settingsAbout => 'About Buspilot';
@@ -924,8 +965,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get removeRouteConfirmBody =>
-      'Its stops and alerts disappear from this phone. To add it again, scan its QR code. If you found it by searching, search for it again.';
+  String removeRouteConfirmBody(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'stops and alerts disappear',
+      'other': 'stops disappear',
+    });
+    return 'Its $_temp0 from this phone. To add it again, scan its QR code. If you found it by searching, search for it again.';
+  }
 
   @override
   String get followMore => 'More options';
@@ -988,8 +1034,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String followTeamNote(String team) {
-    return 'You also get alerts for the next trips of $team, whenever they stop here.';
+  String followTeamNote(String team, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'You also get alerts for the next trips',
+      'other': 'You also follow the next trips',
+    });
+    return '$_temp0 of $team, whenever they stop here.';
   }
 
   @override
@@ -1006,15 +1056,25 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String noticeTeamEnded(String team, String stop) {
-    return 'You are no longer in $team. Alerts for its trips at $stop have stopped.';
+  String noticeTeamEnded(String team, String stop, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alerts for its trips at $stop have stopped.',
+      'other': 'You no longer follow its trips at $stop.',
+    });
+    return 'You are no longer in $team. $_temp0';
   }
 
   @override
   String get weekdayNames => 'Mon,Tue,Wed,Thu,Fri,Sat,Sun';
 
   @override
-  String get followAddAnother => 'Add another alert for this stop';
+  String followAddAnother(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Add another alert for this stop',
+      'other': 'Follow other buses at this stop',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get followSumSep => ' · ';
@@ -1058,43 +1118,75 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String noticeStopRemoved(String stop) {
-    return '$stop is no longer a bus stop. Alerts for this stop have stopped.';
+  String noticeStopRemoved(String stop, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alerts for this stop have stopped.',
+      'other': 'It was removed from your home screen.',
+    });
+    return '$stop is no longer a bus stop. $_temp0';
   }
 
   @override
-  String noticeRouteEnded(String route, String stop) {
-    return '$route no longer stops at $stop. Alerts for this stop have stopped.';
+  String noticeRouteEnded(String route, String stop, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alerts for this stop have stopped.',
+      'other': 'It was removed from your home screen.',
+    });
+    return '$route no longer stops at $stop. $_temp0';
   }
 
   @override
-  String noticeRouteNarrowed(String route, String stop) {
-    return '$route no longer stops at $stop. Alerts for your other routes go on.';
+  String noticeRouteNarrowed(String route, String stop, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alerts for your other routes go on.',
+      'other': 'You still follow your other routes.',
+    });
+    return '$route no longer stops at $stop. $_temp0';
   }
 
   @override
-  String noticeTripEnded(String stop, String time) {
-    return 'The $time bus at $stop no longer runs. Alerts for this stop have stopped.';
+  String noticeTripEnded(String stop, String time, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alerts for this stop have stopped.',
+      'other': 'It was removed from your home screen.',
+    });
+    return 'The $time bus at $stop no longer runs. $_temp0';
   }
 
   @override
-  String noticeTripEndedNoTime(String stop) {
-    return 'Your bus at $stop no longer runs. Alerts for this stop have stopped.';
+  String noticeTripEndedNoTime(String stop, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alerts for this stop have stopped.',
+      'other': 'It was removed from your home screen.',
+    });
+    return 'Your bus at $stop no longer runs. $_temp0';
   }
 
   @override
-  String noticeMoved(String stop, String from, String to) {
-    return 'There is a new timetable. Your $from bus at $stop now comes at $to. Your alerts continue for the $to bus.';
+  String noticeMoved(String stop, String from, String to, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Your alerts continue for the $to bus.',
+      'other': 'You now follow the $to bus.',
+    });
+    return 'There is a new timetable. Your $from bus at $stop now comes at $to. $_temp0';
   }
 
   @override
-  String noticeMovedSameTime(String stop, String time) {
-    return 'There is a new timetable. Your alerts for the $time bus at $stop continue as before.';
+  String noticeMovedSameTime(String stop, String time, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Your alerts for the $time bus at $stop continue as before.',
+      'other': 'You still follow the $time bus at $stop.',
+    });
+    return 'There is a new timetable. $_temp0';
   }
 
   @override
-  String noticeMovedNoTime(String stop) {
-    return 'There is a new timetable. Your alerts for $stop continue with the bus at the new time.';
+  String noticeMovedNoTime(String stop, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Your alerts for $stop continue with the bus at the new time.',
+      'other': 'At $stop you now follow the bus at the new time.',
+    });
+    return 'There is a new timetable. $_temp0';
   }
 
   @override
@@ -1106,28 +1198,48 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noticeClose => 'OK';
 
   @override
-  String noticeRoutesEndedNoName(String stop) {
-    return 'The routes you chose no longer stop at $stop. Alerts for this stop have stopped.';
+  String noticeRoutesEndedNoName(String stop, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alerts for this stop have stopped.',
+      'other': 'It was removed from your home screen.',
+    });
+    return 'The routes you chose no longer stop at $stop. $_temp0';
   }
 
   @override
-  String noticeRoutesNarrowedNoName(String stop) {
-    return 'Some routes you chose no longer stop at $stop. Alerts for your other routes go on.';
+  String noticeRoutesNarrowedNoName(String stop, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alerts for your other routes go on.',
+      'other': 'You still follow your other routes.',
+    });
+    return 'Some routes you chose no longer stop at $stop. $_temp0';
   }
 
   @override
-  String noticeTripSkips(String stop, String time) {
-    return 'The bus leaving at $time no longer stops at $stop. Alerts for this stop have stopped.';
+  String noticeTripSkips(String stop, String time, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alerts for this stop have stopped.',
+      'other': 'It was removed from your home screen.',
+    });
+    return 'The bus leaving at $time no longer stops at $stop. $_temp0';
   }
 
   @override
-  String noticeTripSkipsNoTime(String stop) {
-    return 'Your bus no longer stops at $stop. Alerts for this stop have stopped.';
+  String noticeTripSkipsNoTime(String stop, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alerts for this stop have stopped.',
+      'other': 'It was removed from your home screen.',
+    });
+    return 'Your bus no longer stops at $stop. $_temp0';
   }
 
   @override
-  String noticeNoAccess(String stop) {
-    return 'The route at $stop is no longer shown on this phone. Alerts for this stop have stopped.';
+  String noticeNoAccess(String stop, String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Alerts for this stop have stopped.',
+      'other': 'It was removed from your home screen.',
+    });
+    return 'The route at $stop is no longer shown on this phone. $_temp0';
   }
 
   @override
@@ -1409,7 +1521,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get findFollow => 'Remind me before this bus';
+  String findFollow(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Remind me before this bus',
+      'other': 'Add this bus to home',
+    });
+    return '$_temp0';
+  }
 
   @override
   String findFollowThisBus(String time) {
@@ -1481,12 +1599,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'By the timetable, this bus\'s trip is over. Times are as planned.';
 
   @override
-  String get findFollowTimetable =>
-      'This is a timetable without live data: you are told by the planned time, and delays are not known.';
+  String findFollowTimetable(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'This is a timetable without live data: you are told by the planned time, and delays are not known.',
+      'other': 'This is a timetable without live data: delays are not known.',
+    });
+    return '$_temp0';
+  }
 
   @override
-  String get findFollowPublisher =>
-      'While the bus company sends live information, you are told by the expected time. Otherwise you are told by the planned time.';
+  String findFollowPublisher(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'While the bus company sends live information, you are told by the expected time. Otherwise you are told by the planned time.',
+      'other': 'While the bus company sends live information, delays are shown, too.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get stopLiveNote =>
@@ -1528,13 +1656,25 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get findFollowSave => 'Notify me';
+  String findFollowSave(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Notify me',
+      'other': 'Add to home',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get findFollowSaved => 'Added to home';
 
   @override
-  String get findFollowExisting => 'You already get alerts for this bus here.';
+  String findFollowExisting(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'You already get alerts for this bus here.',
+      'other': 'This bus is already on home.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get nearbyTitle => 'Stops near you';
@@ -1569,10 +1709,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nearbyNone => 'No stop within 2 km of you.';
 
   @override
-  String get findFollowTitle => 'Bus alert';
+  String findFollowTitle(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Bus alert',
+      'other': 'Show on home',
+    });
+    return '$_temp0';
+  }
 
   @override
-  String get findReminderSet => 'Reminder set for this bus (change or remove)';
+  String findReminderSet(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Reminder set for this bus (change or remove)',
+      'other': 'This bus is on home (change or remove)',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get findReminderPaused =>
@@ -1722,7 +1874,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Shows where the bus is and its times as the bus sends them, delays included.';
 
   @override
-  String get stopFollowed => 'Followed stop, alerts on';
+  String stopFollowed(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'Followed stop, alerts on',
+      'other': 'Followed stop',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get stopFollowedPaused => 'Followed stop, alerts paused';

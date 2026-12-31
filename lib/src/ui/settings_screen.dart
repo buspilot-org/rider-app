@@ -193,7 +193,7 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(l.removeRouteConfirmTitle(route.name.resolve(context.lang))),
-        content: Text(l.removeRouteConfirmBody),
+        content: Text(l.removeRouteConfirmBody(AppScope.read(context).alertsWord)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.cancel)),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(l.removeRoute)),

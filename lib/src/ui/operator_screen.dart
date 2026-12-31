@@ -145,7 +145,7 @@ class _OperatorScreenState extends State<OperatorScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(l.leaveConfirmTitle(name)),
-        content: Text(l.leaveConfirmBody),
+        content: Text(l.leaveConfirmBody(AppScope.read(context).alertsWord)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.cancel)),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(l.leave)),

@@ -833,6 +833,13 @@ class AppState extends ChangeNotifier {
     if (_areasBuilt != null && _loader.areasKey() != _areasBuilt && isReady) unawaited(refresh());
   }
 
+  /// Whether the app offers alerts. Not on the iPhone while push does not
+  /// work there: following a stop then only shows its next bus on home.
+  bool get offersAlerts => platform != 'ios' || push.available;
+
+  /// [offersAlerts] for the texts that name alerts ("on" or "off").
+  String get alertsWord => offersAlerts ? 'on' : 'off';
+
   /// Whether to explain push and ask: push works in this build and the user
   /// has not opted in yet.
   bool get shouldOfferPush => push.available && !store.pushOptedIn;
