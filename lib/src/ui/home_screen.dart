@@ -496,7 +496,7 @@ class _FollowNoticeCardState extends State<_FollowNoticeCard> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(top: 2, right: 12),
-                    child: Icon(n.ended ? Icons.notifications_off_outlined : Icons.info_outline),
+                    child: Icon(n.ended && state.offersAlerts ? Icons.notifications_off_outlined : Icons.info_outline),
                   ),
                   Expanded(child: Text(followNoticeText(context, n, catalog), style: Theme.of(context).textTheme.bodyLarge)),
                   if (follow != null) const ExcludeSemantics(child: Icon(Icons.chevron_right)),

@@ -256,19 +256,21 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
             markSomeBuses: false,
           ),
           const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: FilledButton.tonalIcon(
-              key: const ValueKey('ride-follow'),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => FindFollowScreen(run: run, position: ride.from),
+          // A reminder needs alerts.
+          if (state.offersAlerts)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: FilledButton.tonalIcon(
+                key: const ValueKey('ride-follow'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => FindFollowScreen(run: run, position: ride.from),
+                  ),
                 ),
+                icon: reminderIcon(context, reminder),
+                label: Text(reminderLabel(context, reminder)),
               ),
-              icon: reminderIcon(context, reminder),
-              label: Text(reminderLabel(context, reminder)),
             ),
-          ),
           if (op.isOffice)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),

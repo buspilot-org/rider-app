@@ -4,6 +4,7 @@ import '../data/arrivals.dart';
 import '../data/models.dart';
 import '../data/route_progress.dart';
 import '../l10n/app_localizations.dart';
+import '../state/app_state.dart';
 import 'stop_card.dart' show minutesUntil;
 import 'theme.dart';
 import 'widgets.dart';
@@ -336,6 +337,8 @@ class StopTimelineRow extends StatelessWidget {
     final scheme = theme.colorScheme;
     final bp = context.brand;
     final op = operator;
+    final state = AppScope.of(context);
+    final alerts = state.offersAlerts;
     final visit = stop.visit;
     final kind = visit?.kind;
     final passed = kind == VisitKind.passed;
@@ -402,7 +405,7 @@ class StopTimelineRow extends StatelessWidget {
       stop.name,
       ?endTag,
       if (visit?.orderOpen ?? false) l.anyOrderHeader,
-      if (stop.followed) stop.paused ? l.stopFollowedPaused : l.stopFollowed,
+      if (stop.followed) stop.paused && alerts ? l.stopFollowedPaused : l.stopFollowed(state.alertsWord),
       ?label,
       ?late,
       if (!isNext && time != null) formatTime(time, op),
@@ -503,9 +506,11 @@ class StopTimelineRow extends StatelessWidget {
                 // (no "my stop" chip, rider-app#88); a paused alert shows
                 // the paused bell, as in find-a-bus.
                 IconButton(
-                  tooltip: stop.followed ? l.alertSettings : l.followStop,
+                  tooltip: stop.followed ? l.alertSettings(state.alertsWord) : l.followStop,
                   icon: Icon(
-                    !stop.followed
+                    !alerts
+                        ? (stop.followed ? Icons.star : Icons.star_border)
+                        : !stop.followed
                         ? Icons.notifications_none
                         : stop.paused
                         ? Icons.notifications_paused_outlined

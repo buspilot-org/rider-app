@@ -48,7 +48,7 @@ class PrivacyScreen extends StatelessWidget {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(l.deleteConfirmTitle),
-        content: Text(l.deleteConfirmBody),
+        content: Text(l.deleteConfirmBody(AppScope.read(context).alertsWord)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.cancel)),
           FilledButton(

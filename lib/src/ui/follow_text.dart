@@ -98,7 +98,7 @@ String followSummary(BuildContext context, Subscription s, Catalog catalog, {Str
     if (withStop) name,
     followBusesText(context, s, catalog),
     if (!s.isLive) followDaysText(context, s.schedule),
-    alertWhenText(context, s),
+    if (AppScope.of(context).offersAlerts) alertWhenText(context, s),
   ].where((p) => p.isNotEmpty).join(context.l10n.followSumSep);
 }
 
@@ -109,6 +109,7 @@ String followSummary(BuildContext context, Subscription s, Catalog catalog, {Str
 String followNoticeText(BuildContext context, FollowNotice n, Catalog catalog) {
   final l = context.l10n;
   final lang = context.lang;
+  final alerts = AppScope.of(context).alertsWord;
   final stop = n.stopName.resolve(lang).isNotEmpty
       ? n.stopName.resolve(lang)
       : (n.stopId == null ? null : catalog.stopName(n.stopId!)?.resolve(lang)) ?? l.noticeSomeStop;
@@ -139,21 +140,21 @@ String followNoticeText(BuildContext context, FollowNotice n, Catalog catalog) {
   if (n.moved) {
     final from = stopTime == null ? null : formatSeconds(stopTime);
     final to = n.newTripStopTime == null ? null : formatSeconds(n.newTripStopTime!);
-    if (from == null || to == null) return l.noticeMovedNoTime(stop);
-    return from == to ? l.noticeMovedSameTime(stop, to) : l.noticeMoved(stop, from, to);
+    if (from == null || to == null) return l.noticeMovedNoTime(stop, alerts);
+    return from == to ? l.noticeMovedSameTime(stop, to, alerts) : l.noticeMoved(stop, from, to, alerts);
   }
   switch (n.reason) {
     case FollowChangeReason.stopRemoved:
-      return l.noticeStopRemoved(stop);
+      return l.noticeStopRemoved(stop, alerts);
     case FollowChangeReason.tripRemoved:
-      return stopTime == null ? l.noticeTripEndedNoTime(stop) : l.noticeTripEnded(stop, formatSeconds(stopTime));
+      return stopTime == null ? l.noticeTripEndedNoTime(stop, alerts) : l.noticeTripEnded(stop, formatSeconds(stopTime), alerts);
     case FollowChangeReason.tripSkipsStop:
-      return startTime == null ? l.noticeTripSkipsNoTime(stop) : l.noticeTripSkips(stop, formatSeconds(startTime));
+      return startTime == null ? l.noticeTripSkipsNoTime(stop, alerts) : l.noticeTripSkips(stop, formatSeconds(startTime), alerts);
     case FollowChangeReason.noAccess:
       final team = n.audienceName.resolve(lang);
-      return team.isEmpty ? l.noticeNoAccess(stop) : l.noticeTeamEnded(team, stop);
+      return team.isEmpty ? l.noticeNoAccess(stop, alerts) : l.noticeTeamEnded(team, stop, alerts);
     case FollowChangeReason.routeStopped:
-      if (routes.isEmpty) return n.ended ? l.noticeRoutesEndedNoName(stop) : l.noticeRoutesNarrowedNoName(stop);
-      return n.ended ? l.noticeRouteEnded(routes, stop) : l.noticeRouteNarrowed(routes, stop);
+      if (routes.isEmpty) return n.ended ? l.noticeRoutesEndedNoName(stop, alerts) : l.noticeRoutesNarrowedNoName(stop, alerts);
+      return n.ended ? l.noticeRouteEnded(routes, stop, alerts) : l.noticeRouteNarrowed(routes, stop, alerts);
   }
 }

@@ -107,7 +107,7 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
       if (isNew) await offerPush(context, state);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(state.follows.waiting ? l.followWaitingNew : l.findFollowSaved)),
+        SnackBar(content: Text(state.follows.waiting ? l.followWaitingNew(AppScope.read(context).alertsWord) : l.findFollowSaved)),
       );
       Navigator.of(context).pop();
     } catch (e) {
@@ -270,7 +270,7 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
                           ),
                         ),
                         icon: const Icon(Icons.notifications_outlined),
-                        label: Text(l.alertSettings),
+                        label: Text(l.alertSettings(AppScope.of(context).alertsWord)),
                       ),
                     ],
                   ),

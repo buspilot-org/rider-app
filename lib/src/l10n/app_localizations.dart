@@ -506,14 +506,14 @@ abstract class AppLocalizations {
   /// No description provided for @alertSaved.
   ///
   /// In en, this message translates to:
-  /// **'Alerts saved'**
-  String get alertSaved;
+  /// **'{alerts, select, on{Alerts saved} other{Saved}}'**
+  String alertSaved(String alerts);
 
   /// No description provided for @followWaitingNew.
   ///
   /// In en, this message translates to:
-  /// **'No alerts yet. They start once you open the app where there is signal.'**
-  String get followWaitingNew;
+  /// **'{alerts, select, on{No alerts yet. They start once you open the app where there is signal.} other{Not confirmed yet. It takes effect once you open the app where there is signal.}}'**
+  String followWaitingNew(String alerts);
 
   /// No description provided for @followWaitingChange.
   ///
@@ -524,20 +524,20 @@ abstract class AppLocalizations {
   /// No description provided for @followPaused.
   ///
   /// In en, this message translates to:
-  /// **'Live times and alerts are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask {operator}.'**
-  String followPaused(String operator);
+  /// **'{alerts, select, on{Live times and alerts} other{Live times}} are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask {operator}.'**
+  String followPaused(String operator, String alerts);
 
   /// No description provided for @followPausedNoName.
   ///
   /// In en, this message translates to:
-  /// **'Live times and alerts are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask the operator.'**
-  String get followPausedNoName;
+  /// **'{alerts, select, on{Live times and alerts} other{Live times}} are paused for now. When they start again, you don\'t need to do anything. To check whether your bus runs, please ask the operator.'**
+  String followPausedNoName(String alerts);
 
   /// No description provided for @followStoppedWaiting.
   ///
   /// In en, this message translates to:
-  /// **'Stopped following. An alert may still arrive until you open the app where there is signal.'**
-  String get followStoppedWaiting;
+  /// **'Stopped following. {alerts, select, on{An alert may still arrive until you open the app where there is signal.} other{It takes effect once you open the app where there is signal.}}'**
+  String followStoppedWaiting(String alerts);
 
   /// No description provided for @followRefused.
   ///
@@ -548,8 +548,8 @@ abstract class AppLocalizations {
   /// No description provided for @alertSettings.
   ///
   /// In en, this message translates to:
-  /// **'Alert settings'**
-  String get alertSettings;
+  /// **'{alerts, select, on{Alert settings} other{Follow settings}}'**
+  String alertSettings(String alerts);
 
   /// No description provided for @alertWhen.
   ///
@@ -788,8 +788,8 @@ abstract class AppLocalizations {
   /// No description provided for @leaveConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'Its routes and alerts disappear from this phone. To join again you need an invite code.'**
-  String get leaveConfirmBody;
+  /// **'Its {alerts, select, on{routes and alerts} other{routes and followed stops}} disappear from this phone. To join again you need an invite code.'**
+  String leaveConfirmBody(String alerts);
 
   /// No description provided for @cancel.
   ///
@@ -830,8 +830,8 @@ abstract class AppLocalizations {
   /// No description provided for @deleteConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'This removes this phone\'s anonymous ID, your bus services, followed stops and alert settings from the server and from this phone. You will need the invite codes again to rejoin.'**
-  String get deleteConfirmBody;
+  /// **'This removes this phone\'s anonymous ID, your bus services, {alerts, select, on{followed stops and alert settings} other{and followed stops}} from the server and from this phone. You will need the invite codes again to rejoin.'**
+  String deleteConfirmBody(String alerts);
 
   /// No description provided for @settingsAbout.
   ///
@@ -1550,8 +1550,8 @@ abstract class AppLocalizations {
   /// No description provided for @removeRouteConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'Its stops and alerts disappear from this phone. To add it again, scan its QR code. If you found it by searching, search for it again.'**
-  String get removeRouteConfirmBody;
+  /// **'Its {alerts, select, on{stops and alerts disappear} other{stops disappear}} from this phone. To add it again, scan its QR code. If you found it by searching, search for it again.'**
+  String removeRouteConfirmBody(String alerts);
 
   /// No description provided for @followMore.
   ///
@@ -1664,8 +1664,8 @@ abstract class AppLocalizations {
   /// No description provided for @followTeamNote.
   ///
   /// In en, this message translates to:
-  /// **'You also get alerts for the next trips of {team}, whenever they stop here.'**
-  String followTeamNote(String team);
+  /// **'{alerts, select, on{You also get alerts for the next trips} other{You also follow the next trips}} of {team}, whenever they stop here.'**
+  String followTeamNote(String team, String alerts);
 
   /// No description provided for @followSumTeam.
   ///
@@ -1688,8 +1688,8 @@ abstract class AppLocalizations {
   /// No description provided for @noticeTeamEnded.
   ///
   /// In en, this message translates to:
-  /// **'You are no longer in {team}. Alerts for its trips at {stop} have stopped.'**
-  String noticeTeamEnded(String team, String stop);
+  /// **'You are no longer in {team}. {alerts, select, on{Alerts for its trips at {stop} have stopped.} other{You no longer follow its trips at {stop}.}}'**
+  String noticeTeamEnded(String team, String stop, String alerts);
 
   /// No description provided for @weekdayNames.
   ///
@@ -1700,8 +1700,8 @@ abstract class AppLocalizations {
   /// No description provided for @followAddAnother.
   ///
   /// In en, this message translates to:
-  /// **'Add another alert for this stop'**
-  String get followAddAnother;
+  /// **'{alerts, select, on{Add another alert for this stop} other{Follow other buses at this stop}}'**
+  String followAddAnother(String alerts);
 
   /// No description provided for @followSumSep.
   ///
@@ -1760,50 +1760,50 @@ abstract class AppLocalizations {
   /// No description provided for @noticeStopRemoved.
   ///
   /// In en, this message translates to:
-  /// **'{stop} is no longer a bus stop. Alerts for this stop have stopped.'**
-  String noticeStopRemoved(String stop);
+  /// **'{stop} is no longer a bus stop. {alerts, select, on{Alerts for this stop have stopped.} other{You no longer follow this stop.}}'**
+  String noticeStopRemoved(String stop, String alerts);
 
   /// No description provided for @noticeRouteEnded.
   ///
   /// In en, this message translates to:
-  /// **'{route} no longer stops at {stop}. Alerts for this stop have stopped.'**
-  String noticeRouteEnded(String route, String stop);
+  /// **'{route} no longer stops at {stop}. {alerts, select, on{Alerts for this stop have stopped.} other{You no longer follow this stop.}}'**
+  String noticeRouteEnded(String route, String stop, String alerts);
 
   /// No description provided for @noticeRouteNarrowed.
   ///
   /// In en, this message translates to:
-  /// **'{route} no longer stops at {stop}. Alerts for your other routes go on.'**
-  String noticeRouteNarrowed(String route, String stop);
+  /// **'{route} no longer stops at {stop}. {alerts, select, on{Alerts for your other routes go on.} other{You still follow your other routes.}}'**
+  String noticeRouteNarrowed(String route, String stop, String alerts);
 
   /// No description provided for @noticeTripEnded.
   ///
   /// In en, this message translates to:
-  /// **'The {time} bus at {stop} no longer runs. Alerts for this stop have stopped.'**
-  String noticeTripEnded(String stop, String time);
+  /// **'The {time} bus at {stop} no longer runs. {alerts, select, on{Alerts for this stop have stopped.} other{You no longer follow this stop.}}'**
+  String noticeTripEnded(String stop, String time, String alerts);
 
   /// No description provided for @noticeTripEndedNoTime.
   ///
   /// In en, this message translates to:
-  /// **'Your bus at {stop} no longer runs. Alerts for this stop have stopped.'**
-  String noticeTripEndedNoTime(String stop);
+  /// **'Your bus at {stop} no longer runs. {alerts, select, on{Alerts for this stop have stopped.} other{You no longer follow this stop.}}'**
+  String noticeTripEndedNoTime(String stop, String alerts);
 
   /// No description provided for @noticeMoved.
   ///
   /// In en, this message translates to:
-  /// **'There is a new timetable. Your {from} bus at {stop} now comes at {to}. Your alerts continue for the {to} bus.'**
-  String noticeMoved(String stop, String from, String to);
+  /// **'There is a new timetable. Your {from} bus at {stop} now comes at {to}. {alerts, select, on{Your alerts continue for the {to} bus.} other{You now follow the {to} bus.}}'**
+  String noticeMoved(String stop, String from, String to, String alerts);
 
   /// No description provided for @noticeMovedSameTime.
   ///
   /// In en, this message translates to:
-  /// **'There is a new timetable. Your alerts for the {time} bus at {stop} continue as before.'**
-  String noticeMovedSameTime(String stop, String time);
+  /// **'There is a new timetable. {alerts, select, on{Your alerts for the {time} bus at {stop} continue as before.} other{You still follow the {time} bus at {stop}.}}'**
+  String noticeMovedSameTime(String stop, String time, String alerts);
 
   /// No description provided for @noticeMovedNoTime.
   ///
   /// In en, this message translates to:
-  /// **'There is a new timetable. Your alerts for {stop} continue with the bus at the new time.'**
-  String noticeMovedNoTime(String stop);
+  /// **'There is a new timetable. {alerts, select, on{Your alerts for {stop} continue with the bus at the new time.} other{At {stop} you now follow the bus at the new time.}}'**
+  String noticeMovedNoTime(String stop, String alerts);
 
   /// No description provided for @noticeNearby.
   ///
@@ -1820,32 +1820,32 @@ abstract class AppLocalizations {
   /// No description provided for @noticeRoutesEndedNoName.
   ///
   /// In en, this message translates to:
-  /// **'The routes you chose no longer stop at {stop}. Alerts for this stop have stopped.'**
-  String noticeRoutesEndedNoName(String stop);
+  /// **'The routes you chose no longer stop at {stop}. {alerts, select, on{Alerts for this stop have stopped.} other{You no longer follow this stop.}}'**
+  String noticeRoutesEndedNoName(String stop, String alerts);
 
   /// No description provided for @noticeRoutesNarrowedNoName.
   ///
   /// In en, this message translates to:
-  /// **'Some routes you chose no longer stop at {stop}. Alerts for your other routes go on.'**
-  String noticeRoutesNarrowedNoName(String stop);
+  /// **'Some routes you chose no longer stop at {stop}. {alerts, select, on{Alerts for your other routes go on.} other{You still follow your other routes.}}'**
+  String noticeRoutesNarrowedNoName(String stop, String alerts);
 
   /// No description provided for @noticeTripSkips.
   ///
   /// In en, this message translates to:
-  /// **'The bus leaving at {time} no longer stops at {stop}. Alerts for this stop have stopped.'**
-  String noticeTripSkips(String stop, String time);
+  /// **'The bus leaving at {time} no longer stops at {stop}. {alerts, select, on{Alerts for this stop have stopped.} other{You no longer follow this stop.}}'**
+  String noticeTripSkips(String stop, String time, String alerts);
 
   /// No description provided for @noticeTripSkipsNoTime.
   ///
   /// In en, this message translates to:
-  /// **'Your bus no longer stops at {stop}. Alerts for this stop have stopped.'**
-  String noticeTripSkipsNoTime(String stop);
+  /// **'Your bus no longer stops at {stop}. {alerts, select, on{Alerts for this stop have stopped.} other{You no longer follow this stop.}}'**
+  String noticeTripSkipsNoTime(String stop, String alerts);
 
   /// No description provided for @noticeNoAccess.
   ///
   /// In en, this message translates to:
-  /// **'The route at {stop} is no longer shown on this phone. Alerts for this stop have stopped.'**
-  String noticeNoAccess(String stop);
+  /// **'The route at {stop} is no longer shown on this phone. {alerts, select, on{Alerts for this stop have stopped.} other{You no longer follow this stop.}}'**
+  String noticeNoAccess(String stop, String alerts);
 
   /// No description provided for @followTripGone.
   ///
@@ -2720,8 +2720,8 @@ abstract class AppLocalizations {
   /// No description provided for @stopFollowed.
   ///
   /// In en, this message translates to:
-  /// **'Followed stop, alerts on'**
-  String get stopFollowed;
+  /// **'{alerts, select, on{Followed stop, alerts on} other{Followed stop}}'**
+  String stopFollowed(String alerts);
 
   /// No description provided for @stopFollowedPaused.
   ///

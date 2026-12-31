@@ -324,6 +324,12 @@ Installation ID (firebase_messaging 17 `register()` / `onRegistered`) in
 `device.push_token`; the engine sends to it. Without Firebase (iOS for now, or
 if it fails to start) the app works without push.
 
+The iPhone app therefore offers no alerts for now (`AppState.offersAlerts`):
+no reminders, alert times or pause, and its texts do not name alerts. A
+followed stop still shows its next bus on the home screen. All of it comes
+back by itself once push works there. Texts that name alerts take `alerts`
+(`on` or `off`) in the ARB files.
+
 The engine's messages are described in buspilot-org/server
 `engine/README.md` ("Push message format"). The app:
 
@@ -552,7 +558,8 @@ Check needs it.
 ## Release (iPhone)
 
 Not in the App Store yet. The app is for the iPhone only for now; on an iPad
-it runs in the iPhone layout.
+it runs in the iPhone layout. The public beta card and alerts (see "Push") are
+not shown there.
 
 - The texts of the permission questions are in `ios/Runner/Info.plist`
   (English) and `ios/Runner/ja.lproj/InfoPlist.strings` (Japanese);

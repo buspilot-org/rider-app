@@ -532,8 +532,8 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
         SnackBar(
           content: Text(switch ((isNew, waiting)) {
             (true, false) => l.followSaved,
-            (false, false) => l.alertSaved,
-            (true, true) => l.followWaitingNew,
+            (false, false) => l.alertSaved(state.alertsWord),
+            (true, true) => l.followWaitingNew(state.alertsWord),
             (false, true) => l.followWaitingChange,
           }),
         ),
@@ -554,7 +554,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       await follows.unfollow(_existing!);
       if (!mounted) return;
       if (follows.waiting) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.followStoppedWaiting)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.followStoppedWaiting(AppScope.read(context).alertsWord))));
       }
       Navigator.of(context).pop();
     } catch (e) {
@@ -676,12 +676,12 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Text(
-                l.followTeamNote(teamName(_team, state.catalog, context.lang)),
+                l.followTeamNote(teamName(_team, state.catalog, context.lang), state.alertsWord),
                 key: const Key('team-note'),
                 style: theme.textTheme.bodyMedium,
               ),
             ),
-          ...[
+          if (state.offersAlerts) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Text(l.alertWhen, style: theme.textTheme.titleSmall),
@@ -721,9 +721,11 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               onChanged: (v) => setState(() => _draft = _draft.copyWith(notifyPassed: v)),
             ),
             const Divider(),
+          ],
+          ...[
             if (target != null && !_isLive && !_isTeam) _details(target.route, routesHere, servedFrom),
             if (target != null && _isTeam) ...[..._daysChoice(), const Divider()],
-            if ((!_isLive || _isTeam) && _days != FollowDays.once) ...[
+            if (state.offersAlerts && (!_isLive || _isTeam) && _days != FollowDays.once) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Text(l.alertPause, style: theme.textTheme.titleSmall),
@@ -755,7 +757,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               const Divider(),
             ],
           ],
-          if (!state.push.available)
+          if (state.offersAlerts && !state.push.available)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Text(l.pushNotReady, style: theme.textTheme.bodySmall),
@@ -771,8 +773,8 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
               child: TextButton.icon(
                 key: const Key('follow-another'),
                 onPressed: _busy ? null : _addAnother,
-                icon: const Icon(Icons.add_alert_outlined),
-                label: Text(l.followAddAnother),
+                icon: Icon(state.offersAlerts ? Icons.add_alert_outlined : Icons.add),
+                label: Text(l.followAddAnother(state.alertsWord)),
               ),
             ),
         ],
