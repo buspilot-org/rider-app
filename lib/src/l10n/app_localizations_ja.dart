@@ -992,10 +992,10 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String followTeamNote(String team, String alerts) {
     String _temp0 = intl.Intl.selectLogic(alerts, {
-      'on': 'ここに止まるときにお知らせします。',
-      'other': 'ここに止まるときにホームに表示します。',
+      'on': '次回からも、$teamの便がここに止まるときにお知らせします。',
+      'other': '次回以降も、ここに止まる$teamの便をホームに表示します。',
     });
-    return '次回からも、$teamの便が$_temp0';
+    return '$_temp0';
   }
 
   @override
@@ -1124,10 +1124,10 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String noticeMovedSameTime(String stop, String time, String alerts) {
     String _temp0 = intl.Intl.selectLogic(alerts, {
-      'on': 'のお知らせは、これまでどおり届きます。',
-      'other': 'のフォローは、これまでどおり続きます。',
+      'on': '「$stop」の$timeのバスのお知らせは、これまでどおり届きます。',
+      'other': '引き続き、「$stop」の$timeのバスをフォローします。',
     });
-    return '時刻表が新しくなりました。「$stop」の$timeのバス$_temp0';
+    return '時刻表が新しくなりました。$_temp0';
   }
 
   @override
@@ -1464,7 +1464,13 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get findFollow => 'このバスの時刻の前に知らせる';
+  String findFollow(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'このバスの時刻の前に知らせる',
+      'other': 'このバスをホームに追加',
+    });
+    return '$_temp0';
+  }
 
   @override
   String findFollowThisBus(String time) {
@@ -1527,11 +1533,22 @@ class AppLocalizationsJa extends AppLocalizations {
   String get rideTimeOver => '時刻表では、この便はもう終点に着いている時間です。下の時刻は予定の時刻です。';
 
   @override
-  String get findFollowTimetable => '時刻表だけのデータです。通知は予定の時刻をもとに届きます。遅れは分かりません。';
+  String findFollowTimetable(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': '時刻表だけのデータです。通知は予定の時刻をもとに届きます。遅れは分かりません。',
+      'other': '時刻表だけのデータです。遅れは分かりません。',
+    });
+    return '$_temp0';
+  }
 
   @override
-  String get findFollowPublisher =>
-      'バス会社の運行情報が届いているときは予想の時刻をもとに、届いていないときは予定の時刻をもとにお知らせします。';
+  String findFollowPublisher(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'バス会社の運行情報が届いているときは予想の時刻をもとに、届いていないときは予定の時刻をもとにお知らせします。',
+      'other': 'バス会社の運行情報が届いているときは、遅れも表示します。',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get stopLiveNote =>
@@ -1571,13 +1588,25 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get findFollowSave => '知らせる';
+  String findFollowSave(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': '知らせる',
+      'other': 'ホームに追加',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get findFollowSaved => 'ホームに追加しました';
 
   @override
-  String get findFollowExisting => 'この停留所のこのバスは、もう通知を受け取る設定になっています。';
+  String findFollowExisting(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'この停留所のこのバスは、もう通知を受け取る設定になっています。',
+      'other': 'このバスは、もうホームに追加してあります。',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get nearbyTitle => '近くの停留所';
@@ -1610,10 +1639,22 @@ class AppLocalizationsJa extends AppLocalizations {
   String get nearbyNone => '2km以内に停留所はありません。';
 
   @override
-  String get findFollowTitle => 'バスの通知';
+  String findFollowTitle(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'バスの通知',
+      'other': 'ホームに表示',
+    });
+    return '$_temp0';
+  }
 
   @override
-  String get findReminderSet => 'このバスの通知は設定してあります（変更・解除）';
+  String findReminderSet(String alerts) {
+    String _temp0 = intl.Intl.selectLogic(alerts, {
+      'on': 'このバスの通知は設定してあります（変更・解除）',
+      'other': 'このバスはホームに追加してあります（変更・解除）',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get findReminderPaused => 'このバスの通知は一時停止中です（変更・解除）';

@@ -277,11 +277,14 @@ class StopCard extends StatelessWidget {
                         ),
                       ),
                   IconButton(
-                    tooltip: l.alertSettings(state.alertsWord),
+                    // From a stop's QR code: not followed yet.
+                    tooltip: !state.offersAlerts && subscription.id == null
+                        ? l.followStop
+                        : l.alertSettings(state.alertsWord),
                     visualDensity: VisualDensity.compact,
                     icon: Icon(
                       !state.offersAlerts
-                          ? Icons.tune
+                          ? (subscription.id == null ? Icons.star_border : Icons.tune)
                           : subscription.isMuted(now)
                           ? Icons.notifications_paused_outlined
                           : Icons.notifications_outlined,

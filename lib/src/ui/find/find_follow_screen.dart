@@ -107,7 +107,7 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
       if (isNew) await offerPush(context, state);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(state.follows.waiting ? l.followWaitingNew(AppScope.read(context).alertsWord) : l.findFollowSaved)),
+        SnackBar(content: Text(state.follows.waiting ? l.followWaitingNew(state.alertsWord) : l.findFollowSaved)),
       );
       Navigator.of(context).pop();
     } catch (e) {
@@ -123,6 +123,7 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
     final l = context.l10n;
     final lang = context.lang;
     final theme = Theme.of(context);
+    final state = AppScope.of(context);
     final op = _run.operator;
     final stop = _run.stopAt(widget.position);
     final time = areaTime(_run.departureAt(widget.position), op);
@@ -134,7 +135,7 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
     final date = areaDate(_run.departureAt(widget.position), op, lang);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l.findFollowTitle)),
+      appBar: AppBar(title: Text(l.findFollowTitle(state.alertsWord))),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
@@ -176,25 +177,27 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text(l.findFollowWhen, style: header),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(
-              spacing: 8,
-              children: [
-                for (final m in _minuteChoices)
-                  ChoiceChip(
-                    key: ValueKey('find-follow-min-$m'),
-                    label: Text(l.followSumMinutes(m)),
-                    selected: _minutes == m,
-                    onSelected: (_) => setState(() => _minutes = m),
-                  ),
-              ],
+          if (state.offersAlerts) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Text(l.findFollowWhen, style: header),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  for (final m in _minuteChoices)
+                    ChoiceChip(
+                      key: ValueKey('find-follow-min-$m'),
+                      label: Text(l.followSumMinutes(m)),
+                      selected: _minutes == m,
+                      onSelected: (_) => setState(() => _minutes = m),
+                    ),
+                ],
+              ),
+            ),
+          ],
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Text(l.followWhichDays, style: header),
@@ -228,10 +231,10 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
                 Expanded(
                   child: Text(
                     !op.isOffice
-                        ? (op.publisherRealtime ? l.findFollowPublisher : l.findFollowTimetable)
+                        ? (op.publisherRealtime ? l.findFollowPublisher(state.alertsWord) : l.findFollowTimetable(state.alertsWord))
                         : [
-                            l.findFollowLive,
-                            if (AppScope.of(context).catalog.route(route.id) == null) l.foundRouteAdds,
+                            if (state.offersAlerts) l.findFollowLive,
+                            if (state.catalog.route(route.id) == null) l.foundRouteAdds,
                           ].join('\n'),
                     style: theme.textTheme.bodySmall,
                   ),
@@ -245,18 +248,18 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
                 ? FilledButton.icon(
                     key: const ValueKey('find-follow-save'),
                     onPressed: _busy ? null : _save,
-                    icon: const Icon(Icons.notifications_active_outlined),
-                    label: Text(l.findFollowSave),
+                    icon: Icon(state.offersAlerts ? Icons.notifications_active_outlined : Icons.star_border),
+                    label: Text(l.findFollowSave(state.alertsWord)),
                   )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (existing.livePausedAt == null)
-                        Text(l.findFollowExisting)
+                        Text(l.findFollowExisting(state.alertsWord))
                       else
-                        FollowPausedNote(operator: AppScope.of(context).catalog.operator(existing.operatorId)),
+                        FollowPausedNote(operator: state.catalog.operator(existing.operatorId)),
                       if (existing.mutedUntil case final until?
-                          when existing.isMuted(_run.departureAt(widget.position)))
+                          when state.offersAlerts && existing.isMuted(_run.departureAt(widget.position)))
                         Text(
                           l.alertPausedThrough(areaDate(until.subtract(const Duration(minutes: 1)), op, lang)),
                           style: theme.textTheme.bodySmall,
@@ -269,8 +272,8 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
                             builder: (_) => AlertSettingsScreen(subscription: existing, routeId: route.id),
                           ),
                         ),
-                        icon: const Icon(Icons.notifications_outlined),
-                        label: Text(l.alertSettings(AppScope.of(context).alertsWord)),
+                        icon: Icon(state.offersAlerts ? Icons.notifications_outlined : Icons.tune),
+                        label: Text(l.alertSettings(state.alertsWord)),
                       ),
                     ],
                   ),
@@ -326,20 +329,24 @@ enum ReminderState {
 ReminderState reminderState(AppState state, TripRun run, int position) {
   final r = reminderFor(state, run, position);
   if (r == null) return ReminderState.none;
-  return r.isMuted(run.departureAt(position)) ? ReminderState.paused : ReminderState.set;
+  return state.offersAlerts && r.isMuted(run.departureAt(position)) ? ReminderState.paused : ReminderState.set;
 }
 
 /// The bell for [state]: outlined to add, filled when set, the paused bell
-/// (as on home's cards) when paused.
+/// (as on home's cards) when paused. A star where the app offers no alerts:
+/// there it only puts the bus on home.
 Icon reminderIcon(BuildContext context, ReminderState state) => switch (state) {
-  ReminderState.none => const Icon(Icons.notifications_none),
-  ReminderState.set => Icon(Icons.notifications_active, color: Theme.of(context).colorScheme.primary),
+  ReminderState.none => Icon(AppScope.of(context).offersAlerts ? Icons.notifications_none : Icons.star_border),
+  ReminderState.set => Icon(
+    AppScope.of(context).offersAlerts ? Icons.notifications_active : Icons.star,
+    color: Theme.of(context).colorScheme.primary,
+  ),
   ReminderState.paused => const Icon(Icons.notifications_paused_outlined),
 };
 
 /// What tapping the bell or the button does, for [state].
 String reminderLabel(BuildContext context, ReminderState state) => switch (state) {
-  ReminderState.none => context.l10n.findFollow,
-  ReminderState.set => context.l10n.findReminderSet,
+  ReminderState.none => context.l10n.findFollow(AppScope.of(context).alertsWord),
+  ReminderState.set => context.l10n.findReminderSet(AppScope.of(context).alertsWord),
   ReminderState.paused => context.l10n.findReminderPaused,
 };

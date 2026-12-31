@@ -325,9 +325,9 @@ Installation ID (firebase_messaging 17 `register()` / `onRegistered`) in
 if it fails to start) the app works without push.
 
 The iPhone app therefore offers no alerts for now (`AppState.offersAlerts`):
-no reminders, alert times or pause, and its texts do not name alerts. A
-followed stop still shows its next bus on the home screen. All of it comes
-back by itself once push works there. Texts that name alerts take `alerts`
+no alert times or pause, and its texts do not name alerts (except the privacy
+text, which says what the server stores). Following a stop, or a bus found by
+search, puts its next bus on the home screen. All of it comes back by itself once push works there. Texts that name alerts take `alerts`
 (`on` or `off`) in the ARB files.
 
 The engine's messages are described in buspilot-org/server

@@ -516,7 +516,7 @@ class StopTimelineRow extends StatelessWidget {
                         ? Icons.notifications_paused_outlined
                         : Icons.notifications_active,
                   ),
-                  color: stop.followed && !stop.paused ? scheme.primary : null,
+                  color: stop.followed && !(alerts && stop.paused) ? scheme.primary : null,
                   onPressed: onOpen,
                 ),
                 const SizedBox(width: 4),

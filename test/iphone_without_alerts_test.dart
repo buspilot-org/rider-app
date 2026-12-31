@@ -1,6 +1,7 @@
 // The iPhone app has no push yet: it offers no alerts and shows no beta card.
 // Following a stop stays, for its next bus on home.
 import 'package:buspilot_rider/src/data/models.dart';
+import 'package:buspilot_rider/src/l10n/app_localizations.dart';
 import 'package:buspilot_rider/src/push/push_service.dart';
 import 'package:buspilot_rider/src/state/app_state.dart';
 import 'package:buspilot_rider/src/ui/alert_settings_screen.dart';
@@ -12,7 +13,8 @@ import 'fakes/fake_areas.dart';
 import 'fakes/fake_push.dart';
 import 'fakes/harness.dart';
 
-final _names = RegExp('alert|notif|remind|通知|お知らせします|お知らせは', caseSensitive: false);
+/// 「お知らせ」 alone is also the name of the news and stays.
+final _names = RegExp('alert|notif|remind|told|tell you|通知|知らせる|知らせます|知らせします|到着のお知らせ|お知らせ[はをも]', caseSensitive: false);
 final _bells = {
   Icons.notifications_none,
   Icons.notifications_outlined,
@@ -59,7 +61,7 @@ void main() {
       _tall(tester);
       final api = FakeApi(joined: true);
       final muted = DateTime.utc(2027);
-      api.subscriptions.add({..._follow.toJson(), 'muted_until': muted.toIso8601String(), 'trigger_value': 10});
+      api.subscriptions.add({..._follow.toJson(), 'muted_until': muted.toIso8601String(), 'trigger': 'stops', 'trigger_value': 2, 'notify_passed': true});
       final state = await pumpApp(tester, api: api, platform: 'ios', language: lang);
       _expectNoAlerts(tester);
 
@@ -75,7 +77,9 @@ void main() {
       await tester.pumpAndSettle();
       // What another phone of the rider or an earlier version set stays.
       final saved = state.catalog.subscriptions.single;
-      expect(saved.triggerValue, 10);
+      expect(saved.trigger, AlertTrigger.stops);
+      expect(saved.triggerValue, 2);
+      expect(saved.notifyPassed, isTrue);
       expect(saved.mutedUntil, muted);
     });
 
@@ -123,19 +127,78 @@ void main() {
     });
   }
 
-  testWidgets('find a bus: no reminder at a stop or for one bus', (tester) async {
-    await pumpApp(tester, api: FakeApi(), platform: 'ios', now: DateTime.utc(2026, 11, 23, 1), areas: fakeAreas(FakeAreaSource()));
-    await tester.tap(find.byKey(const ValueKey('find-field')));
+  for (final lang in ['en', 'ja']) {
+    final ja = lang == 'ja';
+
+    testWidgets('a bus found by search goes on home, without a reminder ($lang)', (tester) async {
+      _tall(tester);
+      final api = FakeApi();
+      // 10:06 in Toyama.
+      await pumpApp(tester, api: api, platform: 'ios', language: lang, now: DateTime.utc(2026, 11, 23, 1, 6), areas: fakeAreas(FakeAreaSource()));
+      await tester.tap(find.byKey(const ValueKey('find-field')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('find-query')), 'nishi');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(ja ? '時刻表' : 'Timetable'));
+      await tester.pumpAndSettle();
+      _expectNoAlerts(tester);
+
+      final star = find.byKey(ValueKey('dep-follow-${toyamaRef('trip-west-1')}@2026-11-23-1'));
+      final add = ja ? 'このバスをホームに追加' : 'Add this bus to home';
+      expect(tester.widget<IconButton>(star).tooltip, add);
+      await tester.tap(find.byType(ListTile).first);
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byKey(const ValueKey('ride-follow')), matching: find.text(add)), findsOneWidget);
+      _expectNoAlerts(tester);
+      Navigator.of(tester.element(find.byKey(const ValueKey('ride-follow')))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(star);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('find-follow-min-5')), findsNothing);
+      _expectNoAlerts(tester);
+      await tester.tap(find.byKey(const ValueKey('find-follow-save')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+      expect(api.subscriptions, hasLength(1));
+      expect(find.descendant(of: star, matching: find.byIcon(Icons.star)), findsOneWidget);
+      _expectNoAlerts(tester);
+
+      await tester.tap(star);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('find-follow-settings')), findsOneWidget);
+      _expectNoAlerts(tester);
+    });
+
+    testWidgets('dialogs and the pause note ($lang)', (tester) async {
+      final app = await pumpApp(tester, api: FakeApi(joined: true), platform: 'ios', language: lang);
+      final l = lookupAppLocalizations(Locale(lang));
+      final off = app.alertsWord;
+      expect(off, 'off');
+      for (final text in [
+        l.leaveConfirmBody(off),
+        l.deleteConfirmBody(off),
+        l.removeRouteConfirmBody(off),
+        l.followPaused('X', off),
+        l.followPausedNoName(off),
+        l.followWaitingNew(off),
+        l.followStoppedWaiting(off),
+        l.followTeamNote('U-10', off),
+        l.findFollowPublisher(off),
+      ]) {
+        expect(text, isNot(contains(_names)));
+      }
+    });
+  }
+
+  testWidgets('once push works on the iPhone, the alerts are back', (tester) async {
+    _tall(tester);
+    final api = FakeApi(joined: true)..subscriptions.add(_follow.toJson());
+    await pumpApp(tester, api: api, platform: 'ios', push: FakePush());
+    await tester.tap(find.byTooltip('Alert settings'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('find-query')), 'nishi');
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Timetable'));
-    await tester.pumpAndSettle();
-    _expectNoAlerts(tester);
-    await tester.tap(find.byType(ListTile).first);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('ride-follow')), findsNothing);
-    _expectNoAlerts(tester);
+    expect(find.byType(SwitchListTile), findsOneWidget);
+    expect(find.text('Pause alerts'), findsOneWidget);
   });
 
   testWidgets('no beta card on the iPhone', (tester) async {

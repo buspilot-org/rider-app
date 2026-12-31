@@ -295,8 +295,7 @@ class _DepartureTile extends StatelessWidget {
     final theme = Theme.of(context);
     final headsign = d.headsign;
     final next = d.nextStop;
-    final state = AppScope.of(context);
-    final reminder = reminderState(state, d.run, d.position);
+    final reminder = reminderState(AppScope.of(context), d.run, d.position);
     final last = d.run.pattern.stops.length - 1;
     return ListTile(
       onTap: d.position >= last
@@ -350,8 +349,7 @@ class _DepartureTile extends StatelessWidget {
           ],
         ),
       ),
-      // A reminder needs alerts.
-      trailing: !state.offersAlerts ? null : IconButton(
+      trailing: IconButton(
         key: ValueKey('dep-follow-${d.run.key}-${d.position}'),
         // Filled when a reminder is already set for this bus on its day; a
         // plain button either way (a tap opens the reminder, not a toggle).
