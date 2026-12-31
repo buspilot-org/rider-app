@@ -549,6 +549,28 @@ verify App Links as well. Firebase does not need either key for FCM; add the
 app signing key to the Firebase Android app only if a feature such as App
 Check needs it.
 
+## Release (iPhone)
+
+Not in the App Store yet. The app is for the iPhone only for now; on an iPad
+it runs in the iPhone layout.
+
+- The texts of the permission questions are in `ios/Runner/Info.plist`
+  (English) and `ios/Runner/ja.lproj/InfoPlist.strings` (Japanese);
+  `test/ios_purpose_texts_test.dart` checks that both are complete.
+- What the app sends is listed in `ios/Runner/PrivacyInfo.xcprivacy`. Keep it
+  in step with the answers in the app stores.
+- `ITSAppUsesNonExemptEncryption` is NO. This holds only while the app is not
+  offered in France (see the comment in `Info.plist`).
+
+Check that a release build works, without signing:
+
+```bash
+flutter build ipa --release --no-codesign --dart-define-from-file=config/demo.json
+```
+
+A build for TestFlight has to be signed when it is archived, not only when it
+is exported; otherwise the entitlement for the links to buspilot.org is lost.
+
 ## Contributing
 
 Every pull request gets at least one thorough self-review before merge; see the [Buspilot agent policy](https://github.com/buspilot-org/.github/blob/main/docs/agent-policy.md).
