@@ -24,6 +24,12 @@ void main() {
     );
   });
 
+  test('both location texts say the same', () {
+    for (final texts in [english, japanese]) {
+      expect(texts['NSLocationAlwaysAndWhenInUseUsageDescription'], texts['NSLocationWhenInUseUsageDescription']);
+    }
+  });
+
   test('every text is there in English and Japanese', () {
     expect(japanese.keys.toSet(), english.keys.toSet());
     expect([...english.values, ...japanese.values], everyElement(isNotEmpty));

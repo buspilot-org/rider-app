@@ -88,8 +88,8 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<!-- Apple's question about encryption. The app has only standard
-	     encryption (https, through the library that Flutter brings along or
-	     through iOS), and its source is public. NO holds only while the app is
+	     encryption (https and the check of sign-in tokens, through public
+	     libraries or iOS), and its source is public. NO holds only while the app is
 	     not offered in France: there, Apple asks for a French declaration
 	     first. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
