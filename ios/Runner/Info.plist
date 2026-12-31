@@ -23,6 +23,10 @@
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Buspilot uses your position while the app is open, to get the timetables of the prefecture you are in, and to find the bus stops near you and show them on the map. It is not sent to Buspilot.</string>
+	<!-- The app asks for "while in use" only. Apple wants this text too, as the
+	     map and location libraries contain the call for "always" (ITMS-90683). -->
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Buspilot uses your position while the app is open, to get the timetables of the prefecture you are in, and to find the bus stops near you and show them on the map. It is not sent to Buspilot.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Buspilot uses the camera only to scan QR codes for bus services and stops.</string>
 	<key>NSAppTransportSecurity</key>
@@ -83,5 +87,12 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- Apple's question about encryption. The app has only standard
+	     encryption (https and the check of sign-in tokens, through public
+	     libraries or iOS), and its source is public. NO holds only while the app is
+	     not offered in France: there, Apple asks for a French declaration
+	     first. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>
