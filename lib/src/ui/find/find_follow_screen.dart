@@ -222,26 +222,27 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!op.isOffice) ...[const TimetableBadge(), const SizedBox(width: 8)],
-                Expanded(
-                  child: Text(
-                    !op.isOffice
-                        ? (op.publisherRealtime ? l.findFollowPublisher(state.alertsWord) : l.findFollowTimetable(state.alertsWord))
-                        : [
-                            if (state.offersAlerts) l.findFollowLive,
-                            if (state.catalog.route(route.id) == null) l.foundRouteAdds,
-                          ].join('\n'),
-                    style: theme.textTheme.bodySmall,
+          if (!op.isOffice || state.offersAlerts || state.catalog.route(route.id) == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!op.isOffice) ...[const TimetableBadge(), const SizedBox(width: 8)],
+                  Expanded(
+                    child: Text(
+                      !op.isOffice
+                          ? (op.publisherRealtime ? l.findFollowPublisher(state.alertsWord) : l.findFollowTimetable(state.alertsWord))
+                          : [
+                              if (state.offersAlerts) l.findFollowLive,
+                              if (state.catalog.route(route.id) == null) l.foundRouteAdds,
+                            ].join('\n'),
+                      style: theme.textTheme.bodySmall,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
             child: existing == null

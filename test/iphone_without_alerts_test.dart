@@ -160,7 +160,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('find-follow-save')));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pumpAndSettle();
-      expect(api.subscriptions, hasLength(1));
+      // The same follow as on Android with the choices left as they are.
+      final made = Subscription.fromJson(api.subscriptions.single);
+      expect((made.trigger, made.triggerValue, made.notifyPassed, made.mutedUntil), (AlertTrigger.minutes, 5, false, null));
+      expect(api.subscriptions.single['trip_ref'], toyamaRef('trip-west-1'));
+      expect(made.schedule.days, FollowDays.serviceDays);
       expect(find.descendant(of: star, matching: find.byIcon(Icons.star)), findsOneWidget);
       _expectNoAlerts(tester);
 

@@ -1121,7 +1121,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String noticeStopRemoved(String stop, String alerts) {
     String _temp0 = intl.Intl.selectLogic(alerts, {
       'on': 'Alerts for this stop have stopped.',
-      'other': 'This entry was removed from your stops.',
+      'other': 'It was removed from your home screen.',
     });
     return '$stop is no longer a bus stop. $_temp0';
   }
@@ -1130,7 +1130,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String noticeRouteEnded(String route, String stop, String alerts) {
     String _temp0 = intl.Intl.selectLogic(alerts, {
       'on': 'Alerts for this stop have stopped.',
-      'other': 'This entry was removed from your stops.',
+      'other': 'It was removed from your home screen.',
     });
     return '$route no longer stops at $stop. $_temp0';
   }
@@ -1148,7 +1148,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String noticeTripEnded(String stop, String time, String alerts) {
     String _temp0 = intl.Intl.selectLogic(alerts, {
       'on': 'Alerts for this stop have stopped.',
-      'other': 'This entry was removed from your stops.',
+      'other': 'It was removed from your home screen.',
     });
     return 'The $time bus at $stop no longer runs. $_temp0';
   }
@@ -1157,7 +1157,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String noticeTripEndedNoTime(String stop, String alerts) {
     String _temp0 = intl.Intl.selectLogic(alerts, {
       'on': 'Alerts for this stop have stopped.',
-      'other': 'This entry was removed from your stops.',
+      'other': 'It was removed from your home screen.',
     });
     return 'Your bus at $stop no longer runs. $_temp0';
   }
@@ -1201,7 +1201,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String noticeRoutesEndedNoName(String stop, String alerts) {
     String _temp0 = intl.Intl.selectLogic(alerts, {
       'on': 'Alerts for this stop have stopped.',
-      'other': 'This entry was removed from your stops.',
+      'other': 'It was removed from your home screen.',
     });
     return 'The routes you chose no longer stop at $stop. $_temp0';
   }
@@ -1219,7 +1219,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String noticeTripSkips(String stop, String time, String alerts) {
     String _temp0 = intl.Intl.selectLogic(alerts, {
       'on': 'Alerts for this stop have stopped.',
-      'other': 'This entry was removed from your stops.',
+      'other': 'It was removed from your home screen.',
     });
     return 'The bus leaving at $time no longer stops at $stop. $_temp0';
   }
@@ -1228,7 +1228,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String noticeTripSkipsNoTime(String stop, String alerts) {
     String _temp0 = intl.Intl.selectLogic(alerts, {
       'on': 'Alerts for this stop have stopped.',
-      'other': 'This entry was removed from your stops.',
+      'other': 'It was removed from your home screen.',
     });
     return 'Your bus no longer stops at $stop. $_temp0';
   }
@@ -1237,7 +1237,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String noticeNoAccess(String stop, String alerts) {
     String _temp0 = intl.Intl.selectLogic(alerts, {
       'on': 'Alerts for this stop have stopped.',
-      'other': 'This entry was removed from your stops.',
+      'other': 'It was removed from your home screen.',
     });
     return 'The route at $stop is no longer shown on this phone. $_temp0';
   }

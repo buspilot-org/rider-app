@@ -1760,13 +1760,13 @@ abstract class AppLocalizations {
   /// No description provided for @noticeStopRemoved.
   ///
   /// In en, this message translates to:
-  /// **'{stop} is no longer a bus stop. {alerts, select, on{Alerts for this stop have stopped.} other{This entry was removed from your stops.}}'**
+  /// **'{stop} is no longer a bus stop. {alerts, select, on{Alerts for this stop have stopped.} other{It was removed from your home screen.}}'**
   String noticeStopRemoved(String stop, String alerts);
 
   /// No description provided for @noticeRouteEnded.
   ///
   /// In en, this message translates to:
-  /// **'{route} no longer stops at {stop}. {alerts, select, on{Alerts for this stop have stopped.} other{This entry was removed from your stops.}}'**
+  /// **'{route} no longer stops at {stop}. {alerts, select, on{Alerts for this stop have stopped.} other{It was removed from your home screen.}}'**
   String noticeRouteEnded(String route, String stop, String alerts);
 
   /// No description provided for @noticeRouteNarrowed.
@@ -1778,13 +1778,13 @@ abstract class AppLocalizations {
   /// No description provided for @noticeTripEnded.
   ///
   /// In en, this message translates to:
-  /// **'The {time} bus at {stop} no longer runs. {alerts, select, on{Alerts for this stop have stopped.} other{This entry was removed from your stops.}}'**
+  /// **'The {time} bus at {stop} no longer runs. {alerts, select, on{Alerts for this stop have stopped.} other{It was removed from your home screen.}}'**
   String noticeTripEnded(String stop, String time, String alerts);
 
   /// No description provided for @noticeTripEndedNoTime.
   ///
   /// In en, this message translates to:
-  /// **'Your bus at {stop} no longer runs. {alerts, select, on{Alerts for this stop have stopped.} other{This entry was removed from your stops.}}'**
+  /// **'Your bus at {stop} no longer runs. {alerts, select, on{Alerts for this stop have stopped.} other{It was removed from your home screen.}}'**
   String noticeTripEndedNoTime(String stop, String alerts);
 
   /// No description provided for @noticeMoved.
@@ -1820,7 +1820,7 @@ abstract class AppLocalizations {
   /// No description provided for @noticeRoutesEndedNoName.
   ///
   /// In en, this message translates to:
-  /// **'The routes you chose no longer stop at {stop}. {alerts, select, on{Alerts for this stop have stopped.} other{This entry was removed from your stops.}}'**
+  /// **'The routes you chose no longer stop at {stop}. {alerts, select, on{Alerts for this stop have stopped.} other{It was removed from your home screen.}}'**
   String noticeRoutesEndedNoName(String stop, String alerts);
 
   /// No description provided for @noticeRoutesNarrowedNoName.
@@ -1832,19 +1832,19 @@ abstract class AppLocalizations {
   /// No description provided for @noticeTripSkips.
   ///
   /// In en, this message translates to:
-  /// **'The bus leaving at {time} no longer stops at {stop}. {alerts, select, on{Alerts for this stop have stopped.} other{This entry was removed from your stops.}}'**
+  /// **'The bus leaving at {time} no longer stops at {stop}. {alerts, select, on{Alerts for this stop have stopped.} other{It was removed from your home screen.}}'**
   String noticeTripSkips(String stop, String time, String alerts);
 
   /// No description provided for @noticeTripSkipsNoTime.
   ///
   /// In en, this message translates to:
-  /// **'Your bus no longer stops at {stop}. {alerts, select, on{Alerts for this stop have stopped.} other{This entry was removed from your stops.}}'**
+  /// **'Your bus no longer stops at {stop}. {alerts, select, on{Alerts for this stop have stopped.} other{It was removed from your home screen.}}'**
   String noticeTripSkipsNoTime(String stop, String alerts);
 
   /// No description provided for @noticeNoAccess.
   ///
   /// In en, this message translates to:
-  /// **'The route at {stop} is no longer shown on this phone. {alerts, select, on{Alerts for this stop have stopped.} other{This entry was removed from your stops.}}'**
+  /// **'The route at {stop} is no longer shown on this phone. {alerts, select, on{Alerts for this stop have stopped.} other{It was removed from your home screen.}}'**
   String noticeNoAccess(String stop, String alerts);
 
   /// No description provided for @followTripGone.

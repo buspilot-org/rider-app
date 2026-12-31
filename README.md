@@ -327,8 +327,9 @@ if it fails to start) the app works without push.
 The iPhone app therefore offers no alerts for now (`AppState.offersAlerts`):
 no alert times or pause, and its texts do not name alerts (except the privacy
 text, which says what the server stores). Following a stop, or a bus found by
-search, puts its next bus on the home screen. All of it comes back by itself once push works there. Texts that name alerts take `alerts`
-(`on` or `off`) in the ARB files.
+search, puts its next bus on the home screen. All of it comes back by itself
+once push works there. Texts that name alerts take `alerts` (`on` or `off`) in
+the ARB files.
 
 The engine's messages are described in buspilot-org/server
 `engine/README.md` ("Push message format"). The app:
@@ -399,8 +400,8 @@ the bus companies' notices it asks for its poles without such a bus too (8 in
 all), on opening, once more at the next turn, then every two minutes.
 The list of connections between two stops stays the timetable. When no bus goes directly, results
 offer one change at a stop of the same name in the same area (at least 3
-minutes, at most 90 minutes of waiting). "Notify me for this bus" makes a
-follow (`rpc/follow_stop`, server#73) of the stop where the rider gets on, with
+minutes, at most 90 minutes of waiting). "Notify me for this bus" ("Add to
+home" on the iPhone) makes a follow (`rpc/follow_stop`, server#73) of the stop where the rider gets on, with
 the row ids from the area file: that trip only, or every bus of its route
 there; `rpc/my_routes` then returns the imported route, and its home card says
 "timetable" (`operator.source = 'import'`) instead of a live status, unless the
