@@ -4,6 +4,7 @@ import '../data/api.dart';
 import '../data/public_link.dart';
 import '../state/app_state.dart';
 import 'join_screen.dart';
+import 'page_width.dart';
 import 'route_screen.dart';
 import 'scan_screen.dart';
 import 'widgets.dart';
@@ -110,7 +111,8 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(32),
+      padding: const EdgeInsets.all(32) +
+          EdgeInsets.symmetric(horizontal: pageMargin(MediaQuery.sizeOf(context).width)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -137,7 +139,7 @@ class _Ended extends StatelessWidget {
     final theme = Theme.of(context);
     final op = result.contact;
     final name = op?.name.resolve(context.lang) ?? '';
-    return ListView(
+    return PageListView(
       key: const Key('public-ended'),
       padding: const EdgeInsets.all(24),
       children: [

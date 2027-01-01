@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:buspilot_rider/src/data/models.dart';
 import 'package:buspilot_rider/src/ui/alert_settings_screen.dart';
 import 'package:buspilot_rider/src/ui/live_trip_screen.dart';
 import 'package:buspilot_rider/src/ui/route_link.dart';
+import 'package:buspilot_rider/src/ui/route_map.dart';
 import 'package:buspilot_rider/src/ui/route_screen.dart';
 import 'package:buspilot_rider/src/ui/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +25,49 @@ Finder _tooltip(String message) => find.byWidgetPredicate((w) => w is Tooltip &&
 /// Wherever a route is shown, a tap opens it (#102).
 void main() {
   setUpAll(initTimeZones);
+
+  testWidgets('opened for a stop on a tablet held sideways: room for card, map and list', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final size in const [Size(1024, 768), Size(1133, 744), Size(1366, 1024)]) {
+      tester.view.physicalSize = size;
+      final api = FakeApi(
+        joined: true,
+        instances: [
+          instance(
+            id: 'ti-0730',
+            tripId: trip0730,
+            serviceDate: '2026-11-23',
+            status: 'active',
+            events: [
+              event(1, 'departed', arrived: kobe(7, 30), departed: kobe(7, 31)),
+              event(2, 'upcoming', eta: kobe(7, 46)),
+            ],
+          ),
+        ],
+      )..routeVisibility = 'public';
+      await pumpApp(tester, api: api, now: kobe(7, 40), mapStyleUrl: 'https://tiles.example/style.json');
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator).first)
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => const RouteScreen(
+                  routeId: routeId,
+                  patternId: patternId,
+                  highlightSequence: 3,
+                  showStopFirst: true,
+                ),
+              ),
+            ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$size');
+      expect(find.byType(RouteMap), findsOneWidget);
+      final list = tester.getRect(find.byKey(const PageStorageKey('route-stops')));
+      expect(list.height, greaterThan(30), reason: '$size');
+    }
+  });
 
   group('stop card', () {
     testWidgets('the chip opens the route with the bus the card shows', (tester) async {

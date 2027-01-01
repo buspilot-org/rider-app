@@ -21,16 +21,25 @@ class PageListView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final margin = pageMargin(box.maxWidth);
-      return ListView(
-        controller: controller,
-        // Without a margin as before: a list without padding keeps clear of
-        // the system bars by itself.
-        padding: margin == 0
-            ? padding
-            : (padding ?? EdgeInsets.only(top: MediaQuery.paddingOf(context).top, bottom: MediaQuery.paddingOf(context).bottom)) +
-                  EdgeInsets.symmetric(horizontal: margin),
-        children: children,
+      final free = pageMargin(box.maxWidth);
+      if (free == 0) {
+        // A list without padding keeps clear of the system bars by itself.
+        return ListView(controller: controller, padding: padding, children: children);
+      }
+      final insets = MediaQuery.paddingOf(context);
+      // A phone held sideways: the space for its camera is part of the margin.
+      final margin = math.max(free, math.max(insets.left, insets.right));
+      return MediaQuery.removePadding(
+        context: context,
+        removeLeft: true,
+        removeRight: true,
+        child: ListView(
+          controller: controller,
+          padding:
+              (padding ?? EdgeInsets.only(top: insets.top, bottom: insets.bottom)) +
+              EdgeInsets.symmetric(horizontal: margin),
+          children: children,
+        ),
       );
     },
   );
