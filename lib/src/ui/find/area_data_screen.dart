@@ -5,6 +5,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../area/area_data.dart';
 import '../../area/area_service.dart';
 import '../../state/app_state.dart';
+import '../page_width.dart';
 import '../widgets.dart';
 import 'area_choice.dart';
 import 'find_widgets.dart';
@@ -37,7 +38,7 @@ class AreaDataScreen extends StatelessWidget {
     }
     return Scaffold(
       appBar: AppBar(title: Text(l.dataTitle)),
-      body: ListView(
+      body: PageListView(
         children: [
           Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Text(l.dataIntro)),
           ListTile(

@@ -11,6 +11,7 @@ import 'find/area_data_screen.dart';
 import 'home_screen.dart';
 import 'language_screen.dart';
 import 'operator_screen.dart';
+import 'page_width.dart';
 import 'privacy_screen.dart';
 import 'route_screen.dart';
 import 'widgets.dart';
@@ -61,7 +62,7 @@ class SettingsScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text(l.settingsTitle)),
-      body: ListView(
+      body: PageListView(
         children: [
           // Display
           ListTile(

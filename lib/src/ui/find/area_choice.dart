@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../area/area_service.dart';
 import '../../state/app_state.dart';
+import '../page_width.dart';
 import '../widgets.dart';
 
 /// Opens [screen] (bus search, stops near you), after the timetables of the
@@ -106,7 +107,8 @@ class _AreaSetupScreenState extends State<AreaSetupScreen> {
         body: AreaList(note: _note),
         bottomNavigationBar: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12) +
+                EdgeInsets.symmetric(horizontal: pageMargin(MediaQuery.sizeOf(context).width)),
             child: FilledButton(
               key: const ValueKey('area-continue'),
               onPressed: areas.areas.isEmpty ? null : _continue,
@@ -132,7 +134,7 @@ class _AreaSetupScreenState extends State<AreaSetupScreen> {
     }
     return Scaffold(
       appBar: AppBar(title: Text(l.areaSetupTitle)),
-      body: ListView(
+      body: PageListView(
         padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
         children: [
           if (failed)
@@ -191,7 +193,7 @@ class AreaList extends StatelessWidget {
     final l = context.l10n;
     final areas = AppScope.of(context).areas;
     final theme = Theme.of(context);
-    return ListView(
+    return PageListView(
       children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 8), child: Text(note ?? l.areaPickIntro)),
         for (final a in areas.catalogue?.areas ?? const <AreaInfo>[])

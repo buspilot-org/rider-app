@@ -4,6 +4,7 @@ import '../../area/area_search.dart';
 import '../../area/area_transfers.dart';
 import '../../area/area_trips.dart';
 import '../../state/app_state.dart';
+import '../page_width.dart';
 import '../widgets.dart';
 import 'find_widgets.dart';
 import 'open_data_info.dart';
@@ -69,7 +70,7 @@ class _RideResultsScreenState extends State<RideResultsScreen> with Ticking {
     final header = theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary);
     return Scaffold(
       appBar: AppBar(title: Text('${widget.from.name.resolve(lang)} → ${widget.to.name.resolve(lang)}')),
-      body: ListView(
+      body: PageListView(
         children: [
           if (rides.isEmpty && transfers.isEmpty)
             Padding(

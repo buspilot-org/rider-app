@@ -7,6 +7,7 @@ import '../../data/route_editions.dart';
 import '../../state/app_state.dart';
 import '../alert_settings_screen.dart';
 import '../follow_paused_note.dart';
+import '../page_width.dart';
 import '../widgets.dart';
 import 'find_widgets.dart';
 import 'found_route.dart';
@@ -136,7 +137,7 @@ class _FindFollowScreenState extends State<FindFollowScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(l.findFollowTitle(state.alertsWord))),
-      body: ListView(
+      body: PageListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
           Padding(

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../state/app_state.dart';
+import 'page_width.dart';
 import 'widgets.dart';
 
 /// Language names in their own language, so everyone finds theirs.
@@ -48,7 +49,7 @@ class _LanguageScreenState extends State<LanguageScreen> {
         title: Text(widget.onboarding ? l.appTitle : l.settingsLanguage),
         automaticallyImplyLeading: !widget.onboarding,
       ),
-      body: ListView(
+      body: PageListView(
         padding: const EdgeInsets.symmetric(vertical: 16),
         children: [
           if (widget.onboarding) ...[

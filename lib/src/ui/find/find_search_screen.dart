@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../area/area_places.dart';
 import '../../area/area_search.dart';
 import '../../state/app_state.dart';
+import '../page_width.dart';
 import '../widgets.dart';
 import 'area_choice.dart';
 import 'find_widgets.dart';
@@ -100,7 +101,7 @@ class _FindSearchScreenState extends State<FindSearchScreen> {
     };
     return Scaffold(
       appBar: AppBar(title: Text(widget.to != null ? l.findStartTitle : l.findDestinationTitle)),
-      body: ListView(
+      body: PageListView(
         children: [
           if (intro != null)
             Padding(

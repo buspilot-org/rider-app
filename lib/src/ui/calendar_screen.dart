@@ -5,6 +5,7 @@ import '../data/arrivals.dart';
 import '../data/models.dart';
 import '../data/route_editions.dart';
 import '../state/app_state.dart';
+import 'page_width.dart';
 import 'widgets.dart';
 
 /// Service days of the device's routes: a month view, national holidays and
@@ -82,7 +83,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(l.calendarTitle)),
-      body: ListView(
+      body: PageListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
           if (routes.length > 1)

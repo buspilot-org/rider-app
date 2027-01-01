@@ -11,6 +11,7 @@ import '../../data/publisher_notices.dart';
 import '../../state/app_state.dart';
 import '../../state/publisher_runs.dart' show PublisherRuns;
 import '../foreground_ticker.dart';
+import '../page_width.dart';
 import '../publisher_notices.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -177,7 +178,7 @@ class _StopDeparturesScreenState extends State<StopDeparturesScreen> with Tickin
     final firstTomorrow = departures.indexWhere((d) => _isAfterToday(d.departure, today));
     return Scaffold(
       appBar: AppBar(title: Text(stop.name.resolve(lang))),
-      body: ListView(
+      body: PageListView(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

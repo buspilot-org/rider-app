@@ -4,6 +4,7 @@ import '../data/models.dart';
 import '../data/route_editions.dart';
 import '../state/app_state.dart';
 import 'news_screen.dart';
+import 'page_width.dart';
 import 'route_screen.dart';
 import 'widgets.dart';
 
@@ -80,7 +81,7 @@ class _OperatorScreenState extends State<OperatorScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(name)),
-      body: ListView(
+      body: PageListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
           ListTile(

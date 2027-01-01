@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../state/app_state.dart';
+import 'page_width.dart';
 import 'route_link.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -144,7 +145,7 @@ class _NewsScreenState extends State<NewsScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: state.refresh,
-        child: ListView(
+        child: PageListView(
           controller: _scroll,
           children: [
             const UpdatedLine(),

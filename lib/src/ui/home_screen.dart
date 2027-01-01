@@ -19,6 +19,7 @@ import 'foreground_ticker.dart';
 import 'join_screen.dart';
 import 'live_trip_screen.dart';
 import 'news_screen.dart';
+import 'page_width.dart';
 import 'public_link_screen.dart';
 import 'route_link.dart';
 import 'route_screen.dart';
@@ -192,7 +193,7 @@ class _HomeScreenState extends State<HomeScreen> with Polling {
       ),
       body: RefreshIndicator(
         onRefresh: state.refresh,
-        child: ListView(
+        child: PageListView(
           padding: const EdgeInsets.only(bottom: 88),
           children: [
             if (state.version.updateAvailable) const UpdateNotice(),

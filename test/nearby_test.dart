@@ -164,6 +164,8 @@ void main() {
     expect(find.byKey(const ValueKey('open-data-info')), findsOneWidget);
 
     await tester.scrollUntilVisible(find.widgetWithText(ListTile, 'Toyama Station'), -200);
+    await tester.ensureVisible(find.widgetWithText(ListTile, 'Toyama Station'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Toyama Station'));
     await tester.pumpAndSettle();
     expect(find.text('Next buses'), findsOneWidget);
