@@ -20,6 +20,7 @@ import 'alert_settings_screen.dart';
 import 'find/find_widgets.dart' show showTimetableNote;
 import 'follow_text.dart' show formatFollowDate;
 import 'home_screen.dart';
+import 'page_width.dart';
 import 'pattern_picker.dart';
 import 'publisher_notices.dart';
 import 'route_map.dart';
@@ -698,7 +699,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
         state.refresh(),
         if (laterDay != null) _laterTrips.look(state, route.id, laterDay, now: true),
       ]),
-      child: ListView(
+      child: PageListView(
         // Keeps the scroll position while the map is full screen.
         key: const PageStorageKey('route-stops'),
         children: [
@@ -800,7 +801,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
           builder: (context, box) {
             // Landscape or large text: a smaller map, a status line that
             // scrolls on its own, and room left for the list.
-            final mapHeight = math.min(240.0, box.maxHeight * 0.35);
+            final mapHeight = routeMapHeight(box.biggest);
             // One trip: the running one, else the next, else the last of
             // the day; the others are one tap away, so a shuttle with many
             // trips does not fill the screen. Its line first, with the one
@@ -828,6 +829,8 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
                 : ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: box.maxHeight * (fullscreen ? 0.4 : 0.3)),
                     child: SingleChildScrollView(
+                      // In line with the list below.
+                      padding: EdgeInsets.symmetric(horizontal: pageMargin(box.maxWidth)),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -859,3 +862,7 @@ class _RouteScreenState extends State<RouteScreen> with Polling {
   }
 }
 
+/// How tall the map above the list of stops is. On a tablet it may use close
+/// to half of the page, because 240 would be a strip there.
+double routeMapHeight(Size page) =>
+    page.shortestSide >= 600 ? page.height * 0.45 : math.min(240, page.height * 0.35);

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../state/app_state.dart';
+import 'page_width.dart';
 import 'settings_screen.dart';
 import 'widgets.dart';
 
@@ -17,7 +18,7 @@ class PrivacyScreen extends StatelessWidget {
     final paragraphs = l.privacyText.split(RegExp(r'\n\s*\n')).map((p) => p.trim()).where((p) => p.isNotEmpty);
     return Scaffold(
       appBar: AppBar(title: Text(l.settingsPrivacy)),
-      body: ListView(
+      body: PageListView(
         padding: const EdgeInsets.only(top: 8, bottom: 24),
         children: [
           for (final p in paragraphs)

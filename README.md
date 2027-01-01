@@ -561,9 +561,11 @@ Check needs it.
 
 ## Release (iPhone)
 
-Not in the App Store yet. The app is for the iPhone only for now; on an iPad
-it runs in the iPhone layout. The public beta card and alerts (see "Push") are
-not shown there.
+Not in the App Store yet. The app runs on the iPhone and on the iPad, there on
+the full screen and in every orientation. Once a version with iPad support is
+in the App Store, Apple does not allow taking it back, and the store then wants
+iPad pictures. The public beta card and alerts (see "Push") are not shown on
+either.
 
 - The texts of the permission questions are in `ios/Runner/Info.plist`
   (English) and `ios/Runner/ja.lproj/InfoPlist.strings` (Japanese);

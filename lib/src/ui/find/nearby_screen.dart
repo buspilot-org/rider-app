@@ -7,6 +7,7 @@ import '../../area/area_nearby.dart';
 import '../../area/area_search.dart';
 import '../../data/ewkb.dart' show LngLat;
 import '../../state/app_state.dart';
+import '../page_width.dart';
 import '../widgets.dart';
 import 'find_search_screen.dart';
 import 'find_widgets.dart';
@@ -135,7 +136,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
     final theme = Theme.of(context);
     final areas = state.areas.areas;
     final at = _at;
-    return ListView(
+    return PageListView(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),

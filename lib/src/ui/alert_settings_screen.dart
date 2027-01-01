@@ -10,6 +10,7 @@ import '../state/app_state.dart';
 import 'departure_choice.dart';
 import 'follow_paused_note.dart';
 import 'follow_text.dart';
+import 'page_width.dart';
 import 'route_link.dart';
 import 'stop_mini_map.dart';
 import 'widgets.dart';
@@ -591,7 +592,8 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
       // Always in reach: following stays one tap, however long the options.
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8) +
+              EdgeInsets.symmetric(horizontal: pageMargin(MediaQuery.sizeOf(context).width)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -610,7 +612,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
           ),
         ),
       ),
-      body: ListView(
+      body: PageListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
           // As it is now, not as it was when the screen opened.

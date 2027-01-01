@@ -8,6 +8,7 @@ import '../data/route_progress.dart';
 import '../state/app_state.dart';
 import 'alert_settings_screen.dart';
 import 'home_screen.dart';
+import 'page_width.dart';
 import 'route_link.dart';
 import 'stop_timeline.dart';
 import 'theme.dart';
@@ -100,7 +101,7 @@ class _LiveTripScreenState extends State<LiveTripScreen> with Polling {
       ),
       body: RefreshIndicator(
         onRefresh: state.refresh,
-        child: ListView(
+        child: PageListView(
           children: [
             const UpdatedLine(),
             ListTile(

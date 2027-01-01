@@ -4,6 +4,7 @@ import '../data/api.dart';
 import '../data/invite_link.dart';
 import '../data/public_link.dart';
 import '../state/app_state.dart';
+import 'page_width.dart';
 import 'public_link_screen.dart';
 import 'scan_screen.dart';
 import 'widgets.dart';
@@ -117,7 +118,7 @@ class _JoinScreenState extends State<JoinScreen> {
     final l = context.l10n;
     return Scaffold(
       appBar: AppBar(title: Text(l.joinTitle)),
-      body: ListView(
+      body: PageListView(
         padding: const EdgeInsets.all(24),
         children: [
           Text(l.joinIntro, style: Theme.of(context).textTheme.bodyLarge),

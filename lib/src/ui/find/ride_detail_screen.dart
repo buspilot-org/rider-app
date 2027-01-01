@@ -9,6 +9,7 @@ import '../../data/live_api.dart' show LiveTarget;
 import '../../data/models.dart' show BusRoute, Json;
 import '../../state/app_state.dart';
 import '../../state/later_trips.dart';
+import '../page_width.dart';
 import '../publisher_notices.dart';
 import '../route_link.dart';
 import '../widgets.dart';
@@ -211,7 +212,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> with Ticking {
     final live = _live(state, now);
     return Scaffold(
       appBar: AppBar(title: Text(l.rideDetailTitle)),
-      body: ListView(
+      body: PageListView(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
