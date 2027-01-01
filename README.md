@@ -503,7 +503,10 @@ release that testers don't get yet. Publish it with
 `tool/play_upload.sh --publish-draft` (or in Play Console, Testing → Internal
 testing); uploading the bundle again cannot, because its version code is then
 used. Publishing replaces the release testers have now. With `--publish` the
-upload goes to testers at once. `--notes-ja` is required, `--notes-en`
+upload goes to testers. While Google reviews earlier changes, on any track,
+the script saves nothing and says so: any new change, even a draft, would
+cancel that review. `--replace-review`, together with `--publish` or
+`--publish-draft`, cancels it on purpose. `--notes-ja` is required, `--notes-en`
 optional (at most 500 characters each). A bundle path can be given as the last
 argument; by default the script takes the one in `dist/` for the version in
 `pubspec.yaml`:
