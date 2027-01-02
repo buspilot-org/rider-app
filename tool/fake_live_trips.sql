@@ -143,10 +143,21 @@ update public.stop_event e
  where tis.trip_instance_id = e.trip_instance_id and tis.stop_sequence = e.stop_sequence
    and e.trip_instance_id = 'd0000000-0000-4000-8000-0000000009d1';
 
--- A third of the way from Sannomiya (stop 3) to Motomachi (stop 4), on the
+-- About a third of the way from Sannomiya (stop 3) to Motomachi (stop 4), on the
 -- trip (a position is only stored while on a trip or just after it). The point
 -- and the heading come from the route's line in the database, so they stay
 -- right when the line changes.
+do $$
+begin
+  if (select count(ps.dist_along_shape)
+        from public.trip_pattern tp
+        join public.shape s on s.id = tp.shape_id
+        join public.pattern_stop ps on ps.pattern_id = tp.id and ps.stop_sequence in (3, 4)
+       where tp.id = 'd0000000-0000-4000-8000-000000000301') < 2 then
+    raise exception 'the demo pattern (route A) has no line, or its stops have no place on it: cannot place the bus';
+  end if;
+end;
+$$;
 insert into public.vehicle_state (vehicle_id, operator_id, trip_instance_id, phase, location, speed_kmh, heading,
                                   recorded_at)
 select 'd0000000-0000-4000-8000-000000000701', 'd0000000-0000-4000-8000-000000000001',
