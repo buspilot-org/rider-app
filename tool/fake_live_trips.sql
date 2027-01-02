@@ -143,12 +143,25 @@ update public.stop_event e
  where tis.trip_instance_id = e.trip_instance_id and tis.stop_sequence = e.stop_sequence
    and e.trip_instance_id = 'd0000000-0000-4000-8000-0000000009d1';
 
--- Between Sannomiya and Motomachi, on the trip (a position is only stored
--- while on a trip or just after it).
+-- A third of the way from Sannomiya (stop 3) to Motomachi (stop 4), on the
+-- trip (a position is only stored while on a trip or just after it). The point
+-- and the heading come from the route's line in the database, so they stay
+-- right when the line changes.
 insert into public.vehicle_state (vehicle_id, operator_id, trip_instance_id, phase, location, speed_kmh, heading,
                                   recorded_at)
-values ('d0000000-0000-4000-8000-000000000701', 'd0000000-0000-4000-8000-000000000001',
-        'd0000000-0000-4000-8000-0000000009b1', 'on_trip', 'SRID=4326;POINT(135.1912 34.6922)', 22, 240, now())
+select 'd0000000-0000-4000-8000-000000000701', 'd0000000-0000-4000-8000-000000000001',
+       'd0000000-0000-4000-8000-0000000009b1', 'on_trip', p.here::extensions.geography, 22,
+       round(degrees(extensions.st_azimuth(p.here::extensions.geography, p.ahead::extensions.geography)))::integer % 360,
+       now()
+  from (select extensions.st_lineinterpolatepoint(l.line, least(l.at_m / l.length_m, 1)) as here,
+               extensions.st_lineinterpolatepoint(l.line, least((l.at_m + 20) / l.length_m, 1)) as ahead
+          from (select s.geom::extensions.geometry as line,
+                       extensions.st_length(s.geom) as length_m,
+                       (select min(ps.dist_along_shape) + (max(ps.dist_along_shape) - min(ps.dist_along_shape)) / 3
+                          from public.pattern_stop ps
+                         where ps.pattern_id = tp.id and ps.stop_sequence in (3, 4)) as at_m
+                  from public.trip_pattern tp join public.shape s on s.id = tp.shape_id
+                 where tp.id = 'd0000000-0000-4000-8000-000000000301') l) p
 on conflict (vehicle_id) do update
   set trip_instance_id = excluded.trip_instance_id, phase = excluded.phase, at_stop_id = null, accuracy_m = null,
       location = excluded.location, recorded_at = excluded.recorded_at, speed_kmh = excluded.speed_kmh,
